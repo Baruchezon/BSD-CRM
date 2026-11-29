@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202611291630';
+    var PAGE_BUILD = '202611291815';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -586,7 +586,8 @@
 <script src="js/standaloneRecording.js?v=20261012-1"></script>
 <script src="js/meetingPrepContent.js?v=202611100710"></script>
 <script src="js/meetingPrepForm.js?v=202611271230"></script>
-<script src="js/meetingPrepSheet.js?v=202611291630"></script>
+<script src="js/meetingPrepSheet.js?v=202611291815"></script>
+<script src="js/meetingSummaryBox.js?v=202611291815"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
 <script src="js/saleFileModule2.js?v=202611161130"></script>
 <script src="js/listReturn.js?v=202611092100"></script>
@@ -2349,6 +2350,7 @@ function openBizForm(id){
         ${CURRENT_PROFILE.can_record!==false ? `<button type="button" class="btn btn-ghost" onclick="window.openStandaloneRecording({type:'business', id:'${biz.id}', label:'${esc((biz.internal_name||'עסק').replace(/'/g,''))}', currentProfile:CURRENT_PROFILE, onSaved: () => loadBizMeetings('${biz.id}')})">🔴 הקלט שיחה/פגישה</button>` : ''}
         <button type="button" class="btn btn-ghost" style="margin:8px 0;font-weight:700;" onclick="BSDMeetingPrep.open(ALL_BIZ.find(b=>b.id==='${biz.id}')).catch(e=>toast(e.message,true))">📄 טופס הכנה לפגישה | הדפסה וסיכום</button>
         <button type="button" style="margin:8px 8px 8px 0;font-weight:800;border:0;border-radius:14px;padding:10px 14px;color:#fff;cursor:pointer;background:linear-gradient(135deg,#0e1b34,#1e3a8a);box-shadow:0 5px 0 rgba(8,16,32,.28);" onclick="BSDMeetingSheet.openFromBusiness(ALL_BIZ.find(b=>b.id==='${biz.id}')).catch(e=>toast((e&&e.message)||'לא ניתן להכין את הדף',true))">דף הכנה לפגישה (הדפסה)</button>
+        <div id="bizMeetingSummaries" style="margin-top:6px;"></div>
         <div id="bizMeetingsList" style="margin-top:10px;font-size:.82rem;">טוען...</div>
       </div>
       <div class="section-h" style="margin-top:14px;">קבצים מצורפים</div>
@@ -4773,10 +4775,23 @@ async function requestBusinessAccess(bizId, btn){
   if (btn){ btn.disabled = true; btn.textContent = '⏳ הבקשה נשלחה'; }
 }
 
+// 29.11.2026 (Baruch 17:55): read-only «סיכום פגישה מתאריך …» boxes under the meeting-prep buttons, collapsed by default.
+async function loadBizMeetingSummaries(bizId, meetings){
+  const box = document.getElementById('bizMeetingSummaries');
+  if (!box || !window.BSDMeetingSummary) return;
+  let biz = ALL_BIZ.find(b=>b.id===bizId);
+  if (!biz || !('notes' in biz)){
+    const { data } = await window.supabaseClient.from('businesses').select('id,notes').eq('id', bizId).maybeSingle();
+    if (data) biz = { ...(biz||{}), ...data };
+  }
+  if (document.getElementById('bizMeetingSummaries') !== box) return;
+  window.BSDMeetingSummary.mount(box, biz, meetings);
+}
 async function loadBizMeetings(bizId){
   const box = document.getElementById('bizMeetingsList');
   if (!box) return;
   const { data, error } = await window.supabaseClient.from('match_meetings').select('*').eq('business_id', bizId).is('match_id', null).is('deleted_at', null).order('meeting_date', {ascending:false});
+  loadBizMeetingSummaries(bizId, error ? [] : (data || [])).catch(()=>{});
   if (error){ box.innerHTML = `<span style="color:#a02c1d;">שגיאה: ${esc(error.message)}</span>`; return; }
   if (!data || !data.length){ box.innerHTML = '<span style="color:#999;">אין עדיין הקלטות</span>'; return; }
   const bizName = (ALL_BIZ.find(b=>b.id===bizId)?.internal_name) || 'עסק';
