@@ -1,0 +1,560 @@
+(() => {
+  const page = document.getElementById('distributionPage');
+  const rowsElement = document.getElementById('distributionRows');
+  const saveButton = document.getElementById('distributionSave');
+  const reloadButton = document.getElementById('distributionReload');
+  const search = document.getElementById('distributionSearch');
+  const status = document.getElementById('distributionStatus');
+  const broadcast = typeof BroadcastChannel === 'function' ? new BroadcastChannel('bsd-business-distribution') : null;
+  const rows = new Map();
+  const refreshVersions = new Map();
+  let users = [];
+  let adam = null;
+  let busy = false;
+  let needsRefresh = false;
+  let lastLoaded = 0;
+
+  const db = () => window.supabaseClient;
+  const recordFields = [
+    'id', 'internal_name', 'business_number', 'field', 'city', 'region', 'asking_price', 'status', 'agreement_status',
+    'is_archived', 'listing_status', 'crm_stage', 'distribution_status', 'anon_card_active', 'anon_summary',
+    'anon_display_name', 'anonymous_name', 'owner_name', 'owner_phone', 'owner_email', 'website', 'address',
+    'public_listing_active', 'public_listing_marketing_title', 'public_listing_marketing_text',
+    'public_listing_image_path', 'public_listing_image_draft_path', 'updated_at'
+  ].join(',');
+  const labels = {
+    agents: 'הפצה אנונימית לסוכנים מורשים', public: 'הפצה ציבורית באתר', anon: 'כרטיס אנונימי',
+    selective: 'הרשאות אישיות לסוכנים', facebookRequest: 'בקשת פרסום בפייסבוק מאדם'
+  };
+
+  function notify(id){
+    broadcast?.postMessage(id);
+  }
+
+  function unwrap(result){
+    if (result.error) throw new Error(result.error.message);
+    return result.data;
+  }
+
+  async function allPages(query){
+    const result = [];
+    for (let from = 0;; from += 200){
+      const data = unwrap(await query().range(from, from + 199));
+      result.push(...data);
+      if (data.length < 200) return result;
+    }
+  }
+
+  async function loadChannels(id){
+    const result = await db().rpc('business_distribution_list', { p_business_id: id });
+    return Object.fromEntries(unwrap(result).map(row => [row.channel, row.enabled === true]));
+  }
+
+  function makeRow(b, grants, channels, requested){
+    const original = new Map(grants.map(grant => [grant.granted_to, grant]));
+    return {
+      b, channels, requested, original,
+      draft: new Map([...original].map(([id, grant]) => [id, grant.access_level])),
+      flags: {}, publication: null, pending: new Map(), error: '',
+      errorField: '', editor: false
+    };
+  }
+
+  function current(row, key){
+    const { b } = row;
+    if (key === 'agents') return b.distribution_status === 'all_authorized';
+    if (key === 'selective') return b.distribution_status === 'selective' || row.original.size > 0;
+    if (key === 'public') return !!b.public_listing_active;
+    if (key === 'anon') return !!b.anon_card_active;
+    if (key === 'facebookRequest') return row.requested;
+    return row.channels?.[key] === true;
+  }
+
+  function value(row, key){
+    if (key === 'anon' && (row.flags.agents === true || row.flags.public === true)) return true;
+    return row.flags[key] ?? current(row, key);
+  }
+
+  function dirty(row){
+    return Object.keys(row.flags).length > 0 || distributionGrantChanges(row).length > 0 || row.pending.size > 0;
+  }
+
+  function setFlag(row, key, checked){
+    if (checked === current(row, key)) delete row.flags[key];
+    else row.flags[key] = checked;
+  }
+
+  function cardLink(row, tab = 'access'){
+    return 'businesses.html?open=' + encodeURIComponent(row.b.id) + '&tab=' + tab;
+  }
+
+  function check(row, key, label, disabled = false){
+    return `<label class="distribution-check"><input type="checkbox" data-flag="${key}" name="${key}" ${value(row, key) ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${esc(label)}</span></label>`;
+  }
+
+  function grantsEditor(row){
+    const options = Object.entries(ACCESS_LEVEL_LABEL).map(([key, label]) => `<option value="${key}">${label}</option>`).join('');
+    const names = new Map(users.map(user => [user.id, user.full_name || user.email]));
+    const available = users.filter(user => !row.draft.has(user.id));
+    return `<div class="distribution-editor">
+      <h4>הרשאות אישיות לסוכנים</h4>
+      ${[...row.draft].map(([id, level]) => `<div class="distribution-grant">
+        <label>${esc(names.get(id) || id)} <select data-grant-user="${esc(id)}">${options.replace('value="' + level + '"', 'value="' + level + '" selected')}</select></label>
+        <button class="btn btn-ghost" type="button" data-remove-grant="${esc(id)}">הסר</button>
+      </div>`).join('')}
+      <div class="distribution-grant">
+        <select data-new-user aria-label="בחר סוכן"><option value="">בחר סוכן</option>${available.map(user => `<option value="${esc(user.id)}">${esc(names.get(user.id))}</option>`).join('')}</select>
+        <select data-new-level aria-label="בחר רמת גישה"><option value="">בחר רמת גישה</option>${options}</select>
+        <button class="btn btn-ghost" type="button" data-add-grant>הוסף</button>
+        ${row.draft.size ? '<button class="btn btn-ghost" type="button" data-clear-grants>הסר את כל ההרשאות האישיות</button>' : ''}
+      </div></div>`;
+  }
+
+  function publicationEditor(row){
+    const p = row.publication;
+    if (!p) return '';
+    const path = p.expected_image_path;
+    const url = path && path.startsWith('public-listings/' + row.b.id + '/') && /^public-listings\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(png|jpe?g|webp)$/i.test(path)
+      ? db().storage.from('site-content-images').getPublicUrl(path).data.publicUrl : '';
+    return `<div class="distribution-editor">
+      <h4>אישור פרסום באתר</h4>
+      ${url ? `<img src="${esc(url)}" alt="תמונת הפרסום" loading="lazy">
+        <label><input type="checkbox" data-publication="approved" ${p.approved ? 'checked' : ''}> בדקתי שהתמונה אנונימית ושהמחיר המוצג בה נכון</label>`
+        : `<p class="distribution-error">יש להעלות תמונת פרסום ב<a href="${cardLink(row)}" target="_blank" rel="noopener">כרטיס העסק</a>.</p>`}
+      <label>כותרת שיווקית <input type="text" data-publication="title" maxlength="180" value="${esc(p.title)}"></label>
+      <label>תיאור שיווקי <textarea data-publication="marketing_text" maxlength="6000" rows="4">${esc(p.marketing_text)}</textarea></label>
+    </div>`;
+  }
+
+  function renderRow(row){
+    const { b } = row;
+    const readOnly = b.is_archived;
+    const shown = dirty(row);
+    return `<article class="distribution-row${shown ? ' dirty' : ''}" data-id="${esc(b.id)}" aria-label="${esc(b.internal_name || 'עסק')}">
+      <div>
+        <h3><a href="${cardLink(row)}" target="_blank" rel="noopener">${esc(b.internal_name || 'עסק ללא שם')}</a></h3>
+        <p class="business-meta">${[b.business_number, b.field, b.city || b.region, b.asking_price != null ? fmtMoney(b.asking_price) : '', b.status].filter(Boolean).map(esc).join(' · ')}</p>
+        <p>${b.agreement_status === 'נשלח הסכם לחתימה' ? 'נשלח הסכם לחתימה' : agreementListBadge(b.agreement_status)}${readOnly ? ' · בארכיון' : ''}</p>
+      </div>
+      <div>
+        <div class="distribution-options">
+          ${check(row, 'agents', labels.agents, readOnly)}
+          ${check(row, 'public', labels.public, readOnly || (!current(row, 'public') && (b.listing_status !== 'active' || Boolean(b.crm_stage))))}
+          ${check(row, 'anon', labels.anon, readOnly || value(row, 'public') || value(row, 'agents'))}
+          ${DISTRIBUTION_CHANNELS.map(channel => check(row, channel.key, channel.label, readOnly || !row.channels)).join('')}
+          ${check(row, 'selective', labels.selective, readOnly)}
+          <button class="btn btn-ghost distribution-portal" type="button" data-open-portal>פורטל בעלי עסקים</button>
+          ${CURRENT_PROFILE.role === 'admin' && (adam || row.requested) ? check(row, 'facebookRequest', labels.facebookRequest, readOnly || row.requested) : ''}
+          ${row.draft.size ? `<button class="btn btn-ghost" type="button" data-edit-grants aria-expanded="${row.editor}" ${readOnly ? 'disabled' : ''}>${row.draft.size} הרשאות</button>` : ''}
+        </div>
+        ${row.editor ? grantsEditor(row) : ''}
+        ${value(row, 'public') && !current(row, 'public') ? publicationEditor(row) : ''}
+        ${!row.channels ? '<p class="distribution-error">טעינת ערוצי ההפצה נכשלה. אפשר לנסות שוב בלחיצה על רענן.</p>' : ''}
+        ${row.error ? '<p class="distribution-error">' + esc(row.error) + '</p>' : ''}
+      </div>
+    </article>`;
+  }
+
+  function updateToolbar(){
+    const changed = [...rows.values()].filter(dirty).length;
+    saveButton.disabled = busy || !changed;
+    reloadButton.disabled = busy;
+    saveButton.textContent = changed ? 'שמור שינויים (' + changed + ')' : 'שמור שינויים';
+  }
+
+  function filter(){
+    const term = search.value.trim().toLocaleLowerCase('he');
+    let visible = 0;
+    for (const element of rowsElement.children){
+      const b = rows.get(element.dataset.id).b;
+      const content = [b.internal_name, b.business_number, b.field, b.city, b.region].filter(Boolean).join(' ').toLocaleLowerCase('he');
+      element.hidden = !content.includes(term);
+      if (!element.hidden) visible++;
+    }
+    document.getElementById('distributionCount').textContent = visible + ' מתוך ' + rows.size + ' עסקים';
+  }
+
+  function render(row){
+    if (row){
+      const element = rowsElement.querySelector('[data-id="' + CSS.escape(row.b.id) + '"]');
+      if (element) element.outerHTML = renderRow(row);
+    } else {
+      rowsElement.innerHTML = [...rows.values()].map(renderRow).join('');
+    }
+    filter();
+    updateToolbar();
+  }
+
+  async function load(){
+    busy = true;
+    rowsElement.inert = true;
+    updateToolbar();
+    status.textContent = 'טוען הגדרות הפצה…';
+    try {
+      const [businesses, grants, staff, requests] = await Promise.all([
+        allPages(() => db().from('businesses').select(recordFields).order('id')),
+        allPages(() => db().from('business_access_grants').select('id,business_id,granted_to,access_level').eq('active', true).order('id')),
+        db().rpc('get_active_users_basic').then(unwrap),
+        CURRENT_PROFILE.role === 'admin' ? allPages(() => facebookRequestsQuery().order('id')) : []
+      ]);
+      users = staff || [];
+      const candidates = users.filter(user => /^(אדם|adam)(?:\s|$)/i.test((user.full_name || '').trim()));
+      adam = candidates.length === 1 ? candidates[0] : null;
+      const grantsByBusiness = new Map();
+      grants.forEach(grant => {
+        if (!grantsByBusiness.has(grant.business_id)) grantsByBusiness.set(grant.business_id, []);
+        grantsByBusiness.get(grant.business_id).push(grant);
+      });
+      const requested = new Set(requests.map(task => task.related_id));
+      businesses.sort((a, b) => Number(Boolean(a.is_archived)) - Number(Boolean(b.is_archived)) || (a.internal_name || '').localeCompare(b.internal_name || '', 'he'));
+      const channels = new Map();
+      for (let i = 0; i < businesses.length; i += 12){
+        await Promise.all(businesses.slice(i, i + 12).map(async b => {
+          channels.set(b.id, await loadChannels(b.id).catch(() => null));
+        }));
+      }
+      rows.clear();
+      lastLoaded = Date.now();
+      businesses.forEach(b => rows.set(b.id, makeRow(b, grantsByBusiness.get(b.id) || [], channels.get(b.id), requested.has(b.id))));
+      status.textContent = rows.size ? '' : 'אין עסקים להצגה.';
+      render();
+    } catch (error){
+      status.textContent = 'טעינת ההפצה נכשלה. אפשר לנסות שוב בלחיצה על רענן.';
+      console.error('Business distribution load:', error);
+    } finally {
+      busy = false;
+      rowsElement.inert = false;
+      updateToolbar();
+    }
+  }
+
+  function updatePublication(row){
+    const b = row.b;
+    row.publication = {
+      expected_image_path: b.public_listing_image_draft_path || b.public_listing_image_path || '',
+      title: b.public_listing_marketing_title || b.anon_display_name || '',
+      marketing_text: b.public_listing_marketing_text || b.anon_summary || '',
+      approved: false
+    };
+  }
+
+  function readPublication(row, fresh){
+    if (!row.flags.public || fresh.public_listing_active) return null;
+    const p = row.publication;
+    if (!p?.expected_image_path || !p.approved || !p.title.trim() || !p.marketing_text.trim()){
+      throw new Error('כדי לפרסם באתר יש לאשר את התמונה ולמלא כותרת ותיאור שיווקי.');
+    }
+    if (fresh.listing_status !== 'active' || fresh.crm_stage || fresh.is_archived){
+      throw new Error('העסק אינו פעיל במאגר העסקים.');
+    }
+    if (!fresh.anon_summary?.trim() || !fresh.anon_display_name?.trim()){
+      throw new Error('יש לאשר שם תצוגה ותקציר אנונימיים בכרטיס העסק לפני הפרסום באתר.');
+    }
+    if (p.expected_image_path !== (fresh.public_listing_image_draft_path || fresh.public_listing_image_path)){
+      throw new Error('תמונת הפרסום השתנתה. רענן את העסק ובדוק את התמונה לפני הפרסום.');
+    }
+    return { ...p, title: p.title.trim(), marketing_text: p.marketing_text.trim() };
+  }
+
+  function businessPatch(row, fresh){
+    const patch = {};
+    if ('agents' in row.flags || 'selective' in row.flags){
+      const agents = row.flags.agents ?? (fresh.distribution_status === 'all_authorized');
+      const selective = row.flags.selective ?? (row.draft.size > 0 || fresh.distribution_status === 'selective');
+      patch.distribution_status = agents ? 'all_authorized' : selective ? 'selective' : 'not_distributed';
+    }
+    if (row.flags.public === false) patch.public_listing_active = false;
+    if ('anon' in row.flags) patch.anon_card_active = row.flags.anon;
+    if (row.flags.agents === true || row.flags.anon === true){
+      const pairs = [['שם תצוגה אנונימי', fresh.anon_display_name], ['תקציר אנונימי', fresh.anon_summary]];
+      if (!pairs.some(([, text]) => text?.trim()) || bsdAnonIdentifierLeaks(pairs, fresh).length){
+        throw new Error('יש לוודא שבכרטיס העסק שמור תקציר אנונימי או שם תצוגה אנונימי תקין.');
+      }
+      patch.anon_card_active = true;
+    }
+    if (patch.anon_card_active === false && (patch.public_listing_active ?? fresh.public_listing_active)){
+      throw new Error('כדי לבטל את הכרטיס האנונימי יש לבטל גם את הפרסום באתר.');
+    }
+    return Object.fromEntries(Object.entries(patch).filter(([key, val]) => fresh[key] !== val));
+  }
+
+  async function freshBusiness(id){
+    return unwrap(await db().from('businesses').select(recordFields).eq('id', id).single());
+  }
+
+  async function freshGrants(id){
+    return unwrap(await db().from('business_access_grants').select('id,granted_to,access_level').eq('business_id', id).eq('active', true));
+  }
+
+  async function saveRow(row){
+    const id = row.b.id;
+    const fresh = await freshBusiness(id);
+    if (fresh.is_archived) throw new Error('העסק הועבר לארכיון.');
+    if (row.flags.facebookRequest && !adam) throw new Error('לא נמצא משתמש CRM פעיל בשם אדם.');
+    const publication = readPublication(row, fresh);
+    const patch = businessPatch(row, fresh);
+    const grantChanges = distributionGrantChanges(row);
+    if (grantChanges.length){
+      const savedGrants = new Map((await freshGrants(id)).map(grant => [grant.granted_to, grant]));
+      for (const change of grantChanges){
+        const saved = savedGrants.get(change.user);
+        if (saved?.id !== change.previous?.id || saved?.access_level !== change.previous?.access_level){
+          if (saved?.access_level !== change.level){
+            throw new Error('אחת מהרשאות הסוכנים השתנתה בכרטיס העסק. יש לרענן לפני עריכתה.');
+          }
+          if (saved) row.original.set(change.user, saved);
+          else row.original.delete(change.user);
+        }
+      }
+    }
+    if (Object.keys(patch).length){
+      let update = db().from('businesses').update(patch).eq('id', id).eq('is_archived', false);
+      update = fresh.updated_at == null ? update.is('updated_at', null) : update.eq('updated_at', fresh.updated_at);
+      const saved = unwrap(await update.select(recordFields).maybeSingle());
+      if (!saved) throw new Error('כרטיס העסק השתנה בזמן השמירה. אפשר לשמור שוב מול המצב העדכני.');
+      if (saved.distribution_status !== fresh.distribution_status){
+        bsdLogActivity('set_distribution_mode', 'businesses', id, { mode: saved.distribution_status });
+      }
+      queuePortalDistributionNotice(row.pending, fresh, saved, []);
+      row.b = saved;
+      notify(id);
+    } else {
+      row.b = fresh;
+    }
+    delete row.flags.agents;
+    delete row.flags.selective;
+    delete row.flags.anon;
+    if (row.flags.public === false) delete row.flags.public;
+    if (publication){
+      await bsdPublishBusinessContent(id, publication);
+      const before = row.b;
+      row.b = { ...row.b, public_listing_active: true, anon_card_active: true };
+      queuePortalDistributionNotice(row.pending, before, row.b, []);
+      notify(id);
+    }
+    delete row.flags.public;
+    row.publication = null;
+
+    const changes = distributionGrantChanges(row);
+    if (changes.length){
+      queuePortalDistributionNotice(row.pending, row.b, row.b, changes);
+      await saveBusinessGrantChanges(id, row, changes);
+      notify(id);
+    }
+    const facebook = row.flags.facebookRequest && adam
+      ? { checked: true, disabled: false, dataset: { assignee: adam.id } } : null;
+    await sendBusinessDistributionNotices(id, fresh.internal_name || 'עסק', facebook, row.pending);
+    if (facebook){
+      row.requested = true;
+      delete row.flags.facebookRequest;
+      notify(id);
+    }
+
+    for (const { key } of DISTRIBUTION_CHANNELS){
+      if (!(key in row.flags)) continue;
+      const result = await db().rpc('business_distribution_set', {
+        p_business_id: id, p_channel: key, p_enabled: row.flags[key], p_actor: distributionActor()
+      });
+      if (result.error) throw new Error(distributionChannelError(result.error));
+      row.channels[key] = result.data.enabled === true;
+      delete row.flags[key];
+      notify(id);
+    }
+  }
+
+  async function save(){
+    const selected = [...rows.values()].filter(dirty);
+    if (busy || !selected.length) return;
+    busy = true;
+    rowsElement.inert = true;
+    updateToolbar();
+    let complete = 0;
+    for (const [index, row] of selected.entries()){
+      status.textContent = 'שומר ' + (index + 1) + ' מתוך ' + selected.length + ' עסקים…';
+      row.error = '';
+      try {
+        await saveRow(row);
+        complete++;
+      } catch (error){
+        row.error = error.message || 'השמירה נכשלה. אפשר לנסות שוב.';
+      }
+      render(row);
+    }
+    busy = false;
+    rowsElement.inert = false;
+    updateToolbar();
+    const remaining = selected.length - complete;
+    status.textContent = complete + ' עסקים נשמרו במלואם.' + (remaining ? ' ב־' + remaining + ' עסקים נשארו שינויים. פירוט מופיע בכל שורה.' : '');
+    if (needsRefresh && !remaining) refresh();
+  }
+
+  function rowFor(element){
+    return rows.get(element.closest('[data-id]')?.dataset.id);
+  }
+
+  function onChange(event){
+    const input = event.target;
+    const row = rowFor(input);
+    if (!row || busy) return;
+    const key = input.dataset.flag;
+    if (key){
+      if (key === 'public') {
+        if (input.checked && !current(row, key)) updatePublication(row);
+        else row.publication = null;
+      }
+      if (key === 'selective'){
+        row.editor = input.checked;
+        if (!input.checked) row.draft.clear();
+      }
+      setFlag(row, key, input.checked);
+      if (input.checked && (key === 'public' || key === 'agents')) delete row.flags.anon;
+      row.error = '';
+      render(row);
+      rowsElement.querySelector('[data-id="' + CSS.escape(row.b.id) + '"] [data-flag="' + key + '"]')?.focus({ preventScroll: true });
+    } else if (input.dataset.grantUser){
+      row.draft.set(input.dataset.grantUser, input.value);
+      input.closest('.distribution-row').classList.toggle('dirty', dirty(row));
+      updateToolbar();
+    }
+  }
+
+  function onInput(event){
+    const input = event.target;
+    const row = rowFor(input);
+    const key = input.dataset.publication;
+    if (key && row?.publication) row.publication[key] = key === 'approved' ? input.checked : input.value;
+  }
+
+  function openPortal(row){
+    if (document.getElementById('sellerPortalCard')) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'distribution-portal-dialog';
+    dialog.innerHTML = `<form method="dialog"><button class="btn btn-ghost">סגור</button></form>
+      <p>הגדרות הפורטל נשמרות מתוך החלון הזה.</p>${BSDSellerPortal.markup(row.b)}`;
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+    BSDSellerPortal.mount(row.b);
+  }
+
+  function onAction(event){
+    const button = event.target.closest('button');
+    const row = button && rowFor(button);
+    if (!row || busy) return;
+    if (button.hasAttribute('data-open-portal')){ openPortal(row); return; }
+    if (button.hasAttribute('data-edit-grants')) row.editor = !row.editor;
+    else if (button.hasAttribute('data-clear-grants')) row.draft.clear();
+    else if (button.dataset.removeGrant) row.draft.delete(button.dataset.removeGrant);
+    else if (button.hasAttribute('data-add-grant')){
+      const area = button.closest('.distribution-editor');
+      const user = area.querySelector('[data-new-user]').value;
+      const level = area.querySelector('[data-new-level]').value;
+      if (!user || !level){
+        row.error = 'בחר סוכן ורמת גישה.';
+        render(row);
+        return;
+      }
+      row.draft.set(user, level);
+    } else return;
+    row.error = '';
+    render(row);
+  }
+
+  function refresh(){
+    if (busy || [...rows.values()].some(dirty)){
+      needsRefresh = true;
+      return;
+    }
+    needsRefresh = false;
+    load();
+  }
+
+  async function refreshRow(id){
+    if (busy || !rows.has(id)){
+      needsRefresh = true;
+      return;
+    }
+    const previous = rows.get(id);
+    const version = (refreshVersions.get(id) || 0) + 1;
+    refreshVersions.set(id, version);
+    try {
+      const [b, grants, channels, tasks] = await Promise.all([
+        freshBusiness(id), freshGrants(id), loadChannels(id),
+        CURRENT_PROFILE.role === 'admin' ? facebookRequestsQuery().eq('related_id', id).limit(1).then(unwrap) : []
+      ]);
+      if (refreshVersions.get(id) !== version) return;
+      if (busy || rows.get(id) !== previous){
+        needsRefresh = true;
+        return;
+      }
+      if (dirty(previous)){
+        previous.channels = channels;
+        previous.requested = tasks.length > 0;
+        for (const key of [...DISTRIBUTION_CHANNELS.map(channel => channel.key), 'facebookRequest']){
+          if (previous.flags[key] === current(previous, key)) delete previous.flags[key];
+        }
+        if (previous.publication && !b.public_listing_active){
+          const path = b.public_listing_image_draft_path || b.public_listing_image_path || '';
+          if (path !== previous.publication.expected_image_path){
+            previous.publication.expected_image_path = path;
+            previous.publication.approved = false;
+          }
+        }
+        render(previous);
+        return;
+      }
+      const row = makeRow(b, grants, channels, tasks.length > 0);
+      row.editor = previous.editor;
+      rows.set(id, row);
+      render(row);
+    } catch (error){
+      needsRefresh = true;
+      console.warn('Business distribution refresh:', error);
+    }
+  }
+
+  broadcast?.addEventListener('message', ({ data: id }) => {
+    if (!page.hidden){
+      refreshRow(id);
+      return;
+    }
+    const form = document.getElementById('bizForm');
+    if (form?.dataset.bizId !== id) return;
+    bsdRevalidateOpenBizForm(id);
+    const box = document.getElementById('bizAccessGrantsList');
+    if (box && !distributionGrantChanges(box.distributionGrants).length && !form.dataset.distributionEdited){
+      loadBizAccessGrants(id);
+    }
+    if (!document.querySelector('#bizChannelChecks .busy')) loadBizChannelChecks({ id });
+    if (!document.getElementById('bizFacebook')?.checked) loadFacebookRequest(id);
+  });
+
+  window.BSDBusinessDistribution = {
+    notify,
+    open(){
+      document.getElementById('businessListPage').hidden = true;
+      page.hidden = false;
+      document.title = 'הפצה | BSD CRM';
+      rowsElement.addEventListener('input', onInput);
+      rowsElement.addEventListener('change', onChange);
+      rowsElement.addEventListener('click', onAction);
+      search.addEventListener('input', filter);
+      saveButton.addEventListener('click', save);
+      reloadButton.addEventListener('click', () => {
+        if ([...rows.values()].some(dirty) && !window.confirm('רענון יבטל את השינויים שטרם נשמרו. להמשיך?')) return;
+        load();
+      });
+      window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
+      window.addEventListener('focus', () => {
+        [...rows.values()].filter(row => row.publication).forEach(row => refreshRow(row.b.id));
+        if (needsRefresh || !broadcast || Date.now() - lastLoaded > 60_000) refresh();
+      });
+      window.addEventListener('beforeunload', event => {
+        if (![...rows.values()].some(dirty)) return;
+        event.preventDefault();
+        event.returnValue = '';
+      });
+      load();
+    }
+  };
+})();
