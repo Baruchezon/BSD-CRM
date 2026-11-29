@@ -29,13 +29,15 @@ test('card markup: only two visible free-text boxes, the rest hidden (not delete
   assert.match(html, /📋 כל המידע על העסק \(פנימי\)/);
   assert.equal((html.match(/<textarea id="short_description"/g) || []).length, 1);
   assert.equal((html.match(/<textarea id="anon_summary"/g) || []).length, 1);
-  // notes + internal summary still in the form (save payload untouched), inside display:none wrappers
-  assert.match(html, /<div id="bizLegacyNotesHidden" style="display:none;">[\s\S]{0,300}<textarea id="notes" readonly/);
+  // 29.11.2026 (Baruch): notes is visible + editable again, in its own «הערות והיסטוריה» tab (pinned by data-biz-tab)
+  assert.ok(!/bizLegacyNotesHidden/.test(html));
+  assert.match(html, /<div class="section-h" id="bizNotesHeading" data-biz-tab="notes"[^>]*>\s*<span>📝 הערות<\/span>/);
+  assert.match(html, /<div class="field full" id="bizNotesField">[\s\S]{0,400}<textarea id="notes" rows="14"[^>]*>\$\{esc\(biz\?\.notes\)\}<\/textarea>/);
+  assert.equal((html.match(/<textarea id="notes"/g) || []).length, 1);
+  // internal summary still in the form (save payload untouched), inside a display:none wrapper
   assert.match(html, /<div id="bizLegacyInternalSummaryHidden" style="display:none;">[\s\S]{0,300}<textarea id="internal_business_summary" readonly/);
   assert.match(hiddenWrapper('bizAnonNameLegacyField'), /display:none/);
   assert.match(html, /<div style="display:none;margin-top:8px;"><!-- 06\.10\.2026[^]*?הפק PDF מהתקציר הקצר הזה/);
-  // the notes section header (its own tab) is gone
-  assert.ok(!/<span>הערות<\/span>/.test(html));
 });
 
 test('no new buttons: one AI button on the full box, recording button moved (not added)', () => {
@@ -53,7 +55,7 @@ test('old text is shown read-only (folded) and merged by the AI button', () => {
   const norm = v => (v == null ? '' : String(v));
   const fold = env(norm, x => String(x))({ notes: 'הערה ישנה 050-1234567', internal_business_summary: 'תקציר ישן' });
   assert.match(fold, /<details id="bizOldTextsFold"/);
-  assert.match(fold, /הערה ישנה 050-1234567/);
+  assert.ok(!/הערה ישנה 050-1234567/.test(fold)); // notes has its own visible tab now - not duplicated in the fold
   assert.match(fold, /תקציר ישן/);
   assert.ok(!/<button/.test(fold));
   assert.equal(env(norm, String)({ notes: '', internal_business_summary: null }), '');
@@ -61,7 +63,8 @@ test('old text is shown read-only (folded) and merged by the AI button', () => {
   const els = { notes: { value: 'הערה ישנה' }, internal_business_summary: { value: 'כבר בתיבה' } };
   const collect = new Function('document', 'bsdNormText', fnSrc('bsdCollectOldTextsForMerge') + '; return bsdCollectOldTextsForMerge;')({ getElementById: id => els[id] || null }, norm);
   const extras = collect('טקסט בתיבה. כבר בתיבה.');
-  assert.deepEqual(JSON.parse(JSON.stringify(extras)), [{ label: 'הערות (שדה ישן)', text: 'הערה ישנה' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(extras)), []); // notes is its own visible field again; internal summary already in box
+  assert.deepEqual(JSON.parse(JSON.stringify(collect('טקסט אחר'))), [{ label: 'תקציר עסקי פנימי מלא (שדה ישן)', text: 'כבר בתיבה' }]);
   assert.match(fnSrc('runAiImprove'), /bsdCollectOldTextsForMerge\(sourceText\)/);
   assert.match(fnSrc('runAiImprove'), /invokeImproveTextFn\([^)]*extras\)/);
   assert.match(fnSrc('invokeImproveTextFn'), /body\.extra_texts = extraTexts/);
