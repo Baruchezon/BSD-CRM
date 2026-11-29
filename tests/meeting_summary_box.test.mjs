@@ -73,13 +73,13 @@ test("each saved meeting row gets its own box with all its filled fields, newest
 test("the business card mounts the boxes under the prep buttons, read-only, with this build", () => {
   const html = readFileSync("businesses.html", "utf8");
   const code = readFileSync("js/meetingSummaryBox.js", "utf8");
-  assert.match(html, /<script src="js\/meetingSummaryBox\.js\?v=202611291830"><\/script>/);
+  assert.match(html, /<script src="js\/meetingSummaryBox\.js\?v=202611291845"><\/script>/);
   assert.ok(html.indexOf('id="bizMeetingSummaries"') > html.indexOf("דף הכנה לפגישה (הדפסה)"));
   assert.ok(html.indexOf('id="bizMeetingSummaries"') < html.indexOf('id="bizMeetingsList"'));
   assert.match(html, /loadBizMeetingSummaries\(bizId,/);
   assert.equal(/\.(update|insert|upsert|delete)\(/.test(code), false);
-  assert.equal(JSON.parse(readFileSync("version.json", "utf8")).version, "202611291830");
-  assert.match(html, /var PAGE_BUILD = '202611291830';/);
+  assert.equal(JSON.parse(readFileSync("version.json", "utf8")).version, "202611291845");
+  assert.match(html, /var PAGE_BUILD = '202611291845';/);
 });
 
 // Shaped like the kiosk card after the 18:00 rebuild: notes = short summary with a dated heading,
