@@ -241,7 +241,10 @@ async function mount(biz){
  // Once per card: recent sends (48h) without a final delivery status are checked automatically.
  const autoCheck=async()=>{if(autoChecked)return;autoChecked=true;const recent=emailRows.filter(r=>r.details?.status==='sent'&&r.details?.resend_id&&(!r.delivery||PENDING_EVENTS.includes(r.delivery))&&Date.now()-Date.parse(r.occurred_at)<48*3600000).slice(0,3);
   for(const r of recent){try{await api('admin_email_status',{business_id:biz.id,log_id:r.id});}catch(_){}}if(recent.length)await refreshList();};
- const reload=async()=>{const version=++readVersion;const d=await api('admin_detail',{business_id:biz.id});if(version!==readVersion||document.getElementById('sellerPortalCard')!==root)return;account=d.account;loaded=true;
+ const reload=async()=>{const version=++readVersion;const d=await api('admin_detail',{business_id:biz.id});if(version!==readVersion||document.getElementById('sellerPortalCard')!==root)return;
+  const previous=account, wasLoaded=loaded;
+  account=d.account;loaded=true;
+  if(wasLoaded&&(previous?.status!==account?.status||previous?.pending!==account?.pending))window.BSDBusinessDistribution?.notify(biz.id);
   // Eligibility comes from the server, not the device's daily business cache.
   if(d.business&&d.business.id===biz.id){biz={...biz,agreement_status:d.business.agreement_status,is_archived:d.business.is_archived};}
   draw();
