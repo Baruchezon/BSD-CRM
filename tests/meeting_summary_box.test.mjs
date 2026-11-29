@@ -73,11 +73,77 @@ test("each saved meeting row gets its own box with all its filled fields, newest
 test("the business card mounts the boxes under the prep buttons, read-only, with this build", () => {
   const html = readFileSync("businesses.html", "utf8");
   const code = readFileSync("js/meetingSummaryBox.js", "utf8");
-  assert.match(html, /<script src="js\/meetingSummaryBox\.js\?v=202611291815"><\/script>/);
+  assert.match(html, /<script src="js\/meetingSummaryBox\.js\?v=202611291830"><\/script>/);
   assert.ok(html.indexOf('id="bizMeetingSummaries"') > html.indexOf("דף הכנה לפגישה (הדפסה)"));
   assert.ok(html.indexOf('id="bizMeetingSummaries"') < html.indexOf('id="bizMeetingsList"'));
   assert.match(html, /loadBizMeetingSummaries\(bizId,/);
   assert.equal(/\.(update|insert|upsert|delete)\(/.test(code), false);
-  assert.equal(JSON.parse(readFileSync("version.json", "utf8")).version, "202611291815");
-  assert.match(html, /var PAGE_BUILD = '202611291815';/);
+  assert.equal(JSON.parse(readFileSync("version.json", "utf8")).version, "202611291830");
+  assert.match(html, /var PAGE_BUILD = '202611291830';/);
+});
+
+// Shaped like the kiosk card after the 18:00 rebuild: notes = short summary with a dated heading,
+// internal_business_summary = the full meeting summary with headings.
+const rebuilt = {
+  id: "b",
+  notes: "סיכום פגישה 29.11.2026, במקום, ז׳בוטינסקי 63 פינת ביאליק, רמת גן.\n\nחנות של 20 מ״ר. רישיון עסק, 3 עובדים.",
+  internal_business_summary: [
+    "סיכום פגישה 29.11.2026",
+    "",
+    "העסק",
+    "חנות של 20 מ״ר בז׳בוטינסקי פינת ביאליק, רמת גן. העסק פועל 11 שנים.",
+    "",
+    "הוצאות קבועות",
+    "משכורות: 35,000 ₪ בחודש, מתוכם 20,000 ₪ לניר.",
+    "שכירות: 4,500 ₪ ועוד מע״מ בחודש.",
+    "ארנונה: 800 ₪ בחודש.",
+    "",
+    "מחיר מבוקש",
+    "500,000 ₪, כולל מלאי <בשווי> של כ-100,000 ₪.",
+    "",
+    "רווח נקי לא נמסר, ולכן לא חושב."
+  ].join("\n")
+};
+
+test("a card with a dated «סיכום פגישה» heading shows the full executive summary with its headings, once", () => {
+  const entries = box.entriesFor(rebuilt, []);
+  assert.equal(entries.length, 1);
+  const [entry] = entries;
+  assert.equal(entry.source, "summary");
+  assert.equal(entry.date, "29.11.2026");
+  assert.deepEqual(entry.blocks.map(b => b.heading), ["העסק", "הוצאות קבועות", "מחיר מבוקש", ""]);
+  assert.deepEqual(entry.blocks[1].lines.map(l => l.label), ["משכורות", "שכירות", "ארנונה"]);
+  assert.equal(entry.blocks[1].lines[1].value, "4,500 ₪ ועוד מע״מ בחודש.");
+  const html = box.renderBoxes(entries);
+  assert.match(html, /<summary>סיכום פגישה מתאריך 29\.11\.2026<span class="cnt">3 נושאים<\/span><\/summary>/);
+  assert.equal(/<details[^>]*\sopen/.test(html), false);
+  assert.match(html, /<div class="h">הוצאות קבועות<\/div><p><b>משכורות:<\/b> 35,000 ₪/);
+  assert.match(html, /&lt;בשווי&gt;/);
+  assert.equal(html.includes("<בשווי>"), false);
+  // the heading line itself is the box title, not repeated inside
+  assert.equal((html.match(/סיכום פגישה 29\.11\.2026/g) || []).length, 0);
+  assert.match(html, /רווח נקי לא נמסר/);
+});
+
+test("no dated meeting heading -> the executive summary is never shown as a meeting box", () => {
+  const card = { id: "c", notes: "שיחה ראשונה עם הבעלים.", internal_business_summary: "תקציר מנהלים – מספרה\n\nהעסק\nמספרה ותיקה." };
+  assert.equal(box.summaryEntry(card), null);
+  assert.deepEqual(box.entriesFor(card, []), []);
+  assert.equal(box.renderBoxes(box.entriesFor(card, [])), "");
+});
+
+test("the heading in the notes alone is enough; without an executive summary the notes text is shown", () => {
+  const entry = box.summaryEntry({ id: "d", notes: rebuilt.notes, internal_business_summary: "" });
+  assert.equal(entry.date, "29.11.2026");
+  assert.equal(entry.blocks[0].lines[0].text, "במקום, ז׳בוטינסקי 63 פינת ביאליק, רמת גן.");
+  assert.match(JSON.stringify(entry.blocks), /3 עובדים/);
+  const fromSummaryHead = box.summaryEntry({ id: "e", notes: "", internal_business_summary: rebuilt.internal_business_summary });
+  assert.equal(fromSummaryHead.date, "29.11.2026");
+});
+
+test("saved meeting rows keep their own boxes next to the summary box", () => {
+  const meetings = [{ id: "m1", meeting_date: "2026-11-29", meeting_type: "פגישה", summary_text: "נשמר בטופס" }];
+  const entries = box.entriesFor(rebuilt, meetings);
+  assert.deepEqual(entries.map(e => e.source), ["summary", "meeting"]);
+  assert.equal(entries[1].fields.find(f => f.label === "סיכום הפגישה").value, "נשמר בטופס");
 });

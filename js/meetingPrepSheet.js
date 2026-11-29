@@ -4,7 +4,7 @@
 // Page 2 = financial worksheet rows (filled from the card when known, blank lines otherwise) + free lines.
 // Everything comes from the card text and fields; nothing is invented. No codes, ids or field names are printed.
 (function (root) {
-  const TEMPLATE_VERSION = "202611291815";
+  const TEMPLATE_VERSION = "202611291830";
   const SKIP_SECTION = /לברר|לבירור|לא אומת|לסייג|שאלות|משימות|מה חסר|חסר לנו|פתוחים/;
   const STAFF_SPEAKERS = ["ברוך", "יוסי", "אלדד", "רומן", "דנה", "אדם", "נציג", "מתווך", "סוכן"];
   const META = /קריאה בלבד|לא נשלח|לא נוצר|לא נפתח|נרשם על סמך|שעון ישראל|תועד מ|מפי ברוך|הנתונים נמסרו על ידי|הכרטיס|התמלול|הוקלט/;

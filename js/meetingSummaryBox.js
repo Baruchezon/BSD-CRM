@@ -1,6 +1,8 @@
 // «סיכום פגישה מתאריך …» boxes under the meeting-prep buttons in the business card (Baruch, 29.11.2026 17:55).
 // Read-only: shows what was entered for a meeting, collapsed by default, one box per saved entry.
-// Sources: (1) saved meeting rows (match_meetings) of the card; (2) dated meeting paragraphs in the card notes,
+// Sources: (1) saved meeting rows (match_meetings) of the card; (2) the card's meeting summary: when the executive
+// summary (internal_business_summary) or the notes carry a dated «סיכום פגישה DD.MM.YYYY» heading, the executive summary
+// is shown in full with its headings (fallback: the notes text); (3) older dated meeting paragraphs in the card notes,
 // e.g. «סיכום פגישה 29.11.2026 (מפי ברוך): …», «הוצאות (מפי ניר, 29.11.2026): …», «…, לפי ברוך, 29.11.2026.».
 // It never writes and never changes the card.
 (function (root) {
@@ -93,18 +95,77 @@
     return { key: "meeting:" + (row && row.id), date, source: "meeting", fields };
   }
 
-  // One entry per saved meeting row, plus one per meeting date found in the notes.
+  // «סיכום פגישה 29.11.2026» at the start of a line. Only a card that has such a dated heading gets a summary box,
+  // so an ordinary executive summary (no meeting yet) is never shown as a meeting.
+  const MEETING_HEAD = new RegExp("^\\s*סיכום (?:ה)?פגישה(?: מתאריך| מיום| מ-)?\\s+" + D + "(.*)$");
+  function headIn(text) {
+    const lines = present(text).split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const m = MEETING_HEAD.exec(lines[i]);
+      // «סיכום פגישה 29.11.2026 (מפי ברוך): …» is a labelled paragraph, handled by noteItems(); a heading has no «:»
+      if (m && !/:/.test(m[4])) return { index: i, date: dateKey(m[1], m[2], m[3]), rest: present(m[4]).replace(/^[,.\s–—-]+/, "") };
+    }
+    return null;
+  }
+  function isTitle(line) {
+    const t = present(line);
+    return !!t && t.length <= 40 && !/[.:!?,;]$/.test(t) && !/:\s/.test(t) && !/^[•\-–*·]/.test(t);
+  }
+  // Text -> blocks [{heading, lines:[{label, value} | {text}]}], keeping every line and heading as written.
+  function blocksFrom(text, skipLine) {
+    const blocks = [];
+    let current = null;
+    let blank = true;
+    present(text).split(/\r?\n/).forEach((raw, index) => {
+      if (index === skipLine) return;
+      const line = raw.trim();
+      if (!line) { blank = true; return; }
+      if (blank && isTitle(line)) {
+        current = { heading: line, lines: [] };
+        blocks.push(current);
+        blank = false;
+        return;
+      }
+      if (!current || (blank && current.lines.length)) { current = { heading: "", lines: [] }; blocks.push(current); }
+      const clean = line.replace(/^[•\-–*·]\s*/, "");
+      const m = /^([^:]{2,30}):\s+(.+)$/.exec(clean);
+      current.lines.push(m && !DATE.test(m[1]) ? { label: m[1].trim(), value: m[2].trim() } : { text: clean });
+      blank = false;
+    });
+    return blocks.filter(b => b.heading || b.lines.length);
+  }
+  function summaryEntry(biz) {
+    const summary = present(biz && biz.internal_business_summary);
+    const notes = present(biz && biz.notes);
+    const inSummary = headIn(summary);
+    const inNotes = headIn(notes);
+    const head = inSummary || inNotes;
+    if (!head) return null;
+    const useSummary = !!summary && (!!inSummary || !!inNotes);
+    const source = useSummary ? summary : notes;
+    const own = useSummary ? inSummary : inNotes;
+    const blocks = blocksFrom(source, own ? own.index : -1);
+    if (own && own.rest) blocks.unshift({ heading: "", lines: [{ text: own.rest }] });
+    if (!blocks.length) return null;
+    return { key: "summary:" + head.date, date: head.date, source: "summary", blocks };
+  }
+
+  // One entry per saved meeting row, one for the card's dated meeting summary, plus older dated note paragraphs.
   function entriesFor(biz, meetings) {
     const rows = (meetings || []).filter(m => m && !m.deleted_at);
     const entries = rows.map(meetingEntry).filter(e => e.fields.length && e.date);
+    const summary = summaryEntry(biz);
+    if (summary) entries.push(summary);
     const items = noteItems(biz && biz.notes);
     const meetingDates = new Set(rows.map(r => isoToLabel(r.meeting_date)).filter(Boolean));
     items.forEach(item => { if (item.meetingHint) meetingDates.add(item.date); });
     meetingDates.forEach(date => {
+      if (summary && summary.date === date) return; // the summary box already covers this meeting
       const fields = items.filter(item => item.date === date).map(item => ({ label: item.label, value: item.value, by: item.by }));
       if (fields.length) entries.push({ key: "notes:" + date, date, source: "notes", fields });
     });
-    return entries.sort((a, b) => sortKey(b.date) - sortKey(a.date) || (a.source === "notes" ? -1 : 1));
+    const rank = e => (e.source === "summary" ? 0 : e.source === "notes" ? 1 : 2);
+    return entries.sort((a, b) => sortKey(b.date) - sortKey(a.date) || rank(a) - rank(b));
   }
 
   const STYLE = `<style id="bsdMeetingSummaryStyle">
@@ -118,13 +179,24 @@
     .bsd-ms dt{font-weight:700;color:#1e3a8a;white-space:nowrap}
     .bsd-ms dd{margin:0;white-space:pre-wrap;color:#17243a}
     .bsd-ms .by{color:#8a8368;font-weight:400;font-size:.76rem}
+    .bsd-ms .sum{padding:2px 12px 10px;font-size:.84rem;line-height:1.5;color:#17243a}
+    .bsd-ms .sum .h{font-weight:800;color:#0e1b34;margin:6px 0 1px;border-right:3px solid #c9b27a;padding-right:6px}
+    .bsd-ms .sum p{margin:0 0 1px;white-space:pre-wrap}
+    .bsd-ms .sum b{color:#1e3a8a}
     @media (max-width:600px){.bsd-ms dl{grid-template-columns:1fr}.bsd-ms dt{margin-top:4px}}
   </style>`;
   function renderBoxes(entries) {
     if (!entries || !entries.length) return "";
+    const body = entry => entry.blocks
+      ? `<div class="sum">${entry.blocks.map(b => (b.heading ? `<div class="h">${esc(b.heading)}</div>` : "")
+          + b.lines.map(l => l.label ? `<p><b>${esc(l.label)}:</b> ${esc(l.value)}</p>` : `<p>${esc(l.text)}</p>`).join("")).join("")}</div>`
+      : `<dl>${entry.fields.map(f => `<dt>${esc(f.label)}${f.by ? ` <span class="by">(מפי ${esc(f.by)})</span>` : ""}</dt><dd>${esc(f.value)}</dd>`).join("")}</dl>`;
+    const count = entry => entry.blocks
+      ? `${entry.blocks.filter(b => b.heading).length || entry.blocks.length} נושאים`
+      : `${entry.fields.length} פרטים`;
     return STYLE + entries.map(entry => `<details class="bsd-ms" data-entry="${esc(entry.key)}">
-  <summary>סיכום פגישה מתאריך ${esc(entry.date)}<span class="cnt">${entry.fields.length} פרטים</span></summary>
-  <dl>${entry.fields.map(f => `<dt>${esc(f.label)}${f.by ? ` <span class="by">(מפי ${esc(f.by)})</span>` : ""}</dt><dd>${esc(f.value)}</dd>`).join("")}</dl>
+  <summary>סיכום פגישה מתאריך ${esc(entry.date)}<span class="cnt">${count(entry)}</span></summary>
+  ${body(entry)}
 </details>`).join("\n");
   }
   function mount(box, biz, meetings) {
@@ -132,7 +204,7 @@
     box.innerHTML = renderBoxes(entriesFor(biz, meetings));
   }
 
-  const api = { entriesFor, noteItems, renderBoxes, mount };
+  const api = { entriesFor, noteItems, summaryEntry, blocksFrom, renderBoxes, mount };
   root.BSDMeetingSummary = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
