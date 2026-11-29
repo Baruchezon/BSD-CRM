@@ -191,10 +191,10 @@ test("the print buttons stay on the business card and the seller card, cache-bus
   const businesses = readFileSync("businesses.html", "utf8");
   const leads = readFileSync("leads.html", "utf8");
   const version = JSON.parse(readFileSync("version.json", "utf8")).version;
-  assert.equal(sheet.TEMPLATE_VERSION, "202611291815");
+  assert.equal(sheet.TEMPLATE_VERSION, "202611291830");
   assert.ok(version >= sheet.TEMPLATE_VERSION);
-  assert.match(businesses, /meetingPrepSheet\.js\?v=202611291815/);
-  assert.match(leads, /meetingPrepSheet\.js\?v=202611291815/);
+  assert.match(businesses, /meetingPrepSheet\.js\?v=202611291830/);
+  assert.match(leads, /meetingPrepSheet\.js\?v=202611291830/);
   assert.match(businesses, /דף הכנה לפגישה \(הדפסה\)/);
   assert.match(leads, /דף הכנה לפגישה \(הדפסה\)/);
   assert.match(businesses, /BSDMeetingPrep\.open/);
