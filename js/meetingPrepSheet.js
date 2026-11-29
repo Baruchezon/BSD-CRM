@@ -4,7 +4,7 @@
 // Page 2 = financial worksheet rows (filled from the card when known, blank lines otherwise) + free lines.
 // Everything comes from the card text and fields; nothing is invented. No codes, ids or field names are printed.
 (function (root) {
-  const TEMPLATE_VERSION = "202611291630";
+  const TEMPLATE_VERSION = "202611291815";
   const SKIP_SECTION = /לברר|לבירור|לא אומת|לסייג|שאלות|משימות|מה חסר|חסר לנו|פתוחים/;
   const STAFF_SPEAKERS = ["ברוך", "יוסי", "אלדד", "רומן", "דנה", "אדם", "נציג", "מתווך", "סוכן"];
   const META = /קריאה בלבד|לא נשלח|לא נוצר|לא נפתח|נרשם על סמך|שעון ישראל|תועד מ|מפי ברוך|הנתונים נמסרו על ידי|הכרטיס|התמלול|הוקלט/;
@@ -548,7 +548,19 @@
       return `<tr><th>${esc(row.label)}</th><td>${body}</td></tr>`;
     }).join("\n");
   }
-  function fill(template, data) {
+  // 29.11.2026 17:55 (Baruch): the printed sheet stays a blank form. With blank:true every figure, the talk box and
+  // the money rows print as empty lines; only the opening details and the market research stay. What was entered at
+  // the meeting is shown in the card under «סיכום פגישה מתאריך …» (js/meetingSummaryBox.js), never on the print.
+  function blankData(data) {
+    return {
+      ...data,
+      facts: (data.facts || []).map(f => ({ label: f.label, value: "" })),
+      essence: { dates: [], discussed: [], terms: [] },
+      worksheet: (data.worksheet || []).map(w => ({ label: w.label, values: [] }))
+    };
+  }
+  function fill(template, input) {
+    const data = input && input.blank ? blankData(input) : input;
     const o = data.opening || {};
     const repl = {
       TEMPLATE_VERSION,
@@ -563,7 +575,9 @@
       FACTS_HTML: factsHtml(data.facts || []),
       ESSENCE_HTML: essenceHtml(data.essence || { dates: [], discussed: [], terms: [] }),
       MARKET_HTML: marketHtml(data.market || { lines: [], reviews: [], links: [] }),
-      WORKSHEET_HTML: worksheetHtml(data.worksheet || [])
+      WORKSHEET_HTML: worksheetHtml(data.worksheet || []),
+      FOOT_1: data.blank ? "דף ריק למילוי בפגישה." : "לא הומצא נתון. מה שלא נמסר נשאר ריק למילוי.",
+      FOOT_2: data.blank ? "למילוי ביד בפגישה." : "מה שידוע מהשיחות כבר כתוב. השאר למילוי ביד."
     };
     let out = String(template || "");
     Object.keys(repl).forEach(key => { out = out.split("{{" + key + "}}").join(repl[key]); });
@@ -631,7 +645,7 @@
     tab.addEventListener ? tab.addEventListener("load", start) : setTimeout(start, 400);
   }
   async function openSheet(data) {
-    printHtml(renderHtml(await templateText(), { ...data, logo_src: logoUrl() }));
+    printHtml(renderHtml(await templateText(), { ...data, blank: true, logo_src: logoUrl() }));
   }
   async function openFromBusiness(business) {
     if (!business || !business.id) return;
@@ -673,7 +687,7 @@
   }
 
   const api = {
-    TEMPLATE_VERSION, fill, buildMeetingSheet, renderHtml, findLinkedBusiness, openFromBusiness, openFromSeller,
+    TEMPLATE_VERSION, fill, blankData, buildMeetingSheet, renderHtml, findLinkedBusiness, openFromBusiness, openFromSeller,
     _internal: { splitSentences, clipAtBoundary, unitsFrom, stripTranscript, phoneLabel }
   };
   root.BSDMeetingSheet = api;

@@ -191,10 +191,10 @@ test("the print buttons stay on the business card and the seller card, cache-bus
   const businesses = readFileSync("businesses.html", "utf8");
   const leads = readFileSync("leads.html", "utf8");
   const version = JSON.parse(readFileSync("version.json", "utf8")).version;
-  assert.equal(sheet.TEMPLATE_VERSION, "202611291630");
+  assert.equal(sheet.TEMPLATE_VERSION, "202611291815");
   assert.ok(version >= sheet.TEMPLATE_VERSION);
-  assert.match(businesses, /meetingPrepSheet\.js\?v=202611291630/);
-  assert.match(leads, /meetingPrepSheet\.js\?v=202611291630/);
+  assert.match(businesses, /meetingPrepSheet\.js\?v=202611291815/);
+  assert.match(leads, /meetingPrepSheet\.js\?v=202611291815/);
   assert.match(businesses, /דף הכנה לפגישה \(הדפסה\)/);
   assert.match(leads, /דף הכנה לפגישה \(הדפסה\)/);
   assert.match(businesses, /BSDMeetingPrep\.open/);
@@ -203,4 +203,24 @@ test("the print buttons stay on the business card and the seller card, cache-bus
   const code = readFileSync("js/meetingPrepSheet.js", "utf8");
   assert.match(code, /document\.fonts\.ready/);
   assert.equal(/\.(update|insert|upsert|delete)\(/.test(code), false, "the sheet is read-only");
+});
+
+test("the printed sheet is a blank form: nothing entered for the card or at the meeting is printed (Baruch 29.11 17:55)", () => {
+  const data = sheet.buildMeetingSheet({ business: kiosk, meetings: [], calls, now: NOW });
+  const html = sheet.renderHtml(template, { ...data, blank: true });
+  const { body, page1, page2 } = pages(html);
+  assert.equal(html.includes("{{"), false);
+  // opening details stay, once
+  assert.equal((body.match(/המקום של ניר/g) || []).length, 1);
+  assert.match(page1, /053-2745887/);
+  // no figure, term or money row value
+  ["כ-20 מ״ר", "11 שנים", "3 עובדים", "8:00 עד חצות", "500,000", "3,000", "35,000", "4,500", "800 ₪", "100,000", "רישיון עסק.", "סיבת המכירה", "26.11.2026"]
+    .forEach(value => assert.equal(body.includes(value), false, value));
+  assert.equal((page2.match(/<div class="known">/g) || []).length, 0);
+  assert.equal((page2.match(/<div class="wl"><\/div>/g) || []).length, 18);
+  assert.match(page1, /נתונים שמסר הבעלים/);
+  assert.match(page1, /מהות השיחה/);
+  assert.match(page1, /דף ריק למילוי בפגישה/);
+  // the card buttons always print blank
+  assert.match(readFileSync("js/meetingPrepSheet.js", "utf8"), /blank: true, logo_src: logoUrl\(\)/);
 });
