@@ -13,7 +13,7 @@ assert.ok(start > 0 && end > start);
 const api = new Function(escLine + '\n' + html.slice(start, end) + '; return { DISTRIBUTION_CHANNELS, distributionChannelCheckbox, distributionChannelError };')();
 
 test('five plain checkboxes, all clickable, Hebrew labels', () => {
-  assert.deepEqual(api.DISTRIBUTION_CHANNELS.map(c => c.label), ['פייסבוק', 'אינסטגרם', 'דיוור במייל', 'לקוחות VIP', 'וואטסאפ']);
+  assert.deepEqual(api.DISTRIBUTION_CHANNELS.map(c => c.label), ['פייסבוק', 'אינסטגרם', 'דיוור במייל (לבעל העסק)', 'לקוחות VIP', 'וואטסאפ']);
   for (const c of api.DISTRIBUTION_CHANNELS) {
     const off = api.distributionChannelCheckbox(c, null);
     assert.match(off, new RegExp(`<input type="checkbox" data-channel="${c.key}" >`));
