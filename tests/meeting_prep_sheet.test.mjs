@@ -6,152 +6,201 @@ import { readFileSync } from "node:fs";
 const require = createRequire(import.meta.url);
 const sheet = require("../js/meetingPrepSheet.js");
 const template = readFileSync("meeting-prep-sheet.template.html", "utf8");
+const NOW = new Date("2026-11-29T13:30:00Z");
 
-test("a sample card renders both pages, with לבירור for fields that have no column", () => {
-  const data = sheet.buildMeetingSheet({
-    business: {
-      id: "biz-1",
-      owner_name: "אלי כהן",
-      owner_phone: "052-3950967",
-      owner_email: "eli.c.nadlan@gmail.com",
-      business_number: "BSD-B-2611-1118",
-      address: "הסבוראים 7",
-      city: "תל אביב",
-      field: "מספרה וקוסמטיקה",
-      years_active: 20,
-      annual_revenue: 500000,
-      agreement_status: "אין הסכם",
-      sale_reason: "רילוקיישן",
-      public_listing_active: false,
-      listing_status: "active",
-      short_description: "מספרה משפחתית ברמת אביב הירוקה.",
-      notes: "11.11 — נקבעה פגישה."
-    },
-    lead: { type: "seller", client_number: "BSD-SEL-20261110-002", full_name: "אלי כהן" },
-    meetings: [],
-    now: new Date("2026-11-15T06:00:00Z")
-  });
+// A kiosk card shaped like the real 29.11 one (summary + notes with a pasted transcript and an open-questions list).
+const kiosk = {
+  id: "biz-kiosk",
+  business_number: "BSD-B-2611-1127",
+  internal_code: "BSD-BUS-20261129-001",
+  internal_name: "המקום של ניר",
+  owner_name: "ניר נחום",
+  owner_phone: "0532745887",
+  address: "ז׳בוטינסקי 63, פינת ביאליק, רמת גן",
+  city: "רמת גן",
+  field: "קיוסק / חנות נוחות",
+  subcategory: "קיוסק וחנות נוחות עם לוטו",
+  asking_price: 500000,
+  annual_revenue: 8000000,
+  employees_count: 3,
+  years_active: 11,
+  agreement_status: "אין הסכם",
+  sale_reason: "למכירה מהירה. הבעלים רוצה להתמקד ברשת חנויות לבעלי חיים.",
+  short_description: "קיוסק וחנות נוחות של כ-20 מ״ר. העסק פועל 11 שנים, עם 3 עובדים ובנוסף הבעלים.",
+  internal_business_summary: [
+    "תקציר מנהלים – המקום של ניר, רמת גן",
+    "",
+    "העסק",
+    "קיוסק וחנות נוחות של כ-20 מ״ר בז׳בוטינסקי פינת ביאליק, רמת גן. המיקום מצוין, עם תנועת הולכי רגל ערה מאוד לאורך כל היום.",
+    "",
+    "תפעול",
+    "בעסק עובדים 3 עובדים, ובנוסף הבעלים עובד בו. שעות הפעילות הן 8:00 עד חצות. בימי שישי פתוח עד כניסת שבת, והעסק נפתח שוב במוצאי שבת. נמכרים בו מוצרי קיוסק מכל הסוגים, ממתקים, קפה, סיגריות ולוטו. לעסק יש רישיון עסק.",
+    "",
+    "הכנסות שנתיות",
+    "לוטו: רווח של 300 עד 350 אלף ₪ בשנה ברווח של 5%, כלומר מחזור לוטו של כ-6 עד 7 מיליון ₪.",
+    "שאר המוצרים: מחזור של 2 עד 2.5 מיליון ₪ בשנה.",
+    "מחזור שנתי כולל: כ-8 עד 9.5 מיליון ₪.",
+    "",
+    "הוצאות",
+    "שכירות: 4,500 ₪ ועוד מע״מ בחודש, 54,000 ₪ ועוד מע״מ בשנה.",
+    "ארנונה: 800 ₪ בחודש, 9,600 ₪ בשנה.",
+    "משכורות כולל הבעלים: 35,000 ₪ בחודש, 420,000 ₪ בשנה.",
+    "",
+    "סיכום חודשי ושנתי",
+    "מחזור: כ-670 עד 790 אלף ₪ בחודש, כ-8 עד 9.5 מיליון ₪ בשנה.",
+    "רווח מלוטו ומסיגריות: כ-30 עד 37 אלף ₪ בחודש, כ-360 עד 440 אלף ₪ בשנה.",
+    "",
+    "מחיר מבוקש",
+    "500,000 ₪, כולל המלאי. שווי המלאי מוערך בכ-100,000 ₪."
+  ].join("\n"),
+  notes: [
+    "26.11.2026: שוחחנו בטלפון, דובר על 3,000 ₪ + מע״מ ועמלה, תואמה פגישה ליום ראשון.",
+    "",
+    "מה שסוכם איתנו: 3,000 ₪ + מע״מ, בקיזוז מהעמלה. בשיחה נאמר ששיעור העמלה הוא 5% מהמכירה, עם מינימום של 35,000 ₪.",
+    "",
+    "מה לברר",
+    "• שכירות וחוזה: בשיחה נמסר שהנכסים שכורים, מול בעלים נוחים, בחוזים ארוכים ובלי עלייה כל שנה. צריך לדייק סכום.",
+    "• מספר חברה (ח.פ.).",
+    "",
+    "שם העסק נרשם על סמך רישום ציבורי (ראו שדה pre_research).",
+    "",
+    "תמלול שיחה 26.11",
+    "ניר: יש לי מחזור של 99 מיליון ₪ ושכירות של 777 ₪.",
+    "ברוך: אנחנו גובים 3,000 ₪ לכל עסק.",
+    "──────────",
+    "",
+    "מחירי שוק להשוואה",
+    "אלה מחירים מבוקשים במודעות, לא עסקאות שנסגרו:",
+    "• קיוסק עם לוטו בראשון לציון: 790 אלף ₪, על רווח של 250 אלף ₪ (בערך פי 3.2).",
+    "• קיוסק עם לוטו בהרצליה: 280 אלף ₪ + מע״מ.",
+    "• מקורות: דפי זהב https://www.d.co.il/80290012/25140/ ; Freepost https://www.freepost.co.il/listings/hamqom-shl-nyr"
+  ].join("\n")
+};
+const calls = [{ id: "c1", started_at: "2026-11-26T08:42:10+00:00", ai_gist: null, ai_body: null }];
+
+function pages(html) {
+  const body = html.slice(html.indexOf("<body>"));
+  const p2 = body.indexOf('<div class="page p2">');
+  return { body, page1: body.slice(0, p2), page2: body.slice(p2) };
+}
+
+test("kiosk card: page 1 opens with the details once, then the owner's figures, the talk and market research", () => {
+  const data = sheet.buildMeetingSheet({ business: kiosk, meetings: [], calls, now: NOW });
   const html = sheet.renderHtml(template, data);
+  const { body, page1, page2 } = pages(html);
   assert.equal(html.includes("{{"), false);
   assert.equal((html.match(/<div class="page"/g) || []).length, 1);
   assert.equal((html.match(/<div class="page p2"/g) || []).length, 1);
-  assert.match(html, /משביחים עסקים, מחברים הזדמנויות, מובילים עסקאות/);
-  assert.match(html, /font-size:14\.25pt/);
-  assert.match(html, /font-size:16pt/);
-  assert.equal((html.match(/<div class="q">/g) || []).length, 7);
-  assert.equal((html.match(/<div class="ln"><\/div>/g) || []).length, 7);
-  assert.match(html, /052-3950967/);
-  assert.match(html, /נתונים שנמסרו בשיחה/);
-  assert.match(html, /כמה מילים על העסק/);
-  assert.match(html, /נוכחות ברשת/);
-  assert.match(html, /חקר שוק קצר/);
-  assert.match(html, /מספרה משפחתית ברמת אביב הירוקה/);
-  assert.match(html, /11\.11 — נקבעה פגישה/);
-  assert.match(html, /לבירור:[\s\S]{0,200}עמלה/);
-  assert.match(html, /חוזה שכירות/);
-  assert.match(html, /פתיחת תיק[\s\S]{0,80}לבירור/);
-  assert.match(html, /מטרת הפגישה:[\s\S]{0,80}רילוקיישן/);
-  assert.match(html, /נוכחות ברשת[\s\S]{0,280}לבירור/);
-  assert.match(html, /חקר שוק קצר[\s\S]{0,280}לבירור/);
-  assert.equal(html.includes('class="src"'), false);
-  assert.equal(data.facts.find(item => item.label === "מחיר מבוקש").unknown, true);
+  assert.equal((body.match(/משביחים עסקים, מחברים הזדמנויות, מובילים עסקאות/g) || []).length, 2);
+  // opening details printed exactly once in the whole document
+  assert.equal((body.match(/המקום של ניר/g) || []).length, 1);
+  assert.equal((body.match(/ניר נחום/g) || []).length, 1);
+  assert.equal((body.match(/053-2745887/g) || []).length, 1);
+  assert.equal((body.match(/ז׳בוטינסקי 63, פינת ביאליק, רמת גן/g) || []).length, 1);
+  assert.equal(page2.includes("ניר נחום") || page2.includes("053-2745887"), false);
+  // no codes, ids or field names anywhere in the printed body
+  assert.equal(/BSD-[A-Z]/.test(body), false);
+  assert.equal(/pre_research|internal_|_id\b|biz-kiosk/.test(body), false);
+  // the owner's figures
+  assert.match(page1, /נתונים שמסר הבעלים/);
+  assert.match(page1, /כ-20 מ״ר/);
+  assert.match(page1, /11 שנים/);
+  assert.match(page1, /3 עובדים, ובנוסף הבעלים/);
+  assert.match(page1, /8:00 עד חצות/);
+  assert.match(page1, /נכנסת|כניסת שבת/);
+  assert.match(page1, /ממתקים, קפה, סיגריות ולוטו/);
+  assert.match(page1, /500,000 ₪, כולל מלאי/);
+  assert.match(page1, /המיקום מצוין/);
+  // the talk: date, terms, reason
+  assert.match(page1, /מהות השיחה/);
+  assert.match(page1, /שיחת טלפון 26\.11\.2026/);
+  assert.match(page1, /3,000 ₪ \+ מע״מ, בקיזוז מהעמלה/);
+  assert.match(page1, /5% מהמכירה, עם מינימום של 35,000 ₪/);
+  assert.match(page1, /מצב ההסכם: אין הסכם/);
+  assert.match(page1, /סיבת המכירה: למכירה מהירה/);
+  // market research with links shown by site name
+  assert.match(page1, /חקר שוק קצר/);
+  assert.match(page1, /790 אלף ₪/);
+  assert.match(page1, /280 אלף ₪/);
+  assert.match(page1, /<a href="https:\/\/www\.d\.co\.il\/80290012\/25140\/">דפי זהב \(d\.co\.il\)<\/a>/);
+  assert.match(page1, /ביקורות:/);
+  // transcript lines and open questions never become facts
+  assert.equal(body.includes("99 מיליון"), false);
+  assert.equal(body.includes("777"), false);
+  assert.equal(body.includes("צריך לדייק"), false);
+  assert.match(template, /font-size:14pt/);
 });
 
-function cutIsAtBoundary(source, shown) {
-  if (!shown || !shown.includes("…")) return true;
-  const head = shown.slice(0, shown.indexOf("…")).trimEnd();
-  const normalized = String(source).replace(/\s+/g, " ");
-  if (!normalized.startsWith(head)) return false;
-  const next = normalized.charAt(head.length);
-  return next === "" || /\s/.test(next) || /[.!?]/.test(head.slice(-1));
-}
+test("kiosk card: page 2 fills the known money rows and leaves the rest as lines to write on", () => {
+  const data = sheet.buildMeetingSheet({ business: kiosk, meetings: [], calls, now: NOW });
+  const rows = Object.fromEntries(data.worksheet.map(row => [row.label, row.values]));
+  assert.deepEqual(Object.keys(rows), ["רווח", "מחזור שנתי / חודשי", "מקורות הכנסה", "חוזה שכירות ולכמה זמן", "שכירות", "ארנונה", "הוצאות נוספות", "מלאי ועלותו", "תנאי רישיון עסק"]);
+  assert.match(rows["רווח"].join(" "), /30 עד 37 אלף ₪ בחודש/);
+  assert.match(rows["מחזור שנתי / חודשי"][0], /670 עד 790 אלף ₪ בחודש, כ-8 עד 9\.5 מיליון ₪ בשנה/);
+  assert.equal(rows["מקורות הכנסה"].length, 2);
+  assert.match(rows["מקורות הכנסה"][0], /^לוטו: /);
+  assert.match(rows["חוזה שכירות ולכמה זמן"][0], /בחוזים ארוכים/);
+  assert.equal(rows["שכירות"][0], "4,500 ₪ ועוד מע״מ בחודש, 54,000 ₪ ועוד מע״מ בשנה.");
+  assert.equal(rows["ארנונה"][0], "800 ₪ בחודש, 9,600 ₪ בשנה.");
+  assert.match(rows["הוצאות נוספות"][0], /^משכורות כולל הבעלים: 35,000 ₪/);
+  assert.match(rows["מלאי ועלותו"][0], /100,000 ₪/);
+  assert.equal(rows["תנאי רישיון עסק"][0], "לעסק יש רישיון עסק.");
+  const { page2 } = pages(sheet.renderHtml(template, data));
+  assert.match(page2, /נתונים כספיים/);
+  assert.match(page2, /הערות נוספות/);
+  assert.equal((page2.match(/<tr>/g) || []).length, 9);
+});
 
-test("a card like 1104 prints price, employees and company number without cutting a word", () => {
-  const longWord = "מספרהמשפחתיתברמתאביבהירוקהעםלקוחותקבועיםוקוסמטיקה";
-  const description = "מספרה משפחתית ברמת אביב. " + longWord + " המשך שלא ייכנס באמצע מילה. " + "מילה ".repeat(80);
-  const research = "מכפיל 1.5 עד 2.5, ראו https://example.com/report. מודעה של 300,000 ₪. תחרות בטאגור. סיכון לקוחות נאמנים.";
-  const business = {
-    id: "biz-1104",
-    business_number: "BSD-B-2610-1104",
-    owner_name: "בעל העסק",
-    asking_price: 4000000,
-    employees_count: 10,
-    id_number: "516000110",
-    sale_reason: "רילוקיישן",
-    short_description: description,
-    pre_research: research,
-    agreement_status: "אין הסכם",
-    notes: "שיחה קצרה עם ברוך."
-  };
+test("a thin card prints every row with blank lines and invents nothing", () => {
   const data = sheet.buildMeetingSheet({
-    business,
-    meetings: [{ meeting_date: "2026-11-20", start_time: "10:00", meeting_type: "פגישת היכרות", notes: "לאשר נתונים", deleted_at: null }],
-    now: new Date("2026-11-15T06:00:00Z")
+    business: { id: "x", internal_name: "מספרת דוגמה", owner_name: "דנה לוי", owner_phone: "052-1234567", field: "מספרה", city: "חולון" },
+    meetings: [{ meeting_date: "2026-12-02", start_time: "10:00:00" }],
+    now: NOW
   });
   const html = sheet.renderHtml(template, data);
   assert.equal(html.includes("{{"), false);
-  assert.match(html, /4,000,000 ₪/);
-  assert.match(html, />10</);
-  assert.match(html, /516000110/);
-  assert.match(html, /סיבת מכירה: רילוקיישן/);
-  assert.equal(cutIsAtBoundary(description, data.business_blurb.split("\n").slice(1).join("\n")), true);
-  assert.equal(data.business_blurb.includes(longWord + "ה"), false);
-  data.market_research.forEach(line => assert.equal(cutIsAtBoundary(research, line.replace(/…$/, "")), true));
-  assert.ok(data.market_research.length >= 3 && data.market_research.length <= 6);
-  assert.match(html, /<bdi dir="ltr">https:\/\/example.com\/report<\/bdi>/);
-  assert.equal(html.includes('class="src"'), true);
-  assert.equal(data.purpose, "פגישת היכרות");
-  const quiet = sheet.buildMeetingSheet({ business: { id: "x", owner_name: "א", sale_reason: "פרישה" }, meetings: [], now: new Date("2026-11-15T06:00:00Z") });
-  const quietHtml = sheet.renderHtml(template, quiet);
-  assert.equal(quietHtml.includes('class="src"'), false);
-  assert.equal(quiet.purpose, "פרישה");
-  const lead = { id: "lead-1104", type: "seller", full_name: "בעל העסק", phone: "052-0000000" };
-  const linked = sheet.findLinkedBusiness(lead, [{ id: "other" }, { id: "biz-1104", seller_id: "lead-1104", ...business }]);
-  const sellerSheet = sheet.buildMeetingSheet({ business: linked, lead, meetings: [], now: new Date("2026-11-15T06:00:00Z") });
-  assert.equal(sellerSheet.business_code, "BSD-B-2610-1104");
-  assert.match(sheet.renderHtml(template, sellerSheet), /4,000,000 ₪/);
-  assert.match(readFileSync("js/meetingPrepSheet.js", "utf8"), /document\.fonts\.ready/);
-  assert.match(readFileSync("js/meetingPrepSheet.js", "utf8"), /seller_id/);
+  assert.ok(data.worksheet.every(row => row.values.length === 0));
+  assert.equal((pages(html).page2.match(/<div class="wl"><\/div>/g) || []).length, 18);
+  assert.match(html, /2\.12\.2026 · 10:00/);
+  assert.match(html, /עוד לא נעשה חקר שוק/);
+  assert.ok(data.missing.includes("שטח") && data.missing.includes("שכירות"));
+  assert.equal(/₪/.test(pages(html).body.replace(/<style[\s\S]*?<\/style>/, "")), false);
 });
 
-test("1104 research keeps the company number with ח.פ. and still shows turnover and debt", () => {
-  const research = [
-    "ח.פ. 511863706. מחזור שנתי של כ-4 מיליון ₪.",
-    "חוב של כ-1 מיליון ₪. פירוט מלא בהערות השיחה.",
-    "ע.מ. פעיל. רח. הרצל 1. מס. רישיון 12.",
-    "א. לא נשבר. משפט נוסף אחרי האות.",
-    "משפט שנשאר בגבול.",
-    "משפט שנזרק מהרשימה."
-  ].join("\n");
-  const data = sheet.buildMeetingSheet({
-    business: { id: "biz-1104", owner_name: "בעל העסק", pre_research: research },
-    meetings: [],
-    now: new Date("2026-11-15T06:00:00Z")
-  });
-  const bullets = data.market_research;
-  assert.ok(bullets.length <= 6);
-  const company = bullets.find(line => line.includes("ח.פ. 511863706"));
-  assert.ok(company);
-  assert.equal(company.includes("511863706"), true);
-  assert.equal(bullets.some(line => line === "ח.פ" || line.startsWith("511863706")), false);
-  assert.equal(bullets.join("\n").includes("מחזור שנתי של כ-4 מיליון"), true);
-  assert.equal(bullets.join("\n").includes("חוב של כ-1 מיליון"), true);
-  assert.equal(bullets.join("\n").includes("פירוט מלא בהערות השיחה"), true);
-  assert.equal(bullets.some(line => line.includes("ע.מ. פעיל")), true);
-  assert.equal(bullets.some(line => line.includes("רח. הרצל")), true);
-  assert.equal(bullets.some(line => line.includes("א. לא נשבר")), true);
-  assert.equal(bullets[bullets.length - 1].endsWith("…"), true);
-  assert.equal(bullets.join("\n").includes("משפט שנזרק מהרשימה"), false);
+test("a seller card with no business card still prints from the lead", () => {
+  const lead = { id: "lead-1", type: "seller", full_name: "אבי כהן", phone: "0501112233", business_name: "פיצה אבי", notes: "10.11.2026: שיחה טלפונית. שכירות: 6,000 ₪ בחודש." };
+  const data = sheet.buildMeetingSheet({ business: null, lead, meetings: [], now: NOW });
+  assert.equal(data.opening.name, "פיצה אבי");
+  assert.equal(data.opening.phone, "050-1112233");
+  assert.equal(data.worksheet.find(row => row.label === "שכירות").values[0], "6,000 ₪ בחודש.");
+  assert.equal(data.essence.dates[0].date, "10.11.2026");
+  const linked = sheet.findLinkedBusiness(lead, [{ id: "other" }, { id: "b", seller_id: "lead-1" }]);
+  assert.equal(linked.id, "b");
 });
 
-test("the print buttons are on the business card and the seller card, and the old form stays", () => {
+test("clipping never cuts a word or a company number", () => {
+  const { clipAtBoundary, splitSentences } = sheet._internal;
+  const long = "חברה בע״מ ח.פ. 511863706 פועלת " + "מילה ".repeat(60);
+  const cut = clipAtBoundary(long, 80);
+  assert.ok(cut.endsWith("…"));
+  assert.ok(long.replace(/\s+/g, " ").startsWith(cut.slice(0, -1)));
+  assert.equal(splitSentences("ח.פ. 511863706. מחזור של 2.5 מיליון ₪. סוף.").length, 3);
+});
+
+test("the print buttons stay on the business card and the seller card, cache-busted with this build", () => {
   const businesses = readFileSync("businesses.html", "utf8");
   const leads = readFileSync("leads.html", "utf8");
-  assert.match(businesses, /meetingPrepSheet\.js\?v=202611151100/);
-  assert.match(leads, /meetingPrepSheet\.js\?v=202611151100/);
+  const version = JSON.parse(readFileSync("version.json", "utf8")).version;
+  assert.equal(sheet.TEMPLATE_VERSION, "202611291630");
+  assert.ok(version >= sheet.TEMPLATE_VERSION);
+  assert.match(businesses, /meetingPrepSheet\.js\?v=202611291630/);
+  assert.match(leads, /meetingPrepSheet\.js\?v=202611291630/);
   assert.match(businesses, /דף הכנה לפגישה \(הדפסה\)/);
   assert.match(leads, /דף הכנה לפגישה \(הדפסה\)/);
   assert.match(businesses, /BSDMeetingPrep\.open/);
   assert.match(businesses, /openFromBusiness/);
   assert.match(leads, /openFromSeller/);
+  const code = readFileSync("js/meetingPrepSheet.js", "utf8");
+  assert.match(code, /document\.fonts\.ready/);
+  assert.equal(/\.(update|insert|upsert|delete)\(/.test(code), false, "the sheet is read-only");
 });
