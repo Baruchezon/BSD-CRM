@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202611271230';
+    var PAGE_BUILD = '202611290920';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -1871,7 +1871,7 @@ function bsdTabifyBizForm(biz){
       {id:'owner',     label:'בעלים ויצירת קשר',          match:t=>/^פרטי בעל העסק$|WhatsApp/.test(t)},
       {id:'finance',   label:'נתונים עסקיים ופיננסיים',   match:t=>/^נתונים כספיים$/.test(t)},
       {id:'mgmt',      label:'ניהול, סטטוס והסכם',        match:t=>/^ניהול ומעקב$|^מצב מדף$/.test(t)},
-      {id:'notes',     label:'הערות והיסטוריה',           match:t=>/^הערות$/.test(t)},
+      {id:'notes',     label:'הערות והיסטוריה',           match:t=>/^(📝\s*)?הערות(\s|$)/.test(t)},
       {id:'matches',   label:'קונים והתאמות',             match:t=>/קונים פוטנציאליים והתאמות/.test(t)},
       {id:'meetings',  label:'פגישות',                   match:t=>/טופס פגישה ראשונה|הקלטות ותמלולים/.test(t)},
       {id:'summaries', label:'תקצירים אנונימיים',   match:t=>/כרטיס אנונימי|תקציר עסקי פנימי מלא/.test(t)},
@@ -1944,7 +1944,9 @@ function bsdTabifyBizForm(biz){
     function assign(segments, isGrid){
       segments.forEach(seg => {
         const text = segText(seg.header);
-        const def = TAB_DEFS.find(td => td.match(text));
+        // 29.11.2026: שיוך מפורש לפי data-biz-tab על הכותרת (יציב), ורק אחר כך לפי טקסט.
+        const explicitTab = seg.header && seg.header.dataset ? seg.header.dataset.bizTab : '';
+        const def = (explicitTab && TAB_DEFS.find(td => td.id === explicitTab)) || TAB_DEFS.find(td => td.match(text));
         const tabId = def ? def.id : FALLBACK_ID;
         const label = def ? def.label : FALLBACK_LABEL;
         if (!def) console.warn('bsdTabifyBizForm: קטע לא מזוהה שויך ללשונית "נוסף":', text);
@@ -2159,8 +2161,16 @@ function openBizForm(id){
           <input type="text" id="sold_to" value="${esc(biz?.sold_to)}">
         </div>
 
-        <div id="bizLegacyNotesHidden" style="display:none;"><!-- 06.10.2026: «הערות» מוסתר (לא נמחק). הערך נשאר בטופס כדי שהשמירה לא תיגע בו; תוכנו מוצג לקריאה תחת «כל המידע על העסק». -->
-          <textarea id="notes" readonly tabindex="-1" aria-hidden="true">${esc(biz?.notes)}</textarea>
+        <!-- 29.11.2026 (בקשת ברוך «תתקן»): «הערות» חזר להיות גלוי וניתן לעריכה, בלשונית
+             «הערות והיסטוריה». השיוך ללשונית לפי data-biz-tab (לא לפי טקסט הכותרת).
+             נשמר דרך «שמירה» הרגיל רק אם שונה (BIZ_GUARDED_TEXT_FIELDS). -->
+        <div class="section-h" id="bizNotesHeading" data-biz-tab="notes" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span>📝 הערות</span>
+          ${biz ? `<button type="button" class="btn btn-ghost" id="bizNotesThreadBtn" style="padding:3px 10px;font-size:.72rem;text-transform:none;letter-spacing:normal;" onclick="openNotesPanel('businesses','${biz.id}','${esc((biz.internal_name||'רשומה').replace(/'/g,''))}')">💬 ${esc(notesTooltip(biz.id))}</button>` : ''}
+        </div>
+        <div class="field full" id="bizNotesField">
+          <label for="notes" style="font-weight:700;color:#0e1b34;">הערות וסיכומי שיחות (פנימי) <span style="font-weight:400;color:#8a8578;font-size:.75rem;">(לא מתפרסם)</span></label>
+          <textarea id="notes" rows="14" style="width:100%;box-sizing:border-box;min-height:320px;resize:vertical;white-space:pre-wrap;">${esc(biz?.notes)}</textarea>
         </div>
       </div>
 
@@ -5819,9 +5829,8 @@ function initAiEditIndicators(biz){
 function bsdOldTextsFoldHtml(biz){
   if (!biz) return '';
   const parts = [];
-  const notes = bsdNormText(biz.notes).trim();
   const internal = bsdNormText(biz.internal_business_summary).trim();
-  if (notes) parts.push({ label: 'הערות (שדה ישן)', text: notes });
+  // 29.11.2026: «הערות» גלוי שוב בלשונית «הערות והיסטוריה» - לא מכפילים אותו כאן.
   if (internal) parts.push({ label: 'תקציר עסקי פנימי מלא (שדה ישן)', text: internal });
   if (!parts.length) return '';
   return `
@@ -5897,7 +5906,8 @@ function bsdInitPreResearchBox(){
 function bsdCollectOldTextsForMerge(boxText){
   const box = bsdNormText(boxText);
   const out = [];
-  [['notes', 'הערות (שדה ישן)'], ['internal_business_summary', 'תקציר עסקי פנימי מלא (שדה ישן)']].forEach(([id, label]) => {
+  // 29.11.2026: «הערות» הוא שוב שדה גלוי משלו (לשונית «הערות והיסטוריה») - לא מאחדים אותו לתיבה המלאה.
+  [['internal_business_summary', 'תקציר עסקי פנימי מלא (שדה ישן)']].forEach(([id, label]) => {
     const el = document.getElementById(id);
     const t = el ? bsdNormText(el.value).trim() : '';
     if (t && !box.includes(t)) out.push({ label, text: t });
