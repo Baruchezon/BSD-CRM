@@ -3,8 +3,11 @@
 // a boxed «מהות השיחה» (what was said, terms, call date) and short market research with review links.
 // Page 2 = financial worksheet rows (filled from the card when known, blank lines otherwise) + free lines.
 // Everything comes from the card text and fields; nothing is invented. No codes, ids or field names are printed.
+// 29.11.2026 18:11 (Baruch): the printout is prefilled again with every detail already known from the card fields,
+// the card summaries and the seller's call notes; an unknown field stays empty with handwriting lines. Each value
+// keeps the place it came from (data.sources, not printed) so it can be checked.
 (function (root) {
-  const TEMPLATE_VERSION = "202611291830";
+  const TEMPLATE_VERSION = "202611291845";
   const SKIP_SECTION = /לברר|לבירור|לא אומת|לסייג|שאלות|משימות|מה חסר|חסר לנו|פתוחים/;
   const STAFF_SPEAKERS = ["ברוך", "יוסי", "אלדד", "רומן", "דנה", "אדם", "נציג", "מתווך", "סוכן"];
   const META = /קריאה בלבד|לא נשלח|לא נוצר|לא נפתח|נרשם על סמך|שעון ישראל|תועד מ|מפי ברוך|הנתונים נמסרו על ידי|הכרטיס|התמלול|הוקלט/;
@@ -143,13 +146,14 @@
       const labelMatch = /^([^:]{2,30}):\s+(.+)$/.exec(clean);
       const label = labelMatch && !/\d{1,2}\.\d{1,2}\.\d{2,4}/.test(labelMatch[1]) ? labelMatch[1].trim() : "";
       const body = label ? labelMatch[2].trim() : clean;
-      units.push({ section, label, body, line: clean, sentences: splitSentences(body), rank, para });
+      units.push({ section, label, body, line: clean, sentences: splitSentences(body), rank, para, src: "" });
     });
     return units;
   }
   function allowedSentence(unit, sentence) {
     if (TECH.test(sentence) || META.test(sentence)) return false;
     if (/\?/.test(sentence)) return false;
+    if (/לא נמסר|לא ידוע|לא חושב|אין נתון/.test(sentence)) return false;
     if (SKIP_SECTION.test(unit.section) || SKIP_SECTION.test(unit.label)) {
       return /נמסר ש|נאמר ש|לדבריו/.test(sentence) && !/לברר|לבירור|צריך ל|לדייק/.test(sentence);
     }
@@ -161,17 +165,26 @@
     const { biz, lead, meetings, calls } = ctx;
     const ownerFirst = present((biz && biz.owner_name) || (lead && lead.full_name)).split(/\s+/)[0] || "";
     const texts = [];
-    const add = (text, rank) => { if (present(text)) texts.push(...unitsFrom(text, rank, ownerFirst)); };
-    add(biz && biz.internal_business_summary, 1);
-    add(biz && biz.short_description, 2);
-    add(lead && lead.meeting_summary, 3);
-    add(lead && lead.intake_conversation_summary, 3);
-    (meetings || []).slice().reverse().forEach(m => add(m && m.summary_text, 3));
-    (calls || []).forEach(c => { add(c && c.ai_gist, 4); add(c && c.ai_body, 4); });
-    // notes are appended over time: newest paragraphs last, so read them newest-first
-    const notes = present(biz && biz.notes) || present(lead && lead.notes);
-    if (notes) texts.push(...unitsFrom(notes, 5, ownerFirst).sort((a, b) => b.para - a.para));
-    add(biz && biz.pre_research, 6);
+    const tag = (list, src) => list.map(unit => Object.assign(unit, { src }));
+    const add = (text, rank, src) => { if (present(text)) texts.push(...tag(unitsFrom(text, rank, ownerFirst), src)); };
+    add(biz && biz.internal_business_summary, 1, "סיכום המנהלים בכרטיס");
+    add(biz && biz.short_description, 2, "התיאור הקצר בכרטיס");
+    add(lead && lead.meeting_summary, 3, "סיכום הפגישה בכרטיס המוכר");
+    add(lead && lead.intake_conversation_summary, 3, "סיכום שיחת הקליטה");
+    (meetings || []).slice().reverse().forEach(m => add(m && m.summary_text, 3, "פגישה שנשמרה" + (m && m.meeting_date ? " " + dateHe(m.meeting_date) : "")));
+    (calls || []).forEach(c => {
+      const when = c && c.started_at ? " " + dateHe(c.started_at) : "";
+      add(c && c.ai_gist, 4, "סיכום שיחת טלפון" + when);
+      add(c && c.ai_body, 4, "סיכום שיחת טלפון" + when);
+    });
+    // notes are appended over time: newest paragraphs last, so read them newest-first.
+    // The business notes come first; the seller's notes (call summary written before the meeting) are read too,
+    // ranked just below, so a call detail fills a field only when the newer card text does not have it.
+    const bizNotes = present(biz && biz.notes);
+    const leadNotes = present(lead && lead.notes);
+    if (bizNotes) texts.push(...tag(unitsFrom(bizNotes, 5, ownerFirst).sort((a, b) => b.para - a.para), "הערות כרטיס העסק"));
+    if (leadNotes && leadNotes !== bizNotes) texts.push(...tag(unitsFrom(leadNotes, 5.5, ownerFirst).sort((a, b) => b.para - a.para), "הערות כרטיס המוכר (סיכום השיחה)"));
+    add(biz && biz.pre_research, 6, "מחקר מקדים בכרטיס");
     return { units: texts, ownerFirst };
   }
 
@@ -194,17 +207,18 @@
     const shared = na.filter(n => nb.includes(n)).length;
     return shared >= Math.ceil(Math.max(na.length, nb.length) / 2);
   }
+  function keepLabel(rule, label) { return typeof rule.keepLabel === "function" ? rule.keepLabel(label || "") : !!rule.keepLabel; }
   function find(units, rule) {
     const hits = [];
     units.forEach((unit, unitIndex) => {
       const labelHit = rule.label && unit.label && rule.label.test(unit.label) && !(rule.notLabel && rule.notLabel.test(unit.label));
       const sectionHit = rule.section && unit.section && rule.section.test(unit.section);
       if (labelHit || (sectionHit && unit.label && !(rule.notLabel && rule.notLabel.test(unit.label)))) {
-        const text = rule.keepLabel || sectionHit && !labelHit ? unit.label + ": " + unit.body : unit.body;
+        const text = keepLabel(rule, unit.label) || sectionHit && !labelHit ? unit.label + ": " + unit.body : unit.body;
         if (!allowedSentence(unit, unit.body)) return;
         if (rule.digit && !/\d/.test(unit.body)) return;
         if (rule.not && rule.not.test(unit.body)) return;
-        hits.push({ text, score: 10 - unit.rank + (rule.score ? rule.score(unit.body) : 0), order: unitIndex });
+        hits.push({ text, src: unit.src, score: 10 - unit.rank + (rule.score ? rule.score(unit.body) : 0), order: unitIndex });
         return;
       }
       if (!rule.text) return;
@@ -215,12 +229,12 @@
         if (!allowedSentence(unit, sentence)) return;
         let text = sentence;
         const lead = /^([^:]{2,30}):\s+(.+)$/.exec(text);
-        if (lead && rule.label && rule.label.test(lead[1]) && !rule.keepLabel) text = lead[2];
+        if (lead && rule.label && rule.label.test(lead[1]) && !keepLabel(rule, lead[1])) text = lead[2];
         if (rule.follow) {
           const next = unit.sentences[si + 1];
           if (next && rule.follow.test(next) && !(rule.not && rule.not.test(next))) text += " " + next;
         }
-        hits.push({ text, score: 5 - unit.rank + (rule.score ? rule.score(sentence) : 0), order: unitIndex * 100 + si });
+        hits.push({ text, src: unit.src, score: 5 - unit.rank + (rule.score ? rule.score(sentence) : 0), order: unitIndex * 100 + si });
       });
     });
     hits.sort((a, b) => b.score - a.score || a.order - b.order);
@@ -235,8 +249,10 @@
       picked.push(hit);
       seenNumbers.push(nums);
     }
-    return picked.map(p => clipAtBoundary(rule.tidy ? rule.tidy(p.text) : p.text, rule.clip || 150));
+    return picked.map(p => ({ text: clipAtBoundary(rule.tidy ? rule.tidy(p.text) : p.text, rule.clip || 150), src: p.src }));
   }
+
+  function findTexts(units, rule) { return find(units, rule).map(hit => hit.text); }
 
   const P1_RULES = [
     { key: "location", title: "מיקום", label: /^מיקום/, text: /מיקום|הולכי רגל|תנועת|קרבה ל|ליד ה|צמוד ל|פינת/, not: /פגישה|תואמה/, clip: 120,
@@ -252,20 +268,25 @@
     { key: "extras", title: "עוד בעסק", label: /^(מאפיינים|יתרונות)/, text: /Wolt|וולט|משלוחים|מקומות ישיבה|פינת ישיבה|חניה/, clip: 130 }
   ];
   const P2_RULES = [
-    { key: "profit", title: "רווח", label: /^(רווח|הרווח)/, text: /רווח (?:נקי|תפעולי|שנתי|חודשי|לפני|אחרי)|הרווח הנקי/, max: 2, keepLabel: true, clip: 160,
+    // the business's own profit only; a single product line's profit (e.g. «רווח הלוטו») goes to income sources
+    { key: "profit", title: "רווח", label: /^(?:ה?רווח(?: (?:נקי|תפעולי|שנתי|חודשי|לפני\s.+|אחרי\s.+|הנקי|העסק))?)$/, text: /רווח (?:נקי|תפעולי|שנתי|חודשי|לפני|אחרי)|הרווח הנקי/, max: 2, keepLabel: true, clip: 160,
       score: s => (/\d/.test(s) ? 3 : 0) + (/חודש/.test(s) && /שנה/.test(s) ? 1 : 0) },
     { key: "turnover", title: "מחזור שנתי / חודשי", label: /^מחזור/, text: /מחזור (?:שנתי|חודשי|של)|מחזור כולל/, not: /לוטו|סיגריות|שאר המוצרים/, digit: true, clip: 160,
       score: s => (/חודש/.test(s) && /שנה/.test(s) ? 4 : 0) + (/שנתי כולל/.test(s) ? 2 : 0) },
-    { key: "income", title: "מקורות הכנסה", label: /^(לוטו|סיגריות|שאר המוצרים|מכירות|הכנסה|הכנסות מ|שירותים|משלוחים|קפה|אוכל|מזון)/, section: /הכנסות|מקורות הכנסה/,
-      notLabel: /^(מחזור|סך הכול)/, digit: true, max: 4, keepLabel: true, clip: 140 },
+    { key: "income", title: "מקורות הכנסה", label: /^(לוטו|סיגריות|שאר המוצרים|מכירות|הכנסה|הכנסות מ|שירותים|משלוחים|קפה|אוכל|מזון|רווח (?:ה|מ)(?!נקי|תפעולי))/, section: /הכנסות|מקורות הכנסה/,
+      notLabel: /^(מחזור|סך הכול)/, text: /(?:בלי|ללא) (?:ה)?לוטו|^רווח (?:ה|מ)(?!נקי|תפעולי)/, follow: /^מתוך /, digit: true, max: 4, keepLabel: true, clip: 140 },
     { key: "lease", title: "חוזה שכירות ולכמה זמן", label: /^(חוזה|חוזה שכירות)/, text: /חוז(?:ה|ים)|אופציה|שנות שכירות/, not: /הסכם תיווך|הסכם עם|אין הסכם/, clip: 150 },
     { key: "rent", title: "שכירות", label: /^(שכירות|שכר דירה|דמי שכירות)/, text: /שכירות|שכר דירה/, not: /חוזה/, digit: true, clip: 140 },
     { key: "arnona", title: "ארנונה", label: /^ארנונה/, text: /ארנונה/, digit: true, clip: 120 },
-    { key: "expenses", title: "הוצאות נוספות", label: /^(משכורות|שכר עובדים|חשמל|מים|ביטוח|הוצאות|סך הכול|הוצאות קבועות)/, section: /הוצאות/,
-      notLabel: /^(שכירות|ארנונה)/, text: /משכורות|שכר עובדים|חשמל|הוצאות קבועות|הנהלת חשבונות/, digit: true, max: 3, keepLabel: true, clip: 150 },
+    { key: "salaries", title: "משכורות", label: /^(משכורות|שכר עובדים|שכר)(?:\s|$)/, text: /משכורות|שכר עובדים/, digit: true, clip: 150,
+      keepLabel: label => !/^(משכורות|שכר עובדים|שכר)$/.test(label.trim()) },
+    { key: "expenses", title: "הוצאות נוספות", label: /^(חשמל|מים|ביטוח|הוצאות|סך הכול|סה״כ|הוצאות קבועות|הנהלת חשבונות)/, section: /הוצאות/,
+      notLabel: /^(שכירות|ארנונה|משכורות|שכר)/, text: /חשמל|הוצאות קבועות|הנהלת חשבונות|ביטוח/, not: /משכורות|שכר עובדים/, digit: true, max: 3, keepLabel: true, clip: 150 },
     { key: "inventory", title: "מלאי ועלותו", label: /^מלאי/, text: /מלאי/, digit: true, clip: 110,
+      tidy: s => { const m = /מלאי (?:בשווי|של|מוערך)[^.;]*?\d[\d,.]*\s*(?:אלף\s|מיליון\s)?₪/.exec(s); return m ? m[0] : s; },
       score: s => (/שווי המלאי|מלאי (?:של|בשווי|מוערך)/.test(s) ? 3 : 0) },
     { key: "license", title: "תנאי רישיון עסק", label: /^(רישיון|רשיון)/, text: /רישיון עסק|רשיון עסק|רישוי/, clip: 120,
+      tidy: s => { const m = /(?:יש|קיים|עם) רישיון עסק(?: (?:לצמיתות|בתוקף[^,.;]*|ל-?\d[^,.;]*))?/.exec(s); return m ? m[0].replace(/^עם /, "יש ") : s; },
       score: s => (/יש רישיון|רישיון עסק לצמיתות|בתוקף/.test(s) ? 2 : 0) }
   ];
 
@@ -296,13 +317,13 @@
     if (rev) rev.split(/\n+/).forEach(s => { const t = noUrl(s.replace(/^[•\-–*·]\s*/, "")); if (t) reviews.push(t); });
     scanLinks(brief); scanLinks(rev); scanLinks(biz && biz.pre_research); scanLinks(stripTranscript(biz && biz.notes));
     if (!brief) {
-      units.filter(u => u.rank === 6 || u.rank === 5).forEach(u => {
+      units.filter(u => u.rank >= 5).forEach(u => {
         const market = /מחירי שוק|חקר שוק|השוואה|עסקאות דומות|מתחרים/.test(u.section) || /^(חקר שוק|מחירי שוק)/.test(u.label);
         if (!market || /^(מקורות|מקור)$/.test(u.label)) return;
         const text = noUrl(u.label && /^(חקר שוק|מחירי שוק)/.test(u.label) ? u.body : u.line) + (/:$/.test(u.line) ? ":" : "");
         if (text && !TECH.test(text)) lines.push(text);
       });
-      units.filter(u => u.rank === 6 || u.rank === 5).forEach(u => {
+      units.filter(u => u.rank >= 5).forEach(u => {
         if (/פרסם|מודעה/.test(u.line) && /₪/.test(u.line) && !SKIP_SECTION.test(u.section)) {
           const t = noUrl(u.line);
           if (t && !TECH.test(t)) lines.unshift(t);
@@ -344,7 +365,7 @@
       if (!m || !m.meeting_date) return;
       add("פגישה", dateHe(m.meeting_date));
     });
-    const notes = stripTranscript(present(ctx.biz && ctx.biz.notes) || present(ctx.lead && ctx.lead.notes));
+    const notes = stripTranscript([present(ctx.biz && ctx.biz.notes), present(ctx.lead && ctx.lead.notes)].filter(Boolean).join("\n"));
     notes.split(/\n/).forEach(line => {
       const m = /(\d{1,2})\.(\d{1,2})\.(20\d{2})/.exec(line);
       if (!m) return;
@@ -393,7 +414,7 @@
     const out = [];
     const reason = present(ctx.biz && ctx.biz.sale_reason) || present(ctx.lead && ctx.lead.sale_reason);
     if (reason && !TECH.test(reason)) out.push("סיבת המכירה: " + clipAtBoundary(reason, 170));
-    const extra = find(units, {
+    const extra = findTexts(units, {
       text: /רק את|בלבד|בשלב הזה|מעוניין למכור|רוצה למכור|פעימה|גמיש|מכירה מהירה/,
       not: /עמלה|דמי פתיחה|₪ \+ מע״מ/, clip: 150, max: 6
     });
@@ -437,40 +458,59 @@
     const ctx = { biz, lead: seller, meetings: meetings || [], calls: calls || [] };
     const { units } = collectSources(ctx);
     const upcoming = nextMeeting(meetings, now);
-    const name = present(biz && (biz.internal_name || biz.legal_name)) || present(seller && (seller.business_name || seller.company || seller.lead_business_label));
-    const person = present(biz && biz.owner_name) || present(seller && seller.full_name) || [present(seller && seller.first_name), present(seller && seller.last_name)].filter(Boolean).join(" ");
-    const phone = phoneLabel(present(biz && biz.owner_phone) || present(seller && seller.phone));
+    const sources = {};
+    const note = (label, src) => { if (src) sources[label] = src; };
+    const pickField = pairs => { for (const [value, src] of pairs) if (present(value)) return { value: present(value), src }; return { value: "", src: "" }; };
+    const nameHit = pickField([
+      [biz && biz.internal_name, "כרטיס העסק: שם העסק"], [biz && biz.legal_name, "כרטיס העסק: שם רשום"],
+      [seller && seller.business_name, "כרטיס המוכר: שם העסק"], [seller && seller.company, "כרטיס המוכר: חברה"],
+      [seller && seller.lead_business_label, "כרטיס המוכר: תווית העסק"]]);
+    const personHit = pickField([
+      [biz && biz.owner_name, "כרטיס העסק: שם הבעלים"], [seller && seller.full_name, "כרטיס המוכר: שם מלא"],
+      [[present(seller && seller.first_name), present(seller && seller.last_name)].filter(Boolean).join(" "), "כרטיס המוכר: שם"]]);
+    const phoneHit = pickField([[biz && biz.owner_phone, "כרטיס העסק: טלפון הבעלים"], [seller && seller.phone, "כרטיס המוכר: טלפון"]]);
+    const name = nameHit.value;
+    const person = personHit.value;
+    const phone = phoneLabel(phoneHit.value);
     const address = addressOf(biz, seller);
+    note("שם העסק", nameHit.src); note("איש קשר", personHit.src); note("טלפון", phoneHit.src);
+    note("כתובת", address ? (present(biz && (biz.address || biz.city)) ? "כרטיס העסק: כתובת ועיר" : "כרטיס המוכר: כתובת") : "");
 
-    const one = rule => find(units, rule)[0] || "";
     const facts = [];
-    const sector = present(biz && (biz.subcategory || biz.field)) || present(seller && seller.business_field);
-    facts.push({ label: "תחום", value: sector });
+    const fact = (label, value, src) => { facts.push({ label, value: present(value) }); if (present(value)) note(label, src); };
     const byKey = {};
-    P1_RULES.forEach(rule => { byKey[rule.key] = one(rule); });
-    facts.push({ label: "מיקום", value: byKey.location });
-    facts.push({ label: "שטח", value: byKey.area });
-    const years = biz && biz.years_active != null && biz.years_active !== "" ? `${biz.years_active} שנים` : "";
-    facts.push({ label: "ותק", value: years });
-    const emp = byKey.employees || (biz && biz.employees_count != null && biz.employees_count !== "" ? String(biz.employees_count) : "");
-    facts.push({ label: "עובדים", value: emp });
-    facts.push({ label: "שעות פעילות", value: byKey.hours });
-    facts.push({ label: "מוצרים", value: byKey.products });
+    P1_RULES.forEach(rule => { byKey[rule.key] = find(units, rule)[0] || { text: "", src: "" }; });
+    const sectorField = present(biz && biz.subcategory) ? "תת־קטגוריה" : "תחום";
+    const sector = present(biz && (biz.subcategory || biz.field)) || present(seller && seller.business_field);
+    fact("תחום", sector, sector ? (biz && (biz.subcategory || biz.field) ? "כרטיס העסק: " + sectorField : "כרטיס המוכר: תחום") : "");
+    fact("מיקום", byKey.location.text, byKey.location.src);
+    fact("שטח", byKey.area.text, byKey.area.src);
+    const yearsField = biz && biz.years_active != null && biz.years_active !== "" ? `${biz.years_active} שנים` : "";
+    fact("ותק", yearsField, "כרטיס העסק: שנות פעילות");
+    if (byKey.employees.text) fact("עובדים", byKey.employees.text, byKey.employees.src);
+    else fact("עובדים", biz && biz.employees_count != null && biz.employees_count !== "" ? String(biz.employees_count) : "", "כרטיס העסק: מספר עובדים");
+    fact("שעות פעילות", byKey.hours.text, byKey.hours.src);
+    fact("מוצרים", byKey.products.text, byKey.products.src);
+    const priceSrc = biz && biz.asking_price ? "כרטיס העסק: מחיר מבוקש" : "כרטיס המוכר: מחיר מבוקש";
     const price = money((biz && biz.asking_price) || (seller && seller.asking_price));
-    const priceIncludesStock = units.some(u => /מחיר/.test(u.section + " " + u.label + " " + u.line) && /כולל (?:את )?(?:ה)?מלאי/.test(u.line));
-    facts.push({ label: "מחיר מבוקש", value: price ? price + (priceIncludesStock ? ", כולל מלאי" : "") : "" });
+    const stockUnit = units.find(u => /מחיר/.test(u.section + " " + u.label + " " + u.line) && /כולל (?:את )?(?:ה)?מלאי/.test(u.line) && u.rank < 5.5);
+    fact("מחיר מבוקש", price ? price + (stockUnit ? ", כולל מלאי" : "") : "", priceSrc + (stockUnit ? "; «כולל מלאי»: " + stockUnit.src : ""));
     const market = marketFrom(biz, units);
     const overlap = (a, b) => { const x = words(a); const y = words(b); let c = 0; x.forEach(w => { if (y.has(w)) c++; }); return x.size && c / x.size >= 0.6; };
-    if (byKey.extras && !market.lines.some(line => overlap(byKey.extras, line))) facts.push({ label: "עוד בעסק", value: byKey.extras });
+    if (byKey.extras.text && !market.lines.some(line => overlap(byKey.extras.text, line))) fact("עוד בעסק", byKey.extras.text, byKey.extras.src);
 
     const worksheet = P2_RULES.map(rule => {
-      let values = find(units, rule);
-      if (rule.key === "turnover" && !values.length && biz && biz.annual_revenue) values = [money(biz.annual_revenue) + " בשנה"];
+      let hits = find(units, rule);
+      if (rule.key === "turnover" && !hits.length && biz && biz.annual_revenue) hits = [{ text: money(biz.annual_revenue) + " בשנה", src: "כרטיס העסק: מחזור שנתי" }];
       if (rule.key === "profit" && biz) {
-        const known = [biz.net_profit ? "רווח נקי: " + money(biz.net_profit) : "", biz.operating_profit ? "רווח תפעולי: " + money(biz.operating_profit) : ""].filter(Boolean);
-        if (known.length) values = known.concat(values).slice(0, 2);
+        const known = [
+          biz.net_profit ? { text: "רווח נקי: " + money(biz.net_profit), src: "כרטיס העסק: רווח נקי" } : null,
+          biz.operating_profit ? { text: "רווח תפעולי: " + money(biz.operating_profit), src: "כרטיס העסק: רווח תפעולי" } : null
+        ].filter(Boolean);
+        if (known.length) hits = known.concat(hits).slice(0, 2);
       }
-      return { label: rule.title, values };
+      if (hits.length) sources[rule.title] = hits.map(h => h.src).filter((v, i, all) => v && all.indexOf(v) === i).join("; ");
+      return { label: rule.title, values: hits.map(h => h.text) };
     });
 
     const dates = contactDates(ctx, units);
@@ -487,7 +527,8 @@
       essence: { dates, discussed: discussedFrom(ctx, units), terms: termsFrom(biz, units) },
       market,
       worksheet,
-      missing: facts.filter(f => !f.value).map(f => f.label).concat(worksheet.filter(w => !w.values.length).map(w => w.label))
+      missing: facts.filter(f => !f.value).map(f => f.label).concat(worksheet.filter(w => !w.values.length).map(w => w.label)),
+      sources
     };
   }
 
@@ -518,6 +559,8 @@
     parts.push(`<div class="erow"><b>תאריך השיחה:</b> ${dates}</div>`);
     parts.push(`<div class="erow"><b>מה דובר:</b>${essence.discussed.length ? `<ul>${listHtml(essence.discussed, "trim")}</ul>` : " " + blankLine()}</div>`);
     parts.push(`<div class="erow"><b>התנאים:</b>${essence.terms.length ? `<ul>${listHtml(essence.terms)}</ul>` : " " + blankLine()}</div>`);
+    // what is already known from the calls is printed short; the meeting itself is written by hand below it
+    parts.push(`<div class="erow"><b>בפגישה:</b> ${blankLine()}</div><div class="erow">${blankLine()}</div>`);
     return parts.join("\n");
   }
   function marketHtml(market) {
@@ -548,9 +591,8 @@
       return `<tr><th>${esc(row.label)}</th><td>${body}</td></tr>`;
     }).join("\n");
   }
-  // 29.11.2026 17:55 (Baruch): the printed sheet stays a blank form. With blank:true every figure, the talk box and
-  // the money rows print as empty lines; only the opening details and the market research stay. What was entered at
-  // the meeting is shown in the card under «סיכום פגישה מתאריך …» (js/meetingSummaryBox.js), never on the print.
+  // blank:true (17:55 build) prints every figure, the talk box and the money rows as empty lines. Since 18:11 the card
+  // buttons print the prefilled sheet; blank:true stays available for an empty copy.
   function blankData(data) {
     return {
       ...data,
@@ -645,7 +687,7 @@
     tab.addEventListener ? tab.addEventListener("load", start) : setTimeout(start, 400);
   }
   async function openSheet(data) {
-    printHtml(renderHtml(await templateText(), { ...data, blank: true, logo_src: logoUrl() }));
+    printHtml(renderHtml(await templateText(), { ...data, logo_src: logoUrl() }));
   }
   async function openFromBusiness(business) {
     if (!business || !business.id) return;
