@@ -11,7 +11,7 @@ const section = (start, end) => {
   return html.slice(from, to);
 };
 
-function setup({ approved = true, imagePath = 'approved-photo.png', publishFailsOnce = false } = {}){
+function setup({ websiteResponse = {}, publishFailsOnce = false } = {}){
   const business = {
     id: 'business', listing_status: 'active', crm_stage: null, is_archived: false,
     distribution_status: 'not_distributed', public_listing_active: false, anon_card_active: false
@@ -27,9 +27,7 @@ function setup({ approved = true, imagePath = 'approved-photo.png', publishFails
     bizGrantUser: { value: 'agent' }, bizGrantLevel: { value: 'full' },
     bizAccessGrantsList: { distributionGrants: state },
     public_listing_active: { checked: true, dataset: { edited: 'true' } },
-    bsdPublicPhotoApproved: { checked: approved },
     bsdSitePublishTitle: { value: 'Public title' }, bsdSitePublishText: { value: 'Public description' },
-    bsdPublicPhotoPreview: { dataset: { imagePath }, complete: true, naturalWidth: 1200 },
     bizDistributionSaveStatus: { textContent: '' },
   };
   const messages = [];
@@ -70,17 +68,15 @@ function setup({ approved = true, imagePath = 'approved-photo.png', publishFails
     async bsdPublishBusinessContent(id, publication){
       assert.equal(id, business.id);
       assert.equal(publication.action, 'activate');
-      assert.equal(publication.expected_image_path, approved && imagePath ? imagePath : undefined);
-      assert.equal(publication.accepted_image_anonymity, approved && imagePath ? true : undefined);
+      assert.deepEqual(Object.keys(publication), ['action']);
       assert.equal(business.anon_summary, 'Anonymous summary');
       if (++publishCalls === 1 && publishFailsOnce) throw new Error('Temporary publication failure');
       business.public_listing_active = true;
-      return { refresh: 'workflow_queued' };
+      return { refresh: 'workflow_queued', anon_card_active: true, ...websiteResponse };
     },
   });
   vm.runInContext([
     section('function stageBizGrant()', 'async function toggleBizAccessAudit('),
-    section('function readBizWebsiteActivation()', 'async function bsdPublishToWebsite('),
     section('async function saveBiz(e)', 'async function sendAgreementForBiz('),
   ].join('\n'), context);
   return { save: () => context.saveBiz({ target: form, preventDefault(){} }),
@@ -98,7 +94,7 @@ test('saving the card keeps anonymous distribution, public listing and a selecte
 });
 
 test('saving public distribution works without an image or image approval', async () => {
-  const page = setup({ approved: false, imagePath: '' });
+  const page = setup();
   await page.save();
   assert.equal(page.business.public_listing_active, true);
   assert.equal(page.dbGrants.get('agent'), 'full');
@@ -106,11 +102,13 @@ test('saving public distribution works without an image or image approval', asyn
   assert.match(page.messages.at(-1)[2], /עדכון האתר נכנס לביצוע/);
 });
 
-test('an unapproved draft image is skipped without blocking public distribution', async () => {
-  const page = setup({ approved: false });
+test('missing cover and generic copy are explained after a successful public save', async () => {
+  const page = setup({ websiteResponse: { photo_unavailable: true, generic_copy: true } });
   await page.save();
   assert.equal(page.business.public_listing_active, true);
   assert.equal(page.closed(), true);
+  assert.match(page.messages.at(-1)[2], /מלל כללי/);
+  assert.match(page.messages.at(-1)[2], /הפרסום ימשיך בלעדיה/);
 });
 
 test('retrying a failed publication keeps the saved full grant and completes the public listing', async () => {
@@ -124,4 +122,51 @@ test('retrying a failed publication keeps the saved full grant and completes the
   assert.equal(page.business.public_listing_active, true);
   assert.equal(page.dbGrants.size, 1);
   assert.equal(page.closed(), true);
+});
+
+test('uploads up to four photos, keeps successful files after an upload error and saves cover order', async () => {
+  const id = '12345678-1234-1234-1234-123456789012';
+  const status = { dataset: {}, isConnected: true };
+  const approvals = { checked: false };
+  const row = { id, updated_at: '2026-11-30T06:40:00Z', public_listing_photo_paths: null };
+  let uploads = 0;
+  let counter = 0;
+  const context = vm.createContext({
+    document: { getElementById: key => ({ bsdPublicPhotoStatus: status, bsdPublicPhotoApproved: approvals })[key] },
+    crypto: { randomUUID: () => '87654321-4321-4321-4321-' + String(++counter).padStart(12, '0') },
+    bsdFindCachedBiz: () => null,
+    window: { supabaseClient: {
+      from() {
+        const query = {
+          eq: () => query, select: () => query,
+          single: async () => ({ data: { ...row } }),
+          maybeSingle: async () => ({ data: { ...row } }),
+          update: patch => { Object.assign(row, patch); return query; }
+        };
+        return query;
+      },
+      storage: { from: () => ({ upload: async (path, file, options) => {
+        uploads++;
+        assert.equal(options.contentType, 'image/jpeg');
+        return { error: file.name === 'failed.jpg' ? { message: 'test upload rejected' } : null };
+      } }) }
+    } }
+  });
+  vm.runInContext(readFileSync(new URL('../js/business-public-photos.js', import.meta.url), 'utf8') +
+    '\nbsdRenderPublicPhotos = () => {};', context);
+  const files = ['failed.jpg', '1.jpg', '2.jpg', '3.jpg', '4.jpg', '5.jpg'].map(name => ({ name, type: '', size: 32 }));
+  const input = { files, value: 'selected' };
+  assert.equal(await context.bsdUploadPublicSiteImage(id, input), false);
+  assert.equal(input.value, 'selected');
+  assert.equal(uploads, 0);
+  approvals.checked = true;
+  assert.equal(await context.bsdUploadPublicSiteImage(id, input), true);
+  assert.equal(uploads, 5);
+  assert.equal(row.public_listing_photo_paths.length, 4);
+  assert.match(status.textContent, /failed.jpg לא עלה/);
+  const last = row.public_listing_photo_paths[3];
+  assert.equal(await context.bsdUpdatePublicPhotos(id, { primary: last }), true);
+  assert.equal(row.public_listing_photo_paths[0], last);
+  assert.equal(await context.bsdUpdatePublicPhotos(id, { remove: last }), true);
+  assert.equal(row.public_listing_photo_paths.length, 3);
 });

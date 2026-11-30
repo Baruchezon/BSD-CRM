@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const html = readFileSync('businesses.html', 'utf8');
+const gallery = readFileSync('js/business-public-photos.js', 'utf8');
 const poster = readFileSync('js/site-poster-generator.js', 'utf8');
 const generation = readFileSync('supabase/functions/generate-site-listing-image/index.ts', 'utf8');
 const publishing = readFileSync('supabase/functions/site-publication-content/index.ts', 'utf8');
@@ -13,7 +14,9 @@ assert.ok(html.includes('BSDSitePoster.generate'), 'Image generation controls mi
 assert.ok(html.includes('צור 4 וריאציות'), 'Four-variant control missing');
 assert.ok(html.includes('🚀 הפץ לאתר'), 'Explicit publication action missing');
 assert.ok(html.includes('bsdPublicPhotoApproved'), 'Anonymous photo approval missing');
-assert.ok(html.includes('public_listing_image_draft_path'), 'Draft image upload missing');
+assert.ok(html.includes('type="file" multiple'), 'Multiple image selection missing');
+assert.ok(gallery.includes('public_listing_photo_paths'), 'Saved image gallery missing');
+assert.doesNotThrow(() => new vm.Script(gallery), 'Gallery JS must parse');
 assert.ok(html.includes('site-publication-content'), 'Publishing endpoint missing');
 assert.ok(html.includes('src="js/site-poster-generator.js?'), 'Image generator JS not loaded');
 assert.ok(!poster.includes('public_listing_active: true'), 'Image creation must never publish automatically');
