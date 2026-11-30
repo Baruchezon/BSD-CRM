@@ -39,7 +39,7 @@
 <meta http-equiv="Expires" content="0">
 <title>CRM Connect360 - לידים</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="stylesheet" href="css/style.css?v=202611301900">
+<link rel="stylesheet" href="css/style.css?v=202611301910">
 <link rel="stylesheet" href="css/record-actions.css?v=202611260805">
 <script src="js/bsdBlackBox.js?v=20261010"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
@@ -133,29 +133,7 @@
     .modal-actions{position:fixed;bottom:0;right:0;left:0;background:#fff;padding:12px 16px;box-shadow:0 -4px 16px rgba(0,0,0,.12);margin-top:0;z-index:5;}
   }
 
-  /* כרטיס ליד (renderWebsiteLeadConversationForm): css/style.css?v=202611301900 hands every
-     direct child of .modal flex:1 + overflow-y:auto (a 5-:not() selector that also
-     out-ranks its own desktop override), so inside the max-height flex column the
-     note fields and the name/phone grid were squeezed to ~18px. Scoped to this card
-     only: children keep their natural height and the modal itself scrolls. */
-  #modalBox:has(#wlSummary){ overflow-y:auto; }
-  @media (min-width:641px){
-    /* sticky save bar sits flush with the bottom edge instead of floating 28px above it */
-    #modalBox:has(#wlSummary){ padding-bottom:0; }
-    #modalBox:has(#wlSummary) > .modal-actions{ padding-bottom:18px; }
-  }
-  #modalBox > .wl-block{ flex:none; overflow:visible; padding-bottom:0; }
-  #modalBox > .wl-label{ flex:none; display:flex !important; align-items:center; justify-content:space-between; gap:8px; }
-  #modalBox > textarea.wl-note{ flex:none; display:block; min-height:8.5em; line-height:1.55; resize:vertical; overflow-y:auto; box-sizing:border-box; }
-  .wl-expand-btn{ border:1px solid #d8d3c4; background:#f7f5ee; color:#4a463c; border-radius:7px; padding:2px 9px; font-family:inherit; font-size:.74rem; font-weight:700; cursor:pointer; line-height:1.6; white-space:nowrap; }
-  .wl-expand-btn:hover{ background:#eee8d8; }
-  #modalBox > textarea.wl-note.wl-fullscreen{ position:fixed; top:64px; right:16px; bottom:16px; left:16px; width:auto !important; height:auto !important; max-height:none; margin:0 !important; z-index:210; font-size:1.05rem !important; padding:16px 18px !important; resize:none; box-shadow:0 20px 60px rgba(0,0,0,.45); border-color:var(--gold) !important; }
-  .wl-fs-bar{ position:fixed; top:0; right:0; left:0; height:56px; z-index:209; background:var(--navy,#0e1b34); color:#fff; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 16px; box-shadow:0 4px 16px rgba(0,0,0,.25); }
-  .wl-fs-bar b{ font-size:1rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .wl-fs-bar button{ border:none; background:var(--gold,#c9a227); color:#0e1b34; border-radius:8px; padding:8px 14px; font-family:inherit; font-size:.9rem; font-weight:800; cursor:pointer; }
-  .wl-fs-backdrop{ position:fixed; inset:0; z-index:208; background:rgba(14,27,52,.7); }
-</style>
-<link rel="stylesheet" href="css/lead-rows.css?v=202611261305">
+  /* כרטיס ליד (renderWebsiteLeadConversationForm): css/style.css?v=202611301910"stylesheet" href="css/lead-rows.css?v=202611261305">
 <link rel="icon" type="image/png" sizes="192x192" href="connect360-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
 <link rel="manifest" href="manifest-connect360.json">
@@ -164,7 +142,7 @@
 <body>
 
 <div class="bsd-header">
-  <a href="app.html" style="text-decoration:none;color:inherit;"><div class="brand">BSD CRM <small>BSD Business Brokers Israel</small><span id="bsdVerLabel" style="display:block;font-size:.6rem;color:#8a93ab;font-weight:400;margin-top:1px;letter-spacing:.3px;">גרסה</span><script>(function(){var e=document.getElementById('bsdVerLabel');var b=window.PAGE_BUILD;if(e&&b&&b.length>=12){e.textContent='גרסה '+b.slice(6,8)+'.'+b.slice(4,6)+'.'+b.slice(0,4)+' '+b.slice(8,10)+':'+b.slice(10,12);}})();</script></div></a>
+  <a href="app.html" style="text-decoration:none;color:inherit;"><div class="brand">CRM Connect360<span id="bsdVerLabel" style="display:block;font-size:.6rem;color:#8a93ab;font-weight:400;margin-top:1px;letter-spacing:.3px;">גרסה</span><script>(function(){var e=document.getElementById('bsdVerLabel');var b=window.PAGE_BUILD;if(e&&b&&b.length>=12){e.textContent='גרסה '+b.slice(6,8)+'.'+b.slice(4,6)+'.'+b.slice(0,4)+' '+b.slice(8,10)+':'+b.slice(10,12);}})();</script></div></a>
   <div id="headerUserInfo" style="color:#ffdd33;font-size:1.15rem;font-weight:800;white-space:nowrap;margin-inline-start:16px;align-self:center;border:2px solid #ffdd33;border-radius:10px;padding:6px 14px;text-shadow:0 0 8px rgba(255,221,51,.6);"></div>
         <div class="nav-rows" style="display:flex;flex-direction:column;gap:6px;">
   <div class="nav">

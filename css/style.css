@@ -641,11 +641,11 @@ tbody tr:not(.empty-row),
 /* Connect360: compact emblem and caption, preserving the header navigation and version label. */
 .bsd-header .brand{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-size:0;letter-spacing:0;min-width:0;text-align:center;}
 .bsd-header .brand small{display:none;}
-.bsd-header .brand::before{content:"";display:block;order:0;width:84px;height:54px;background:url("../connect360-emblem.png") center/contain no-repeat;border-radius:5px;}
-.bsd-header .brand::after{content:"CRM Connect360";display:block;order:1;direction:ltr;white-space:nowrap;color:#f4d58a;font:700 11px/1.25 Arial,sans-serif;letter-spacing:0;}
+.bsd-header .brand::before{content:"";display:block;order:0;width:105px;height:70px;background:url("../connect360-full.webp") center/contain no-repeat;border-radius:5px;}
+.bsd-header .brand::after{content:none;}
 .bsd-header .brand #bsdVerLabel{order:2;font-size:.6rem;line-height:1.2;text-align:center;}
 .bsd-header > a:has(> .brand){flex:0 0 auto;}
-@media(max-width:700px){.bsd-header .brand::before{width:70px;height:46px}.bsd-header .brand::after{font-size:10px}}
-@media(max-width:380px){.bsd-header .brand::before{width:62px;height:40px}.bsd-header .brand::after{font-size:9px}}
+@media(max-width:700px){.bsd-header .brand::before{width:84px;height:56px}}
+@media(max-width:380px){.bsd-header .brand::before{width:72px;height:48px}}
 .login-card h1{font-size:1.05rem;line-height:1.2;}
-.login-card h1::before{content:"";display:block;width:112px;height:82px;margin:0 auto 5px;background:url("../connect360-emblem.png") center/contain no-repeat;border-radius:6px;}
+.login-card h1::before{content:"";display:block;width:150px;height:100px;margin:0 auto 5px;background:url("../connect360-full.webp") center/contain no-repeat;border-radius:6px;}

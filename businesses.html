@@ -39,7 +39,7 @@
 <meta http-equiv="Expires" content="0">
 <title>CRM Connect360 - עסקים למכירה</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="stylesheet" href="css/style.css?v=202611301900">
+<link rel="stylesheet" href="css/style.css?v=202611301910">
 <link rel="stylesheet" href="css/record-actions.css?v=202611260805">
 <script src="js/bsdBlackBox.js?v=20261010"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
@@ -246,12 +246,7 @@
   .modal.biz-fullpage-modal{max-width:100%;width:100%;height:100vh;max-height:100vh;border-radius:0;padding:0;display:flex;flex-direction:column;box-shadow:none;overflow:hidden;}
   /* תיקון באג אמיתי (06.09.2026, אושר ע"י צילום מסך שהראה רקע-הרשימה נראה
      מתחת לכרטיס + טאב "מסמכים וקבצים" חתוך): הכלל הכללי בקובץ המשותף
-     css/style.css?v=202611301900 בתוך @media(min-width:640px) מגדיר על .modal הבסיסי
-     max-height:calc(100vh - 80px) + overflow-y:auto. הכלל הממוקד הזה לא
-     הגדיר בעבר max-height/overflow בכלל - כך שברוחב מסך > 640px (רוב
-     המחשבים) הכלל הכללי נשאר בתוקף במקביל, והמודאל בפועל הצטמצם ל-100vh
-     פחות 80px, מה שחשף בדיוק את הרקע (רשימת העסקים) ב-80px התחתונים וגם
-     חתך תוכן. תוקן ע"י הוספת max-height:100vh + overflow:hidden על אותו
+     css/style.css?v=202611301910"י הוספת max-height:100vh + overflow:hidden על אותו
      כלל ממוקד קיים - לא נגעו בכלל הכללי המשותף (עלול להשפיע על מסכים
      אחרים), ולא נגעו בשום שדה/כפתור/handler. אומת ב-Playwright שגובה
      המודאל שווה בדיוק לגובה ה-viewport ב-4 רזולוציות שונות, ושתוכן ארוך
@@ -262,8 +257,7 @@
      (1) <form id="bizForm"> הוא "ילד" ישיר של המודאל (עצמו flex column),
          אבל מעולם לא הוגדר כ-flex בעצמו - כך שהכללים flex:none/flex:1 1 auto
          על הסרגל/התוכן שבתוכו לא השפיעו בפועל. תוקן למטה (form>flex column).
-     (2) תגלית קריטית: יש כלל CSS גנרי וקיים-מראש בקובץ המשותף css/style.css?v=202611301900
-         (משמש גם מסכים אחרים כמו match-detail.html): ".modal > div:not(...)"
+     (2) תגלית קריטית: יש כלל CSS גנרי וקיים-מראש בקובץ המשותף css/style.css?v=202611301910".modal > div:not(...)"
          עם 4 חריגי :not() - שמעניק במקרה specificity גבוה יותר מהכלל
          הממוקד ".biz-sticky-top", ולכן "מנצח" ומעניק ל-sticky-top בטעות
          flex:1 1 0% (גדילה/כיווץ) במקום flex:none - זה גרם ל-sticky-top
@@ -448,7 +442,7 @@
 <body>
 
 <div class="bsd-header">
-  <a href="app.html" style="text-decoration:none;color:inherit;"><div class="brand">BSD CRM <small>BSD Business Brokers Israel</small><span id="bsdVerLabel" style="display:block;font-size:.6rem;color:#8a93ab;font-weight:400;margin-top:1px;letter-spacing:.3px;">גרסה</span><script>(function(){var e=document.getElementById('bsdVerLabel');var b=window.PAGE_BUILD;if(e&&b&&b.length>=12){e.textContent='גרסה '+b.slice(6,8)+'.'+b.slice(4,6)+'.'+b.slice(0,4)+' '+b.slice(8,10)+':'+b.slice(10,12);}})();</script></div></a>
+  <a href="app.html" style="text-decoration:none;color:inherit;"><div class="brand">CRM Connect360<span id="bsdVerLabel" style="display:block;font-size:.6rem;color:#8a93ab;font-weight:400;margin-top:1px;letter-spacing:.3px;">גרסה</span><script>(function(){var e=document.getElementById('bsdVerLabel');var b=window.PAGE_BUILD;if(e&&b&&b.length>=12){e.textContent='גרסה '+b.slice(6,8)+'.'+b.slice(4,6)+'.'+b.slice(0,4)+' '+b.slice(8,10)+':'+b.slice(10,12);}})();</script></div></a>
   <div id="headerUserInfo" style="color:#ffdd33;font-size:1.15rem;font-weight:800;white-space:nowrap;margin-inline-start:16px;align-self:center;border:2px solid #ffdd33;border-radius:10px;padding:6px 14px;text-shadow:0 0 8px rgba(255,221,51,.6);"></div>
         <div class="nav-rows" style="display:flex;flex-direction:column;gap:6px;">
   <div class="nav">
@@ -4912,9 +4906,7 @@ function guessBizFileCategory(filename){
 // אזור הגרירה (Drop Zone) לקבצי עסק - 18.08.2026
 // עיצוב: הקופסה הקטנה (#bizDropzone) היא רק התצוגה במצב רגיל. אזור הזיהוי בפועל
 // של הגרירה הוא כל חלון העריכה של העסק (#overlay, שמכסה את כל המסך כל עוד
-// המודאל פתוח - ראו .overlay{position:fixed;inset:0} ב-css/style.css?v=202611301900) כדי שלא
-// יהיה צורך לכוון בדיוק לקופסה הקטנה. ברגע שמתחילה גרירה מוצגת מסגרת גדולה
-// וברורה עם ההודעה "שחרר כאן להעלאת הקובץ", ובשחרור מופעל בדיוק אותו מנגנון
+// המודאל פתוח - ראו .overlay{position:fixed;inset:0} ב-css/style.css?v=202611301910"שחרר כאן להעלאת הקובץ", ובשחרור מופעל בדיוק אותו מנגנון
 // שמירה קיים (processBizFiles) - לא נגעתי בו כלל.
 let BIZ_DRAG_COUNTER = 0;
 
