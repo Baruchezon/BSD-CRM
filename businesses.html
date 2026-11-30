@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202611300850';
+    var PAGE_BUILD = '202611300855';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -2267,6 +2267,18 @@ function openBizForm(id){
             הפצה ציבורית (פרסום באתר)
           </label>
           ${['admin','manager'].includes(CURRENT_PROFILE?.role) ? `
+          <section style="padding:14px;margin:12px 0;background:#fff;border:1px solid #d8d3c4;border-radius:12px;">
+            <div style="font-weight:700;">תמונות לפרסום באתר ובפייסבוק</div>
+            <div id="bsdPublicPhotoGallery" class="bsd-public-photos"></div>
+            <p id="bsdPublicPhotoEmpty">אפשר לפרסם גם בלי תמונות ולהשתמש בתמונת ברירת המחדל של האתר.</p>
+            <label style="display:block;">בחר עד ארבע תמונות <input id="bsdPublicPhotoFiles" type="file" multiple accept="image/png,image/jpeg,image/webp,.jpg,.jpeg,.png,.webp" onchange="bsdUploadPublicSiteImage('${biz.id}',this)"></label>
+            <label style="font-size:.8rem;display:block;margin:10px 0;">
+              <input type="checkbox" id="bsdPublicPhotoApproved" style="width:auto;" onchange="if(this.checked) bsdUploadPublicSiteImage('${biz.id}',document.getElementById('bsdPublicPhotoFiles'))"> בדקתי שהתמונות אנונימיות ושהמחיר שמופיע בהן נכון
+            </label>
+            <button type="button" class="btn btn-ghost" onclick="bsdUploadPublicSiteImage('${biz.id}',document.getElementById('bsdPublicPhotoFiles'))">שמור תמונות</button>
+            <div style="color:#667;font-size:.78rem;margin-top:4px;">JPG, PNG או WebP עד 10 מגה לכל תמונה. התמונה הראשונה תופיע באתר אם ההפצה הציבורית מסומנת. אפשר לפתוח את התמונות ששמרת לצורך פרסום בפייסבוק.</div>
+            <div id="bsdPublicPhotoStatus" role="status" style="min-height:20px;font-size:.78rem;margin:6px 0;"></div>
+          </section>
           <section id="bsdSitePublisher" style="display:${biz.public_listing_active?'block':'none'};padding:14px;margin:12px 0;background:#fff;border:1px solid #d8d3c4;border-radius:12px;">
             <div style="font-weight:800;font-size:.95rem;color:#0e1b34;">🌐 עריכת הפרסום באתר BSD בלבד</div>
             <div style="padding:12px;margin-top:12px;background:#f6f8fc;border-radius:10px;border:1px solid #d7e0ef;">
@@ -2281,16 +2293,6 @@ function openBizForm(id){
               <div id="bsdPosterGallery" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:10px;"></div>
             </div>
             <p style="font-size:.78rem;color:#665;margin:8px 0;">התוכן כאן מיועד רק לאתר ואינו מחליף את התקציר האנונימי הכללי. סמן הפצה ציבורית ולחץ על ״שמירה״ כדי לפרסם עם המלל האנונימי השמור. אפשר גם להעלות תמונה משלך או ליצור תמונה כאן.</p>
-            <div style="margin-top:12px;font-weight:700;">תמונות לפרסום באתר ובפייסבוק</div>
-            <div id="bsdPublicPhotoGallery" class="bsd-public-photos"></div>
-            <p id="bsdPublicPhotoEmpty">אפשר לפרסם גם בלי תמונות ולהשתמש בתמונת ברירת המחדל של האתר.</p>
-            <label style="display:block;">בחר עד ארבע תמונות <input id="bsdPublicPhotoFiles" type="file" multiple accept="image/png,image/jpeg,image/webp,.jpg,.jpeg,.png,.webp" onchange="bsdUploadPublicSiteImage('${biz.id}',this)"></label>
-            <label style="font-size:.8rem;display:block;margin:10px 0;">
-              <input type="checkbox" id="bsdPublicPhotoApproved" style="width:auto;" onchange="if(this.checked) bsdUploadPublicSiteImage('${biz.id}',document.getElementById('bsdPublicPhotoFiles'))"> בדקתי שהתמונות אנונימיות ושהמחיר שמופיע בהן נכון
-            </label>
-            <button type="button" class="btn btn-ghost" onclick="bsdUploadPublicSiteImage('${biz.id}',document.getElementById('bsdPublicPhotoFiles'))">שמור תמונות</button>
-            <div style="color:#667;font-size:.78rem;margin-top:4px;">JPG, PNG או WebP עד 10 מגה לכל תמונה. התמונה הראשונה תופיע באתר. אפשר לפתוח את התמונות ששמרת לצורך פרסום בפייסבוק.</div>
-            <div id="bsdPublicPhotoStatus" role="status" style="min-height:20px;font-size:.78rem;margin:6px 0;"></div>
             <div style="margin-top:14px;font-weight:700;">כותרת שיווקית באתר</div>
             <input type="text" id="bsdSitePublishTitle" maxlength="180" value="${esc(biz.public_listing_marketing_title || biz.anon_display_name || '')}" style="width:100%;box-sizing:border-box;margin-top:5px;">
             <div style="margin-top:12px;font-weight:700;">תיאור שיווקי באתר</div>
