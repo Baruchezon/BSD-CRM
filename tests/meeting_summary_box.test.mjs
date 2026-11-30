@@ -78,8 +78,9 @@ test("the business card mounts the boxes under the prep buttons, read-only, with
   assert.ok(html.indexOf('id="bizMeetingSummaries"') < html.indexOf('id="bizMeetingsList"'));
   assert.match(html, /loadBizMeetingSummaries\(bizId,/);
   assert.equal(/\.(update|insert|upsert|delete)\(/.test(code), false);
-  assert.equal(JSON.parse(readFileSync("version.json", "utf8")).version, "202611291845");
-  assert.match(html, /var PAGE_BUILD = '202611291845';/);
+  const { version } = JSON.parse(readFileSync("version.json", "utf8"));
+  assert.match(version, /^\d{12}$/);
+  assert.ok(html.includes(`var PAGE_BUILD = '${version}';`));
 });
 
 // Shaped like the kiosk card after the 18:00 rebuild: notes = short summary with a dated heading,

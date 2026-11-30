@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202611291845';
+    var PAGE_BUILD = '202611300825';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -689,7 +689,7 @@ function cancelBizForm(){
 // ============================================================================
 const BIZ_TRACKED_FIELDS = ['address','agreement_status','annual_revenue','anon_card_active','anon_card_show_price',
   'anon_card_show_reason','anon_display_name','anon_summary','anonymous_name','asking_price','bizAllAgents','bizSelective',
-  'bizFacebook','category','city','discretion_level','employees_count','entity_type','field','handled_by','id_number',
+  'bizFacebook','bizGrantUser','bizGrantLevel','bsdPublicPhotoApproved','bsdSitePublishTitle','bsdSitePublishText','category','city','discretion_level','employees_count','entity_type','field','handled_by','id_number',
   'internal_business_summary','internal_name','legal_name','listing_status','net_profit','notes','operating_profit',
   'owner_email','owner_name','owner_phone','pre_research','public_listing_active','referred_by_broker_id','region',
   'removal_reason','sale_reason','sellerPortalEnabled','short_description','sold_to','status','subcategory','website','years_active'];
@@ -725,6 +725,8 @@ function bsdBizIsDirty(){
   if (typeof AI_EDIT_PENDING === 'object' && AI_EDIT_PENDING && Object.keys(AI_EDIT_PENDING).length) return true;
   if (typeof AI_EDIT_REVERTED === 'object' && AI_EDIT_REVERTED && Object.keys(AI_EDIT_REVERTED).length) return true;
   if (form.dataset.distributionEdited === 'true' && Object.keys(BIZ_DIRTY_BASE).length) return true;
+  if (distributionGrantChanges(document.getElementById('bizAccessGrantsList')?.distributionGrants).length) return true;
+  if (form.distributionNotifications?.size) return true;
   return Object.keys(BIZ_DIRTY_BASE).some(id => {
     const el = document.getElementById(id);
     return el && form.contains(el) && bsdBizFieldVal(el) !== BIZ_DIRTY_BASE[id];
@@ -773,7 +775,7 @@ function bsdBizAskLeave(){
 // exitFn: היציאה עצמה (בלי שמירה). afterSaveFn: מה לעשות אחרי שמירה מוצלחת
 // (null = saveBiz כבר סוגר את הכרטיס בעצמו).
 async function bsdBizRequestExit(exitFn, afterSaveFn){
-  if (BIZ_LEAVE_DIALOG_OPEN) return;
+  if (BIZ_LEAVE_DIALOG_OPEN || document.getElementById('bizForm')?.dataset.saving) return;
   if (!bsdBizIsDirty()){ exitFn(); return; }
   const choice = await bsdBizAskLeave();
   if (choice === 'cancel') return;
@@ -2323,7 +2325,7 @@ function openBizForm(id){
             </div>
           </div>
         </div>
-        <small>לחץ על ״שמירה״ כדי להחיל את סימוני ההפצה האנונימית והציבורית (ערוצי ההפצה נשמרים מיד בלחיצה). שינויים בהפצה נרשמים בפורטל לפי ההגדרות השמורות.</small>
+        <small>לחץ על ״שמירה״ כדי לשמור את ההפצה ואת הרשאות הסוכנים. ערוצי ההפצה המסומנים למעלה נשמרים מיד.</small>
         <details style="margin-top:8px;">
           <summary>הגדרות כרטיס אנונימי</summary>
           <label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="anon_card_active" onchange="this.dataset.edited='true'" style="width:auto;" ${biz.anon_card_active?'checked':''}> אפשר כרטיס אנונימי</label>
@@ -2656,18 +2658,24 @@ async function loadBizAccessGrants(bizId){
   const box = document.getElementById('bizAccessGrantsList');
   if (!box) return;
   const db = window.supabaseClient;
+  const request = Symbol();
+  box.grantsRequest = request;
   const [grants, users] = await Promise.all([
     db.from('business_access_grants').select('*').eq('business_id', bizId).eq('active', true),
     db.rpc('get_active_users_basic')
   ]);
-  if (!box.isConnected) return;
+  if (!box.isConnected || box.grantsRequest !== request) return;
+  const form = document.getElementById('bizForm');
+  if (box.distributionGrants && (form.dataset.saving || form.dataset.distributionEdited ||
+      distributionGrantChanges(box.distributionGrants).length ||
+      document.getElementById('bizGrantUser')?.value || document.getElementById('bizGrantLevel')?.value)) return;
   if (grants.error || users.error){
-    box.textContent = 'לא ניתן לטעון את רשימת המשתמשים וההרשאות.';
+    if (!box.distributionGrants) box.textContent = 'לא ניתן לטעון את רשימת המשתמשים וההרשאות.';
     return;
   }
   const original = new Map((grants.data || []).map(grant => [grant.granted_to, grant]));
   box.distributionGrants = { original, draft: new Map([...original].map(([id, grant]) => [id, grant.access_level])), users: users.data || [] };
-  if (original.size) {
+  if (original.size && !form.dataset.distributionEdited) {
     document.getElementById('bizSelective').checked = true;
     syncSelectedUsersPanel();
   }
@@ -3650,35 +3658,43 @@ async function bsdPublishBusinessContent(bizId, { title, marketing_text, expecte
   return data;
 }
 
+function readBizWebsitePublication(){
+  const photo = document.getElementById('bsdPublicPhotoStatus');
+  const title = document.getElementById('bsdSitePublishTitle')?.value.trim();
+  const marketing_text = document.getElementById('bsdSitePublishText')?.value.trim();
+  if (!document.getElementById('bsdPublicPhotoApproved')?.checked) {
+    throw new Error('כדי לפרסם באתר, יש לאשר שתמונת הפרסום אנונימית.');
+  }
+  if (!title || !marketing_text) throw new Error('יש למלא כותרת ומסר שיווקי לפרסום באתר.');
+  if (photo?.dataset.uploadState === 'uploading') {
+    throw new Error('התמונה עדיין בהעלאה. יש להמתין שתופיע בתצוגה המקדימה ולנסות שוב.');
+  }
+  const preview = document.getElementById('bsdPublicPhotoPreview');
+  const expected_image_path = preview?.dataset.imagePath;
+  if (photo?.dataset.uploadState === 'failed' || !expected_image_path || (preview.complete && !preview.naturalWidth)) {
+    throw new Error('התמונה שנבחרה אינה זמינה לפרסום. יש להעלות אותה שוב ולבדוק שהיא מופיעה בתצוגה המקדימה.');
+  }
+  return { title, marketing_text, expected_image_path };
+}
+
 async function bsdPublishToWebsite(bizId){
+  const form = document.getElementById('bizForm');
+  if (form.dataset.saving || form.dataset.publishing) return;
   const status = document.getElementById('bsdSiteMarketingStatus');
   const photo = document.getElementById('bsdPublicPhotoStatus');
   const message = (msg, error = false) => {
     if (status){ status.style.color = error ? '#ae3123' : '#305d47'; status.textContent = msg; }
   };
-  const title = document.getElementById('bsdSitePublishTitle')?.value.trim();
-  const marketing_text = document.getElementById('bsdSitePublishText')?.value.trim();
-  if (!document.getElementById('bsdPublicPhotoApproved')?.checked) {
-    message('אשר תחילה שהתמונה אינה חושפת מידע מזהה.', true);
-    return;
-  }
-  if (!title || !marketing_text) { message('יש למלא כותרת ומסר שיווקי.', true); return; }
-  if (photo?.dataset.uploadState === 'uploading') {
-    message('התמונה עדיין בהעלאה. יש להמתין שתופיע בתצוגה המקדימה וללחוץ שוב.', true);
-    return;
-  }
-  const preview = document.getElementById('bsdPublicPhotoPreview');
-  const expected_image_path = preview?.dataset.imagePath;
-  if (photo?.dataset.uploadState === 'failed' || !expected_image_path || (preview.complete && !preview.naturalWidth)) {
-    message('התמונה שנבחרה אינה זמינה לפרסום. יש להעלות אותה שוב ולבדוק שהיא מופיעה בתצוגה המקדימה.', true);
-    return;
-  }
   const publishButton = [...document.querySelectorAll('#bsdSitePublisher button')]
     .find(btn => btn.textContent?.includes('הפץ לאתר'));
+  form.dataset.publishing = 'true';
   if (publishButton) publishButton.disabled = true;
-  message('בודק את הפרסום ומעביר אותו לאתר...');
   try {
-    const data = await bsdPublishBusinessContent(bizId, { title, marketing_text, expected_image_path });
+    const publication = readBizWebsitePublication();
+    message('בודק את הפרסום ומעביר אותו לאתר...');
+    const data = await bsdPublishBusinessContent(bizId, publication);
+    if (!form.isConnected) return;
+    const { title, marketing_text } = publication;
     const checkbox = document.getElementById('public_listing_active');
     if (checkbox){ checkbox.checked = true; delete checkbox.dataset.edited; }
     const anonCheckbox = document.getElementById('anon_card_active');
@@ -3702,6 +3718,7 @@ async function bsdPublishToWebsite(bizId){
   } catch(e) {
     message('הפרסום לא הושלם: ' + (e?.message || String(e)), true);
   } finally {
+    delete form.dataset.publishing;
     if (publishButton) publishButton.disabled = false;
   }
 }
@@ -4367,7 +4384,7 @@ async function bsdRevalidateOpenBizForm(bizId){
   if (fresh && window.BSDEconFill && document.getElementById('bizForm')?.dataset.bizId === bizId) window.BSDEconFill.refreshSaved(bizId, fresh);
   if (!fresh || !BIZ_FORM_BASELINE || BIZ_FORM_BASELINE.bizId !== bizId) return;
   const form = document.getElementById('bizForm');
-  if (!form || form.dataset.bizId !== bizId) return;
+  if (!form || form.dataset.bizId !== bizId || form.dataset.saving || form.dataset.publishing) return;
   if (!form.dataset.distributionEdited) displayDistributionMode(fresh.distribution_status);
   for (const field of ['public_listing_active', 'anon_card_active']){
     const checkbox = document.getElementById(field);
@@ -6154,6 +6171,13 @@ function revertAiText(fieldId){
 async function saveBiz(e){
   e.preventDefault();
   const form = e.target;
+  if (form.dataset.saving) return;
+  if (form.dataset.publishing){
+    toast('הפרסום באתר עדיין בעיבוד. אפשר לשמור כשהוא יסתיים.');
+    return;
+  }
+  form.dataset.saving = 'true';
+  form.inert = true;
   const submitBtn = form.querySelector('button[type="submit"]');
   bsdSetButtonLoading(submitBtn, true, 'שומר...');
   let bizSaveOk = false;
@@ -6248,12 +6272,6 @@ async function saveBiz(e){
     // ישקף את המצב האמיתי ולא יטעה).
     const listingStatusVal = g('listing_status');
     payload.public_listing_active = (payload.anon_card_active && (listingStatusVal === 'active' || !listingStatusVal)) ? cb('public_listing_active') : false;
-    // New public listings are activated ONLY by the explicit “הפץ לאתר” action.
-    // The ordinary business save cannot bypass curated photo + marketing approval.
-    if (!existingBiz?.public_listing_active && payload.public_listing_active) {
-      payload.public_listing_active = false;
-    }
-
     if (document.getElementById('anon_summary')){
       const manualDisplayName = g('anon_display_name');
       const manualSummary = g('anon_summary');
@@ -6358,19 +6376,46 @@ async function saveBiz(e){
   const selective = document.getElementById('bizSelective');
   const facebook = document.getElementById('bizFacebook');
   const grants = document.getElementById('bizAccessGrantsList')?.distributionGrants;
+  if (selective?.checked && (g('bizGrantUser') || g('bizGrantLevel'))){
+    if (!g('bizGrantUser') || !g('bizGrantLevel')){
+      bsdActivateBizTab('access');
+      showFormError('יש לבחור סוכן ורמת גישה כדי לשמור את ההרשאה.');
+      return;
+    }
+    stageBizGrant();
+  }
   const grantChanges = distributionGrantChanges(grants);
   const pending = form.distributionNotifications || new Map();
   form.distributionNotifications = pending;
   let distributionBefore;
+  let publication;
   if (bizId && allAgents){
     const { data, error } = await window.supabaseClient.from('businesses')
-      .select('distribution_status,anon_card_active,public_listing_active,listing_status,is_archived').eq('id', bizId).single();
+      .select('distribution_status,anon_card_active,public_listing_active,listing_status,is_archived,crm_stage,anon_display_name,anon_summary').eq('id', bizId).single();
     if (error){ showFormError('טעינת מצב ההפצה נכשלה: ' + error.message); return; }
     distributionBefore = data;
     const publicEdited = document.getElementById('public_listing_active')?.dataset.edited;
     const anonEdited = document.getElementById('anon_card_active')?.dataset.edited;
-    if (!publicEdited && (g('listing_status') || 'active') === (data.listing_status || 'active')) delete payload.public_listing_active;
-    if (!anonEdited && !publicEdited && !(form.dataset.distributionEdited && allAgents.checked)) delete payload.anon_card_active;
+    const listingStatus = g('listing_status') || 'active';
+    if (publicEdited && cb('public_listing_active') && !data.public_listing_active){
+      try {
+        if (anonBlocked || !('anon_display_name' in payload ? payload.anon_display_name : data.anon_display_name)?.trim() ||
+            !('anon_summary' in payload ? payload.anon_summary : data.anon_summary)?.trim()){
+          throw new Error('יש לשמור שם תצוגה ותקציר אנונימיים תקינים לפני הפרסום באתר.');
+        }
+        if (listingStatus !== 'active' || data.is_archived || data.crm_stage){
+          throw new Error('אפשר לפרסם באתר רק עסק פעיל במאגר העסקים.');
+        }
+        publication = readBizWebsitePublication();
+      } catch (error){
+        bsdActivateBizTab('access');
+        showFormError(error.message);
+        return;
+      }
+    }
+    // Only the publication endpoint can turn on public distribution.
+    if (payload.public_listing_active || (!publicEdited && listingStatus === (data.listing_status || 'active'))) delete payload.public_listing_active;
+    if (!anonEdited && (!publicEdited || publication) && !(form.dataset.distributionEdited && allAgents.checked)) delete payload.anon_card_active;
     if (form.dataset.distributionEdited){
       payload.distribution_status = allAgents.checked ? 'all_authorized' : selective.checked ? 'selective' : 'not_distributed';
     }
@@ -6382,11 +6427,13 @@ async function saveBiz(e){
   }
 
   let error;
+  let savedDistribution;
   let savedBizId = bizId || null;
   const anonTextSent = !!bizId && !anonBlocked && (payload.anon_summary !== undefined || payload.anon_display_name !== undefined);
   const portalRequested = !bizId && !!document.getElementById('sellerPortalEnabled')?.checked;
   if (bizId){
-    ({ error } = await window.supabaseClient.from('businesses').update(payload).eq('id', bizId).select('id').single());
+    const fields = distributionBefore ? 'id,distribution_status,anon_card_active,public_listing_active,listing_status,is_archived' : 'id';
+    ({ data: savedDistribution, error } = await window.supabaseClient.from('businesses').update(payload).eq('id', bizId).select(fields).single());
     if (!error) bsdLogActivity('update', 'businesses', bizId);
   } else {
     payload.created_by = CURRENT_PROFILE ? CURRENT_PROFILE.id : null;
@@ -6409,7 +6456,7 @@ async function saveBiz(e){
     showFormError('❌ שגיאה בשמירה: ' + error.message); return;
   }
   if (distributionBefore){
-    const saved = { ...distributionBefore, ...payload };
+    const saved = savedDistribution;
     if (saved.distribution_status !== distributionBefore.distribution_status){
       bsdLogActivity('set_distribution_mode', 'businesses', bizId, { mode: saved.distribution_status });
     }
@@ -6418,6 +6465,16 @@ async function saveBiz(e){
     try {
       await saveBusinessGrantChanges(bizId, grants, grantChanges);
       if (grantChanges.length) window.BSDBusinessDistribution?.notify(bizId);
+      if (!publication && cb('public_listing_active') && document.getElementById('public_listing_active').dataset.edited && !saved.public_listing_active){
+        throw new Error('מצב הפרסום באתר השתנה בזמן השמירה');
+      }
+      if (publication){
+        await bsdPublishBusinessContent(bizId, publication);
+        savedDistribution = { ...saved, anon_card_active: true, public_listing_active: true };
+        queuePortalDistributionNotice(pending, saved, savedDistribution, []);
+        delete document.getElementById('public_listing_active').dataset.edited;
+        window.BSDBusinessDistribution?.notify(bizId);
+      }
       await sendBusinessDistributionNotices(bizId, payload.internal_name, facebook, pending);
     } catch (error){
       bsdActivateBizTab('access');
@@ -6434,7 +6491,7 @@ async function saveBiz(e){
   AI_EDIT_PENDING = {}; AI_EDIT_REVERTED = {}; // נשמרו בהצלחה - לא צריך לשלוח שוב
   if (bizId && window.BSDEconFill) window.BSDEconFill.forget(bizId);
   BIZ_FORM_BASELINE = null; BIZ_PENDING_CONFLICT = null;
-  const nowAnonActive = payload.anon_card_active ?? wasAnonActive;
+  const nowAnonActive = savedDistribution?.anon_card_active ?? payload.anon_card_active ?? wasAnonActive;
   // סעיף 1 באפיון: עסק שכבר היה מופץ (wasAnonActive=true, כלומר התוכן
   // האנונימי כבר היה פעיל לפני השמירה הזו - לא רק הופעל עכשיו) ופרט מהותי
   // שמשפיע על התקציר האנונימי השתנה - מרעננים את התקציר אוטומטית, בלי
@@ -6494,6 +6551,8 @@ async function saveBiz(e){
       else toast('❌ השמירה לא בוצעה: ' + msg);
     }
   } finally {
+    delete form.dataset.saving;
+    form.inert = false;
     bsdSetButtonLoading(submitBtn, false);
     const after = BIZ_EXIT_AFTER_SAVE; BIZ_EXIT_AFTER_SAVE = null;
     if (bizSaveOk && typeof after === 'function') after();
