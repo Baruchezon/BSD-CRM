@@ -43,7 +43,8 @@ Deno.test('v2 one-click opening: random strong password returned once, only hash
  assert((await f.request('admin_open',{business_id:biz},{'x-seller-token':'test-token'})).status===401,'seller token cannot open accounts');
  const r=await f.admin('admin_open',{business_id:biz});assert(r.status===200,'open '+r.status);const d=await r.json();
  assert(/^[1-9][0-9]{4}$/.test(d.username),'username');assert(strongPassword(d.password)&&d.password.length===10,'strong password');
- assert(d.name==='TEST OWNER'&&d.phone==='050-0000000'&&d.site==='www.bsd-bbi.co.il'&&!('activation_url' in d),'whatsapp data');
+ // 25.11.2026: the WhatsApp payload is still returned once, but the greeting is the first name only.
+ assert(d.name==='TEST'&&!d.name.includes('OWNER')&&d.phone==='050-0000000'&&d.contact_phone==='054-0000000'&&d.site==='www.bsd-bbi.co.il'&&!('activation_url' in d),'whatsapp data');
  const acc=f.tables.seller_portal_accounts[0];assert(acc.password_hash!==d.password&&!JSON.stringify(acc).includes(d.password),'plaintext never stored');
  assert(await verifyPassword(d.password,acc.password_hash)&&acc.must_change_password===false&&acc.activation_token_hash===null,'hash and flags');
  const login=await f.request('login',{username:d.username,password:d.password},{'x-seller-token':''});assert(login.status===200,'login with generated password');const s=await login.json();
