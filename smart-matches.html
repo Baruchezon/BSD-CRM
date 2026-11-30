@@ -4,7 +4,7 @@
 <script>
 (function(){
   try{
-    var PAGE_BUILD = '202611190833';
+    var PAGE_BUILD = '202611301425';
     window.PAGE_BUILD = PAGE_BUILD;
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -106,7 +106,9 @@
   .sm-card:hover{box-shadow:0 6px 18px rgba(14,27,52,.10);}
   .sm-card.existing{opacity:.78;background:#fafaf7;}
   .sm-row{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 14px;cursor:pointer;}
+  .sm-row:focus-visible,.sm-score:focus-visible{outline:3px solid var(--gold);outline-offset:2px;}
   .sm-score{width:62px;height:62px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;color:#fff;font-size:1.05rem;line-height:1;}
+  a.sm-score{text-decoration:none;}
   .sm-score small{font-size:.58rem;font-weight:700;margin-top:3px;opacity:.95;}
   .lvl-high{background:linear-gradient(135deg,#1e7b4f,#2e9a66);} .lvl-good{background:linear-gradient(135deg,#1d5fa8,#3a7fd0);} .lvl-check{background:linear-gradient(135deg,#a77400,#d39b1d);}
   .sm-names{font-size:1rem;font-weight:800;color:var(--navy);display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
@@ -123,7 +125,8 @@
   .sm-contact .line{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;}
   .ic{display:inline-flex;align-items:center;gap:4px;border:1px solid #e1dccb;border-radius:8px;padding:5px 9px;font-size:.76rem;color:var(--navy);text-decoration:none;background:#fff;white-space:nowrap;}
   .ic:hover{background:#f7f4ea;} .ic.wa{color:#128c4b;border-color:#bfe5cf;}
-  .sm-toggle{font-size:.75rem;color:#7b8293;margin-top:4px;}
+  .sm-toggle{font-size:.78rem;color:#1d5fa8;margin-top:6px;border:1px solid #c5d4ea;background:#f3f6fb;border-radius:8px;padding:7px 10px;font-family:inherit;font-weight:700;cursor:pointer;}
+  .sm-open-hint{font-size:.78rem;color:#1d5fa8;margin-top:6px;}
   .sm-detail{display:none;border-top:1px dashed #e6dfca;padding:14px 16px 16px;}
   .sm-card.open .sm-detail{display:block;}
   .sm-card.open .sm-toggle .t1{display:none;} .sm-card:not(.open) .sm-toggle .t2{display:none;}
@@ -570,9 +573,9 @@ document.querySelectorAll('#targetType button').forEach(b => b.addEventListener(
   refreshDrop();
 }));
 document.getElementById('bizGroup').addEventListener('change', () => { syncPickerHistory(); refreshDrop(); });
-document.getElementById('smList').addEventListener('pointerdown', (e) => {
+document.getElementById('smList').addEventListener('click', (e) => {
   if (e.target.closest('a[href*="from=smart-matches"]')){ saveView(); rememberResults(); }
-});
+}, true);
 window.addEventListener('popstate', (e) => {
   const st = e.state;
   if (!st || !st.bsdSmart) return;
@@ -768,14 +771,16 @@ function cardHtml(s, idx){
   if (z.website) bizLinks.push(`<a class="ic" href="${esc(siteHref(z.website))}" target="_blank" rel="noopener" ${stop}>🌐 אתר העסק</a>`);
   const leadUrl = 'leads.html?open=' + encodeURIComponent(s.buyer_id) + '&from=smart-matches';
   const bizUrl = 'businesses.html?open=' + encodeURIComponent(s.business_id) + '&from=smart-matches';
+  const recordUrl = TARGET_TYPE === 'business' ? leadUrl : bizUrl;
+  const recordLabel = TARGET_TYPE === 'business' ? s.buyer : s.business;
   const total = s.how.reduce((a,h)=>a+h.pts,0);
   const howHtml = s.how.map(h => {
     const pct = h.max ? Math.max(0, Math.min(100, Math.round(Math.abs(h.pts) / h.max * 100))) : 0;
     return `<div class="how-row"><div class="top"><span>${esc(h.label)}</span><span>${h.pts>0?'+':''}${h.pts} מתוך ${h.max}</span></div><div class="how-bar ${h.pts<0?'neg':''}"><i style="width:${pct}%"></i></div><div class="txt">${esc(h.text)}</div></div>`;
   }).join('');
   return `<div class="sm-card ${s._existing?'existing':''}" data-i="${idx}">
-    <div class="sm-row" onclick="toggleCard(this)" role="button" tabindex="0" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();toggleCard(this);}" aria-expanded="false">
-      <div class="sm-score lvl-${BUCKET_CLASS[window.BSDSmartPick.scoreBucket(s.score)]||'low'}">${s.score}%<small>${LEVEL_LABEL[window.BSDSmartPick.scoreBucket(s.score)]||''}</small></div>
+    <div class="sm-row" data-record-url="${recordUrl}" onclick="openMatchedRecord(this,event)" role="link" tabindex="0" aria-label="${esc('פתח כרטיס מלא: ' + recordLabel)}" onkeydown="if(event.target===this&&event.key==='Enter'){event.preventDefault();openMatchedRecord(this,event);}">
+      <a href="${recordUrl}" ${stop} class="sm-score lvl-${BUCKET_CLASS[window.BSDSmartPick.scoreBucket(s.score)]||'low'}" aria-label="${esc(s.score + '% התאמה. פתח כרטיס מלא: ' + recordLabel)}">${s.score}%<small>${LEVEL_LABEL[window.BSDSmartPick.scoreBucket(s.score)]||''}</small></a>
       <div style="min-width:0;">
         <div class="sm-names">
           <a href="${leadUrl}" ${stop} title="פתח את כרטיס הקונה">👤 ${esc(s.buyer)}</a>${b.client_number?`<span class="chip gray">${esc(b.client_number)}</span>`:''}
@@ -786,14 +791,15 @@ function cardHtml(s, idx){
         <div class="sm-sum">${esc(s.summary)}</div>
         ${briefHtml(TARGET_TYPE === 'business' ? s.buyer_brief : s.business_brief)}
         <div class="sm-chips">${chips.join('')}</div>
-        <div class="sm-toggle"><span class="t1">▼ לחץ להסבר המלא: איך הגענו לזה, למה זה מתאים ומה לא</span><span class="t2">▲ סגור הסבר</span></div>
+        <div class="sm-open-hint">לחיצה פותחת כרטיס מלא עם פרטים, שיחות והערות</div>
+        <button type="button" class="sm-toggle" onclick="event.stopPropagation();toggleCard(this)" aria-expanded="false" aria-controls="sm-detail-${idx}"><span class="t1">▼ הסבר ההתאמה</span><span class="t2">▲ סגור הסבר</span></button>
       </div>
       <div class="sm-contact">
         ${contacts.length ? `<div class="line">${contacts.join('')}</div>` : ''}
         <div class="line"><a class="ic" href="${leadUrl}" ${stop}>כרטיס קונה</a><a class="ic" href="${bizUrl}" ${stop}>כרטיס עסק</a>${bizLinks.join('')}</div>
       </div>
     </div>
-    <div class="sm-detail">
+    <div class="sm-detail" id="sm-detail-${idx}">
       <div class="sm-cols">
         <div class="sm-box box-why"><h4>✅ למה זה מתאים</h4><ul>${s.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div>
         <div class="sm-box box-cav"><h4>⚠️ מה לא מתאים / לשים לב</h4>${s.caveats.length ? `<ul>${s.caveats.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>` : '<div style="font-size:.84rem;color:#5d6577;">לא מצאנו משהו שלא מתאים.</div>'}</div>
@@ -810,7 +816,15 @@ function cardHtml(s, idx){
   </div>`;
 }
 
-function toggleCard(row){ const card = row.closest('.sm-card'); card.classList.toggle('open'); row.setAttribute('aria-expanded', card.classList.contains('open') ? 'true' : 'false'); }
+function openMatchedRecord(row, event){
+  if (event && event.target !== row && event.target.closest('a,button,input,select,textarea')) return;
+  const url = row.dataset.recordUrl;
+  if (!url) return;
+  saveView();
+  rememberResults();
+  window.location.assign(url);
+}
+function toggleCard(button){ const card = button.closest('.sm-card'); card.classList.toggle('open'); button.setAttribute('aria-expanded', card.classList.contains('open') ? 'true' : 'false'); }
 function briefHtml(b){
   if (!b || (!b.looking && !b.latest)) return '';
   const more = b.more ? `<button type="button" class="sm-more" onclick="event.stopPropagation();toggleBrief(this)">עוד</button><div class="sm-brief-more">${esc(b.more)}</div>` : '';
