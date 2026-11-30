@@ -170,3 +170,67 @@ test('uploads up to four photos, keeps successful files after an upload error an
   assert.equal(await context.bsdUpdatePublicPhotos(id, { remove: last }), true);
   assert.equal(row.public_listing_photo_paths.length, 3);
 });
+
+test('three Facebook photos have exactly one visible website choice that survives switching and reopening', async () => {
+  class Element {
+    constructor(){ this.children = []; this.attributes = {}; }
+    append(...children){ this.children.push(...children); }
+    replaceChildren(...children){ this.children = children; }
+    setAttribute(name, value){ this.attributes[name] = value; }
+  }
+  const id = '12345678-1234-1234-1234-123456789012';
+  const paths = [1, 2, 3].map(n => `public-listings/${id}/87654321-4321-4321-4321-${String(n).padStart(12, '0')}.jpg`);
+  const row = { id, updated_at: '2026-11-30T13:00:00Z', public_listing_photo_paths: paths };
+  const gallery = new Element();
+  const status = { dataset: {}, isConnected: true };
+  const empty = {};
+  const context = vm.createContext({
+    Image: Element,
+    document: {
+      createElement: () => new Element(),
+      getElementById: key => ({ bsdPublicPhotoGallery: gallery, bsdPublicPhotoStatus: status, bsdPublicPhotoEmpty: empty })[key],
+    },
+    bsdFindCachedBiz: () => null,
+    window: { supabaseClient: {
+      from(){
+        let patch;
+        const query = {
+          eq: () => query, select: () => query,
+          update: value => { patch = value; return query; },
+          single: async () => ({ data: { ...row } }),
+          maybeSingle: async () => { Object.assign(row, patch); return { data: { ...row } }; },
+        };
+        return query;
+      },
+      storage: { from: () => ({ getPublicUrl: path => ({ data: { publicUrl: 'https://example.test/' + path } }) }) },
+    } },
+  });
+  vm.runInContext(readFileSync(new URL('../js/business-public-photos.js', import.meta.url), 'utf8'), context);
+  const chosen = () => gallery.children.filter(card => card.children[0].attributes['aria-pressed'] === 'true');
+  const verify = expected => {
+    assert.equal(gallery.children.length, row.public_listing_photo_paths.length);
+    assert.equal(chosen().length, 1);
+    assert.match(chosen()[0].className, /is-selected/);
+    assert.equal(chosen()[0].children[0].children[1].textContent, '✓ נבחר לאתר');
+    assert.equal(chosen()[0].children[0].children[0].src, 'https://example.test/' + expected);
+    for (const card of gallery.children.filter(card => !chosen().includes(card))) {
+      assert.equal(card.children[0].children[1].textContent, 'בחר לאתר');
+      assert.equal(card.children[1].textContent, 'לפייסבוק');
+      assert.ok(!card.className.includes('is-selected'));
+    }
+  };
+  context.bsdRenderPublicPhotos(row);
+  verify(paths[0]);
+  await gallery.children[1].children[0].onclick();
+  verify(paths[1]);
+  assert.deepEqual(new Set(row.public_listing_photo_paths), new Set(paths));
+  assert.match(status.textContent, /הבחירה נשמרה/);
+  context.bsdRenderPublicPhotos({ ...row });
+  verify(paths[1]);
+  await gallery.children[2].children[0].onclick();
+  verify(paths[2]);
+  await chosen()[0].children[3].onclick();
+  verify(paths[1]);
+  assert.equal(await context.bsdUpdatePublicPhotos(id, { primary: paths[2] }), false);
+  verify(paths[1]);
+});

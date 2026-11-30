@@ -15,12 +15,13 @@ function bsdRenderPublicPhotos(biz) {
   const paths = bsdPublicPhotoPaths(biz);
   document.getElementById('bsdPublicPhotoEmpty').hidden = paths.length > 0;
   container.replaceChildren(...paths.map((path, index) => {
+    const selected = index === 0;
     const card = document.createElement('div');
-    card.className = 'bsd-public-photo';
+    card.className = 'bsd-public-photo' + (selected ? ' is-selected' : '');
     const url = bucket.getPublicUrl(path).data.publicUrl;
     const image = new Image();
     image.src = url;
-    image.alt = index === 0 ? 'תמונה ראשית לאתר' : 'תמונה לפרסום ' + (index + 1);
+    image.alt = selected ? 'התמונה שנבחרה לאתר' : 'תמונה לפייסבוק ' + (index + 1);
     const link = document.createElement('a');
     link.href = url;
     link.target = '_blank';
@@ -28,16 +29,23 @@ function bsdRenderPublicPhotos(biz) {
     link.textContent = 'פתח להורדה';
     const primary = document.createElement('button');
     primary.type = 'button';
-    primary.className = 'btn btn-ghost';
-    primary.textContent = index === 0 ? 'ראשית באתר' : 'בחר כראשית באתר';
-    primary.disabled = index === 0;
+    primary.className = 'bsd-public-photo-choice';
+    primary.setAttribute('aria-pressed', String(selected));
+    primary.setAttribute('aria-label', selected ? 'תמונה ' + (index + 1) + ' נבחרה לאתר' : 'בחר תמונה ' + (index + 1) + ' לאתר');
+    const badge = document.createElement('span');
+    badge.className = 'bsd-public-photo-label';
+    badge.textContent = selected ? '✓ נבחר לאתר' : 'בחר לאתר';
+    primary.append(image, badge);
     primary.onclick = () => bsdUpdatePublicPhotos(biz.id, { primary: path });
+    const channel = document.createElement('span');
+    channel.className = 'bsd-public-photo-channel';
+    channel.textContent = selected ? 'לאתר ולפייסבוק' : 'לפייסבוק';
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'btn btn-ghost';
     remove.textContent = 'הסר';
     remove.onclick = () => bsdUpdatePublicPhotos(biz.id, { remove: path });
-    card.append(image, primary, link, remove);
+    card.append(primary, channel, link, remove);
     return card;
   }));
 }
@@ -61,18 +69,28 @@ async function bsdUploadPublicSiteImage(bizId, input) {
   if (message.pendingUpload) return message.pendingUpload;
   const files = Array.from(input.files);
   input.disabled = true;
-  message.pendingUpload = bsdUpdatePublicPhotos(bizId, { files });
   try {
-    const saved = await message.pendingUpload;
+    const saved = await bsdUpdatePublicPhotos(bizId, { files });
     if (saved) input.value = '';
     return saved;
   } finally {
     input.disabled = false;
-    message.pendingUpload = null;
   }
 }
 
 async function bsdUpdatePublicPhotos(bizId, change) {
+  const status = document.getElementById('bsdPublicPhotoStatus');
+  if (!status || status.pendingUpload) return false;
+  const pending = bsdPersistPublicPhotos(bizId, change);
+  status.pendingUpload = pending;
+  try {
+    return await pending;
+  } finally {
+    if (status.pendingUpload === pending) status.pendingUpload = null;
+  }
+}
+
+async function bsdPersistPublicPhotos(bizId, change) {
   const status = document.getElementById('bsdPublicPhotoStatus');
   if (!status || status.dataset.uploadState === 'uploading') return false;
   status.dataset.uploadState = 'uploading';
@@ -114,7 +132,8 @@ async function bsdUpdatePublicPhotos(bizId, change) {
     for (let attempt = 0; attempt < 3; attempt++) {
       let paths = bsdPublicPhotoPaths(fresh);
       if (change.remove) paths = paths.filter(path => path !== change.remove);
-      if (change.primary && paths.includes(change.primary)) {
+      if (change.primary) {
+        if (!paths.includes(change.primary)) throw new Error('התמונה הוסרה מהכרטיס. בחר תמונה קיימת.');
         paths = [change.primary, ...paths.filter(path => path !== change.primary)];
       }
       if (paths.length + uploaded.length > 4) throw new Error('רשימת התמונות עודכנה במקביל. יש לרענן ולנסות שוב.');
@@ -129,7 +148,8 @@ async function bsdUpdatePublicPhotos(bizId, change) {
         window.BSDBusinessDistribution?.notify(bizId);
         if (status.isConnected) {
           bsdRenderPublicPhotos(data);
-          status.textContent = 'נשמרו ' + paths.length + ' מתוך 4 תמונות. ' + errors.join(' · ');
+          status.textContent = (change.primary ? 'הבחירה נשמרה. ' : 'נשמרו ' + paths.length + ' מתוך 4 תמונות. ') +
+            (paths.length ? 'רק התמונה המסומנת ״נבחר לאתר״ תפורסם באתר לאחר שמירת הכרטיס. ' : '') + errors.join(' · ');
         }
         return true;
       }
