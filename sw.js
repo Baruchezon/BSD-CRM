@@ -13,7 +13,7 @@
 //  - click: focus the tab FIRST (focus() is only allowed while the click is fresh), then navigate,
 //    and always use an absolute URL. Fixes "sometimes it doesn't open".
 
-const SW_VERSION = '20261021-1';
+const SW_VERSION = '20261130-connect360';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 
@@ -45,16 +45,16 @@ async function serverAction(d, action) {
 self.addEventListener('push', event => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; }
-  catch (e) { data = { title: 'BSD CRM', body: event.data ? event.data.text() : '' }; }
+  catch (e) { data = { title: 'CRM Connect360', body: event.data ? event.data.text() : '' }; }
 
   if (data.type === 'close') {
     event.waitUntil((async () => {
       // show-then-close with the same tag: a push must show something (Chrome/Safari rules),
       // and replacing by tag means the old reminder is gone even if close() races.
       try {
-        await self.registration.showNotification(data.title || 'BSD CRM', {
+        await self.registration.showNotification(data.title || 'CRM Connect360', {
           body: data.body || '✓ טופל', tag: data.tag, silent: true, renotify: false,
-          icon: 'icon-192.png', badge: 'icon-192.png', dir: 'rtl', lang: 'he', data: { closing: true }
+          icon: 'connect360-192.png', badge: 'connect360-192.png', dir: 'rtl', lang: 'he', data: { closing: true }
         });
       } catch (e) {}
       await closeTag(data.tag);
@@ -63,14 +63,14 @@ self.addEventListener('push', event => {
     return;
   }
 
-  const title = data.title || 'BSD CRM';
+  const title = data.title || 'CRM Connect360';
   const kind = data.kind === 'nudnik' ? 'nudnik' : 'morning'; // 'morning' = date-only digest, 'nudnik' = date+time task (repeats)
   const targetUrl = absUrl(data.url || 'tasks.html');
   const isTask = !!(data.taskId && data.token);
   const options = {
     body: data.body || '',
-    icon: 'icon-192.png',
-    badge: 'icon-192.png',
+    icon: 'connect360-192.png',
+    badge: 'connect360-192.png',
     dir: 'rtl',
     lang: 'he',
     tag: data.tag || undefined, // same tag replaces the previous nudge instead of stacking

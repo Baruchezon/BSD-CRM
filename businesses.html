@@ -37,12 +37,9 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>BSD CRM - עסקים למכירה</title>
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="manifest" href="manifest.json">
+<title>CRM Connect360 - עסקים למכירה</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="stylesheet" href="css/style.css?v=202610061550">
+<link rel="stylesheet" href="css/style.css?v=202611301900">
 <link rel="stylesheet" href="css/record-actions.css?v=202611260805">
 <script src="js/bsdBlackBox.js?v=20261010"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
@@ -249,7 +246,7 @@
   .modal.biz-fullpage-modal{max-width:100%;width:100%;height:100vh;max-height:100vh;border-radius:0;padding:0;display:flex;flex-direction:column;box-shadow:none;overflow:hidden;}
   /* תיקון באג אמיתי (06.09.2026, אושר ע"י צילום מסך שהראה רקע-הרשימה נראה
      מתחת לכרטיס + טאב "מסמכים וקבצים" חתוך): הכלל הכללי בקובץ המשותף
-     css/style.css בתוך @media(min-width:640px) מגדיר על .modal הבסיסי
+     css/style.css?v=202611301900 בתוך @media(min-width:640px) מגדיר על .modal הבסיסי
      max-height:calc(100vh - 80px) + overflow-y:auto. הכלל הממוקד הזה לא
      הגדיר בעבר max-height/overflow בכלל - כך שברוחב מסך > 640px (רוב
      המחשבים) הכלל הכללי נשאר בתוקף במקביל, והמודאל בפועל הצטמצם ל-100vh
@@ -265,7 +262,7 @@
      (1) <form id="bizForm"> הוא "ילד" ישיר של המודאל (עצמו flex column),
          אבל מעולם לא הוגדר כ-flex בעצמו - כך שהכללים flex:none/flex:1 1 auto
          על הסרגל/התוכן שבתוכו לא השפיעו בפועל. תוקן למטה (form>flex column).
-     (2) תגלית קריטית: יש כלל CSS גנרי וקיים-מראש בקובץ המשותף css/style.css
+     (2) תגלית קריטית: יש כלל CSS גנרי וקיים-מראש בקובץ המשותף css/style.css?v=202611301900
          (משמש גם מסכים אחרים כמו match-detail.html): ".modal > div:not(...)"
          עם 4 חריגי :not() - שמעניק במקרה specificity גבוה יותר מהכלל
          הממוקד ".biz-sticky-top", ולכן "מנצח" ומעניק ל-sticky-top בטעות
@@ -443,6 +440,10 @@
 .bsd-public-photo img{width:100%;height:128px;object-fit:contain}
 </style>
 <link rel="stylesheet" href="css/business-distribution.css?v=20261129">
+<link rel="icon" type="image/png" sizes="192x192" href="connect360-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
+<link rel="manifest" href="manifest-connect360.json">
+<meta name="apple-mobile-web-app-title" content="Connect360">
 </head>
 <body>
 
@@ -4911,7 +4912,7 @@ function guessBizFileCategory(filename){
 // אזור הגרירה (Drop Zone) לקבצי עסק - 18.08.2026
 // עיצוב: הקופסה הקטנה (#bizDropzone) היא רק התצוגה במצב רגיל. אזור הזיהוי בפועל
 // של הגרירה הוא כל חלון העריכה של העסק (#overlay, שמכסה את כל המסך כל עוד
-// המודאל פתוח - ראו .overlay{position:fixed;inset:0} ב-css/style.css) כדי שלא
+// המודאל פתוח - ראו .overlay{position:fixed;inset:0} ב-css/style.css?v=202611301900) כדי שלא
 // יהיה צורך לכוון בדיוק לקופסה הקטנה. ברגע שמתחילה גרירה מוצגת מסגרת גדולה
 // וברורה עם ההודעה "שחרר כאן להעלאת הקובץ", ובשחרור מופעל בדיוק אותו מנגנון
 // שמירה קיים (processBizFiles) - לא נגעתי בו כלל.

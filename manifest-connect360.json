@@ -1,0 +1,32 @@
+{
+  "id": "/BSD-CRM/connect360",
+  "name": "CRM Connect360",
+  "short_name": "Connect360",
+  "start_url": "./login.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#08121f",
+  "theme_color": "#0e1b34",
+  "lang": "he",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "connect360-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "connect360-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "connect360-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
