@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202611300825';
+    var PAGE_BUILD = '202611300835';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -2277,14 +2277,14 @@ function openBizForm(id){
               <div id="bsdPosterGenerationStatus" role="status" style="font-size:.78rem;min-height:20px;margin-top:8px;"></div>
               <div id="bsdPosterGallery" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:10px;"></div>
             </div>
-            <p style="font-size:.78rem;color:#665;margin:8px 0;">התוכן כאן מיועד רק לאתר ואינו מחליף את התקציר האנונימי הכללי. ניתן להעלות תמונה ולערוך כותרת ומסר לפני שמירתם. סימון הפרסום נשמר בשמירה הכללית של כרטיס העסק.</p>
+            <p style="font-size:.78rem;color:#665;margin:8px 0;">התוכן כאן מיועד רק לאתר ואינו מחליף את התקציר האנונימי הכללי. סמן הפצה ציבורית ולחץ על ״שמירה״ כדי לפרסם עם המלל האנונימי השמור. אפשר גם להעלות תמונה משלך או ליצור תמונה כאן.</p>
             <div style="margin-top:12px;font-weight:700;">תמונת העסק באתר</div>
             <img id="bsdPublicPhotoPreview" alt="תמונת הפרסום שנבחרה לאתר" style="display:none;width:100%;height:280px;object-fit:contain;background:#eef1f6;border-radius:8px;margin-top:8px;" />
-            <div id="bsdPublicPhotoEmpty" style="padding:22px;background:#f4f6f9;border-radius:8px;text-align:center;color:#667;margin-top:8px;">יש לבחור תמונה כדי לפרסם את הכרטיס באתר.</div>
+            <div id="bsdPublicPhotoEmpty" style="padding:22px;background:#f4f6f9;border-radius:8px;text-align:center;color:#667;margin-top:8px;">אפשר לפרסם עם תמונת ברירת המחדל של האתר או להעלות תמונה משלך.</div>
             <label style="font-size:.8rem;display:block;margin:10px 0;">
               <input type="checkbox" id="bsdPublicPhotoApproved" style="width:auto;"> בדקתי שהתמונה מתאימה לפרסום אנונימי ושהמחיר שמופיע בה, אם יש כזה, נכון
             </label>
-            <input type="file" accept="image/png,image/jpeg,image/webp" onchange="bsdUploadPublicSiteImage('${biz.id}',this)" style="width:100%;font-size:.8rem;">
+            <label style="display:block;">העלאת תמונה משלך <input type="file" accept="image/png,image/jpeg,image/webp" onchange="bsdUploadPublicSiteImage('${biz.id}',this)" style="width:100%;font-size:.8rem;"></label>
             <div style="color:#667;font-size:.72rem;margin-top:4px;">PNG, JPG או WebP עד 10MB. התמונה תוצג בשלמותה ללא חיתוך. מומלצת תמונה באיכות 1200 פיקסלים לפחות לרוחב.</div>
             <div id="bsdPublicPhotoStatus" role="status" style="min-height:20px;font-size:.78rem;margin:6px 0;"></div>
             <div style="margin-top:14px;font-weight:700;">כותרת שיווקית באתר</div>
@@ -3614,7 +3614,7 @@ async function bsdUploadPublicSiteImage(bizId, input){
     window.BSDBusinessDistribution?.notify(bizId);
     bsdShowPublicPhoto(path);
     if (status) delete status.dataset.uploadState;
-    setStatus('התמונה הועלתה כטיוטה. היא לא תחליף את תמונת האתר עד שתלחץ על ״הפץ לאתר״.');
+    setStatus('התמונה נשמרה כטיוטה. לפרסום ראשון אפשר לצרף אותה בשמירת הכרטיס. לעדכון פרסום קיים לחץ על ״הפץ לאתר״.');
   } catch(e) {
     setStatus('לא ניתן לשמור את התמונה: ' + (e?.message || String(e)), true);
   } finally {
@@ -3645,9 +3645,9 @@ async function bsdProposeSiteMarketing(bizId){
     setStatus('יצירת ההצעה נכשלה: ' + (e?.message || String(e)), true);
   }
 }
-async function bsdPublishBusinessContent(bizId, { title, marketing_text, expected_image_path }){
+async function bsdPublishBusinessContent(bizId, publication){
   const { data, error } = await bsdInvokeAiFn('site-publication-content', {body:{
-    business_id: bizId, action:'publish', title, marketing_text, expected_image_path, accepted_image_anonymity:true
+    business_id: bizId, ...publication
   }});
   if (error){
     let details = null;
@@ -3656,6 +3656,17 @@ async function bsdPublishBusinessContent(bizId, { title, marketing_text, expecte
   }
   if (!data?.published) throw new Error('לא התקבל אישור הפצה מהשרת');
   return data;
+}
+
+function readBizWebsiteActivation(){
+  const preview = document.getElementById('bsdPublicPhotoPreview');
+  const photo = document.getElementById('bsdPublicPhotoStatus');
+  const approved = document.getElementById('bsdPublicPhotoApproved')?.checked;
+  const path = preview?.dataset.imagePath;
+  if (approved && path && preview.complete && preview.naturalWidth && !photo?.dataset.uploadState){
+    return { action: 'activate', expected_image_path: path, accepted_image_anonymity: true };
+  }
+  return { action: 'activate' };
 }
 
 function readBizWebsitePublication(){
@@ -3674,7 +3685,7 @@ function readBizWebsitePublication(){
   if (photo?.dataset.uploadState === 'failed' || !expected_image_path || (preview.complete && !preview.naturalWidth)) {
     throw new Error('התמונה שנבחרה אינה זמינה לפרסום. יש להעלות אותה שוב ולבדוק שהיא מופיעה בתצוגה המקדימה.');
   }
-  return { title, marketing_text, expected_image_path };
+  return { action: 'publish', title, marketing_text, expected_image_path, accepted_image_anonymity: true };
 }
 
 async function bsdPublishToWebsite(bizId){
@@ -6389,6 +6400,7 @@ async function saveBiz(e){
   form.distributionNotifications = pending;
   let distributionBefore;
   let publication;
+  let websiteRefresh;
   if (bizId && allAgents){
     const { data, error } = await window.supabaseClient.from('businesses')
       .select('distribution_status,anon_card_active,public_listing_active,listing_status,is_archived,crm_stage,anon_display_name,anon_summary').eq('id', bizId).single();
@@ -6406,7 +6418,7 @@ async function saveBiz(e){
         if (listingStatus !== 'active' || data.is_archived || data.crm_stage){
           throw new Error('אפשר לפרסם באתר רק עסק פעיל במאגר העסקים.');
         }
-        publication = readBizWebsitePublication();
+        publication = readBizWebsiteActivation();
       } catch (error){
         bsdActivateBizTab('access');
         showFormError(error.message);
@@ -6469,7 +6481,8 @@ async function saveBiz(e){
         throw new Error('מצב הפרסום באתר השתנה בזמן השמירה');
       }
       if (publication){
-        await bsdPublishBusinessContent(bizId, publication);
+        const result = await bsdPublishBusinessContent(bizId, publication);
+        websiteRefresh = result.refresh || 'next_scheduled_refresh';
         savedDistribution = { ...saved, anon_card_active: true, public_listing_active: true };
         queuePortalDistributionNotice(pending, saved, savedDistribution, []);
         delete document.getElementById('public_listing_active').dataset.edited;
@@ -6509,7 +6522,10 @@ async function saveBiz(e){
   // 18.11.2026 (בקשת ברוך): הודעת הצלחה גדולה וירוקה, שנשארת גלויה גם כשהכרטיס נסגר
   // וגם כשחוזרים למסך שממנו נפתח הכרטיס.
   let savedFlash;
-  if (!wasAnonActive && nowAnonActive){
+  if (websiteRefresh){
+    savedFlash = { kind:'ok', text:'✓ הפרסום הציבורי נשמר', sub:websiteRefresh === 'workflow_queued'
+      ? 'עדכון האתר נכנס לביצוע.' : 'העסק יתפרסם בסנכרון הבא של האתר.' };
+  } else if (!wasAnonActive && nowAnonActive){
     savedFlash = { kind:'ok', text:'✓ נשמר בהצלחה', sub:'העסק הופץ אנונימית' };
   } else if (wasAnonActive && !nowAnonActive){
     savedFlash = { kind:'ok', text:'✓ נשמר בהצלחה', sub:'העסק הוסר מההפצה האנונימית' };
@@ -6959,7 +6975,7 @@ window.addEventListener('bsd:vip-publication-changed', event => {
   saveBusinessPageCache();
 });
 </script>
-<script src="js/business-distribution.js?v=20261129"></script>
+<script src="js/business-distribution.js?v=20261130"></script>
 <script src="js/site-poster-generator.js?v=20261118" defer></script>
 </body>
 </html>

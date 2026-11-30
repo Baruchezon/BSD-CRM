@@ -19,8 +19,7 @@
     'id', 'internal_name', 'business_number', 'field', 'city', 'region', 'asking_price', 'status', 'agreement_status',
     'is_archived', 'listing_status', 'crm_stage', 'distribution_status', 'anon_card_active', 'anon_summary',
     'anon_display_name', 'anonymous_name', 'owner_name', 'owner_phone', 'owner_email', 'website', 'address',
-    'public_listing_active', 'public_listing_marketing_title', 'public_listing_marketing_text',
-    'public_listing_image_path', 'public_listing_image_draft_path', 'updated_at'
+    'public_listing_active', 'updated_at'
   ].join(',');
   const labels = {
     agents: 'הפצה אנונימית לסוכנים מורשים', public: 'הפצה ציבורית באתר', anon: 'כרטיס אנונימי',
@@ -55,7 +54,7 @@
     return {
       b, channels, requested, original,
       draft: new Map([...original].map(([id, grant]) => [id, grant.access_level])),
-      flags: {}, publication: null, pending: new Map(), error: '',
+      flags: {}, pending: new Map(), error: '',
       errorField: '', editor: false
     };
   }
@@ -110,22 +109,6 @@
       </div></div>`;
   }
 
-  function publicationEditor(row){
-    const p = row.publication;
-    if (!p) return '';
-    const path = p.expected_image_path;
-    const url = path && path.startsWith('public-listings/' + row.b.id + '/') && /^public-listings\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(png|jpe?g|webp)$/i.test(path)
-      ? db().storage.from('site-content-images').getPublicUrl(path).data.publicUrl : '';
-    return `<div class="distribution-editor">
-      <h4>אישור פרסום באתר</h4>
-      ${url ? `<img src="${esc(url)}" alt="תמונת הפרסום" loading="lazy">
-        <label><input type="checkbox" data-publication="approved" ${p.approved ? 'checked' : ''}> בדקתי שהתמונה אנונימית ושהמחיר המוצג בה נכון</label>`
-        : `<p class="distribution-error">יש להעלות תמונת פרסום ב<a href="${cardLink(row)}" target="_blank" rel="noopener">כרטיס העסק</a>.</p>`}
-      <label>כותרת שיווקית <input type="text" data-publication="title" maxlength="180" value="${esc(p.title)}"></label>
-      <label>תיאור שיווקי <textarea data-publication="marketing_text" maxlength="6000" rows="4">${esc(p.marketing_text)}</textarea></label>
-    </div>`;
-  }
-
   function renderRow(row){
     const { b } = row;
     const readOnly = b.is_archived;
@@ -148,7 +131,7 @@
           ${row.draft.size ? `<button class="btn btn-ghost" type="button" data-edit-grants aria-expanded="${row.editor}" ${readOnly ? 'disabled' : ''}>${row.draft.size} הרשאות</button>` : ''}
         </div>
         ${row.editor ? grantsEditor(row) : ''}
-        ${value(row, 'public') && !current(row, 'public') ? publicationEditor(row) : ''}
+        ${row.flags.public === true ? `<p>הפרסום ישתמש במלל האנונימי השמור. אפשר להוסיף תמונה ב<a href="${cardLink(row)}" target="_blank" rel="noopener">כרטיס העסק</a>.</p>` : ''}
         ${!row.channels ? '<p class="distribution-error">טעינת ערוצי ההפצה נכשלה. אפשר לנסות שוב בלחיצה על רענן.</p>' : ''}
         ${row.error ? '<p class="distribution-error">' + esc(row.error) + '</p>' : ''}
       </div>
@@ -228,34 +211,6 @@
     }
   }
 
-  function updatePublication(row){
-    const b = row.b;
-    row.publication = {
-      expected_image_path: b.public_listing_image_draft_path || b.public_listing_image_path || '',
-      title: b.public_listing_marketing_title || b.anon_display_name || '',
-      marketing_text: b.public_listing_marketing_text || b.anon_summary || '',
-      approved: false
-    };
-  }
-
-  function readPublication(row, fresh){
-    if (!row.flags.public || fresh.public_listing_active) return null;
-    const p = row.publication;
-    if (!p?.expected_image_path || !p.approved || !p.title.trim() || !p.marketing_text.trim()){
-      throw new Error('כדי לפרסם באתר יש לאשר את התמונה ולמלא כותרת ותיאור שיווקי.');
-    }
-    if (fresh.listing_status !== 'active' || fresh.crm_stage || fresh.is_archived){
-      throw new Error('העסק אינו פעיל במאגר העסקים.');
-    }
-    if (!fresh.anon_summary?.trim() || !fresh.anon_display_name?.trim()){
-      throw new Error('יש לאשר שם תצוגה ותקציר אנונימיים בכרטיס העסק לפני הפרסום באתר.');
-    }
-    if (p.expected_image_path !== (fresh.public_listing_image_draft_path || fresh.public_listing_image_path)){
-      throw new Error('תמונת הפרסום השתנתה. רענן את העסק ובדוק את התמונה לפני הפרסום.');
-    }
-    return { ...p, title: p.title.trim(), marketing_text: p.marketing_text.trim() };
-  }
-
   function businessPatch(row, fresh){
     const patch = {};
     if ('agents' in row.flags || 'selective' in row.flags){
@@ -291,7 +246,7 @@
     const fresh = await freshBusiness(id);
     if (fresh.is_archived) throw new Error('העסק הועבר לארכיון.');
     if (row.flags.facebookRequest && !adam) throw new Error('לא נמצא משתמש CRM פעיל בשם אדם.');
-    const publication = readPublication(row, fresh);
+    const activatePublicListing = row.flags.public === true && !fresh.public_listing_active;
     const patch = businessPatch(row, fresh);
     const grantChanges = distributionGrantChanges(row);
     if (grantChanges.length){
@@ -325,15 +280,14 @@
     delete row.flags.selective;
     delete row.flags.anon;
     if (row.flags.public === false) delete row.flags.public;
-    if (publication){
-      await bsdPublishBusinessContent(id, publication);
+    if (activatePublicListing){
+      await bsdPublishBusinessContent(id, { action: 'activate' });
       const before = row.b;
       row.b = { ...row.b, public_listing_active: true, anon_card_active: true };
       queuePortalDistributionNotice(row.pending, before, row.b, []);
       notify(id);
     }
     delete row.flags.public;
-    row.publication = null;
 
     const changes = distributionGrantChanges(row);
     if (changes.length){
@@ -398,10 +352,6 @@
     if (!row || busy) return;
     const key = input.dataset.flag;
     if (key){
-      if (key === 'public') {
-        if (input.checked && !current(row, key)) updatePublication(row);
-        else row.publication = null;
-      }
       if (key === 'selective'){
         row.editor = input.checked;
         if (!input.checked) row.draft.clear();
@@ -416,13 +366,6 @@
       input.closest('.distribution-row').classList.toggle('dirty', dirty(row));
       updateToolbar();
     }
-  }
-
-  function onInput(event){
-    const input = event.target;
-    const row = rowFor(input);
-    const key = input.dataset.publication;
-    if (key && row?.publication) row.publication[key] = key === 'approved' ? input.checked : input.value;
   }
 
   function openPortal(row){
@@ -493,13 +436,6 @@
         for (const key of [...DISTRIBUTION_CHANNELS.map(channel => channel.key), 'facebookRequest']){
           if (previous.flags[key] === current(previous, key)) delete previous.flags[key];
         }
-        if (previous.publication && !b.public_listing_active){
-          const path = b.public_listing_image_draft_path || b.public_listing_image_path || '';
-          if (path !== previous.publication.expected_image_path){
-            previous.publication.expected_image_path = path;
-            previous.publication.approved = false;
-          }
-        }
         render(previous);
         return;
       }
@@ -535,7 +471,6 @@
       document.getElementById('businessListPage').hidden = true;
       page.hidden = false;
       document.title = 'הפצה | BSD CRM';
-      rowsElement.addEventListener('input', onInput);
       rowsElement.addEventListener('change', onChange);
       rowsElement.addEventListener('click', onAction);
       search.addEventListener('input', filter);
@@ -546,7 +481,6 @@
       });
       window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
       window.addEventListener('focus', () => {
-        [...rows.values()].filter(row => row.publication).forEach(row => refreshRow(row.b.id));
         if (needsRefresh || !broadcast || Date.now() - lastLoaded > 60_000) refresh();
       });
       window.addEventListener('beforeunload', event => {
