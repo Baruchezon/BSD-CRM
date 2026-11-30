@@ -35,7 +35,7 @@ Deno.serve(async (req: Request) => {
       return reply({ error: 'מספר עסק לא תקין' }, 400);
     }
     const action = body.action || 'save';
-    if (!['save', 'reset', 'publish'].includes(action)) return reply({ error: 'פעולה לא מוכרת' }, 400);
+    if (!['save', 'reset', 'publish', 'activate'].includes(action)) return reply({ error: 'פעולה לא מוכרת' }, 400);
 
     const { data: business, error: readError } = await supabase.from('businesses').select('*').eq('id', businessId).maybeSingle();
     if (readError || !business) return reply({ error: 'העסק לא נמצא' }, 404);
@@ -54,50 +54,66 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    if (action === 'publish') {
+    if (action === 'publish' || action === 'activate') {
       if (business.listing_status !== 'active' || business.is_archived || business.crm_stage !== null) {
         return reply({ error: 'לא ניתן לפרסם עסק שאינו פעיל במאגר העסקים' }, 409);
       }
       if (!String(business.anon_summary || '').trim() || !String(business.anon_display_name || '').trim()) {
         return reply({ error: 'חסר תקציר אנונימי מאושר. יש לאשר אותו לפני הפרסום.' }, 409);
       }
-      if (body.accepted_image_anonymity !== true) {
-        return reply({ error: 'יש לאשר שהתמונה אינה מזהה את העסק לפני הפרסום' }, 400);
-      }
-      const path = String(business.public_listing_image_draft_path || business.public_listing_image_path || '');
-      if (!/^public-listings\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:png|jpe?g|webp)$/i.test(path) ||
-          !path.startsWith('public-listings/' + businessId + '/')) {
-        return reply({ error: 'חסרה תמונה מאושרת עבור הפרסום באתר' }, 409);
-      }
-      if (typeof body.expected_image_path === 'string' && body.expected_image_path !== path) {
-        return reply({ error: 'התמונה השתנתה מאז פתיחת הכרטיס. יש לפתוח אותו מחדש ולבדוק את התמונה לפני הפרסום.' }, 409);
-      }
-      const imageUrl = supabase.storage.from('site-content-images').getPublicUrl(path).data.publicUrl;
-      try {
-        const image = await fetch(imageUrl, { method: 'HEAD', signal: AbortSignal.timeout(6000) });
-        if ([400, 404].includes(image.status) || (image.ok && !/^image\/(png|jpeg|webp)\b/i.test(image.headers.get('Content-Type') || ''))) {
-          return reply({ error: 'התמונה שנבחרה חסרה או אינה תקינה. יש להעלות אותה מחדש וללחוץ על ״הפץ לאתר״.' }, 422);
+      const includeImage = action === 'publish' || typeof body.expected_image_path === 'string';
+      let path = '';
+      if (includeImage) {
+        if (body.accepted_image_anonymity !== true) {
+          return reply({ error: 'יש לאשר שהתמונה אינה מזהה את העסק לפני הפרסום' }, 400);
         }
-        if (!image.ok) throw new Error('Image check failed');
-      } catch {
-        return reply({ error: 'בדיקת התמונה לא זמינה כרגע. יש לנסות לפרסם שוב בעוד רגע.' }, 503);
+        path = String(business.public_listing_image_draft_path || business.public_listing_image_path || '');
+        if (!/^public-listings\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:png|jpe?g|webp)$/i.test(path) ||
+            !path.startsWith('public-listings/' + businessId + '/')) {
+          return reply({ error: 'חסרה תמונה מאושרת עבור הפרסום באתר' }, 409);
+        }
+        if (typeof body.expected_image_path === 'string' && body.expected_image_path !== path) {
+          return reply({ error: 'התמונה השתנתה מאז פתיחת הכרטיס. יש לפתוח אותו מחדש ולבדוק את התמונה לפני הפרסום.' }, 409);
+        }
+        const imageUrl = supabase.storage.from('site-content-images').getPublicUrl(path).data.publicUrl;
+        try {
+          const image = await fetch(imageUrl, { method: 'HEAD', signal: AbortSignal.timeout(6000) });
+          if ([400, 404].includes(image.status) || (image.ok && !/^image\/(png|jpeg|webp)\b/i.test(image.headers.get('Content-Type') || ''))) {
+            return reply({ error: 'התמונה שנבחרה חסרה או אינה תקינה. יש להעלות אותה מחדש וללחוץ על ״הפץ לאתר״.' }, 422);
+          }
+          if (!image.ok) throw new Error('Image check failed');
+        } catch {
+          return reply({ error: 'בדיקת התמונה לא זמינה כרגע. יש לנסות לפרסם שוב בעוד רגע.' }, 503);
+        }
       }
-      // Promote only the image that was checked, even if another tab tries to replace it.
+      if (action === 'activate') {
+        const effectiveTitle = String(business.public_listing_marketing_title || '').trim() || business.anon_display_name;
+        const effectiveText = String(business.public_listing_marketing_text || '').trim() || business.anon_summary;
+        const issues = localSafetyScan(effectiveTitle + '\n' + effectiveText, business);
+        if (issues.length) {
+          return reply({ error: 'זוהו פרטים מזהים במלל לפרסום. יש לערוך את המלל.', issues }, 422);
+        }
+      }
+      // Promote only an explicitly approved image. Keep drafts when activating without one.
       let publication = supabase.from('businesses').update({
-        public_listing_marketing_title: title,
-        public_listing_marketing_text: marketingText,
-        public_listing_image_path: path,
-        public_listing_image_draft_path: null,
+        ...(action === 'publish' ? {
+          public_listing_marketing_title: title,
+          public_listing_marketing_text: marketingText,
+        } : {}),
+        ...(includeImage ? {
+          public_listing_image_path: path,
+          public_listing_image_draft_path: null,
+        } : {}),
         anon_card_active: true,
         public_listing_active: true,
       }).eq('id', businessId);
-      for (const column of ['public_listing_image_draft_path', 'public_listing_image_path']) {
-        const savedPath = business[column];
-        publication = savedPath === null ? publication.is(column, null) : publication.eq(column, savedPath);
+      for (const column of ['updated_at', 'public_listing_image_draft_path', 'public_listing_image_path']) {
+        const savedValue = business[column];
+        publication = savedValue === null ? publication.is(column, null) : publication.eq(column, savedValue);
       }
       const { data: published, error: publishError } = await publication.select('public_listing_active,public_listing_published_at').maybeSingle();
       if (publishError) return reply({ error: 'שמירת הפרסום נכשלה. אפשר לנסות שוב.' }, 500);
-      if (!published) return reply({ error: 'התמונה השתנתה בזמן הפרסום. יש לפתוח את הכרטיס מחדש ולבדוק את התמונה.' }, 409);
+      if (!published) return reply({ error: 'כרטיס העסק השתנה בזמן הפרסום. יש לנסות שוב.' }, 409);
 
       // The website is static. Dispatch an immediate safe rebuild if the secret is configured.
       // Never expose this token in the browser. Otherwise next scheduled refresh applies.
