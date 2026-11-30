@@ -41,6 +41,33 @@ body{
   color:var(--gold-light);
 }
 
+.bsd-header > .backup-indicator {
+  display: grid;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  margin-inline-start: 8px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1;
+  text-decoration: none;
+  background: radial-gradient(circle at 32% 23%, #6981a0, #344967 58%, #1c2a40);
+  box-shadow: inset 0 1px 2px #ffffff66, 0 3px 7px #0007;
+}
+.bsd-header > .backup-indicator[data-state="pending"] {
+  background: radial-gradient(circle at 32% 23%, #ad7828, #80510e 58%, #513107);
+}
+.bsd-header > .backup-indicator[data-state="verified"] {
+  background: radial-gradient(circle at 32% 23%, #398a66, #1e6448 58%, #12412f);
+}
+.bsd-header > .backup-indicator:focus-visible {
+  outline: 2px solid var(--gold-light);
+  outline-offset: 3px;
+}
+
 .login-wrap{
   min-height:100vh;
   display:flex;

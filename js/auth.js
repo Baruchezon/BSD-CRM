@@ -80,7 +80,64 @@ async function bsdFullLogout() {
   window.location.href = 'login.html';
 }
 
+async function renderBackupIndicator(role) {
+  const header = document.querySelector('.bsd-header');
+  if (!header?.querySelector('.nav-rows')) return;
+  const existing = header.querySelector('.backup-indicator');
+  if (role !== 'admin' && role !== 'manager') {
+    existing?.remove();
+    return;
+  }
+  if (existing) return;
+
+  const indicator = document.createElement('a');
+  indicator.className = 'backup-indicator';
+  indicator.href = 'backup.html#recovery-guide';
+  const icon = document.createElement('span');
+  icon.className = 'backup-indicator-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  indicator.append(icon);
+  header.append(indicator);
+
+  function show(state, symbol, label) {
+    indicator.dataset.state = state;
+    indicator.title = label;
+    indicator.setAttribute('aria-label', label);
+    icon.textContent = symbol;
+  }
+
+  show('pending', '…', 'גיבוי: בודק סטטוס');
+  try {
+    const query = window.supabaseClient.from('bsd_backup_status')
+      .select('latest_backup_at,latest_check_at,verified_backup_at,check_result')
+      .eq('id', true).maybeSingle();
+    const { data, error } = window.bsdDeadline
+      ? await window.bsdDeadline(query, 5000, 'סטטוס גיבוי')
+      : await query;
+    if (error) throw error;
+    if (!data?.latest_backup_at) {
+      show('pending', '!', 'גיבוי מלא ממתין להפעלה. לחיצה להוראות שחזור');
+      return;
+    }
+    const now = Date.now();
+    const hour = 60 * 60 * 1000;
+    const backupAge = now - Date.parse(data.latest_backup_at);
+    const checkAge = now - Date.parse(data.latest_check_at);
+    if (data.check_result !== 'passed' || !(backupAge >= 0 && backupAge <= 26 * hour)
+        || !(checkAge >= 0 && checkAge <= 7 * 24 * hour)
+        || !(Date.parse(data.verified_backup_at) <= Date.parse(data.latest_check_at))
+        || !(Date.parse(data.verified_backup_at) <= Date.parse(data.latest_backup_at))) {
+      show('pending', '!', 'גיבוי דורש בדיקה. לחיצה להוראות שחזור');
+      return;
+    }
+    show('verified', '✓', 'גיבוי יומי עדכני ובדיקת שחזור שבועית תקינה. לחיצה להוראות שחזור');
+  } catch (_) {
+    show('unknown', '?', 'סטטוס הגיבוי אינו זמין. לחיצה להוראות שחזור');
+  }
+}
+
 function renderToolsMenu(role){
+  void renderBackupIndicator(role);
   const tools = document.getElementById('navToolsWrap');
   if (!tools) return;
   const staff = role === 'admin' || role === 'manager';

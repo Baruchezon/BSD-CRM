@@ -42,7 +42,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="stylesheet" href="css/style.css?v=202610061550">
+<link rel="stylesheet" href="css/style.css?v=202611300900">
 <script src="js/bsdBlackBox.js?v=20261010"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
@@ -111,6 +111,9 @@
 <div class="wrap" id="mainWrap" style="display:none;">
   <div class="card">
     <h2>💾 גיבוי נתונים</h2>
+    <p id="recovery-guide" hidden>
+      <a href="https://drive.google.com/drive/folders/1aO_pvTOxIiT9Ao-yGeIxxXzQ-k0KSIHB" target="_blank" rel="noopener">תיקיית הגיבוי והוראות שחזור</a>
+    </p>
     <div class="scope-note" id="scopeNote">טוען...</div>
 
     <div class="opt-row">
@@ -152,7 +155,7 @@
 
 <script src="js/config.js?v=20260930archive1"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
-<script src="js/auth.js?v=202611181930"></script>
+<script src="js/auth.js?v=202611300900"></script>
 <script src="js/permissions.js?v=202608251215"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/push.js?v=202610051500"></script>
@@ -467,6 +470,9 @@ document.getElementById('exportBtn').addEventListener('click', async function(){
 
 (async function init(){
   const profile = await requireAuth();
+  if (profile?.role === 'admin' || profile?.role === 'manager') {
+    document.getElementById('recovery-guide').hidden = false;
+  }
   if (!profile) return;
   CURRENT_PROFILE = profile;
 
