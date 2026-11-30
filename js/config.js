@@ -687,3 +687,35 @@ window.BSDDataCache = (() => {
   window.BSDDigitalCardMenuRefresh=install;
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true}); else install();
 })();
+
+
+// 30.11.2026: CONNECT360 visual identity for CRM screens only.
+(() => {
+  const scriptURL = document.currentScript && document.currentScript.src;
+  if (!scriptURL) return;
+  const iconURL = new URL('../connect360-icon.svg', scriptURL).href;
+  function applyConnect360Identity() {
+    const brand = document.querySelector('.bsd-header .brand');
+    const crmPage = brand || /BSD\s*CRM/i.test(document.title) || /CRM\s*CONNECT360/i.test(document.title);
+    if (!crmPage) return;
+    document.title = document.title.replace(/BSD\s*CRM/gi, 'CRM CONNECT360');
+    if (brand) {
+      const a = brand.closest('a');
+      if (a) a.setAttribute('aria-label', 'CRM CONNECT360 | Powered by BSD');
+    }
+    let icons = Array.from(document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]'));
+    if (!icons.length) {
+      const link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+      icons = [link];
+    }
+    icons.forEach(link => {
+      link.type = 'image/svg+xml';
+      link.removeAttribute('sizes');
+      link.href = iconURL;
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyConnect360Identity, {once:true});
+  else applyConnect360Identity();
+})();
