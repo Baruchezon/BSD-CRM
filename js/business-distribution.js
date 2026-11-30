@@ -19,7 +19,7 @@
     'id', 'internal_name', 'business_number', 'field', 'city', 'region', 'asking_price', 'status', 'agreement_status',
     'is_archived', 'listing_status', 'crm_stage', 'distribution_status', 'anon_card_active', 'anon_summary',
     'anon_display_name', 'anonymous_name', 'owner_name', 'owner_phone', 'owner_email', 'website', 'address',
-    'public_listing_active', 'updated_at'
+    'public_listing_active', 'public_listing_use_generic_copy', 'updated_at'
   ].join(',');
   const labels = {
     agents: 'הפצה אנונימית לסוכנים מורשים', public: 'הפצה ציבורית באתר', anon: 'כרטיס אנונימי',
@@ -281,9 +281,10 @@
     delete row.flags.anon;
     if (row.flags.public === false) delete row.flags.public;
     if (activatePublicListing){
-      await bsdPublishBusinessContent(id, { action: 'activate' });
+      const result = await bsdPublishBusinessContent(id, { action: 'activate' });
       const before = row.b;
-      row.b = { ...row.b, public_listing_active: true, anon_card_active: true };
+      row.b = { ...row.b, public_listing_active: true, anon_card_active: result.anon_card_active,
+        public_listing_use_generic_copy: result.generic_copy };
       queuePortalDistributionNotice(row.pending, before, row.b, []);
       notify(id);
     }

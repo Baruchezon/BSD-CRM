@@ -255,9 +255,7 @@
     }
     const fakeFile = new File([selected.blob], 'bsd-advert-' + (index + 1) + '.webp', {type:'image/webp'});
     const fakeInput = { files:[fakeFile], value:'', disabled:false };
-    await bsdUploadPublicSiteImage(id, fakeInput);
-    const photoStatus = document.getElementById('bsdPublicPhotoStatus')?.textContent || '';
-    if (photoStatus.includes('טיוטה')) status('התמונה נבחרה ונשמרה כטיוטה בלבד. לפרסום באתר יש ללחוץ על ״הפץ לאתר״.');
+    if (await bsdUploadPublicSiteImage(id, fakeInput)) status('התמונה נוספה לתמונות הפרסום.');
   }
   window.BSDSitePoster = { generate, select, clear };
 })();
