@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202611291845';
+    var PAGE_BUILD = '202611301425';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -1332,6 +1332,10 @@ function openLeadForm(id, forcedType, prefillData){
           <button type="button" class="btn btn-ghost" style="padding:3px 10px;font-size:.72rem;text-transform:none;letter-spacing:normal;" onclick="openNotesRecording({recordId:'${lead ? lead.id : 'new-' + Date.now()}', label:'${esc((lead?.full_name || 'רשומה חדשה').replace(/'/g,''))}', textareaId:'notes', currentProfile:CURRENT_PROFILE})">🎙️ הקלט הערות</button>
         </div>
         ${textareaRow('notes','הערות', lead?.notes || pf.notes, 180)}
+        ${(lead && !isGrantOnlyViewer(lead)) ? `
+        <div class="section-h">היסטוריית הערות ושיחות מתועדות</div>
+        <div class="field full" id="leadNotesHistory" role="status">טוען היסטוריה…</div>
+        ` : ''}
         <!-- 06.10.2026 (בקשת ברוך): «🔎 חקר מקדים» - עמודה leads.pre_research. פנימי בלבד (אותה הרשאת צפייה כמו «הערות»):
              לא נשלח לקונה, לא בהתאמות/דוחות לסוכנים, לא מתפרסם. נשמר רק אם שונה בכרטיס הזה. -->
         <div class="section-h">🔎 חקר מקדים</div>
@@ -1414,6 +1418,7 @@ function openLeadForm(id, forcedType, prefillData){
     requestAnimationFrame(grow);
   }
   if (lead && !isGrantOnlyViewer(lead)) loadLeadMeetings(lead.id);
+  if (lead && !isGrantOnlyViewer(lead)) loadNotes('leads', lead.id, 'leadNotesHistory');
   if (lead && !isGrantOnlyViewer(lead)) waRenderHistory('lead', lead.id, 'leadWaHistoryBox');
   if (lead && type === 'buyer') loadAnonReceived(lead.id);
   if (lead && type === 'buyer') loadLeadMatchesModule(lead.id);
@@ -1892,14 +1897,22 @@ async function openNotesPanel(tableName, recordId, recordLabel){
   await markNotesRead(tableName, recordId);
 }
 
-async function loadNotes(tableName, recordId){
-  const { data } = await window.supabaseClient
+async function loadNotes(tableName, recordId, listId = 'notesList'){
+  const list = document.getElementById(listId);
+  if (!list) return;
+  let data, error;
+  try {
+    ({ data, error } = await window.supabaseClient
     .from('record_notes')
     .select('id, note_text, created_at, author_id')
     .eq('table_name', tableName).eq('record_id', recordId)
-    .order('created_at', { ascending: false });
-  const list = document.getElementById('notesList');
-  if (!list) return;
+    .order('created_at', { ascending: false }));
+  } catch (e) { error = e; }
+  if (document.getElementById(listId) !== list) return;
+  if (error){
+    list.textContent = 'לא ניתן לטעון את ההערות כרגע. יש לפתוח את הכרטיס שוב כדי לנסות מחדש.';
+    return;
+  }
   if (!data || data.length === 0){
     list.innerHTML = '<div style="color:#999;text-align:center;padding:14px;">אין הערות עדיין</div>';
     return;
@@ -1924,6 +1937,7 @@ async function addNote(tableName, recordId){
   if (error){ toast('שגיאה בשמירת ההערה: ' + error.message); return; }
   document.getElementById('newNoteText').value = '';
   await loadNotes(tableName, recordId);
+  if (document.getElementById('leadForm')?.dataset.leadId === recordId) await loadNotes(tableName, recordId, 'leadNotesHistory');
   await loadNotesSummary(tableName);
   await markNotesRead(tableName, recordId);
 }
