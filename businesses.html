@@ -6415,7 +6415,7 @@ async function saveBiz(e){
     }
     // Only the publication endpoint can turn on public distribution.
     if (payload.public_listing_active || (!publicEdited && listingStatus === (data.listing_status || 'active'))) delete payload.public_listing_active;
-    if (!anonEdited && !publicEdited && !(form.dataset.distributionEdited && allAgents.checked)) delete payload.anon_card_active;
+    if (!anonEdited && (!publicEdited || publication) && !(form.dataset.distributionEdited && allAgents.checked)) delete payload.anon_card_active;
     if (form.dataset.distributionEdited){
       payload.distribution_status = allAgents.checked ? 'all_authorized' : selective.checked ? 'selective' : 'not_distributed';
     }
@@ -6432,7 +6432,7 @@ async function saveBiz(e){
   const anonTextSent = !!bizId && !anonBlocked && (payload.anon_summary !== undefined || payload.anon_display_name !== undefined);
   const portalRequested = !bizId && !!document.getElementById('sellerPortalEnabled')?.checked;
   if (bizId){
-    const fields = distributionBefore ? 'id,distribution_status,anon_card_active,public_listing_active' : 'id';
+    const fields = distributionBefore ? 'id,distribution_status,anon_card_active,public_listing_active,listing_status,is_archived' : 'id';
     ({ data: savedDistribution, error } = await window.supabaseClient.from('businesses').update(payload).eq('id', bizId).select(fields).single());
     if (!error) bsdLogActivity('update', 'businesses', bizId);
   } else {
@@ -6470,8 +6470,8 @@ async function saveBiz(e){
       }
       if (publication){
         await bsdPublishBusinessContent(bizId, publication);
-        const published = { ...saved, anon_card_active: true, public_listing_active: true };
-        queuePortalDistributionNotice(pending, saved, published, []);
+        savedDistribution = { ...saved, anon_card_active: true, public_listing_active: true };
+        queuePortalDistributionNotice(pending, saved, savedDistribution, []);
         delete document.getElementById('public_listing_active').dataset.edited;
         window.BSDBusinessDistribution?.notify(bizId);
       }
@@ -6491,7 +6491,7 @@ async function saveBiz(e){
   AI_EDIT_PENDING = {}; AI_EDIT_REVERTED = {}; // נשמרו בהצלחה - לא צריך לשלוח שוב
   if (bizId && window.BSDEconFill) window.BSDEconFill.forget(bizId);
   BIZ_FORM_BASELINE = null; BIZ_PENDING_CONFLICT = null;
-  const nowAnonActive = payload.anon_card_active ?? wasAnonActive;
+  const nowAnonActive = savedDistribution?.anon_card_active ?? payload.anon_card_active ?? wasAnonActive;
   // סעיף 1 באפיון: עסק שכבר היה מופץ (wasAnonActive=true, כלומר התוכן
   // האנונימי כבר היה פעיל לפני השמירה הזו - לא רק הופעל עכשיו) ופרט מהותי
   // שמשפיע על התקציר האנונימי השתנה - מרעננים את התקציר אוטומטית, בלי
