@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612011710';
+    var PAGE_BUILD = '202612011828';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -433,7 +433,7 @@
 .bsd-public-photo-channel{flex-basis:100%;font-size:13px;color:#425368}
 .bsd-public-photo img{width:100%;height:128px;object-fit:contain}
 </style>
-<link rel="stylesheet" href="css/business-distribution.css?v=202612011530">
+<link rel="stylesheet" href="css/business-distribution.css?v=202612011828">
 <link rel="icon" type="image/png" sizes="192x192" href="connect360-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
 <link rel="manifest" href="manifest-connect360.json">
@@ -569,6 +569,7 @@
     </div>
   </div>
   <p class="distribution-help">שם העסק מימין ויעדי ההפצה משמאל. סמן או הסר סימון ולחץ על ״שמור שינויים״. ההגדרות משותפות למסך הזה ולכרטיס העסק.</p>
+  <p id="distributionDeliveryStatus" class="distribution-delivery" role="status" aria-live="polite"></p>
   <p id="distributionStatus" role="status" aria-live="polite"></p>
   <div id="distributionRows" aria-label="הגדרות הפצה לפי עסק"></div>
   <p id="distributionEmpty" class="distribution-empty" hidden>לא נמצאו עסקים המתאימים לבחירה.</p>
@@ -597,7 +598,7 @@
 <script src="js/meetingPrepSheet.js?v=202611291845"></script>
 <script src="js/meetingSummaryBox.js?v=202611291845"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
-<script src="js/saleFileModule2.js?v=202612011710"></script>
+<script src="js/saleFileModule2.js?v=202612011828"></script>
 <script src="js/listReturn.js?v=202611092100"></script>
 <script src="js/econAnalysisFill.js?v=202610111800"></script>
 <script src="js/notesRecording.js?v=2"></script>
@@ -1150,6 +1151,30 @@ function distributionChannelError(error){
   if (/marketing_inactive|channel_paused/.test(m)) return 'הסימון לא נשמר: עדכון מסד הנתונים לערוצים עוד לא הוחל. פנה לאלדד.';
   return 'הסימון לא נשמר. נסה שוב בעוד רגע.';
 }
+function distributionDeliveryText(health){
+  if (!health) return 'לא ניתן לאמת כרגע את מצב מסירת ההתראות לגורמי ההפצה.';
+  if (!health.configured || health.latest_status === 'logged') return 'התראות למנהל האתר ולמנהל ההפצה אינן מחוברות כרגע. השינויים נשמרים, אך אין אישור למסירת ההתראה.';
+  if (health.latest_status === 'failed') return 'השינויים נשמרו, אך מסירת ההתראה נכשלה.';
+  if (health.latest_status === 'pending') return 'השינויים נשמרו. ההתראה ממתינה לאישור מסירה.';
+  if (health.latest_status === 'sent') return 'התקבל אישור מסירה של ההתראה האחרונה.';
+  return '';
+}
+
+async function refreshDistributionDeliveryStatus(bizId, elementId){
+  const element = document.getElementById(elementId);
+  if (!element) return;
+  const request = Symbol();
+  element.deliveryRequest = request;
+  let health = null;
+  try {
+    const result = await window.supabaseClient.rpc('business_distribution_delivery_health', { p_business_id: bizId || null });
+    if (!result.error) health = result.data;
+  } catch (_){}
+  if (!element.isConnected || element.deliveryRequest !== request) return;
+  element.textContent = distributionDeliveryText(health);
+  element.classList.toggle('delivery-warning', !health?.configured || ['failed', 'logged'].includes(health?.latest_status));
+}
+
 async function loadBizChannelChecks(biz){
   const box = document.getElementById('bizChannelChecks');
   if (!box || !biz) return;
@@ -1184,6 +1209,7 @@ async function loadBizChannelChecks(biz){
         return;
       }
       window.BSDBusinessDistribution?.notify(biz.id);
+      refreshDistributionDeliveryStatus(biz.id, 'bizDistributionDeliveryStatus');
       if (note){ note.className = 'dch-msg ok'; note.textContent = channel.label + (want ? ' סומן ✓ ונשמר.' : ' בוטל ונשמר.'); }
       loadBizChannelChecks(biz);
     });
@@ -2343,6 +2369,7 @@ function openBizForm(id){
           <summary>הגדרות כרטיס אנונימי</summary>
           <label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="anon_card_active" onchange="this.dataset.edited='true'" style="width:auto;" ${biz.anon_card_active?'checked':''}> אפשר כרטיס אנונימי</label>
         </details>
+        <p id="bizDistributionDeliveryStatus" class="distribution-delivery" role="status" aria-live="polite"></p>
         <div id="bizDistributionSaveStatus" role="status" aria-live="polite"></div>
         <div id="anonDistSummaryBox" style="margin-top:10px;"></div>
       </div>
@@ -2407,6 +2434,7 @@ function openBizForm(id){
   document.getElementById('bizForm').addEventListener('submit', saveBiz);
   if (window.BSDSellerPortal) BSDSellerPortal.mount(biz);
   if (biz && document.getElementById('bizFacebook')) loadFacebookRequest(biz.id);
+  if (biz) refreshDistributionDeliveryStatus(biz.id, 'bizDistributionDeliveryStatus');
   if (biz && document.getElementById('public_listing_active')) syncPublicDistribution();
   if (biz) bsdRenderPublicPhotos(biz);
   syncSelectedUsersPanel();
@@ -6423,6 +6451,7 @@ async function saveBiz(e){
         window.BSDBusinessDistribution?.notify(bizId);
       }
       await sendBusinessDistributionNotices(bizId, payload.internal_name, facebook, pending);
+      refreshDistributionDeliveryStatus(bizId, 'bizDistributionDeliveryStatus');
     } catch (error){
       bsdActivateBizTab('access');
       const status = document.getElementById('bizDistributionSaveStatus');
@@ -6933,7 +6962,7 @@ window.addEventListener('bsd:vip-publication-changed', event => {
   saveBusinessPageCache();
 });
 </script>
-<script src="js/business-distribution.js?v=202612011530"></script>
+<script src="js/business-distribution.js?v=202612011828"></script>
 <script src="js/business-public-photos.js?v=202611301345"></script>
 <script src="js/site-poster-generator.js?v=202611300850" defer></script>
 </body>

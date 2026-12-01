@@ -10,13 +10,14 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&
 function center(){
   const elements = Object.fromEntries(['distributionPage', 'distributionRows', 'distributionSave', 'distributionReload', 'distributionSearch', 'distributionStatus', 'distributionBusiness', 'distributionShowAll', 'distributionEmpty', 'distributionCount'].map(id => [id, {value:'', children:[], addEventListener(){}}]));
   const calls = [];
+  const windowListeners = {};
   const business = {id:'biz-1', internal_name:'עסק <אחד>', business_number:'1001', city:'נס ציונה', distribution_status:'all_authorized', anon_card_active:true, public_listing_active:false, listing_status:'active', is_archived:false};
   const context = {
-    document:{getElementById:id=>elements[id]}, window:{}, console,
+    document:{getElementById:id=>elements[id]}, window:{addEventListener:(name,handler)=>windowListeners[name]=handler}, console, CSS:{escape:value=>value},
     esc:escape, CURRENT_PROFILE:{role:'admin'},
     DISTRIBUTION_CHANNELS:[{key:'facebook',label:'פייסבוק'},{key:'instagram',label:'אינסטגרם'},{key:'vip',label:'לקוחות VIP'},{key:'email_alerts',label:'דיוור במייל (לבעל העסק)'},{key:'whatsapp',label:'וואטסאפ'}],
     fmtMoney:String, agreementListBadge:()=>'', ACCESS_LEVEL_LABEL:{full:'גישה מלאה'},
-    distributionGrantChanges:()=>[], queuePortalDistributionNotice(){}, sendBusinessDistributionNotices:async()=>{},
+    queuePortalDistributionNotice(){}, sendBusinessDistributionNotices:async()=>{}, refreshDistributionDeliveryStatus(){},
     distributionActor:()=> 'ברוך', distributionChannelError:error=>error.message,
   };
   context.window.supabaseClient = {
@@ -24,8 +25,9 @@ function center(){
     rpc:async(name,params)=>{calls.push({name,...params}); return {data:{enabled:params.p_enabled}};}
   };
   vm.createContext(context);
-  vm.runInContext(source.replace('  window.BSDBusinessDistribution = {', '  window.testCenter = {makeRow, renderRow, setFlag, saveRow, rows, filter};\n  window.BSDBusinessDistribution = {'), context);
-  return {...context.window.testCenter,elements,business,calls};
+  vm.runInContext(html.slice(html.indexOf('function distributionGrantChanges(state){'), html.indexOf('async function saveBusinessGrantChanges')),context);
+  vm.runInContext(source.replace('  window.BSDBusinessDistribution = {', '  window.testCenter = {makeRow, renderRow, setFlag, saveRow, rows, filter, onChange, mergeFreshRow, setUsers:list=>users=list};\n  window.BSDBusinessDistribution = {'), context);
+  return {...context.window.testCenter,elements,business,calls,windowListeners,context};
 }
 
 test('schematic contains every existing channel once, preserves checked state and escapes names',()=>{
@@ -116,4 +118,52 @@ test('agreement action enforces existing permission and preserves signed status'
   assert.equal(signed.business.agreement_status,'יש הסכם חתום');
   assert.equal(signed.calls.filter(call=>call.patch).length,0);
   assert.equal(signed.calls.filter(call=>call.url).length,1);
+});
+
+
+test('checking personal permissions immediately opens agent and level selectors in the agents section',()=>{
+  const c=center();
+  c.setUsers([{id:'agent-1',full_name:'סוכן לדוגמה'}]);
+  const row=c.makeRow({...c.business,distribution_status:'not_distributed'},[],{},false);
+  c.rows.set(row.b.id,row);
+  const element={dataset:{id:row.b.id}};
+  c.elements.distributionRows.children=[element];
+  c.elements.distributionRows.querySelector=()=>element;
+  const input={dataset:{flag:'selective'},checked:true,closest:()=>element};
+  c.onChange({target:input});
+  assert.equal(row.editor,true);
+  const markup=element.outerHTML;
+  assert.match(markup,/aria-expanded="true"/);
+  assert.match(markup,/data-new-user/);
+  assert.match(markup,/data-new-level/);
+  assert.match(markup,/סוכן לדוגמה/);
+  const agentSection=markup.slice(markup.indexOf('aria-label="סוכנים והרשאות"'),markup.indexOf('</section>'));
+  assert.match(agentSection,/id="distributionGrants_biz-1"/);
+});
+
+test('refresh receives saved card flags and grants without losing a different local checkbox or grant edit',()=>{
+  const c=center();
+  const original={id:'g1',granted_to:'agent-1',access_level:'anonymous'};
+  const row=c.makeRow(c.business,[original],{facebook:false},false);
+  row.flags.facebook=true;
+  row.draft.set('agent-1','full');
+  const changed={...c.business,public_listing_active:true};
+  const remoteGrants=[{id:'g1',granted_to:'agent-1',access_level:'none'},{id:'g2',granted_to:'agent-2',access_level:'anonymous'}];
+  c.mergeFreshRow(row,changed,remoteGrants,{facebook:false},false);
+  assert.equal(row.b.public_listing_active,true);
+  assert.equal(row.flags.facebook,true);
+  assert.equal(row.draft.get('agent-1'),'full');
+  assert.equal(row.original.get('agent-1').access_level,'anonymous','conflicting edited grant retains its old baseline for the save conflict check');
+  assert.equal(row.draft.get('agent-2'),'anonymous');
+});
+
+test('delivery messages distinguish stored changes from a delivered notification',()=>{
+  const start=html.indexOf('function distributionDeliveryText(health){');
+  const end=html.indexOf('async function refreshDistributionDeliveryStatus',start);
+  const ctx={};vm.createContext(ctx);vm.runInContext(html.slice(start,end),ctx);
+  assert.match(ctx.distributionDeliveryText({configured:false,latest_status:'pending'}),/אינן מחוברות/);
+  assert.doesNotMatch(ctx.distributionDeliveryText({configured:false,latest_status:'pending'}),/התקבל אישור/);
+  assert.match(ctx.distributionDeliveryText({configured:true,latest_status:'pending'}),/ממתינה/);
+  assert.match(ctx.distributionDeliveryText({configured:true,latest_status:'sent'}),/התקבל אישור/);
+  assert.match(ctx.distributionDeliveryText({configured:true,latest_status:'failed'}),/נכשלה/);
 });
