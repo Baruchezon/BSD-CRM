@@ -274,6 +274,19 @@
     const id = row.b.id;
     const fresh = await freshBusiness(id);
     if (fresh.is_archived) throw new Error('העסק הועבר לארכיון.');
+    // 01.12.2026 (ברוך): סימוני הערוצים (פייסבוק, אינסטגרם, VIP, דיוור, וואטסאפ) נשמרים ראשונים,
+    // באותה פונקציה שהכרטיס משתמש בה, כדי ששגיאה בחלק אחר של השורה (תקציר אנונימי, הרשאות,
+    // פרסום באתר) לא תשאיר את הסימון רק במסך ההפצה ולא בכרטיס העסק.
+    for (const { key } of DISTRIBUTION_CHANNELS){
+      if (!(key in row.flags)) continue;
+      const result = await db().rpc('business_distribution_set', {
+        p_business_id: id, p_channel: key, p_enabled: row.flags[key], p_actor: distributionActor()
+      });
+      if (result.error) throw new Error(distributionChannelError(result.error));
+      row.channels[key] = result.data.enabled === true;
+      delete row.flags[key];
+      notify(id);
+    }
     if (row.flags.facebookRequest && !adam) throw new Error('לא נמצא משתמש CRM פעיל בשם אדם.');
     const activatePublicListing = row.flags.public === true && !fresh.public_listing_active;
     const patch = businessPatch(row, fresh);
@@ -334,16 +347,6 @@
       notify(id);
     }
 
-    for (const { key } of DISTRIBUTION_CHANNELS){
-      if (!(key in row.flags)) continue;
-      const result = await db().rpc('business_distribution_set', {
-        p_business_id: id, p_channel: key, p_enabled: row.flags[key], p_actor: distributionActor()
-      });
-      if (result.error) throw new Error(distributionChannelError(result.error));
-      row.channels[key] = result.data.enabled === true;
-      delete row.flags[key];
-      notify(id);
-    }
   }
 
   async function save(){
@@ -521,6 +524,22 @@
     refreshDistributionDeliveryStatus(id, 'bizDistributionDeliveryStatus');
   }
   broadcast?.addEventListener('message', ({ data: id }) => receiveChange(id));
+
+  // 01.12.2026 (ברוך): כרטיס עסק פתוח מתעדכן אוטומטית גם כשהסימון נעשה במסך ההפצה
+  // במכשיר או בדפדפן אחר (BroadcastChannel עובד רק בתוך אותו דפדפן): בחזרה ללשונית ובכל 45 שניות.
+  let cardSyncAt = 0;
+  function syncOpenCard(force){
+    if (!page || !page.hidden || document.hidden) return;
+    const id = document.getElementById('bizForm')?.dataset.bizId;
+    if (!id) return;
+    const gap = Date.now() - cardSyncAt;
+    if (gap < (force ? 3000 : 40000)) return;
+    cardSyncAt = Date.now();
+    receiveChange(id).catch(error => console.warn('Business card distribution sync:', error));
+  }
+  window.addEventListener('focus', () => syncOpenCard(true));
+  document.addEventListener?.('visibilitychange', () => syncOpenCard(true));
+  if (typeof setInterval === 'function') setInterval(() => syncOpenCard(false), 45000);
   window.addEventListener('storage', event => {
     if (event.key !== 'bsd-distribution-change' || !event.newValue) return;
     try { const message = JSON.parse(event.newValue); if (message.id) receiveChange(message.id); } catch (_){}

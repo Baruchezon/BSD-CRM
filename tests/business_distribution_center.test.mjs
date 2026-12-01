@@ -167,3 +167,33 @@ test('delivery messages distinguish stored changes from a delivered notification
   assert.match(ctx.distributionDeliveryText({configured:true,latest_status:'sent'}),/התקבל אישור/);
   assert.match(ctx.distributionDeliveryText({configured:true,latest_status:'failed'}),/נכשלה/);
 });
+
+test('channel ticks reach the shared card table even when another part of the row fails',async()=>{
+  const c=center();
+  c.business.anon_card_active=false;
+  const row=c.makeRow(c.business,[],{facebook:false,instagram:false},false);
+  c.setFlag(row,'facebook',true);
+  c.setFlag(row,'anon',true);
+  await assert.rejects(()=>c.saveRow(row));
+  assert.deepEqual(c.calls,[{name:'business_distribution_set',p_business_id:'biz-1',p_channel:'facebook',p_enabled:true,p_actor:'ברוך'}]);
+  assert.equal(row.channels.facebook,true);
+  assert.equal('facebook' in row.flags,false);
+  assert.equal(row.flags.anon,true);
+});
+
+test('an open business card refreshes its distribution block when the tab regains focus',()=>{
+  const c=center();
+  assert.equal(typeof c.windowListeners.focus,'function');
+  c.elements.distributionPage.hidden=true;
+  let opened=null;
+  c.context.document.hidden=false;
+  const getById=c.context.document.getElementById;
+  c.context.document.getElementById=id=>id==='bizForm'?{dataset:{bizId:'biz-9'}}:getById(id);
+  c.context.bsdRevalidateOpenBizForm=async id=>{opened=id;};
+  c.context.distributionGrantChanges=()=>[];
+  c.context.loadBizChannelChecks=()=>{};
+  c.context.loadFacebookRequest=()=>{};
+  c.context.document.querySelector=()=>null;
+  c.windowListeners.focus();
+  assert.equal(opened,'biz-9');
+});
