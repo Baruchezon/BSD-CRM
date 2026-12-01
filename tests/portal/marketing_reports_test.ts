@@ -62,4 +62,7 @@ Deno.test('document version: newest shown, version counts all saved PDFs, name d
   if (d[0].replaced_on !== '12.10.2026') throw Error('replaced date ' + d[0].replaced_on);
   if (d[0].display_name !== 'full new – 12.10.2026.pdf') throw Error('dated name ' + d[0].display_name);
   if (datedName('x – 12.10.2026.pdf', '2026-10-12T07:00:00Z') !== 'x – 12.10.2026.pdf') throw Error('no double date');
+  if (datedName('תקציר מלא – BSD-B-2610-1109 – קיוסק גדרה – 25 נובמבר 2026.pdf', '2026-11-25T18:00:00Z') !== 'תקציר מלא – BSD-B-2610-1109 – קיוסק גדרה – 25 נובמבר 2026.pdf') throw Error('no double hebrew date');
+  if (datedName('חקר שוק - All About Sea רודוס - 21-11-2026.pdf', '2026-11-21T10:00:00Z') !== 'חקר שוק - All About Sea רודוס - 21-11-2026.pdf') throw Error('no double numeric hyphen date');
+
 });

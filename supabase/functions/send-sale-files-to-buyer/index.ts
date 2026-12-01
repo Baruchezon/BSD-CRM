@@ -244,7 +244,7 @@ Deno.serve(async (req: Request) => {
       let signedUrlData, linkErr;
       try {
         ({ data: signedUrlData, error: linkErr } = await withTimeout(
-          supabase.storage.from(SALE_FILE_BUCKET).createSignedUrl(f.storage_path, SIGNED_URL_SECONDS),
+          supabase.storage.from(SALE_FILE_BUCKET).createSignedUrl(f.storage_path, SIGNED_URL_SECONDS, { download: f.file_name || true }),
           10000, `יצירת קישור עבור ${f.file_name}`
         ));
       } catch (te) {
