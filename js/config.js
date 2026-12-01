@@ -627,6 +627,22 @@ window.BSDDataCache = (() => {
   else install();
 })();
 
+// Shared Tools shortcut; access is governed by the existing admin/manager menu gate.
+(function installBusinessDistributionMenuLink(){
+  function install(){
+    const menu = document.querySelector('#navToolsWrap .bsd-forms-menu');
+    if (!menu || menu.querySelector('[data-business-distribution]')) return;
+    const link = document.createElement('a');
+    link.href = 'businesses.html?view=distribution';
+    link.dataset.businessDistribution = '1';
+    link.textContent = 'הפצה';
+    link.style.cssText = 'display:block;color:#f1d98d;text-decoration:none;padding:11px 16px;font-size:.9rem;font-weight:800;border-bottom:1px solid rgba(255,255,255,.08);';
+    menu.prepend(link);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install, {once:true});
+  else install();
+})();
+
 // קונים שנרשמו לעדכונים באתר. אותו תפריט כלים, ורק למי שכבר רואה אותו.
 (function installSiteBuyersMenuLink(){
   function install(){

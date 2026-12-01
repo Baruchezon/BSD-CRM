@@ -5,6 +5,9 @@
   const reloadButton = document.getElementById('distributionReload');
   const search = document.getElementById('distributionSearch');
   const status = document.getElementById('distributionStatus');
+  const businessSelect = document.getElementById('distributionBusiness');
+  const showAllButton = document.getElementById('distributionShowAll');
+  const empty = document.getElementById('distributionEmpty');
   const broadcast = typeof BroadcastChannel === 'function' ? new BroadcastChannel('bsd-business-distribution') : null;
   const rows = new Map();
   const refreshVersions = new Map();
@@ -114,21 +117,38 @@
     const readOnly = b.is_archived;
     const shown = dirty(row);
     return `<article class="distribution-row${shown ? ' dirty' : ''}" data-id="${esc(b.id)}" aria-label="${esc(b.internal_name || 'עסק')}">
-      <div>
+      <div class="distribution-business">
         <h3><a href="${cardLink(row)}" target="_blank" rel="noopener">${esc(b.internal_name || 'עסק ללא שם')}</a></h3>
         <p class="business-meta">${[b.business_number, b.field, b.city || b.region, b.asking_price != null ? fmtMoney(b.asking_price) : '', b.status].filter(Boolean).map(esc).join(' · ')}</p>
         <p>${b.agreement_status === 'נשלח הסכם לחתימה' ? 'נשלח הסכם לחתימה' : agreementListBadge(b.agreement_status)}${readOnly ? ' · בארכיון' : ''}</p>
       </div>
-      <div>
-        <div class="distribution-options">
-          ${check(row, 'agents', labels.agents, readOnly)}
-          ${check(row, 'public', labels.public, readOnly || (!current(row, 'public') && (b.listing_status !== 'active' || Boolean(b.crm_stage))))}
-          ${check(row, 'anon', labels.anon, readOnly || value(row, 'public') || value(row, 'agents'))}
-          ${DISTRIBUTION_CHANNELS.map(channel => check(row, channel.key, channel.label, readOnly || !row.channels)).join('')}
-          ${check(row, 'selective', labels.selective, readOnly)}
-          <button class="btn btn-ghost distribution-portal" type="button" data-open-portal>פורטל בעלי עסקים</button>
-          ${CURRENT_PROFILE.role === 'admin' && (adam || row.requested) ? check(row, 'facebookRequest', labels.facebookRequest, readOnly || row.requested) : ''}
-          ${row.draft.size ? `<button class="btn btn-ghost" type="button" data-edit-grants aria-expanded="${row.editor}" ${readOnly ? 'disabled' : ''}>${row.draft.size} הרשאות</button>` : ''}
+      <div class="distribution-flow" aria-hidden="true"><svg viewBox="0 0 64 160" preserveAspectRatio="none"><path d="M64 80H38M38 24V136M38 24H5M38 80H5M38 136H5M11 18L5 24L11 30M11 74L5 80L11 86M11 130L5 136L11 142"/></svg></div>
+      <div class="distribution-destinations">
+        <div class="distribution-groups">
+          <section class="distribution-group" aria-label="סוכנים והרשאות">
+            <h4>סוכנים והרשאות</h4>
+            <div class="distribution-options">
+              ${check(row, 'agents', labels.agents, readOnly)}
+              ${check(row, 'selective', labels.selective, readOnly)}
+              ${row.draft.size ? `<button class="btn btn-ghost" type="button" data-edit-grants aria-expanded="${row.editor}" ${readOnly ? 'disabled' : ''}>${row.draft.size} הרשאות</button>` : ''}
+            </div>
+          </section>
+          <section class="distribution-group" aria-label="פרסום וערוצים">
+            <h4>פרסום וערוצים</h4>
+            <div class="distribution-options">
+              ${check(row, 'public', labels.public, readOnly || (!current(row, 'public') && (b.listing_status !== 'active' || Boolean(b.crm_stage))))}
+              ${check(row, 'anon', labels.anon, readOnly || value(row, 'public') || value(row, 'agents'))}
+              ${DISTRIBUTION_CHANNELS.filter(channel => ['facebook', 'instagram', 'vip'].includes(channel.key)).map(channel => check(row, channel.key, channel.label, readOnly || !row.channels)).join('')}
+              ${CURRENT_PROFILE.role === 'admin' && (adam || row.requested) ? check(row, 'facebookRequest', labels.facebookRequest, readOnly || row.requested) : ''}
+            </div>
+          </section>
+          <section class="distribution-group" aria-label="קשר ופורטל">
+            <h4>קשר ופורטל</h4>
+            <div class="distribution-options">
+              ${DISTRIBUTION_CHANNELS.filter(channel => !['facebook', 'instagram', 'vip'].includes(channel.key)).map(channel => check(row, channel.key, channel.label, readOnly || !row.channels)).join('')}
+              <button class="btn btn-ghost distribution-portal" type="button" data-open-portal>פורטל בעלי עסקים</button>
+            </div>
+          </section>
         </div>
         ${row.editor ? grantsEditor(row) : ''}
         ${row.flags.public === true ? `<p>הפרסום ישתמש במלל האנונימי השמור. אפשר להוסיף תמונה ב<a href="${cardLink(row)}" target="_blank" rel="noopener">כרטיס העסק</a>.</p>` : ''}
@@ -151,10 +171,11 @@
     for (const element of rowsElement.children){
       const b = rows.get(element.dataset.id).b;
       const content = [b.internal_name, b.business_number, b.field, b.city, b.region].filter(Boolean).join(' ').toLocaleLowerCase('he');
-      element.hidden = !content.includes(term);
+      element.hidden = (Boolean(businessSelect.value) && b.id !== businessSelect.value) || !content.includes(term);
       if (!element.hidden) visible++;
     }
     document.getElementById('distributionCount').textContent = visible + ' מתוך ' + rows.size + ' עסקים';
+    empty.hidden = visible !== 0 || busy;
   }
 
   function render(row){
@@ -199,6 +220,9 @@
       rows.clear();
       lastLoaded = Date.now();
       businesses.forEach(b => rows.set(b.id, makeRow(b, grantsByBusiness.get(b.id) || [], channels.get(b.id), requested.has(b.id))));
+      const selected = businessSelect.value;
+      businessSelect.innerHTML = '<option value="">כל העסקים</option>' + businesses.map(b => `<option value="${esc(b.id)}">${esc(b.internal_name || 'עסק ללא שם')}${b.business_number ? ' · ' + esc(b.business_number) : ''}</option>`).join('');
+      businessSelect.value = rows.has(selected) ? selected : '';
       status.textContent = rows.size ? '' : 'אין עסקים להצגה.';
       render();
     } catch (error){
@@ -207,6 +231,7 @@
     } finally {
       busy = false;
       rowsElement.inert = false;
+      filter();
       updateToolbar();
     }
   }
@@ -475,6 +500,12 @@
       rowsElement.addEventListener('change', onChange);
       rowsElement.addEventListener('click', onAction);
       search.addEventListener('input', filter);
+      businessSelect.addEventListener('change', filter);
+      showAllButton.addEventListener('click', () => {
+        search.value = '';
+        businessSelect.value = '';
+        filter();
+      });
       saveButton.addEventListener('click', save);
       reloadButton.addEventListener('click', () => {
         if ([...rows.values()].some(dirty) && !window.confirm('רענון יבטל את השינויים שטרם נשמרו. להמשיך?')) return;

@@ -4,41 +4,61 @@
 }
 .distribution-toolbar { justify-content: space-between; }
 .distribution-title h2 { margin: 0; }
-#distributionCount { color: #46536a; font-size: .82rem; }
-#distributionSearch { width: min(265px, 100%); padding: 10px 12px; border: 1px solid #a1acbc; border-radius: 8px; font: inherit; }
-#distributionStatus { min-height: 1.3em; font-size: .85rem; }
+#distributionCount { color: #46536a; font-size: .875rem; }
+.distribution-picker { display: flex; align-items: center; gap: 8px; font-size: .875rem; }
+#distributionBusiness, #distributionSearch { max-width: 100%; width: 245px; padding: 10px 12px; border: 1px solid #a1acbc; border-radius: 8px; font: inherit; background: white; color: #10254a; }
+#distributionStatus { min-height: 1.3em; font-size: .875rem; }
+.distribution-help { color: #46536a; font-size: .875rem; line-height: 1.7; }
+.distribution-empty { padding: 28px; text-align: center; background: #fff; border: 1px solid #dce1ea; border-radius: 10px; }
 .distribution-row {
-  display: grid; grid-template-columns: minmax(215px, 1fr) minmax(0, 4fr); gap: 14px;
-  align-items: start; padding: 12px 14px; margin: 0 0 7px; background: #fff;
-  border: 1px solid #dce1ea; border-inline-start: 3px solid #dce1ea; border-radius: 8px;
+  display: grid; grid-template-columns: minmax(210px, 1fr) 54px minmax(0, 4fr); gap: 0;
+  align-items: stretch; padding: 16px; margin: 0 0 12px; background: #fff;
+  border: 1px solid #dce1ea; border-inline-start: 4px solid #c9a24b; border-radius: 12px;
+  box-shadow: 0 3px 12px rgba(16, 37, 74, .04);
 }
 .distribution-row[hidden] { display: none; }
 .distribution-row.dirty { border-inline-start-color: #aa7d18; background: #fffdf5; }
-.distribution-row h3 { margin: 0; font-size: .94rem; overflow-wrap: anywhere; }
-.distribution-row h3 a { color: #10254a; }
-.distribution-row p { margin: 5px 0 0; font-size: .78rem; }
+.distribution-business { align-self: center; min-width: 0; }
+.distribution-row h3 { margin: 0; font-size: 1rem; line-height: 1.5; overflow-wrap: anywhere; }
+.distribution-row h3 a { color: #10254a; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.distribution-row p { margin: 6px 0 0; font-size: .875rem; line-height: 1.6; }
 .distribution-row .business-meta { color: #49566d; }
-.distribution-options { display: flex; flex-wrap: wrap; gap: 5px 8px; }
+.distribution-flow { padding-block: 10px; }
+.distribution-flow svg { display: block; width: 100%; height: 100%; min-height: 160px; }
+.distribution-flow path { fill: none; stroke: #a88b4b; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.distribution-destinations { min-width: 0; }
+.distribution-groups { display: grid; gap: 8px; }
+.distribution-group { position: relative; padding: 10px 12px; background: #f6f8fc; border: 1px solid #dce1ea; border-radius: 9px; }
+.distribution-group h4 { margin: 0 0 7px; font-size: .875rem; color: #10254a; }
+.distribution-options { display: flex; flex-wrap: wrap; gap: 6px 8px; }
 .distribution-check {
-  display: inline-flex; align-items: center; gap: 5px; min-height: 33px;
-  padding: 3px 7px; border: 1px solid #dce1ea; border-radius: 6px; font-size: .79rem; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px; min-height: 38px;
+  padding: 5px 9px; border: 1px solid #cbd3df; border-radius: 7px; font-size: .875rem; cursor: pointer; background: #fff; color: #28384d;
 }
-.distribution-check:has(input:checked) { background: #eaf6ee; border-color: #9cbba7; color: #194c2d; }
-.distribution-check input { margin: 0; width: 16px; height: 16px; accent-color: #237345; }
+.distribution-check:has(input:checked) { background: #eaf6ee; border-color: #87ae95; color: #194c2d; }
+.distribution-check input { margin: 0; width: 18px; height: 18px; flex: none; accent-color: #237345; }
 .distribution-check:has(input:disabled) { opacity: .72; cursor: default; }
 .distribution-editor { background: #f5f7fb; border: 1px solid #dce1ea; padding: 12px; margin-top: 8px; border-radius: 7px; }
 .distribution-editor h4 { margin: 0 0 8px; }
 .distribution-editor img { display: block; max-width: 250px; max-height: 155px; object-fit: contain; margin-bottom: 8px; }
-.distribution-editor > label { display: block; margin-bottom: 8px; font-size: .82rem; }
+.distribution-editor > label { display: block; margin-bottom: 8px; font-size: .875rem; }
 .distribution-editor input[type=text], .distribution-editor textarea { display: block; width: min(570px, 100%); font: inherit; padding: 6px; border: 1px solid #a1acbc; border-radius: 5px; margin-top: 4px; }
-.distribution-grant { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 6px; font-size: .8rem; }
+.distribution-grant { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 6px; font-size: .875rem; }
+.distribution-grant select { max-width: 100%; padding: 8px; font: inherit; }
 .distribution-error { color: #922415; font-weight: 700; }
 #distributionPage :focus-visible { outline: 2px solid #204f9f; outline-offset: 2px; }
-@media (max-width: 700px) {
-  .distribution-row { grid-template-columns: 1fr; gap: 8px; padding: 10px; }
-  .distribution-actions { width: 100%; gap: 7px; }
-  #distributionSearch { flex-basis: 100%; width: 100%; }
-  .distribution-check { min-height: 41px; }
+.agr-upload-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (max-width: 800px) {
+  .distribution-row { grid-template-columns: 1fr; gap: 12px; padding: 12px; }
+  .distribution-flow { display: none; }
+  .distribution-groups { border-inline-start: 2px solid #c9a24b; margin-inline-start: 6px; padding-inline-start: 16px; gap: 12px; }
+  .distribution-group::before { content: ''; position: absolute; inset-inline-start: -18px; top: 22px; width: 16px; border-top: 2px solid #c9a24b; }
+  .distribution-group::after { content: ''; position: absolute; inset-inline-start: -7px; top: 18px; width: 7px; height: 7px; border-inline-end: 2px solid #a88b4b; border-bottom: 2px solid #a88b4b; transform: rotate(-45deg); }
+  .distribution-actions { width: 100%; gap: 8px; }
+  .distribution-picker { width: 100%; flex-wrap: wrap; }
+  #distributionBusiness, #distributionSearch { width: 100%; min-width: 0; }
+  .distribution-check { min-height: 44px; }
+  .distribution-options .btn { min-height: 44px; }
 }
 .distribution-portal-dialog {
   width: min(660px, calc(100% - 24px)); max-height: 90vh; padding: 16px;
