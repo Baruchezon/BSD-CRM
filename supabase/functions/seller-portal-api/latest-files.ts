@@ -44,9 +44,12 @@ export function ilDate(v: any): string {
   return `${g('day')}.${g('month')}.${g('year')}`;
 }
 // File name shown/downloaded in the portal always carries the date of the version.
+const HEB_MONTH = 'ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר';
+const HAS_HEB_DATE = new RegExp('(?:^|[^\\d])\\d{1,2} (?:' + HEB_MONTH + ') \\d{4}');
+const HAS_NUM_DATE = /\d{1,2}[.\-\/]\d{1,2}[.\-\/]\d{2,4}/;
 export function datedName(name: string, created: any): string {
   const d = ilDate(created); const n = String(name || 'קובץ.pdf');
-  if (!d || n.includes(d)) return n;
+  if (!d || n.includes(d) || HAS_HEB_DATE.test(n) || HAS_NUM_DATE.test(n)) return n;
   const m = /\.pdf$/i.exec(n); return m ? `${n.slice(0, m.index)} – ${d}.pdf` : `${n} – ${d}`;
 }
 export function portalDocuments(rows: any[], businessId: string) {
