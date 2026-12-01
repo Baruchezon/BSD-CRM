@@ -112,9 +112,25 @@ export function firstName(fullName: string) {
   return fullName.split(/\s+/).filter(Boolean)[0] || fullName;
 }
 
-export function alertSubject(o: { kind: InquiryKind; businessNumber?: string; fullName: string; isTest?: boolean; repeat?: boolean }) {
+// 01.12.2026 (Baruch): internal alerts to Baruch show the business's real internal name
+// (businesses.internal_name, never anon_display_name) next to its number, e.g.
+// «עסק 1110 – מרכז עדן». Used ONLY in the email to Baruch; nothing client-facing.
+export function shortBusinessNumber(businessNumber: string): string {
+  const v = oneLine(businessNumber, 40);
+  const m = v.match(/(\d{3,5})$/);
+  return m ? m[1] : v;
+}
+
+export function internalBusinessLabel(businessNumber: string, internalName?: string | null): string {
+  const num = oneLine(businessNumber, 40);
+  const name = oneLine(internalName, 120);
+  if (!num) return name;
+  return name ? `עסק ${shortBusinessNumber(num)} – ${name}` : num;
+}
+
+export function alertSubject(o: { kind: InquiryKind; businessNumber?: string; businessInternalName?: string | null; fullName: string; isTest?: boolean; repeat?: boolean }) {
   const parts = [o.repeat ? 'פנייה חוזרת' : 'ליד חדש', KIND_LABEL[o.kind]];
-  if (o.businessNumber) parts.push(o.businessNumber);
+  if (o.businessNumber) parts.push(internalBusinessLabel(o.businessNumber, o.businessInternalName));
   parts.push(oneLine(firstName(o.fullName), 40) || 'ללא שם');
   return `${o.isTest ? '[בדיקה] ' : ''}${parts.join(' · ')}`;
 }
@@ -145,6 +161,8 @@ export type AlertValues = {
   fullName: string; phone: string; email: string; city: string; purposes: string;
   kind: InquiryKind; message: string; preferredDate: string;
   businessNumber: string; listingTitle: string; businessUrl: string; businessFound: boolean;
+  // Real internal name of the linked business (businesses.internal_name). Internal alert only.
+  businessInternalName?: string | null;
   source: string; page: string; crmUrl: string; repeatOf?: string; isTest: boolean;
   // Email body only. The contact form has no budget field; shown when a caller sends one.
   budget?: string;
@@ -186,6 +204,8 @@ function interestText(v: AlertValues) {
 export function alertFields(v: AlertValues): [string, string][] {
   const { firstName, lastName } = splitPersonName(v.fullName);
   return ([
+    // Only when the lead is linked to a CRM business (01.12.2026); otherwise unchanged.
+    ['עסק', v.businessNumber && v.businessInternalName ? internalBusinessLabel(v.businessNumber, v.businessInternalName) : ''],
     ['שם פרטי', firstName],
     ['שם משפחה', lastName],
     ['טלפון', v.phone],
