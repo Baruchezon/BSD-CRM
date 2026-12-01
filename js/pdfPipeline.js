@@ -57,21 +57,38 @@ async function bsdRenderElementToPdf(el, opts){
   const usableHeightMm = pageHeightMm - marginMm * 2;
   const pxPerMm = canvas.width / usableWidthMm;
   const pageHeightPx = Math.max(1, Math.floor(usableHeightMm * pxPerMm));
-  const totalPages = Math.max(1, Math.ceil(canvas.height / pageHeightPx));
+  const blocks = [];
+  if (opts.keepTogether){
+    const bounds = el.getBoundingClientRect();
+    const scaleY = canvas.height / bounds.height;
+    for (const block of el.querySelectorAll(opts.keepTogether)){
+      const { top, bottom } = block.getBoundingClientRect();
+      blocks.push({
+        start: Math.floor((top - bounds.top) * scaleY),
+        end: Math.ceil((bottom - bounds.top) * scaleY),
+      });
+    }
+  }
+  let totalPages = 0;
 
-  for (let i = 0; i < totalPages; i++){
-    const remaining = canvas.height - i * pageHeightPx;
-    const sliceHeightPx = Math.min(pageHeightPx, remaining);
+  for (let start = 0; start < canvas.height;){
+    let end = Math.min(start + pageHeightPx, canvas.height);
+    const crossing = blocks.find(block => block.start > start && block.start < end
+      && block.end > end && block.end - block.start <= pageHeightPx);
+    if (crossing) end = crossing.start;
+    const sliceHeightPx = end - start;
     const sliceCanvas = document.createElement('canvas');
     sliceCanvas.width = canvas.width;
     sliceCanvas.height = sliceHeightPx;
     const ctx = sliceCanvas.getContext('2d');
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
-    ctx.drawImage(canvas, 0, i * pageHeightPx, canvas.width, sliceHeightPx, 0, 0, canvas.width, sliceHeightPx);
+    ctx.drawImage(canvas, 0, start, canvas.width, sliceHeightPx, 0, 0, canvas.width, sliceHeightPx);
     const imgData = sliceCanvas.toDataURL('image/png');
-    if (i > 0) pdf.addPage();
+    if (totalPages > 0) pdf.addPage();
     const sliceHeightMm = sliceHeightPx / pxPerMm;
     pdf.addImage(imgData, 'PNG', marginMm, marginMm, usableWidthMm, sliceHeightMm);
+    totalPages++;
+    start = end;
   }
 
   const blob = pdf.output('blob');

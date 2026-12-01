@@ -1,8 +1,4 @@
-// 01.12.2026 (בקשת ברוך): דוח הדפסה / PDF למסך «התאמות AI חכמות».
-// אחרי סריקה - כפתור «הדפס / שמור PDF» פותח דף ארוך ומעוצב בתבנית BSD:
-// טבלת אנשי קשר מרוכזת (טלפונים, מי הזין, איזה סוכן מטפל) ואחריה כרטיס מלא לכל התאמה
-// (מה הקונה ביקש, למה מתאים, מה לא תואם לבקשה). הדוח מציג בדיוק את מה שמסונן כרגע במסך.
-// לא נוגע בלוגיקה הקיימת של המסך - קורא רק את DATA / filtered() / TARGET_TYPE הקיימים.
+// דוח התאמות מסוננות לתצוגה, הדפסה והורדת PDF.
 (function(){
   const HE_MONTHS = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
   const e = s => (s === undefined || s === null) ? '' : String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -61,19 +57,6 @@
     }
     return parts.join(' · ') || 'מקור לא תועד';
   }
-  function shortAgent(info, rec, people){
-    const handler = rec && rec.handled_by && people.users[rec.handled_by];
-    const ref = info && (info.referred_by_agent_name || info.origin_entered_by_name);
-    const creator = rec && rec.created_by && people.users[rec.created_by];
-    const who = ref || creator || '';
-    if (handler && who && handler !== who) return e(who) + '<br><small>מטפל: ' + e(handler) + '</small>';
-    return e(handler || who || '—');
-  }
-  function phonesHtml(list){
-    const p = list.filter(Boolean);
-    if (!p.length) return '<span class="smr-muted">—</span>';
-    return p.map(x => '<span dir="ltr" class="smr-phone">' + e(x) + '</span>').join('<br>');
-  }
   function ul(items, empty){
     if (!items || !items.length) return '<div class="smr-muted">' + e(empty) + '</div>';
     return '<ul>' + items.map(x => '<li>' + e(x) + '</li>').join('') + '</ul>';
@@ -105,29 +88,6 @@
       <div class="smr-facts">${facts.map(f => `<div><span>${e(f[0])}</span><b ${/טלפון|מייל/.test(f[0]) ? 'dir="ltr"' : ''}>${e(f[1])}</b></div>`).join('')}</div>
       <div class="smr-agent">${e(agentLine(b, rec, people))}</div>
       ${brief.looking || brief.latest ? `<div class="smr-brief"><b>מה הקונה ביקש:</b> ${e(brief.looking || '')}${brief.latest ? '<br>' + e(brief.latest) : ''}</div>` : ''}</section>`;
-  }
-
-  function contactsTable(sideBiz, list, people){
-    const rows = list.map((s, i) => {
-      const b = s.buyer_info || {}, z = s.business_info || {};
-      const bucket = window.BSDSmartPick.scoreBucket(s.score);
-      const status = s._existing ? ('קיימת' + (s.existing_match && s.existing_match.status ? ' · ' + s.existing_match.status : '')) : 'הצעה חדשה';
-      if (sideBiz){
-        return `<tr><td>${i + 1}</td><td><span class="smr-pill" style="background:${LVL_COLOR[bucket]}">${s.score}%</span></td>
-          <td><b>${e(s.buyer)}</b>${b.client_number ? '<br><small>' + e(b.client_number) + '</small>' : ''}${b.city ? '<br><small>' + e(b.city) + '</small>' : ''}</td>
-          <td>${phonesHtml([b.phone, b.phone2])}${b.email ? '<br><small dir="ltr">' + e(b.email) + '</small>' : ''}</td>
-          <td>${shortAgent(b, people.leads[s.buyer_id], people)}</td><td><small>${e(status)}</small></td></tr>`;
-      }
-      return `<tr><td>${i + 1}</td><td><span class="smr-pill" style="background:${LVL_COLOR[bucket]}">${s.score}%</span></td>
-        <td><b>${e(s.business)}</b>${z.number ? '<br><small>' + e(z.number) + '</small>' : ''}<br><small>${e([z.sector, z.city].filter(Boolean).join(' · '))}</small></td>
-        <td>${z.asking_price ? e(fmtMoney(z.asking_price)) : '—'}</td>
-        <td>${phonesHtml([z.owner_phone])}</td>
-        <td>${shortAgent(z, people.biz[s.business_id], people)}</td><td><small>${e(status)}</small></td></tr>`;
-    }).join('');
-    const head = sideBiz
-      ? '<th>#</th><th>ציון</th><th>קונה</th><th>טלפון / מייל</th><th>הוזן ע״י / סוכן</th><th>מצב</th>'
-      : '<th>#</th><th>ציון</th><th>עסק</th><th>מחיר מבוקש</th><th>טלפון בעל העסק</th><th>הוזן ע״י / סוכן</th><th>מצב</th>';
-    return `<section><h2 class="smr-h2">📇 ריכוז אנשי קשר</h2><table class="smr-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></section>`;
   }
 
   function matchCard(sideBiz, s, i, people){
@@ -174,7 +134,8 @@
     .smr-toolbar{position:sticky;top:0;z-index:2;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center;background:#17365D;padding:10px;box-shadow:0 4px 14px rgba(0,0,0,.25);}
     .smr-toolbar button{border:0;border-radius:10px;padding:10px 18px;font-family:inherit;font-size:.95rem;font-weight:800;cursor:pointer;}
     .smr-toolbar .p{background:#C89B2C;color:#17365D;} .smr-toolbar .c{background:#fff;color:#17365D;}
-    .smr-toolbar span{color:#d9dfec;font-size:.8rem;}
+    .smr-toolbar button:disabled{opacity:.65;cursor:wait;}
+    .smr-toolbar [role="status"]{color:#fff;font-size:.85rem;}
     .smr-page{max-width:820px;margin:18px auto 40px;background:#fff;padding:26px 30px 20px;box-shadow:0 8px 30px rgba(0,0,0,.12);border-radius:6px;}
     .smr-version{font-size:11px;color:#6c7488;text-align:left;direction:rtl;margin-bottom:6px;}
     .smr-head{display:flex;align-items:center;gap:14px;border-bottom:3px solid #C89B2C;padding-bottom:12px;margin-bottom:14px;}
@@ -193,13 +154,6 @@
     .smr-agent{margin-top:6px;font-size:12.5px;color:#8a5a00;font-weight:700;}
     .smr-brief{margin-top:8px;font-size:13px;line-height:1.6;background:#fff;border-radius:8px;padding:8px 10px;border:1px solid #e3e8f1;}
     .smr-h2{font-size:17px;color:#17365D;margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid #e6dfca;}
-    .smr-table{width:100%;border-collapse:collapse;font-size:12.5px;}
-    .smr-table th{background:#17365D;color:#fff;padding:7px 6px;text-align:right;font-weight:700;}
-    .smr-table td{border-bottom:1px solid #ece6d4;padding:7px 6px;vertical-align:top;line-height:1.45;}
-    .smr-table tr:nth-child(even) td{background:#fbfaf6;}
-    .smr-table tr{break-inside:avoid;page-break-inside:avoid;}
-    .smr-pill{display:inline-block;color:#fff;border-radius:999px;padding:2px 8px;font-weight:800;font-size:12px;}
-    .smr-phone{font-weight:700;white-space:nowrap;}
     .smr-muted{color:#7b8293;font-size:12.5px;}
     .smr-card{border:1px solid #e2dccb;border-radius:12px;padding:12px 14px;margin:12px 0;break-inside:avoid;page-break-inside:avoid;}
     .smr-card-top{display:flex;gap:12px;align-items:flex-start;}
@@ -223,11 +177,13 @@
     .smr-foot-facts{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:#4b5263;margin-top:8px;}
     .smr-screen-foot{margin-top:22px;border-top:2px solid #C89B2C;padding-top:8px;text-align:center;font-size:12px;color:#17365D;line-height:1.7;background:#fff;}
     .smr-screen-foot b{display:block;font-size:13px;}
-    @media (max-width:640px){
+    @media screen and (max-width:640px){
       .smr-page{padding:16px 12px;margin:8px;}
       .smr-kpis{grid-template-columns:repeat(2,1fr);} .smr-facts{grid-template-columns:repeat(2,1fr);} .smr-cols{grid-template-columns:1fr;}
-      .smr-table{font-size:11.5px;} .smr-table th,.smr-table td{padding:5px 4px;}
     }
+    .smr-pdf-capture .smr-kpis{grid-template-columns:repeat(4,1fr);}
+    .smr-pdf-capture .smr-facts{grid-template-columns:repeat(3,1fr);}
+    .smr-pdf-capture .smr-cols{grid-template-columns:1fr 1fr;}
     @page{
       size:A4; margin:12mm 11mm 27mm 11mm;
       @bottom-center{content:"${cssStr(tagline)}\\A ${cssStr(contact)}";white-space:pre;direction:rtl;font-family:'Heebo','Rubik',Arial,sans-serif;font-size:8.5pt;color:#17365D;background:#fff;border-top:1.5px solid #C89B2C;vertical-align:middle;}
@@ -238,10 +194,43 @@
       html,body{background:#fff !important;height:auto !important;overflow:visible !important;}
       body > *:not(#smReport){display:none !important;}
       #smReport{position:static !important;overflow:visible !important;background:#fff !important;}
-      .smr-toolbar,.smr-screen-foot{display:none !important;}
+      .smr-toolbar,.smr-screen-foot,.smr-pdf-capture{display:none !important;}
       .smr-page{max-width:none;margin:0;padding:0;box-shadow:none;border-radius:0;}
       *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
     }`;
+  }
+
+  async function downloadReport(report, filename){
+    const button = report.querySelector('#smrDownloadBtn');
+    const status = report.querySelector('#smrDownloadStatus');
+    button.disabled = true;
+    status.textContent = 'מכין PDF…';
+    const capture = document.createElement('div');
+    capture.className = 'smr-pdf-capture';
+    capture.style.cssText = 'position:fixed;left:-10000px;top:0;width:760px;direction:rtl;';
+    capture.setAttribute('aria-hidden', 'true');
+    const page = report.querySelector('.smr-page').cloneNode(true);
+    page.style.cssText = 'margin:0;padding:0;box-shadow:none;border-radius:0;';
+    capture.appendChild(page);
+    report.appendChild(capture);
+    try {
+      if (document.fonts) await document.fonts.ready;
+      const { blob } = await bsdRenderElementToPdf(page, { keepTogether: '.smr-card' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      status.textContent = '';
+    } catch (_) {
+      status.textContent = 'הורדת ה־PDF נכשלה. אפשר לנסות שוב.';
+    } finally {
+      capture.remove();
+      button.disabled = false;
+    }
   }
 
   async function openReport(){
@@ -265,7 +254,7 @@
       const top = list.filter(s => s.score >= 75).length;
       const genAt = DATA.generated_at ? new Date(DATA.generated_at) : now;
       const producer = ((document.getElementById('headerUserInfo') || {}).textContent || '').trim();
-      const html = `<div class="smr-toolbar"><button type="button" class="p" id="smrPrintBtn">🖨️ הדפס / שמור כ-PDF</button><button type="button" class="c" id="smrCloseBtn">✕ סגור</button><span>לשמירה כ-PDF: בחלון ההדפסה בחרו «שמור כ-PDF» כיעד</span></div>
+      const html = `<div class="smr-toolbar"><button type="button" class="p" id="smrPrintBtn">הדפס</button><button type="button" class="c" id="smrDownloadBtn">הורד PDF</button><button type="button" class="c" id="smrCloseBtn">סגור</button><span id="smrDownloadStatus" role="status"></span></div>
       <div class="smr-page">
         <div class="smr-version">גרסה: ${e(dateTxt)} · ${e(heTime(now))}</div>
         <div class="smr-head"><img src="bsd_logo.png" alt="BSD"><div class="smr-brand"><b>BSD BUSINESS BROKERS ISRAEL</b><span>משביחים עסקים. מחברים הזדמנויות. מובילים עסקאות.</span></div></div>
@@ -274,8 +263,7 @@
           נבדקו ${e((DATA.stats || {}).buyers || 0)} קונים מול ${e((DATA.stats || {}).businesses || 0)} עסקים · הסריקה חושבה ב-${e(heDate(genAt))} ${e(heTime(genAt))}${producer ? ' · הופק על ידי: ' + e(producer) : ''}</div>
         <div class="smr-kpis"><div><b>${list.length}</b><span>התאמות בדוח</span></div><div><b>${top}</b><span>75% ומעלה</span></div><div><b>${fresh}</b><span>הצעות חדשות</span></div><div><b>${list.length - fresh}</b><span>קיימות כבר כהתאמה</span></div></div>
         ${subjectBlock(sideBiz, first, people)}
-        ${contactsTable(sideBiz, list, people)}
-        <h2 class="smr-h2">🔍 פירוט ההתאמות — סיבת ההתאמה ומה לא תואם</h2>
+        <h2 class="smr-h2">פירוט ההתאמות</h2>
         ${list.map((s, i) => matchCard(sideBiz, s, i, people)).join('')}
         <div class="smr-screen-foot"><b>עסקים טובים יוצרים הזדמנויות. החלטות נכונות הופכות אותן להצלחה.</b><span dir="ltr">www.bsd-bbi.co.il | info@bsd-bbi.co.il | 077-4446707</span><br>${e(dateTxt)}</div>
       </div>`;
@@ -287,11 +275,15 @@
       document.body.style.overflow = 'hidden';
       document.title = 'דוח התאמות AI - ' + subjectName + ' - ' + dateTxt;
       document.getElementById('smrPrintBtn').addEventListener('click', () => window.print());
+      const safeSubject = String(subjectName || '').replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 100);
+      document.getElementById('smrDownloadBtn').addEventListener('click', () => {
+        downloadReport(box, ['דוח התאמות AI', safeSubject, dateTxt].filter(Boolean).join(' ') + '.pdf');
+      });
       document.getElementById('smrCloseBtn').addEventListener('click', closeReport);
     } catch(err){
       if (typeof toast === 'function') toast('לא הצלחנו להכין את הדוח: ' + (err && err.message || err), true);
     } finally {
-      if (btn){ btn.disabled = false; btn.textContent = '🖨️ הדפס / שמור PDF'; }
+      if (btn){ btn.disabled = false; btn.textContent = 'דוח התאמות'; }
     }
   }
   function closeReport(){

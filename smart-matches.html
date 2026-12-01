@@ -4,7 +4,7 @@
 <script>
 (function(){
   try{
-    var PAGE_BUILD = '202612010935';
+    var PAGE_BUILD = '202612010938';
     window.PAGE_BUILD = PAGE_BUILD;
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -184,7 +184,7 @@
     <div class="sm-actions">
       <button class="sm-btn gold" id="smRefresh" onclick="loadSuggestions()">🔎 חפש התאמות</button>
       <button disabled class="sm-btn primary" id="smMail" onclick="emailSuggestions()">📧 שלח את הרשימה למייל</button>
-      <button type="button" class="sm-btn" id="smPrint" onclick="BSDSmartReport.open()" title="דף ארוך ומעוצב עם טלפונים, מי הזין, איזה סוכן, סיבת ההתאמה ומה לא תואם - לפי מה שמסונן כרגע">🖨️ הדפס / שמור PDF</button>
+      <button type="button" class="sm-btn" id="smPrint" onclick="BSDSmartReport.open()">דוח התאמות</button>
       <button type="button" class="sm-btn" id="smBack" onclick="smartBack()">→ חזרה</button>
     </div>
   </div>
@@ -243,7 +243,8 @@
 <script src="js/bsd-search.js?v=202611092100"></script>
 <script src="js/smart-match-picker.js?v=202611092340"></script>
 <script src="js/listReturn.js?v=202611092100"></script>
-<script src="js/smart-match-report.js?v=202612010935"></script>
+<script src="js/pdfPipeline.js?v=202612010938"></script>
+<script src="js/smart-match-report.js?v=202612010938"></script>
 <script>
 // 05.10.2026 (בקשת ברוך): מסך מלא לכפתור «התאמות AI חכמות» (שדרוג "קבל הצעות התאמה חכמות").
 // ההצעות מגיעות מהפונקציה match-suggestions-report ונשמרות רק בעקבות לחיצה מפורשת.
