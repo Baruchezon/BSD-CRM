@@ -84,7 +84,7 @@ async function sendAlert(to: string, values: AlertValues): Promise<{ sent: boole
         from: MAIL_FROM,
         reply_to: MAIL_REPLY_TO,
         to: [to],
-        subject: alertSubject({ kind: values.kind, businessNumber: values.businessNumber, fullName: values.fullName, isTest: values.isTest, repeat: !!values.repeatOf }),
+        subject: alertSubject({ kind: values.kind, businessNumber: values.businessNumber, businessInternalName: values.businessInternalName, fullName: values.fullName, isTest: values.isTest, repeat: !!values.repeatOf }),
         html: alertHtml(values),
         text: alertText(values),
       }),
@@ -104,9 +104,9 @@ async function sendAlert(to: string, values: AlertValues): Promise<{ sent: boole
   }
 }
 
-type BusinessRow = { id: string; business_number: string | null; anon_display_name: string | null };
+type BusinessRow = { id: string; business_number: string | null; anon_display_name: string | null; internal_name: string | null };
 async function resolveBusiness(businessId: string, businessNumber: string, listingTitle: string): Promise<BusinessRow | null> {
-  const cols = 'id, business_number, anon_display_name';
+  const cols = 'id, business_number, anon_display_name, internal_name';
   if (/^[0-9a-f-]{36}$/i.test(businessId)) {
     const { data } = await supabase.from('businesses').select(cols).eq('id', businessId).maybeSingle();
     if (data) return data as BusinessRow;
@@ -287,7 +287,10 @@ Deno.serve(async req => {
     const values: AlertValues = {
       fullName, phone, email: contactEmail, city, purposes: purposes.join(', '), kind,
       // Request text only. Context lines (business id, listing, source, referrer) stay in the CRM notes.
-      message: ctx.original, preferredDate, businessNumber, listingTitle,
+      message: ctx.original, preferredDate, listingTitle,
+      // Internal alert to Baruch only: number + real internal name of the linked business.
+      businessNumber: business?.business_number || businessNumber,
+      businessInternalName: business?.internal_name || null,
       businessUrl: await businessPageUrl(businessNumber), businessFound: !INTAKE_V2 || !businessNumber || !!business,
       source: sourceText, page, crmUrl: CRM_LEAD_URL + leadId, repeatOf: repeatOf || undefined, isTest,
       budget: alertBudget(body), registeredAt: new Date().toISOString(),

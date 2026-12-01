@@ -40,13 +40,18 @@ const PROMPT = `אתה היועץ העסקי החכם של BSD. גבול שיר�
 // 15.11.2026 lead audit stage 4 (Baruch approved 08:28 via Roman): an advisor lead also emails
 // Baruch, like the contact form. Test leads (name «בדיקה»/is_test) go to Resend's sink only.
 const esc=(v)=>String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
-export function advisorAlert({name,phone,question,message,source,leadId,isTest,finder=false,shown=[]}){
+export function advisorAlert({name,phone,question,message,source,leadId,isTest,finder=false,shown=[],internalNames={}}){
   const first=String(name||'').trim().split(/\s+/)[0]||'ללא שם';
-  const subject=`${isTest?'[בדיקה] ':''}ליד חדש · ${finder?'מצא לי עסק':'שאלה מהיועץ'} · ${first}`;
+  // 01.12.2026 (Baruch): internal alert only. Real internal name (businesses.internal_name) next to the number.
+  const shortNum=(n)=>(String(n||'').match(/(\d{3,5})$/)||[])[1]||String(n||'');
+  const realName=(n)=>String(internalNames[n]||'').replace(/[\r\n]+/g,' ').trim().slice(0,120);
+  const bizLabel=(n)=>realName(n)?'עסק '+shortNum(n)+' – '+realName(n):String(n||'');
+  const one=shown.length===1&&realName(shown[0].business_number)?' · '+bizLabel(shown[0].business_number):'';
+  const subject=`${isTest?'[בדיקה] ':''}ליד חדש · ${finder?'מצא לי עסק':'שאלה מהיועץ'}${one} · ${first}`;
   const crm='https://baruchezon.github.io/BSD-CRM/leads-hub.html?open='+leadId;
   const row=(l,v)=>`<tr><td style="padding:6px 10px;color:#6b7280;white-space:nowrap;vertical-align:top">${esc(l)}</td><td style="padding:6px 10px">${v}</td></tr>`;
-  const html=`<div dir="rtl" lang="he" style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5"><h2 style="margin:0 0 8px">${esc(subject)}</h2><table style="border-collapse:collapse;border:1px solid #e5e7eb">${row('שם',esc(name))}${row('טלפון',`<a href="tel:${esc(phone)}" dir="ltr">${esc(phone)}</a>`)}${row('שאלה',esc(question).replace(/\n/g,'<br>'))}${message?row('הודעה',esc(message).replace(/\n/g,'<br>')):''}${shown.length?row('עסקים שהוצגו',shown.map(b=>`<a href="${esc(b.url||'')}" dir="ltr">${esc(b.business_number)}</a> ${esc(b.title||'')}`).join('<br>')):''}${row('מקור',(finder?'יועץ ה-AI באתר · מצא לי עסק':'יועץ ה-AI באתר')+(source?' · '+esc(source):''))}${row('כרטיס ב-CRM',`<a href="${esc(crm)}">פתיחת הליד</a>`)}</table><div style="margin-top:24px;padding-top:12px;border-top:1px solid #e3d9bf;font-size:13px;color:#1f2d3d"><b>BSD - עסקים למכירה</b><br><span style="color:#8a6d1f">משביחים עסקים, מחברים הזדמנויות, מובילים עסקאות</span></div></div>`;
-  const text=[subject,`שם: ${name}`,`טלפון: ${phone}`,`שאלה: ${question}`,message?`הודעה: ${message}`:'',shown.length?`עסקים שהוצגו: ${shown.map(b=>`${b.business_number} ${b.title||''} ${b.url||''}`).join(' | ')}`:'',`מקור: יועץ ה-AI באתר${finder?' · מצא לי עסק':''}${source?' · '+source:''}`,`כרטיס ב-CRM: ${crm}`].filter(Boolean).join('\n');
+  const html=`<div dir="rtl" lang="he" style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5"><h2 style="margin:0 0 8px">${esc(subject)}</h2><table style="border-collapse:collapse;border:1px solid #e5e7eb">${row('שם',esc(name))}${row('טלפון',`<a href="tel:${esc(phone)}" dir="ltr">${esc(phone)}</a>`)}${row('שאלה',esc(question).replace(/\n/g,'<br>'))}${message?row('הודעה',esc(message).replace(/\n/g,'<br>')):''}${shown.length?row('עסקים שהוצגו',shown.map(b=>`<a href="${esc(b.url||'')}" dir="ltr">${esc(b.business_number)}</a>${realName(b.business_number)?' <b>'+esc(bizLabel(b.business_number))+'</b>':''} ${esc(b.title||'')}`).join('<br>')):''}${row('מקור',(finder?'יועץ ה-AI באתר · מצא לי עסק':'יועץ ה-AI באתר')+(source?' · '+esc(source):''))}${row('כרטיס ב-CRM',`<a href="${esc(crm)}">פתיחת הליד</a>`)}</table><div style="margin-top:24px;padding-top:12px;border-top:1px solid #e3d9bf;font-size:13px;color:#1f2d3d"><b>BSD - עסקים למכירה</b><br><span style="color:#8a6d1f">משביחים עסקים, מחברים הזדמנויות, מובילים עסקאות</span></div></div>`;
+  const text=[subject,`שם: ${name}`,`טלפון: ${phone}`,`שאלה: ${question}`,message?`הודעה: ${message}`:'',shown.length?`עסקים שהוצגו: ${shown.map(b=>`${b.business_number}${realName(b.business_number)?' '+bizLabel(b.business_number):''} ${b.title||''} ${b.url||''}`).join(' | ')}`:'',`מקור: יועץ ה-AI באתר${finder?' · מצא לי עסק':''}${source?' · '+source:''}`,`כרטיס ב-CRM: ${crm}`].filter(Boolean).join('\n');
   return {from:'BSD - עסקים למכירה <info@bsd-bbi.co.il>',to:[isTest?'delivered@resend.dev':'baruch.ezon@gmail.com'],reply_to:'info@bsd-bbi.co.il',subject,html,text};
 }
 async function sendAdvisorAlert(args){
@@ -54,7 +59,11 @@ async function sendAdvisorAlert(args){
   let status='failed', error=null, id=null;
   if(!key){ error='missing_email_configuration'; }
   else try {
-    const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify(advisorAlert(args))});
+    // 01.12.2026: real internal names for Baruch's alert only (never returned to the visitor).
+    let internalNames={};
+    const nums=(args.shown||[]).map(b=>b.business_number).filter(Boolean);
+    if(nums.length){ const rows=await db('businesses?select=business_number,internal_name&business_number=in.('+nums.map(n=>'"'+n+'"').join(',')+')').catch(()=>[]); internalNames=Object.fromEntries((rows||[]).filter(r=>r.internal_name).map(r=>[r.business_number,r.internal_name])); }
+    const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify(advisorAlert({...args,internalNames}))});
     const t=await r.text();
     if(r.ok){ status=args.isTest?'skipped_test':'sent'; try{id=JSON.parse(t).id||null;}catch{} } else error=('resend_'+r.status+': '+t).slice(0,250);
   } catch(e){ error=('email_request_failed: '+(e?.message||e)).slice(0,250); }

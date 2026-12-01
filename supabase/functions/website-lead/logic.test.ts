@@ -91,3 +91,17 @@ Deno.test('reply-to is info@ and the lead address is not the reply target', asyn
   assertEquals(src.includes('alertSubject({ kind: values.kind'), true);
   assertEquals(src.includes('isTest ? TEST_TO : BARUCH_TO'), true);
 });
+
+Deno.test('internal business name in Baruch alert (01.12.2026)', () => {
+  assertEquals(alertSubject({ kind: 'buyer', businessNumber: 'BSD-B-2611-1110', businessInternalName: 'מרכז עדן', fullName: 'אפרת שנהוד' }),
+    'ליד חדש · קונה · עסק 1110 – מרכז עדן · אפרת');
+  // No linked business: subject unchanged.
+  assertEquals(alertSubject({ kind: 'buyer', businessNumber: 'BSD-B-2611-1110', businessInternalName: null, fullName: 'אפרת' }),
+    'ליד חדש · קונה · BSD-B-2611-1110 · אפרת');
+  const v = { fullName: 'אפרת שנהוד', phone: '050-0000000', email: 'a@b.co', city: 'x', purposes: 'לקנות עסק', kind: 'buyer' as const,
+    message: '', preferredDate: '', businessNumber: 'BSD-B-2611-1110', businessInternalName: 'מרכז עדן', listingTitle: 'מרכז הידרותרפיה',
+    businessUrl: '', businessFound: true, source: '', page: '', crmUrl: '', isTest: false, registeredAt: '2026-12-01T07:06:39Z' };
+  assertEquals(alertText(v).split('\n')[0], 'עסק: עסק 1110 – מרכז עדן');
+  assertEquals(alertHtml(v).includes('עסק 1110 – מרכז עדן'), true);
+  assertEquals(alertText(v).includes('מרכז הידרותרפיה'), false);
+});
