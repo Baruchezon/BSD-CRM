@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612011828';
+    var PAGE_BUILD = '202612011835';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -569,7 +569,6 @@
     </div>
   </div>
   <p class="distribution-help">שם העסק מימין ויעדי ההפצה משמאל. סמן או הסר סימון ולחץ על ״שמור שינויים״. ההגדרות משותפות למסך הזה ולכרטיס העסק.</p>
-  <p id="distributionDeliveryStatus" class="distribution-delivery" role="status" aria-live="polite"></p>
   <p id="distributionStatus" role="status" aria-live="polite"></p>
   <div id="distributionRows" aria-label="הגדרות הפצה לפי עסק"></div>
   <p id="distributionEmpty" class="distribution-empty" hidden>לא נמצאו עסקים המתאימים לבחירה.</p>
@@ -598,7 +597,7 @@
 <script src="js/meetingPrepSheet.js?v=202611291845"></script>
 <script src="js/meetingSummaryBox.js?v=202611291845"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
-<script src="js/saleFileModule2.js?v=202612011828"></script>
+<script src="js/saleFileModule2.js?v=202612011835"></script>
 <script src="js/listReturn.js?v=202611092100"></script>
 <script src="js/econAnalysisFill.js?v=202610111800"></script>
 <script src="js/notesRecording.js?v=2"></script>
@@ -2369,7 +2368,6 @@ function openBizForm(id){
           <summary>הגדרות כרטיס אנונימי</summary>
           <label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="anon_card_active" onchange="this.dataset.edited='true'" style="width:auto;" ${biz.anon_card_active?'checked':''}> אפשר כרטיס אנונימי</label>
         </details>
-        <p id="bizDistributionDeliveryStatus" class="distribution-delivery" role="status" aria-live="polite"></p>
         <div id="bizDistributionSaveStatus" role="status" aria-live="polite"></div>
         <div id="anonDistSummaryBox" style="margin-top:10px;"></div>
       </div>
