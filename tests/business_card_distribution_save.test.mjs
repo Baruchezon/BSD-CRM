@@ -76,6 +76,7 @@ function setup({ websiteResponse = {}, publishFailsOnce = false } = {}){
     },
   });
   vm.runInContext([
+    section('function distributionDeliveryText(health){', 'async function loadBizChannelChecks'),
     section('function stageBizGrant()', 'async function toggleBizAccessAudit('),
     section('async function saveBiz(e)', 'async function sendAgreementForBiz('),
   ].join('\n'), context);

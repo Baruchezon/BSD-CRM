@@ -11,15 +11,15 @@
 .distribution-help { color: #46536a; font-size: .875rem; line-height: 1.7; }
 .distribution-empty { padding: 28px; text-align: center; background: #fff; border: 1px solid #dce1ea; border-radius: 10px; }
 .distribution-row {
-  display: grid; grid-template-columns: minmax(210px, 1fr) 54px minmax(0, 4fr); gap: 0;
+  display: grid; grid-template-columns: minmax(260px, 1.3fr) 54px minmax(0, 4fr); gap: 0;
   align-items: stretch; padding: 16px; margin: 0 0 12px; background: #fff;
   border: 1px solid #dce1ea; border-inline-start: 4px solid #c9a24b; border-radius: 12px;
   box-shadow: 0 3px 12px rgba(16, 37, 74, .04);
 }
 .distribution-row[hidden] { display: none; }
 .distribution-row.dirty { border-inline-start-color: #aa7d18; background: #fffdf5; }
-.distribution-business { align-self: center; min-width: 0; }
-.distribution-row h3 { margin: 0; font-size: 1rem; line-height: 1.5; overflow-wrap: anywhere; }
+.distribution-business { align-self: stretch; display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 16px; background: #edf2fa; border-radius: 10px; }
+.distribution-row h3 { margin: 0; font-size: 1.45rem; font-weight: 800; line-height: 1.55; overflow-wrap: anywhere; }
 .distribution-row h3 a { color: #10254a; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .distribution-row p { margin: 6px 0 0; font-size: .875rem; line-height: 1.6; }
 .distribution-row .business-meta { color: #49566d; }
@@ -40,6 +40,8 @@
 .distribution-check:has(input:disabled) { opacity: .72; cursor: default; }
 .distribution-editor { background: #f5f7fb; border: 1px solid #dce1ea; padding: 12px; margin-top: 8px; border-radius: 7px; }
 .distribution-editor h4 { margin: 0 0 8px; }
+.distribution-editor p { margin: 0 0 12px; }
+.distribution-grant [data-new-user], .distribution-grant [data-new-level] { flex: 1 1 180px; min-height: 44px; }
 .distribution-editor img { display: block; max-width: 250px; max-height: 155px; object-fit: contain; margin-bottom: 8px; }
 .distribution-editor > label { display: block; margin-bottom: 8px; font-size: .875rem; }
 .distribution-editor input[type=text], .distribution-editor textarea { display: block; width: min(570px, 100%); font: inherit; padding: 6px; border: 1px solid #a1acbc; border-radius: 5px; margin-top: 4px; }
@@ -51,6 +53,8 @@
 @media (max-width: 800px) {
   .distribution-row { grid-template-columns: 1fr; gap: 12px; padding: 12px; }
   .distribution-flow { display: none; }
+  .distribution-business { padding: 14px; }
+  .distribution-row h3 { font-size: 1.35rem; }
   .distribution-groups { border-inline-start: 2px solid #c9a24b; margin-inline-start: 6px; padding-inline-start: 16px; gap: 12px; }
   .distribution-group::before { content: ''; position: absolute; inset-inline-start: -18px; top: 22px; width: 16px; border-top: 2px solid #c9a24b; }
   .distribution-group::after { content: ''; position: absolute; inset-inline-start: -7px; top: 18px; width: 7px; height: 7px; border-inline-end: 2px solid #a88b4b; border-bottom: 2px solid #a88b4b; transform: rotate(-45deg); }
@@ -65,3 +69,7 @@
   border: 1px solid #a1acbc; border-radius: 10px; color: #10254a;
 }
 .distribution-portal-dialog::backdrop { background: rgba(14, 27, 52, .55); }
+
+.distribution-delivery { font-size: .875rem; line-height: 1.6; }
+.distribution-delivery:empty { display: none; }
+.distribution-delivery.delivery-warning { padding: 10px 12px; background: #fff3d6; border: 1px solid #cfa23d; border-radius: 8px; color: #694900; }

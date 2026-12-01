@@ -30,7 +30,8 @@
   };
 
   function notify(id){
-    broadcast?.postMessage(id);
+    if (broadcast) broadcast.postMessage(id);
+    else { try { localStorage.setItem('bsd-distribution-change', JSON.stringify({ id, at: Date.now() })); } catch (_){} }
   }
 
   function unwrap(result){
@@ -91,15 +92,17 @@
   }
 
   function check(row, key, label, disabled = false){
-    return `<label class="distribution-check"><input type="checkbox" data-flag="${key}" name="${key}" ${value(row, key) ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${esc(label)}</span></label>`;
+    const editor = key === 'selective' ? ` aria-controls="distributionGrants_${esc(row.b.id)}" aria-expanded="${row.editor}"` : '';
+    return `<label class="distribution-check"><input${editor} type="checkbox" data-flag="${key}" name="${key}" ${value(row, key) ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${esc(label)}</span></label>`;
   }
 
   function grantsEditor(row){
     const options = Object.entries(ACCESS_LEVEL_LABEL).map(([key, label]) => `<option value="${key}">${label}</option>`).join('');
     const names = new Map(users.map(user => [user.id, user.full_name || user.email]));
     const available = users.filter(user => !row.draft.has(user.id));
-    return `<div class="distribution-editor">
-      <h4>הרשאות אישיות לסוכנים</h4>
+    return `<div class="distribution-editor" id="distributionGrants_${esc(row.b.id)}">
+      <h4>בחירת סוכן ורמת גישה</h4>
+      <p>בחר סוכן ואת הגישה שיקבל, לחץ על ״הוסף״ ואז על ״שמור שינויים״.</p>
       ${[...row.draft].map(([id, level]) => `<div class="distribution-grant">
         <label>${esc(names.get(id) || id)} <select data-grant-user="${esc(id)}">${options.replace('value="' + level + '"', 'value="' + level + '" selected')}</select></label>
         <button class="btn btn-ghost" type="button" data-remove-grant="${esc(id)}">הסר</button>
@@ -130,8 +133,9 @@
             <div class="distribution-options">
               ${check(row, 'agents', labels.agents, readOnly)}
               ${check(row, 'selective', labels.selective, readOnly)}
-              ${row.draft.size ? `<button class="btn btn-ghost" type="button" data-edit-grants aria-expanded="${row.editor}" ${readOnly ? 'disabled' : ''}>${row.draft.size} הרשאות</button>` : ''}
+              ${value(row, 'selective') || row.draft.size ? `<button class="btn btn-ghost" type="button" data-edit-grants aria-expanded="${row.editor}" ${readOnly ? 'disabled' : ''}>${row.draft.size ? row.draft.size + ' הרשאות' : 'בחירת סוכן'}</button>` : ''}
             </div>
+            ${row.editor ? grantsEditor(row) : ''}
           </section>
           <section class="distribution-group" aria-label="פרסום וערוצים">
             <h4>פרסום וערוצים</h4>
@@ -150,7 +154,6 @@
             </div>
           </section>
         </div>
-        ${row.editor ? grantsEditor(row) : ''}
         ${row.flags.public === true ? `<p>הפרסום ישתמש במלל האנונימי השמור. אפשר להוסיף תמונה ב<a href="${cardLink(row)}" target="_blank" rel="noopener">כרטיס העסק</a>.</p>` : ''}
         ${!row.channels ? '<p class="distribution-error">טעינת ערוצי ההפצה נכשלה. אפשר לנסות שוב בלחיצה על רענן.</p>' : ''}
         ${row.error ? '<p class="distribution-error">' + esc(row.error) + '</p>' : ''}
@@ -194,6 +197,7 @@
     rowsElement.inert = true;
     updateToolbar();
     status.textContent = 'טוען הגדרות הפצה…';
+    refreshDistributionDeliveryStatus(null, 'distributionDeliveryStatus');
     try {
       const [businesses, grants, staff, requests] = await Promise.all([
         allPages(() => db().from('businesses').select(recordFields).order('id')),
@@ -365,6 +369,7 @@
     updateToolbar();
     const remaining = selected.length - complete;
     status.textContent = complete + ' עסקים נשמרו במלואם.' + (remaining ? ' ב־' + remaining + ' עסקים נשארו שינויים. פירוט מופיע בכל שורה.' : '');
+    refreshDistributionDeliveryStatus(null, 'distributionDeliveryStatus');
     if (needsRefresh && !remaining) refresh();
   }
 
@@ -386,12 +391,19 @@
       if (input.checked && (key === 'public' || key === 'agents')) delete row.flags.anon;
       row.error = '';
       render(row);
-      rowsElement.querySelector('[data-id="' + CSS.escape(row.b.id) + '"] [data-flag="' + key + '"]')?.focus({ preventScroll: true });
+      if (key === 'selective' && input.checked) focusGrants(row);
+      else rowsElement.querySelector('[data-id="' + CSS.escape(row.b.id) + '"] [data-flag="' + key + '"]')?.focus({ preventScroll: true });
     } else if (input.dataset.grantUser){
       row.draft.set(input.dataset.grantUser, input.value);
       input.closest('.distribution-row').classList.toggle('dirty', dirty(row));
       updateToolbar();
     }
+  }
+
+  function focusGrants(row){
+    const editor = document.getElementById('distributionGrants_' + row.b.id);
+    editor?.querySelector('[data-new-user]')?.focus({ preventScroll: true });
+    editor?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
   function openPortal(row){
@@ -427,15 +439,33 @@
     } else return;
     row.error = '';
     render(row);
+    if (row.editor) focusGrants(row);
   }
 
   function refresh(){
-    if (busy || [...rows.values()].some(dirty)){
-      needsRefresh = true;
-      return;
-    }
+    if (busy){ needsRefresh = true; return; }
     needsRefresh = false;
-    load();
+    if ([...rows.values()].some(dirty)){
+      Promise.all([...rows.keys()].map(refreshRow));
+    } else load();
+  }
+
+  function mergeFreshRow(row, b, grants, channels, requested){
+    const touched = new Set(distributionGrantChanges(row).map(change => change.user));
+    const saved = new Map(grants.map(grant => [grant.granted_to, grant]));
+    for (const id of new Set([...row.original.keys(), ...saved.keys()])){
+      if (touched.has(id)) continue;
+      if (saved.has(id)){
+        row.original.set(id, saved.get(id));
+        row.draft.set(id, saved.get(id).access_level);
+      } else {
+        row.original.delete(id);
+        row.draft.delete(id);
+      }
+    }
+    row.b = b;
+    row.channels = channels;
+    row.requested = requested;
   }
 
   async function refreshRow(id){
@@ -457,9 +487,8 @@
         return;
       }
       if (dirty(previous)){
-        previous.channels = channels;
-        previous.requested = tasks.length > 0;
-        for (const key of [...DISTRIBUTION_CHANNELS.map(channel => channel.key), 'facebookRequest']){
+        mergeFreshRow(previous, b, grants, channels, tasks.length > 0);
+        for (const key of Object.keys(previous.flags)){
           if (previous.flags[key] === current(previous, key)) delete previous.flags[key];
         }
         render(previous);
@@ -475,20 +504,26 @@
     }
   }
 
-  broadcast?.addEventListener('message', ({ data: id }) => {
+  async function receiveChange(id){
     if (!page.hidden){
       refreshRow(id);
       return;
     }
     const form = document.getElementById('bizForm');
     if (form?.dataset.bizId !== id) return;
-    bsdRevalidateOpenBizForm(id);
+    await bsdRevalidateOpenBizForm(id);
     const box = document.getElementById('bizAccessGrantsList');
     if (box && !distributionGrantChanges(box.distributionGrants).length && !form.dataset.distributionEdited){
       loadBizAccessGrants(id);
     }
     if (!document.querySelector('#bizChannelChecks .busy')) loadBizChannelChecks({ id });
     if (!document.getElementById('bizFacebook')?.checked) loadFacebookRequest(id);
+    refreshDistributionDeliveryStatus(id, 'bizDistributionDeliveryStatus');
+  }
+  broadcast?.addEventListener('message', ({ data: id }) => receiveChange(id));
+  window.addEventListener('storage', event => {
+    if (event.key !== 'bsd-distribution-change' || !event.newValue) return;
+    try { const message = JSON.parse(event.newValue); if (message.id) receiveChange(message.id); } catch (_){}
   });
 
   window.BSDBusinessDistribution = {
@@ -512,9 +547,8 @@
         load();
       });
       window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
-      window.addEventListener('focus', () => {
-        if (needsRefresh || !broadcast || Date.now() - lastLoaded > 60_000) refresh();
-      });
+      window.addEventListener('focus', refresh);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
       window.addEventListener('beforeunload', event => {
         if (![...rows.values()].some(dirty)) return;
         event.preventDefault();
