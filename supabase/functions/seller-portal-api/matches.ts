@@ -6,6 +6,9 @@ import {documentBucket, DOC_LABELS} from './latest-files.ts';
 // anonymous buyer label, agreement badge, stage, materials, date, owner-visible notes.
 // 20.10.2026 (staging, Baruch, final): the buyer's FULL NAME is shown by default in the owner's own portal.
 // Matches with seller_portal_match_permissions.visible=false stay hidden. No phone/email/id is ever returned.
+// 01.12.2026: a permission row with disclose_identity=false is shown as «קונה פוטנציאלי»
+// (plus «מקור: …» when a source exists). Name, company, phone, email and a named referrer
+// are omitted from the payload. No permission row, or disclose_identity=true, stays named.
 // Owner-facing text comes ONLY from match_activity_log.description / buyer_response (never `note`).
 // (previous rule:) buyers are NEVER named to the owner. Each buyer is «קונה פוטנציאלי #N»,
 // N stable by match creation order. `activity` lists every visible_to_client=true,
@@ -127,12 +130,28 @@ export function buildOwnerMatches(i: Input) {
   // Baruch 20.10.2026: the buyer's full name is shown by default, ONLY in this business's own portal
   // (inputs are already scoped to the owner's business). Hidden matches are excluded above.
   // Company only if the CRM has one for the buyer (leads.company); never invented.
-  const nameOf = new Map(shown.map(m => {const l = buyers.get(m.buyer_id), co = safeCompany(l); return [m.id, co ? `${buyerName(l)} · ${co}` : buyerName(l)];}));
+  // 01.12.2026: disclose_identity=false never leaks buyer identity in the payload (not only in the UI).
+  const hideIdentity = new Set((i.permissions || []).filter(p => p && p.disclose_identity === false).map(p => p.match_id));
+  const srcOf = new Map(shown.map(m => {
+    const src = sourceLabel(m.buyer_source);
+    if (hideIdentity.has(m.id)) return [m.id, src];
+    const referrer = readableName(buyers.get(m.buyer_id)?.referred_by_agent_name);
+    return [m.id, src || (referrer ? 'סוכן מורשה: ' + referrer : null)];
+  }));
+  const nameOf = new Map(shown.map(m => {
+    if (hideIdentity.has(m.id)) {
+      const src = srcOf.get(m.id);
+      return [m.id, src ? `קונה פוטנציאלי · מקור: ${src}` : 'קונה פוטנציאלי'];
+    }
+    const l = buyers.get(m.buyer_id), co = safeCompany(l);
+    return [m.id, co ? `${buyerName(l)} · ${co}` : buyerName(l)];
+  }));
   const visibleNotes = (i.notes || []).filter(n => n && num.has(n.match_id) && n.visible_to_client === true && !n.deleted_at);
-  const srcOf = new Map(shown.map(m => { const referrer = readableName(buyers.get(m.buyer_id)?.referred_by_agent_name); return [m.id, sourceLabel(m.buyer_source) || (referrer ? 'סוכן מורשה: ' + referrer : null)]; }));
   const labelsOf = (matchId: string) => {
     const display = nameOf.get(matchId) || '';
-    return [...new Set([display, display.split(' · ')[0]].map(s => clean(s, 200)).filter(Boolean))];
+    const l = buyers.get(shown.find(m => m.id === matchId)?.buyer_id);
+    const hidden = [buyerName(l), safeCompany(l), clean(l?.first_name, 80), clean(l?.last_name, 80)];
+    return [...new Set([display, display.split(' · ')[0], ...hidden].map(s => clean(s, 200)).filter(Boolean))];
   };
   const narrative = (matchId: string, text: string) => portalNarrative(text, labelsOf(matchId));
   // Build the sentence from the topic and the shared line separately, so a bare phone or email cannot ride along inside description.
@@ -192,7 +211,7 @@ export function buildOwnerMatches(i: Input) {
       const updated = latest(m.created_at, m.status_changed_at, m.last_action_at, materials.date, ...notes.map(n => n.date));
       const aiRegistration = m.match_source === 'התאמות AI' && m.status === 'התאמה חדשה';
       const contacted = !aiRegistration || anon.length > 0 || fullEvidence || contacts.some(c => c.type === CALL_TYPE);
-      return {ref: num.get(m.id)!, buyer_key: m.buyer_id, buyer: nameOf.get(m.id)!, named: true, status: m.status, last_contact: last, contacts, follow_up: followUp, source: srcOf.get(m.id) ?? null, agreement, stage: {label: stageLabel, step, closed: !!closed}, materials, updated_at: updated, notes,
+      return {ref: num.get(m.id)!, buyer_key: m.buyer_id, buyer: nameOf.get(m.id)!, named: !hideIdentity.has(m.id), status: m.status, last_contact: last, contacts, follow_up: followUp, source: srcOf.get(m.id) ?? null, agreement, stage: {label: stageLabel, step, closed: !!closed}, materials, updated_at: updated, notes,
         looking_for: buyerLookingFor(l), anonymous_sent: anon.length > 0, contacted};
     })
     .sort((a, b) => Number(a.stage.closed) - Number(b.stage.closed) || b.stage.step - a.stage.step || t(b.updated_at) - t(a.updated_at));
