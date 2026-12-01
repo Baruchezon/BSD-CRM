@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202611300855';
+    var PAGE_BUILD = '202612011530';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -433,7 +433,7 @@
 .bsd-public-photo-channel{flex-basis:100%;font-size:13px;color:#425368}
 .bsd-public-photo img{width:100%;height:128px;object-fit:contain}
 </style>
-<link rel="stylesheet" href="css/business-distribution.css?v=20261129">
+<link rel="stylesheet" href="css/business-distribution.css?v=202612011530">
 <link rel="icon" type="image/png" sizes="192x192" href="connect360-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
 <link rel="manifest" href="manifest-connect360.json">
@@ -561,19 +561,23 @@
       <span id="distributionCount"></span>
     </div>
     <div class="distribution-actions">
+      <label class="distribution-picker">בחירת עסק<select id="distributionBusiness" aria-label="בחירת עסק"><option value="">כל העסקים</option></select></label>
       <input type="search" id="distributionSearch" aria-label="חיפוש עסק" placeholder="שם עסק, מספר, תחום או עיר">
+      <button class="btn btn-ghost" id="distributionShowAll" type="button">כל העסקים</button>
       <button class="btn btn-ghost" id="distributionReload" type="button">רענן</button>
       <button class="btn btn-primary" id="distributionSave" type="button" disabled>שמור שינויים</button>
     </div>
   </div>
+  <p class="distribution-help">שם העסק מימין ויעדי ההפצה משמאל. סמן או הסר סימון ולחץ על ״שמור שינויים״. ההגדרות משותפות למסך הזה ולכרטיס העסק.</p>
   <p id="distributionStatus" role="status" aria-live="polite"></p>
   <div id="distributionRows" aria-label="הגדרות הפצה לפי עסק"></div>
+  <p id="distributionEmpty" class="distribution-empty" hidden>לא נמצאו עסקים המתאימים לבחירה.</p>
 </main>
 
 <div class="overlay" id="overlay"><div class="modal" id="modalBox"></div></div>
 <div id="toastBox"></div>
 
-<script src="js/config.js?v=202611231330"></script>
+<script src="js/config.js?v=202612011530"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181945"></script>
 <script src="js/auth.js?v=202611240635"></script>
@@ -1567,6 +1571,7 @@ function manualAgreementUploadWidget(tableName, recordId){
   if (typeof canSendAgreement === 'function' && !canSendAgreement()) return '';
   return `<div class="agr-note agr-upload-row" style="margin-bottom:6px;">
     <input type="file" id="agrManualUploadInput" accept="application/pdf" style="display:none;" onchange="handleManualAgreementFile(event,'${tableName}','${recordId}')">
+    ${tableName === 'businesses' ? `<button type="button" class="btn btn-primary" data-send-business-agreement onclick="sendAgreementForBiz('${recordId}')">שליחת הסכם</button>` : ''}
     <button type="button" class="btn btn-ghost" onclick="triggerManualAgreementUpload()" style="font-weight:700;">📤 העלאת הסכם חתום</button>
     <span id="agrManualUploadStatus" style="margin-inline-start:8px;font-size:.78rem;color:#665;"></span>
   </div>`;
@@ -6511,7 +6516,8 @@ async function saveBiz(e){
 }
 
 async function sendAgreementForBiz(id){
-  const b = ALL_BIZ.find(x=>x.id===id);
+  if (!canSendAgreement()){ toast('אין לך הרשאה לשלוח הסכם'); return; }
+  const b = ALL_BIZ.find(x=>x.id===id) || ARCHIVED_BIZ.find(x=>x.id===id);
   if (!b){ toast('עסק לא נמצא'); return; }
 
   if (b.agreement_status !== 'יש הסכם חתום'){
@@ -6519,6 +6525,23 @@ async function sendAgreementForBiz(id){
       .update({ agreement_status: 'נשלח הסכם לחתימה' }).eq('id', id);
     if (error){ toast('שגיאה בעדכון סטטוס ההסכם: ' + error.message); return; }
     b.agreement_status = 'נשלח הסכם לחתימה';
+    const form = document.getElementById('bizForm');
+    if (form?.dataset.bizId === id){
+      document.getElementById('agreement_status').value = b.agreement_status;
+      delete BIZ_DIRTY_BASE.agreement_status;
+      const note = document.querySelector('.biz-sticky-top .agr-note:not(.agr-upload-row)');
+      if (note){
+        note.textContent = '📤 סטטוס הסכם נוכחי: נשלח לחתימה';
+        note.classList.remove('bsd-status-red', 'bsd-status-green');
+        note.classList.add('bsd-status-orange');
+        const header = note.closest('.biz-sticky-top');
+        header.classList.remove('bsd-status-red', 'bsd-status-green');
+        header.classList.add('bsd-status-orange');
+      }
+      const badge = document.querySelector('.biz-summary-strip > .agr-badge');
+      if (badge) badge.outerHTML = agreementBadge(b.agreement_status);
+    }
+    window.BSDBusinessDistribution?.notify(id);
     renderTable();
   }
 
@@ -6910,7 +6933,7 @@ window.addEventListener('bsd:vip-publication-changed', event => {
   saveBusinessPageCache();
 });
 </script>
-<script src="js/business-distribution.js?v=202611300850"></script>
+<script src="js/business-distribution.js?v=202612011530"></script>
 <script src="js/business-public-photos.js?v=202611301345"></script>
 <script src="js/site-poster-generator.js?v=202611300850" defer></script>
 </body>
