@@ -78,7 +78,7 @@ test('central channel toggle uses the same card RPC and leaves agent permissions
   assert.equal(Object.keys(row.flags).length,0);
 });
 
-function agreementContext(allowed=true,signed=false){
+function agreementContext(allowed=true,signed=false,blocked=false,updateError=null){
   const business={id:'biz-1',agreement_status:signed?'יש הסכם חתום':'אין הסכם',owner_name:'בעל העסק',owner_phone:'0541234567',internal_name:'שם העסק'};
   const field={value:business.agreement_status};
   const form={dataset:{bizId:business.id}};
@@ -86,7 +86,12 @@ function agreementContext(allowed=true,signed=false){
   const context={ALL_BIZ:[business],ARCHIVED_BIZ:[],canSendAgreement:()=>allowed,toast:message=>calls.push({message}),renderTable(){},URLSearchParams,
     document:{getElementById:id=>id==='bizForm'?form:field,querySelector:()=>null},
     BIZ_DIRTY_BASE:{agreement_status:'אין הסכם',notes:'הערה קודמת'},
-    window:{BSD_CONFIG:{},open:(url,target)=>calls.push({url,target}),supabaseClient:{from:()=>({update:patch=>({eq:async()=>{calls.push({patch});return {};}})})}}
+    window:{BSD_CONFIG:{},open:(url,target)=>{
+      if(url !== 'about:blank'){ calls.push({url,target}); return null; }
+      calls.push({openingTab:true});
+      if(blocked) return null;
+      return {location:{replace:url=>calls.push({url,target})},close:()=>calls.push({closedTab:true})};
+    },location:{assign:url=>calls.push({url,sameTab:true})},supabaseClient:{from:()=>({update:patch=>({eq:async()=>{calls.push({patch});return {error:updateError};}})})}}
   };
   vm.createContext(context);
   const start=html.indexOf('async function sendAgreementForBiz(id){');
@@ -101,6 +106,7 @@ test('card uses the existing seller agreement screen and keeps open form status 
   assert.equal(field.value,'נשלח הסכם לחתימה');
   assert.equal(context.BIZ_DIRTY_BASE.notes,'הערה קודמת');
   assert.equal('agreement_status' in context.BIZ_DIRTY_BASE,false);
+  assert.deepEqual(calls[0],{openingTab:true});
   const link=new URL(calls.find(call=>call.url).url);
   assert.equal(link.pathname,'/bsd-contracts/bsd-admin-prep.html');
   assert.equal(link.searchParams.get('recordId'),business.id);
@@ -120,6 +126,18 @@ test('agreement action enforces existing permission and preserves signed status'
   assert.equal(signed.calls.filter(call=>call.url).length,1);
 });
 
+
+test('agreement opens in the current tab if popups are blocked, and closes the new tab on save failure',async()=>{
+  const blocked=agreementContext(true,false,true);
+  await blocked.context.sendAgreementForBiz('biz-1');
+  assert.equal(blocked.calls.find(call=>call.url).sameTab,true);
+
+  const deniedUpdate=agreementContext(true,false,false,Error('update failed'));
+  await deniedUpdate.context.sendAgreementForBiz('biz-1');
+  assert.equal(deniedUpdate.business.agreement_status,'אין הסכם');
+  assert.ok(deniedUpdate.calls.some(call=>call.closedTab));
+  assert.ok(!deniedUpdate.calls.some(call=>call.url));
+});
 
 test('checking personal permissions immediately opens agent and level selectors in the agents section',()=>{
   const c=center();

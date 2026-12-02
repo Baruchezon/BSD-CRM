@@ -59,9 +59,9 @@ test('layout choice is saved, restored and usable when browser storage is blocke
 });
 
 test('compact list preserves agreement states and does not reveal manager flags to agents',()=>{
-  const {c}=sandbox();assert.match(c.compactBusinessAgreement(base),/הסכם חתום/);assert.match(c.compactBusinessAgreement({...base,agreement_status:'נשלח הסכם לחתימה'}),/ממתין לחתימה/);assert.match(c.compactBusinessAgreement({...base,agreement_status:null}),/אין הסכם/);
+  const {c}=sandbox();assert.match(c.compactBusinessAgreement(base),/הסכם חתום/);assert.match(c.compactBusinessAgreement({...base,agreement_status:'נשלח הסכם לחתימה'}),/הסכם נשלח לחתימה/);assert.match(c.compactBusinessAgreement({...base,agreement_status:null}),/אין הסכם/);
   assert.match(c.compactBusinessRow(base,'row-signed'),/data-flag="portal"/);c.CURRENT_PROFILE={role:'agent',id:'agent'};
-  const html=c.compactBusinessRow(base,'row-signed');assert.ok(!html.includes('data-flag="portal"'));assert.ok(!html.includes('data-flag="vip"'));assert.ok(!html.includes('שלח הסכם'));
+  const html=c.compactBusinessRow(base,'row-signed');assert.ok(!html.includes('data-flag="portal"'));assert.ok(!html.includes('data-flag="vip"'));assert.ok(!html.includes('שליחת הסכם'));
   assert.match(c.compactBusinessRow({...base,listing_status:'sold'},'row-sold'),/נמכר/);assert.match(c.compactBusinessRow({...base,listing_status:'removed'},'row-removed'),/לא פעיל/);
 });
 
@@ -74,4 +74,29 @@ test('extra filters remain accessible and archive hides active list controls',()
   const {c,element}=sandbox();c.toggleBusinessExtraFilters();assert.equal(element('bizMoreFilters').attributes['aria-expanded'],'true');c.toggleBusinessExtraFilters();assert.equal(element('bizMoreFilters').attributes['aria-expanded'],'false');
   c.BIZ_VIEW_MODE='archive';c.renderTable();assert.equal(element('bizTableWrap').hidden,true);assert.equal(element('bizListControls').hidden,true);
   c.BIZ_VIEW_MODE='active';c.renderTable();assert.equal(element('bizTableWrap').hidden,false);assert.equal(element('bizListControls').hidden,false);
+});
+
+test('compact agreement uses one status button and routes PDF and send actions by availability',()=>{
+  const {c}=sandbox();
+  const record={...base,agreement_pdf_path:'agreements/businesses/b1.pdf'};
+  const signed=c.compactBusinessRow(record,'row-signed');
+  assert.match(signed,/biz-strip-agreement-button agr-signed[^>]+aria-controls="biz-agreement-b1"/);
+  assert.match(signed,/viewAgreementPdf\('businesses','b1'\)/);
+  assert.match(signed,/downloadAgreementPdf\('businesses','b1'\)/);
+  assert.equal(signed.match(/sendAgreementForBiz\('b1'\)/g)?.length,1);
+
+  const sent=c.compactBusinessRow({...base,agreement_status:'נשלח הסכם לחתימה'},'row-sent');
+  assert.match(sent,/biz-strip-agreement-button agr-sent/);
+  assert.match(sent,/הסכם נשלח לחתימה/);
+  assert.equal(sent.match(/sendAgreementForBiz\('b1'\)/g)?.length,1);
+
+  const empty=c.compactBusinessAgreement({...base,agreement_status:null});
+  assert.match(empty,/biz-strip-agreement-button agr-none/);
+  assert.match(empty,/disabled>צפייה בהסכם/);
+  assert.match(empty,/disabled>הורדת הסכם/);
+  assert.match(empty,/אין קובץ הסכם שמור/);
+
+  c.CURRENT_PROFILE={role:'agent',id:'agent'};
+  assert.doesNotMatch(c.compactBusinessAgreement(record),/sendAgreementForBiz/);
+  assert.match(c.compactBusinessAgreement(record),/viewAgreementPdf/);
 });

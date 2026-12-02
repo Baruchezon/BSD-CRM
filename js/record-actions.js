@@ -46,7 +46,7 @@ window.BSDRecordActions = (() => {
     menu.style.top = Math.max(margin, Math.min(preferredTop, viewportHeight - margin - height)) + 'px';
     menu.style.left = Math.max(margin, Math.min(rect.right - width, viewportWidth - margin - width)) + 'px';
     button.setAttribute('aria-expanded', 'true');
-    if (event.detail === 0) menu.querySelector('a, button')?.focus({ preventScroll: true });
+    if (event.detail === 0) menu.querySelector('a[href], button:not(:disabled)')?.focus({ preventScroll: true });
   }
 
   document.addEventListener('click', event => {
@@ -55,7 +55,7 @@ window.BSDRecordActions = (() => {
     if (menu.contains(event.target)) {
       // Let the action run even when it stops propagation (for example, VIP).
       if (event.target.closest('a, button')) {
-        setTimeout(() => { if (activeMenu?.menu === menu) closeMenu(); }, 0);
+        setTimeout(() => { if (activeMenu?.menu === menu) closeMenu(event.detail === 0); }, 0);
       } else {
         event.stopPropagation();
       }

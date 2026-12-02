@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612020425';
+    var PAGE_BUILD = '202612020508';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -446,41 +446,54 @@
   #bizFilters.show-extra-filters .biz-extra-filter{display:block;}
   #bizFilters input,#bizFilters select,#bizMoreFilters{min-height:44px;}
   #bizMoreFilters[aria-expanded="true"]{background:#edf1f8;}
+  #businessListPage:has(#bizTableWrap.is-compact:not([hidden])){max-width:none;}
   #bizTableWrap.is-compact>.table-scroll-inner{overflow:visible !important;}
   #bizTableWrap.is-compact table.records-table{display:block;width:100%;background:transparent;border-radius:0;overflow:visible;box-shadow:none;table-layout:auto;min-width:0;}
   #bizTableWrap.is-compact table.records-table>thead{display:none;}
   #bizTableWrap.is-compact table.records-table>tbody{display:flex;flex-direction:column;gap:9px;width:100%;}
-  #bizTableWrap.is-compact table.records-table>tbody>tr{display:block;width:100%;margin:0;padding:0;border:1px solid #dce1e9;border-right:4px solid #bcc5d1;border-radius:10px;background:#fff !important;cursor:pointer;animation:none;}
-  #bizTableWrap.is-compact table.records-table>tbody>tr.row-signed{border-right-color:#2e9e5b;}
-  #bizTableWrap.is-compact table.records-table>tbody>tr.row-sent{border-right-color:#dca330;}
+  #bizTableWrap.is-compact table.records-table>tbody>tr{display:block;width:100%;margin:0;padding:0;border:1px solid #dce1e9;border-right:5px solid #bcc5d1;border-radius:10px;background:#fff !important;cursor:pointer;animation:none;box-sizing:border-box;}
+  #bizTableWrap.is-compact table.records-table>tbody>tr.row-signed{border-right-color:#08783f;}
+  #bizTableWrap.is-compact table.records-table>tbody>tr.row-sent{border-right-color:#bc5705;}
   #bizTableWrap.is-compact table.records-table>tbody>tr.row-sold{border-right-color:#2563c9;}
   #bizTableWrap.is-compact table.records-table>tbody>tr.row-removed{border-right-color:#c94a4a;}
   #bizTableWrap.is-compact table.records-table>tbody>tr>td{display:block;width:auto;min-width:0;padding:12px 14px;border:0;color:var(--text) !important;font-weight:400;text-align:right;}
   #bizTableWrap.is-compact table.records-table>tbody>tr>td::before{display:none;content:none;}
   #bizTableWrap.is-compact table.records-table>tbody>tr.empty-row>td{padding:28px;text-align:center;}
   #bizTableWrap.is-compact>.biz-table-scroll-controls{display:none;}
-  .biz-strip-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}
-  .biz-strip-identity{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;min-width:0;flex:1;}
-  .biz-strip-name{display:block;flex:0 1 auto;max-width:100%;padding:0;margin:0;border:0;background:none;color:var(--navy);font:800 1.02rem/1.4 Arial,sans-serif;text-align:right;white-space:normal;overflow:visible;overflow-wrap:anywhere;cursor:pointer;}
-  .biz-strip-price{flex-shrink:0;color:var(--navy);font-size:1rem;font-weight:800;white-space:nowrap;line-height:1.4;}
-  .biz-strip-meta{display:flex;flex-wrap:wrap;gap:3px 7px;margin:5px 0 7px;color:#4b5565;font-size:.82rem;line-height:1.45;overflow-wrap:anywhere;}
+  .biz-strip-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:5px 16px;}
+  .biz-strip-name{display:block;width:100%;min-width:0;padding:0;margin:0;border:0;background:none;color:#10223d;font:800 clamp(1.32rem,1.1rem + .65vw,1.65rem)/1.32 Arial,sans-serif;text-align:right;white-space:normal;overflow:visible;overflow-wrap:anywhere;cursor:pointer;}
+  .biz-strip-price{color:#10223d;font:800 clamp(1.1rem,1rem + .45vw,1.4rem)/1.4 Arial,sans-serif;white-space:nowrap;}
+  .biz-strip-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin:6px 0 9px;color:#334155;font:600 1rem/1.45 Arial,sans-serif;overflow-wrap:anywhere;}
   .biz-strip-meta>span{min-width:0;max-width:100%;}
-  .biz-strip-bottom{display:flex;flex-wrap:wrap;align-items:center;gap:7px 12px;}
-  .biz-strip-state{display:flex;align-items:center;flex-wrap:wrap;gap:5px;}
-  .biz-strip-state .agr-badge,.biz-strip-state .badge{font-size:.76rem;line-height:1.5;padding:3px 8px;}
+  .biz-strip-meta>span>span{font-size:.88rem !important;direction:ltr;unicode-bidi:isolate;}
+  .biz-strip-bottom{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;}
+  .biz-strip-state{display:flex;align-items:center;flex-wrap:wrap;gap:6px;}
+  .biz-strip-state .badge{font-size:.92rem;line-height:1.45;padding:3px 9px;white-space:normal;}
   .biz-strip-state .listing-state-stamp{margin:0;transform:none;line-height:1.3;color:#8a1515 !important;text-shadow:none;}
   .biz-strip-state .listing-state-stamp.is-sold{color:#1c54a1 !important;}
-  .biz-strip-flags .record-flags{margin:0;gap:4px 7px;}
-  .biz-strip-flags .biz-flag{flex:0 1 auto;width:auto;background:transparent;padding:2px 0;font-size:.75rem;line-height:1.5;color:#4b5565;}
+  .biz-strip-flags{flex:1 1 auto;min-width:0;}
+  .biz-strip-flags .record-flags{margin:0;gap:4px 12px;}
+  .biz-strip-flags .biz-flag{flex:0 1 auto;width:auto;background:transparent;padding:2px 0;font-size:.92rem;line-height:1.5;color:#334155;}
   .biz-strip-flags .biz-flag.is-yes{color:#226943;}
-  .biz-strip-flags .biz-flag.is-unknown{color:#626c7c;}
+  .biz-strip-flags .biz-flag.is-unknown{color:#525e71;}
   .biz-strip-flags .biz-flag-long{display:none;}
   .biz-strip-flags .biz-flag-short{display:inline;}
-  .biz-strip-actions{display:flex;align-items:center;gap:6px;margin-inline-start:auto;}
-  .biz-strip-actions>a,.biz-strip-actions .row-menu-btn,.biz-strip-open{display:inline-flex !important;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:0 !important;padding:7px;border:1px solid #cdd5e1;border-radius:8px;background:#fff;color:var(--navy);box-shadow:none;text-decoration:none;font:700 .85rem Arial,sans-serif;cursor:pointer;}
+  .biz-strip-actions{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px;margin-inline-start:auto;}
+  .biz-strip-actions>a,.biz-strip-actions .row-menu-btn,.biz-strip-open,.biz-strip-agreement-button{display:inline-flex !important;align-items:center;justify-content:center;min-width:44px;min-height:46px;margin:0 !important;padding:7px;border:1px solid #b4c0d0;border-radius:8px;background:#fff;color:#10223d;box-shadow:none;text-decoration:none;font:700 .95rem/1.25 Arial,sans-serif;cursor:pointer;}
   .biz-strip-actions .biz-strip-wa svg{width:22px;height:22px;}
   .biz-strip-open{gap:8px;padding:8px 12px;background:#f2f5fa;}
-  .biz-strip-actions button:focus-visible,.biz-strip-actions a:focus-visible,.biz-strip-name:focus-visible,.biz-list-layout button:focus-visible{outline:3px solid #9d741e;outline-offset:2px;}
+  .biz-strip-agreement-button{width:100%;gap:8px;padding:8px 13px;border-color:#63748b;font-size:1rem;}
+  .biz-strip-agreement-button.agr-signed{background:#08783f;border-color:#066235;color:#fff;}
+  .biz-strip-agreement-button.agr-sent{background:#ffbd57;border-color:#b75108;color:#482105;}
+  .biz-strip-agreement-button.agr-none{background:#fff;color:#10223d;}
+  .biz-strip-agreement-button:hover,.biz-strip-agreement-button[aria-expanded="true"]{box-shadow:inset 0 0 0 2px currentColor;}
+  .biz-strip-agreement-button svg{width:16px;height:16px;flex:none;}
+  .biz-strip-agreement-menu{display:none;direction:rtl;min-width:220px;padding:4px;background:#fff;border:1px solid #aebacf;border-radius:10px;box-shadow:0 8px 24px rgba(14,27,52,.26);}
+  .biz-strip-agreement-menu button{display:block;width:100%;min-height:46px;padding:8px 12px;border:0;border-radius:5px;background:#fff;color:#10223d;text-align:right;font:700 1rem/1.35 Arial,sans-serif;cursor:pointer;}
+  .biz-strip-agreement-menu button:hover,.biz-strip-agreement-menu button:focus-visible{background:#eef3fa;}
+  .biz-strip-agreement-menu button:disabled{color:#586477;background:#fff;cursor:default;}
+  .biz-strip-agreement-menu p{margin:4px 12px;font:400 .9rem/1.4 Arial,sans-serif;color:#435168;}
+  .biz-strip-actions button:focus-visible,.biz-strip-actions a:focus-visible,.biz-strip-name:focus-visible,.biz-list-layout button:focus-visible,.biz-strip-agreement-menu button:focus-visible{outline:3px solid #1d4e96;outline-offset:2px;}
   @media(hover:hover){#bizTableWrap.is-compact table.records-table>tbody>tr:hover{background:#f8faff !important;}}
   @media(max-width:700px){
     #bizFilters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;}
@@ -494,17 +507,16 @@
     #bizFilters #bizMoreFilters{order:3;}
     .biz-list-controls{gap:7px;}
     .biz-list-layout button{padding:7px 13px;}
-    .biz-strip-heading{gap:8px;}
-    .biz-strip-identity{display:block;}
-    .biz-strip-identity>span{margin-top:3px;}
-    .biz-strip-bottom{gap:6px 9px;}
-    .biz-strip-flags{flex:1 1 auto;}
-    .biz-strip-actions{width:100%;justify-content:flex-end;}
-    .biz-strip-actions .biz-strip-open{flex:1;}
-    .biz-strip-meta{margin-bottom:7px;}
+    .biz-strip-bottom{gap:6px 10px;}
+    .biz-strip-actions{width:100%;}
+    .biz-strip-actions .biz-strip-open{flex:1 1 auto;}
     #bizTableWrap.is-compact table.records-table>tbody>tr>td{padding:10px;}
   }
-  @media(max-width:359px){.biz-strip-heading{flex-wrap:wrap;}.biz-strip-price{margin-inline-start:auto;}}
+  @media(max-width:540px){
+    .biz-strip-heading{grid-template-columns:minmax(0,1fr);gap:2px;}
+    .biz-strip-price{justify-self:start;}
+    .biz-strip-agreement{flex:1 0 100%;}
+  }
 
 </style>
 <link rel="stylesheet" href="css/business-distribution.css?v=202612011828">
@@ -663,7 +675,7 @@
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181945"></script>
 <script src="js/auth.js?v=202611240635"></script>
-<script src="js/record-actions.js?v=202611260805"></script>
+<script src="js/record-actions.js?v=202612020508"></script>
 <script src="js/whatsapp-api.js?v=202610111200"></script>
 <script src="js/whatsapp-card.js?v=202610111200"></script>
 <script src="js/sessionExpired.js?v=202610071530"></script>
@@ -1761,7 +1773,7 @@ function toggleBusinessExtraFilters(){
   const open = filters.classList.toggle('show-extra-filters');
   document.getElementById('bizMoreFilters').setAttribute('aria-expanded', String(open));
 }
-function businessRowMenu(b){
+function businessRowMenu(b, showAgreement = true){
   return `<div style="position:relative;flex-shrink:0;" onclick="event.stopPropagation()">
             <button type="button" class="row-menu-btn" data-record-menu onclick="BSDRecordActions.toggleMenu(event)" aria-expanded="false" aria-label="פעולות" title="פעולות">⋮</button>
             <div class="bsd-forms-menu" style="display:none;position:absolute;top:100%;right:0;margin-top:4px;background:#152645;border:1px solid rgba(255,255,255,.15);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.45);min-width:180px;z-index:70;overflow:hidden;">
@@ -1769,7 +1781,7 @@ function businessRowMenu(b){
               <a href="javascript:void(0)" onclick="openNotesPanel('businesses','${b.id}','${esc((b.internal_name||'רשומה').replace(/'/g,''))}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📝 ${esc(notesTooltip(b.id))}${notesIconStyle(b.id) ? ' 🔵' : ''}</a>
               <a href="javascript:void(0)" onclick="openAddBuyerToMatchModal('${b.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">➕ הוסף קונה להתאמה</a>
               <a href="javascript:void(0)" onclick="openActivityReportModal('${b.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📊 הפק דוח פעילות לעסק</a>
-              ${(canSendAgreement() && b.agreement_status !== 'יש הסכם חתום') ? `<a href="javascript:void(0)" onclick="sendAgreementForBiz('${b.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📄 שלח הסכם</a>` : ''}
+              ${(showAgreement && canSendAgreement() && b.agreement_status !== 'יש הסכם חתום') ? `<a href="javascript:void(0)" onclick="sendAgreementForBiz('${b.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📄 שלח הסכם</a>` : ''}
               ${canManageBiz(b) ? `<a href="javascript:void(0)" onclick="moveBizStage('${b.id}','in_progress')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">⏳ העבר ללקוחות בטיפול</a><a href="javascript:void(0)" onclick="moveBizStage('${b.id}','lead')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">↩️ החזר ללידים</a>` : ''}
               ${canManageBiz(b) ? `<a href="javascript:void(0)" onclick="archiveBiz('${b.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📁 העבר לארכיון</a>` : ''}
             </div>
@@ -1778,8 +1790,19 @@ function businessRowMenu(b){
 function compactBusinessAgreement(b){
   const value = b.agreement_status || 'אין הסכם';
   const kind = value === 'יש הסכם חתום' ? 'signed' : value === 'נשלח הסכם לחתימה' ? 'sent' : 'none';
-  const label = kind === 'signed' ? 'הסכם חתום' : kind === 'sent' ? 'ממתין לחתימה' : value;
-  return `<span class="agr-badge agr-${kind}" title="${esc(value)}">${esc(label)}</span>`;
+  const label = kind === 'signed' ? 'הסכם חתום' : kind === 'sent' ? 'הסכם נשלח לחתימה' : value;
+  const hasPdf = !!b.agreement_pdf_path;
+  return `<div class="biz-strip-agreement">
+    <button type="button" class="biz-strip-agreement-button agr-${kind}" data-record-menu aria-expanded="false" aria-controls="biz-agreement-${esc(b.id)}" onclick="BSDRecordActions.toggleMenu(event)">
+      ${esc(label)}<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+    </button>
+    <div class="bsd-forms-menu biz-strip-agreement-menu" id="biz-agreement-${esc(b.id)}">
+      <button type="button" ${hasPdf ? `onclick="viewAgreementPdf('businesses','${b.id}')"` : 'disabled'}>צפייה בהסכם</button>
+      <button type="button" ${hasPdf ? `onclick="downloadAgreementPdf('businesses','${b.id}')"` : 'disabled'}>הורדת הסכם</button>
+      ${canSendAgreement() ? `<button type="button" onclick="sendAgreementForBiz('${b.id}')">שליחת הסכם</button>` : ''}
+      ${hasPdf ? '' : '<p>אין קובץ הסכם שמור</p>'}
+    </div>
+  </div>`;
 }
 function compactBusinessContacts(b){
   const raw = String(b.owner_phone || '').trim();
@@ -1795,17 +1818,18 @@ function compactBusinessRow(b, rowCls){
   return `<tr class="${rowCls} biz-strip" onclick="openBizForm('${b.id}')">
     <td colspan="13">
       <div class="biz-strip-heading">
-        <div class="biz-strip-identity"><button type="button" class="biz-strip-name" onclick="event.stopPropagation();openBizForm('${b.id}')">${esc(b.internal_name || 'עסק ללא שם')}</button>${bizNumberBadge(b)}</div>
+        <button type="button" class="biz-strip-name" onclick="event.stopPropagation();openBizForm('${b.id}')"><bdi>${esc(b.internal_name || 'עסק ללא שם')}</bdi></button>
         <bdi class="biz-strip-price" aria-label="מחיר מבוקש">${fmtMoney(b.asking_price)}</bdi>
       </div>
-      ${meta.length ? `<div class="biz-strip-meta">${meta.map(value => `<span>${esc(value)}</span>`).join('<span aria-hidden="true">·</span>')}</div>` : ''}
+      ${b.business_number || meta.length ? `<div class="biz-strip-meta">${b.business_number ? `<span>${bizNumberBadge(b)}</span>` : ''}${meta.map(value => `<span><bdi>${esc(value)}</bdi></span>`).join('')}</div>` : ''}
       <div class="biz-strip-bottom">
-        <div class="biz-strip-state">${compactBusinessAgreement(b)}${b.status ? `<span class="badge">${esc(b.status)}</span>` : ''}${listingStateStamp(b)}</div>
+        ${b.status || b.listing_status === 'sold' || b.listing_status === 'removed' ? `<div class="biz-strip-state">${b.status ? `<span class="badge">${esc(b.status)}</span>` : ''}${listingStateStamp(b)}</div>` : ''}
         <div class="biz-strip-flags">${businessFlagsRow(b)}</div>
         <div class="biz-strip-actions" onclick="event.stopPropagation()">
+          ${compactBusinessAgreement(b)}
           ${compactBusinessContacts(b)}
           <button type="button" class="biz-strip-open" onclick="openBizForm('${b.id}')">פתח כרטיס <span aria-hidden="true">←</span></button>
-          ${businessRowMenu(b)}
+          ${businessRowMenu(b, false)}
         </div>
       </div>
     </td>
@@ -6698,31 +6722,6 @@ async function sendAgreementForBiz(id){
   const b = ALL_BIZ.find(x=>x.id===id) || ARCHIVED_BIZ.find(x=>x.id===id);
   if (!b){ toast('עסק לא נמצא'); return; }
 
-  if (b.agreement_status !== 'יש הסכם חתום'){
-    const { error } = await window.supabaseClient.from('businesses')
-      .update({ agreement_status: 'נשלח הסכם לחתימה' }).eq('id', id);
-    if (error){ toast('שגיאה בעדכון סטטוס ההסכם: ' + error.message); return; }
-    b.agreement_status = 'נשלח הסכם לחתימה';
-    const form = document.getElementById('bizForm');
-    if (form?.dataset.bizId === id){
-      document.getElementById('agreement_status').value = b.agreement_status;
-      delete BIZ_DIRTY_BASE.agreement_status;
-      const note = document.querySelector('.biz-sticky-top .agr-note:not(.agr-upload-row)');
-      if (note){
-        note.textContent = '📤 סטטוס הסכם נוכחי: נשלח לחתימה';
-        note.classList.remove('bsd-status-red', 'bsd-status-green');
-        note.classList.add('bsd-status-orange');
-        const header = note.closest('.biz-sticky-top');
-        header.classList.remove('bsd-status-red', 'bsd-status-green');
-        header.classList.add('bsd-status-orange');
-      }
-      const badge = document.querySelector('.biz-summary-strip > .agr-badge');
-      if (badge) badge.outerHTML = agreementBadge(b.agreement_status);
-    }
-    window.BSDBusinessDistribution?.notify(id);
-    renderTable();
-  }
-
   const params = new URLSearchParams({
     type: 'seller',
     recordId: id,
@@ -6733,7 +6732,47 @@ async function sendAgreementForBiz(id){
   });
   // WhatsApp 077: cards switched to the API channel get the «שלח מ-077» button in admin-prep (054 button unchanged)
   if (window.BSD_CONFIG.WHATSAPP_API_UI === true && b.whatsapp_channel === 'api'){ params.set('waApi', '1'); params.set('recordTable', 'businesses'); }
-  window.open('https://baruchezon.github.io/bsd-contracts/bsd-admin-prep.html?' + params.toString(), '_blank');
+  const url = 'https://baruchezon.github.io/bsd-contracts/bsd-admin-prep.html?' + params.toString();
+  if (b.agreement_status === 'יש הסכם חתום'){
+    window.open(url, '_blank', 'noopener');
+    return;
+  }
+
+  // Open within the click gesture so mobile browsers can allow the tab.
+  const agreementTab = window.open('about:blank', '_blank');
+  if (agreementTab) agreementTab.opener = null;
+  try {
+    const { error } = await window.supabaseClient.from('businesses')
+      .update({ agreement_status: 'נשלח הסכם לחתימה' }).eq('id', id);
+    if (error) throw error;
+  } catch (error) {
+    agreementTab?.close();
+    toast('שגיאה בעדכון סטטוס ההסכם: ' + error.message);
+    return;
+  }
+
+  b.agreement_status = 'נשלח הסכם לחתימה';
+  const form = document.getElementById('bizForm');
+  if (form?.dataset.bizId === id){
+    document.getElementById('agreement_status').value = b.agreement_status;
+    delete BIZ_DIRTY_BASE.agreement_status;
+    const note = document.querySelector('.biz-sticky-top .agr-note:not(.agr-upload-row)');
+    if (note){
+      note.textContent = '📤 סטטוס הסכם נוכחי: נשלח לחתימה';
+      note.classList.remove('bsd-status-red', 'bsd-status-green');
+      note.classList.add('bsd-status-orange');
+      const header = note.closest('.biz-sticky-top');
+      header.classList.remove('bsd-status-red', 'bsd-status-green');
+      header.classList.add('bsd-status-orange');
+    }
+    const badge = document.querySelector('.biz-summary-strip > .agr-badge');
+    if (badge) badge.outerHTML = agreementBadge(b.agreement_status);
+  }
+  window.BSDBusinessDistribution?.notify(id);
+  renderTable();
+
+  if (agreementTab && !agreementTab.closed) agreementTab.location.replace(url);
+  else window.location.assign(url);
 }
 
 async function openSendPresentationsModal(){
