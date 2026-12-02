@@ -1,6 +1,6 @@
 {
   "id": "/BSD-CRM/connect360",
-  "name": "CRM Connect360",
+  "name": "Connect360",
   "short_name": "Connect360",
   "start_url": "./login.html",
   "scope": "./",

@@ -37,9 +37,9 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>CRM Connect360 - לוח בקרה</title>
+<title>Connect360 - לוח בקרה</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="stylesheet" href="css/style.css?v=202611301930">
+<link rel="stylesheet" href="css/style.css?v=brand20261202">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gveret+Levin&display=swap" rel="stylesheet">
@@ -142,13 +142,13 @@
 </style>
 <link rel="icon" type="image/png" sizes="192x192" href="connect360-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
-<link rel="manifest" href="manifest-connect360.json">
+<link rel="manifest" href="manifest-connect360.json?v=brand20261202">
 <meta name="apple-mobile-web-app-title" content="Connect360">
 </head>
 <body>
 
 <div class="bsd-header">
-  <a href="app.html" style="text-decoration:none;color:inherit;"><div class="brand">CRM Connect360<span id="bsdVerLabel" style="display:block;font-size:.6rem;color:#8a93ab;font-weight:400;margin-top:1px;letter-spacing:.3px;">גרסה</span><script>(function(){var e=document.getElementById('bsdVerLabel');var b=window.PAGE_BUILD;if(e&&b&&b.length>=12){e.textContent='גרסה '+b.slice(6,8)+'.'+b.slice(4,6)+'.'+b.slice(0,4)+' '+b.slice(8,10)+':'+b.slice(10,12);}})();</script></div></a>
+  <a href="app.html" style="text-decoration:none;color:inherit;"><div class="brand">Connect360<span id="bsdVerLabel" style="display:block;font-size:.6rem;color:#8a93ab;font-weight:400;margin-top:1px;letter-spacing:.3px;">גרסה</span><script>(function(){var e=document.getElementById('bsdVerLabel');var b=window.PAGE_BUILD;if(e&&b&&b.length>=12){e.textContent='גרסה '+b.slice(6,8)+'.'+b.slice(4,6)+'.'+b.slice(0,4)+' '+b.slice(8,10)+':'+b.slice(10,12);}})();</script></div></a>
   <div id="headerUserInfo" style="color:#ffdd33;font-size:1.15rem;font-weight:800;white-space:nowrap;margin-inline-start:16px;align-self:center;border:2px solid #ffdd33;border-radius:10px;padding:6px 14px;text-shadow:0 0 8px rgba(255,221,51,.6);"></div>
         <div class="nav-rows" style="display:flex;flex-direction:column;gap:6px;">
   <div class="nav">
@@ -300,7 +300,7 @@
   </div>
 </div>
 
-<script src="js/config.js?v=202612011530"></script>
+<script src="js/config.js?v=brand20261202"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611240635"></script>
 <script src="js/permissions.js?v=202611231240"></script>
@@ -959,7 +959,7 @@ function forceSetPassword(customTitle, customSubtitle){
     overlay.style.cssText = 'position:fixed;inset:0;background:rgba(14,27,52,.85);display:flex;align-items:center;justify-content:center;z-index:300;padding:20px;';
     overlay.innerHTML = `
       <div style="background:#fff;border-radius:14px;max-width:420px;width:100%;padding:28px;box-shadow:0 20px 60px rgba(0,0,0,.4);">
-        <h3 style="margin:0 0 6px;color:var(--navy);">${customTitle || 'ברוכים הבאים ל-BSD CRM'}</h3>
+        <h3 style="margin:0 0 6px;color:var(--navy);">${customTitle || 'ברוכים הבאים ל-Connect360'}</h3>
         <p style="color:#666;font-size:.85rem;margin:0 0 16px;">${customSubtitle || 'לפני שממשיכים, נקבע לך סיסמה אישית להתחברות.'}</p>
         <input type="password" id="forcePwd1" placeholder="סיסמה חדשה" minlength="6" style="width:100%;padding:10px 12px;border:1px solid #d8d3c4;border-radius:8px;font-family:inherit;margin-bottom:10px;">
         <input type="password" id="forcePwd2" placeholder="אימות סיסמה" minlength="6" style="width:100%;padding:10px 12px;border:1px solid #d8d3c4;border-radius:8px;font-family:inherit;margin-bottom:10px;">

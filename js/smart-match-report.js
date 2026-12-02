@@ -290,7 +290,7 @@
     const r = document.getElementById('smReport'); if (r) r.remove();
     const s = document.getElementById('smReportStyle'); if (s) s.remove();
     document.body.style.overflow = '';
-    document.title = 'CRM Connect360 - התאמות AI חכמות';
+    document.title = 'Connect360 - התאמות AI חכמות';
   }
   window.BSDSmartReport = { open: openReport, close: closeReport };
 })();

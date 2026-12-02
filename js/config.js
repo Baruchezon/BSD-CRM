@@ -712,12 +712,12 @@ window.BSDDataCache = (() => {
   const iconURL = new URL('../connect360-icon.svg', scriptURL).href;
   function applyConnect360Identity() {
     const brand = document.querySelector('.bsd-header .brand');
-    const crmPage = brand || /BSD\s*CRM/i.test(document.title) || /CRM\s*CONNECT360/i.test(document.title);
+    const crmPage = brand || /BSD\s*CRM/i.test(document.title) || /\bConnect360\b/i.test(document.title);
     if (!crmPage) return;
-    document.title = document.title.replace(/BSD\s*CRM/gi, 'CRM CONNECT360');
+    document.title = document.title.replace(/BSD\s*CRM/gi, 'Connect360');
     if (brand) {
       const a = brand.closest('a');
-      if (a) a.setAttribute('aria-label', 'CRM CONNECT360 | Powered by BSD');
+      if (a) a.setAttribute('aria-label', 'Connect360 | Powered by BSD');
     }
     let icons = Array.from(document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]'));
     if (!icons.length) {

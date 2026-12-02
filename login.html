@@ -2,9 +2,9 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<title>CRM Connect360 - כניסה למערכת</title>
+<title>Connect360 - כניסה למערכת</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="stylesheet" href="css/style.css?v=202611301930">
+<link rel="stylesheet" href="css/style.css?v=brand20261202">
 <style>
   /* גובר במפורש על .login-card button (שהופך כפתורים לרוחב מלא) - רק לכפתור הצגת/הסתרת הסיסמה */
   .login-card button.pwd-toggle-btn{
@@ -29,14 +29,14 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="connect360-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
-<link rel="manifest" href="manifest-connect360.json">
+<link rel="manifest" href="manifest-connect360.json?v=brand20261202">
 <meta name="apple-mobile-web-app-title" content="Connect360">
 </head>
 <body>
 
 <div class="login-wrap">
   <div class="login-card">
-    <h1>CRM Connect360</h1>
+    <h1>Connect360</h1>
     <p class="tagline">משביחים עסקים, מלווים בנאמנות, ומובילים לעסקה הנכונה</p>
 
     <form id="loginForm">
@@ -52,7 +52,7 @@
   </div>
 </div>
 
-<script src="js/config.js?v=20260930archive1"></script>
+<script src="js/config.js?v=brand20261202"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611181930"></script>
 <script>
@@ -88,7 +88,7 @@ function continueAfterLogin(){
 function showQuickUnlockGate(){
   const card = document.querySelector('.login-card');
   card.innerHTML = `
-    <h1>CRM Connect360</h1>
+    <h1>Connect360</h1>
     <div style="font-size:2.6rem;margin:10px 0 4px;">🔓</div>
     <p class="tagline" style="margin-bottom:6px;">אתה עדיין מחובר</p>
     <p style="color:#6c7488;font-size:.85rem;margin-bottom:22px;">אמת עם טביעת אצבע כדי להיכנס</p>
