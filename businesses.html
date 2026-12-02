@@ -159,6 +159,8 @@
   .biz-section-tabs .biz-agreement-tab[data-agreement-filter="נשלח הסכם לחתימה"]{background:#facc15;border-color:#b58a00;color:#302400;}
   .biz-section-tabs .biz-agreement-tab[data-agreement-filter="יש הסכם חתום"]{background:#16804a;border-color:#116338;color:#fff;}
   .biz-section-tabs .biz-agreement-tab[aria-pressed="true"]{outline:3px solid #17243a;outline-offset:1px;}
+  .biz-section-tabs #bizTabMine,.biz-section-tabs .biz-agreement-tab{min-height:70px;flex:1 1 150px;box-sizing:border-box;text-align:center;white-space:normal;overflow-wrap:anywhere}
+  .biz-section-tabs .biz-filter-count{display:block;font-size:1.4rem;font-weight:800;line-height:1.2;margin-top:4px;font-variant-numeric:tabular-nums}
   .biz-section-tabs button:focus-visible{outline:3px solid #2563eb;outline-offset:2px;}
 
   @media (max-width:640px){
@@ -596,10 +598,10 @@
   </div>
 
   <div class="biz-section-tabs">
-    <button type="button" id="bizTabMine" class="btn btn-primary" aria-pressed="true" onclick="selectBizAgreement('all')">📋 עסקים למכירה</button>
-    <button type="button" class="btn biz-agreement-tab" data-agreement-filter="אין הסכם" aria-pressed="false" onclick="selectBizAgreement(this.dataset.agreementFilter)">ללא הסכם</button>
-    <button type="button" class="btn biz-agreement-tab" data-agreement-filter="נשלח הסכם לחתימה" aria-pressed="false" onclick="selectBizAgreement(this.dataset.agreementFilter)">נשלח הסכם</button>
-    <button type="button" class="btn biz-agreement-tab" data-agreement-filter="יש הסכם חתום" aria-pressed="false" onclick="selectBizAgreement(this.dataset.agreementFilter)">הסכמים חתומים</button>
+    <button type="button" id="bizTabMine" class="btn btn-primary" aria-pressed="true" onclick="selectBizAgreement('all')">📋 עסקים למכירה<strong class="biz-filter-count">…</strong></button>
+    <button type="button" class="btn biz-agreement-tab" data-agreement-filter="אין הסכם" aria-pressed="false" onclick="selectBizAgreement(this.dataset.agreementFilter)">ללא הסכם<strong class="biz-filter-count">…</strong></button>
+    <button type="button" class="btn biz-agreement-tab" data-agreement-filter="נשלח הסכם לחתימה" aria-pressed="false" onclick="selectBizAgreement(this.dataset.agreementFilter)">נשלח הסכם<strong class="biz-filter-count">…</strong></button>
+    <button type="button" class="btn biz-agreement-tab" data-agreement-filter="יש הסכם חתום" aria-pressed="false" onclick="selectBizAgreement(this.dataset.agreementFilter)">הסכמים חתומים<strong class="biz-filter-count">…</strong></button>
     <button type="button" id="bizTabAnon" class="btn btn-ghost" onclick="switchBizTab('anon')">🪪 עסקים אנונימיים</button>
     <button type="button" id="bizTabRequests" class="btn btn-ghost" onclick="switchBizTab('requests')">🔓 בקשות גישה <span id="pendingReqBadge" style="display:none;background:#b3402c;color:#fff;border-radius:10px;padding:1px 7px;font-size:.7rem;margin-right:4px;"></span></button>
   </div>
@@ -3031,6 +3033,10 @@ function syncBizAgreementTabs(){
   const all = document.getElementById('bizTabMine');
   all.className = 'btn ' + (active && agreement === 'all' ? 'btn-primary' : 'btn-ghost');
   all.setAttribute('aria-pressed', String(active && agreement === 'all'));
+  const eligible=ALL_BIZ.filter(b=>!b.crm_stage);
+  const count=(key)=>BUSINESSES_DATA_READY?(key==='all'?eligible.length:eligible.filter(b=>(b.agreement_status||'אין הסכם')===key).length).toLocaleString('he-IL'):'…';
+  all.querySelector('.biz-filter-count').textContent=count('all');
+  document.querySelectorAll('.biz-agreement-tab').forEach(btn=>btn.querySelector('.biz-filter-count').textContent=count(btn.dataset.agreementFilter));
   document.querySelectorAll('.biz-agreement-tab').forEach(btn => btn.setAttribute('aria-pressed', String(active && btn.dataset.agreementFilter === agreement)));
 }
 function selectBizAgreement(agreement){
