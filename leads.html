@@ -249,8 +249,8 @@
     </select>
     <select id="fCreatedBy"><option value="all">כל מי שהזין</option></select>
     <select id="fSort">
+      <option value="created_desc" selected>נוצר לאחרונה</option>
       <option value="updated_desc">עודכן לאחרונה</option>
-      <option value="created_desc">נוצר לאחרונה</option>
       <option value="name_asc">שם (א-ת)</option>
       <option value="city_asc">עיר (א-ת)</option>
       <option value="created_by_asc">הוזן ע"י (א-ת)</option>
@@ -371,7 +371,7 @@ function captureLeadsListState(anchorId){
     type: val('fType') || 'buyer',
     agreement: val('fAgreement') || 'all',
     createdBy: val('fCreatedBy') || 'all',
-    sort: val('fSort') || 'updated_desc',
+    sort: val('fSort') || 'created_desc',
     view: (typeof LEAD_VIEW_MODE !== 'undefined' && LEAD_VIEW_MODE) ? LEAD_VIEW_MODE : 'active',
     scroll: window.BSDListReturn ? BSDListReturn.snapshotScroll() : { x: 0, y: 0 },
     tableX: inner ? inner.scrollLeft : 0,
@@ -384,7 +384,7 @@ function restoreLeadsListState(state){
   set('fSearch', state.search || '');
   set('fAgreement', state.agreement || 'all');
   set('fCreatedBy', state.createdBy || 'all');
-  set('fSort', state.sort || 'updated_desc');
+  set('fSort', state.sort || 'created_desc');
   if (state.view === 'archive'){
     if (typeof setLeadViewMode === 'function') setLeadViewMode('archive');
   } else {
