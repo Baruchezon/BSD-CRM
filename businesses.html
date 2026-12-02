@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612020508';
+    var PAGE_BUILD = '202612020509';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -450,8 +450,15 @@
   #bizTableWrap.is-compact>.table-scroll-inner{overflow:visible !important;}
   #bizTableWrap.is-compact table.records-table{display:block;width:100%;background:transparent;border-radius:0;overflow:visible;box-shadow:none;table-layout:auto;min-width:0;}
   #bizTableWrap.is-compact table.records-table>thead{display:none;}
-  #bizTableWrap.is-compact table.records-table>tbody{display:flex;flex-direction:column;gap:9px;width:100%;}
-  #bizTableWrap.is-compact table.records-table>tbody>tr{display:block;width:100%;margin:0;padding:0;border:1px solid #dce1e9;border-right:5px solid #bcc5d1;border-radius:10px;background:#fff !important;cursor:pointer;animation:none;box-sizing:border-box;}
+  #bizTableWrap.is-compact table.records-table>tbody{display:flex;flex-direction:column;gap:12px;width:100%;}
+  #bizTableWrap.is-compact table.records-table>tbody>tr{display:block;width:100%;margin:0;padding:0;border:1px solid #dce1e9;border-radius:10px;background:#fff !important;animation:none;box-sizing:border-box;}
+  #bizTableWrap.is-compact table.records-table>tbody>tr.biz-strip{
+    border:2px solid #7b8ba0;
+    border-inline-start-width:5px;
+    border-radius:13px;
+    box-shadow:0 2px 5px rgba(14,27,52,.10);
+    cursor:pointer;
+  }
   #bizTableWrap.is-compact table.records-table>tbody>tr.row-signed{border-right-color:#08783f;}
   #bizTableWrap.is-compact table.records-table>tbody>tr.row-sent{border-right-color:#bc5705;}
   #bizTableWrap.is-compact table.records-table>tbody>tr.row-sold{border-right-color:#2563c9;}
