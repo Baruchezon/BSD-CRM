@@ -166,6 +166,36 @@
     .section-h{margin:6px 0 -2px;}
     .modal-actions{position:fixed;bottom:0;right:0;left:0;background:#fff;padding:12px 16px;box-shadow:0 -4px 16px rgba(0,0,0,.12);margin-top:0;z-index:5;}
   }
+
+#buyerAgreementTabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+#buyerAgreementTabs button{flex:1 1 150px;min-height:70px;font:700 1rem Arial,sans-serif;border:1px solid #b7c1cf;border-radius:8px;padding:8px 12px;background:#fff;color:#10223d;cursor:pointer}
+#buyerAgreementTabs button[data-agreement="all"]{background:#142039;color:#fff}
+#buyerAgreementTabs button[data-agreement="נשלח הסכם לחתימה"]{background:#facc15;color:#302400}
+#buyerAgreementTabs button[data-agreement="יש הסכם חתום"]{background:#16804a;color:#fff}
+#buyerAgreementTabs button[aria-pressed="true"]{outline:3px solid #17243a;outline-offset:1px}
+#buyerAgreementTabs[hidden]{display:none}
+#buyerAgreementTabs strong{display:block;font-size:1.4rem;line-height:1.2;margin-top:4px;font-variant-numeric:tabular-nums}
+#leadsTableWrap .table-scroll-inner{overflow:visible!important}
+#leadsTableWrap .records-table{display:block;width:100%;min-width:0;background:transparent;box-shadow:none}
+#leadsTableWrap .records-table>thead,#leadsTableWrap .records-table>colgroup{display:none}
+#leadsTableWrap .records-table>tbody{display:flex;flex-direction:column;gap:10px;width:100%}
+#leadsTableWrap .records-table>tbody>tr{display:block;width:100%;border:1px solid #dce1e9;border-radius:10px;background:#fff!important;box-sizing:border-box;margin:0}
+#leadsTableWrap .records-table>tbody>tr.row-signed{border-right:5px solid #08783f}
+#leadsTableWrap .records-table>tbody>tr.row-sent{border-right:5px solid #bc5705}
+#leadsTableWrap .records-table>tbody>tr>td{display:block;width:auto;min-width:0;padding:10px 14px;border:0;background:transparent!important;color:#10223d!important;text-align:right}
+#leadsTableWrap .records-table>tbody>tr>td:before{display:none!important;content:none!important}
+#leadsTableWrap>div:last-child:not(.table-scroll-inner){display:none!important}
+.buyer-strip-heading,.buyer-strip-meta,.buyer-strip-bottom,.buyer-strip-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;min-width:0}
+.buyer-strip-name{font:800 clamp(1.32rem,1.1rem + .65vw,1.65rem)/1.32 Arial,sans-serif;color:#10223d;background:none;border:0;padding:0;text-align:right;cursor:pointer;overflow-wrap:anywhere;max-width:100%}
+.buyer-strip-meta{margin:5px 0 8px;font:600 1rem/1.45 Arial,sans-serif;color:#334155}
+.buyer-strip-meta a{color:#1d4e89;overflow-wrap:anywhere;max-width:100%}
+.buyer-strip-actions{margin-inline-start:auto;gap:6px}
+.buyer-strip-actions>button,.buyer-strip-actions>a,.buyer-match-count{display:inline-flex;align-items:center;justify-content:center;min-height:42px;border:1px solid #b4c0d0;border-radius:8px;background:#fff;color:#10223d;font:700 .95rem/1.25 Arial,sans-serif;padding:7px 10px;text-decoration:none;cursor:pointer}
+.buyer-strip-actions .buyer-agreement.signed{background:#08783f;color:#fff}
+.buyer-strip-actions .buyer-agreement.sent{background:#ffbd57;color:#482105}
+.buyer-strip-actions .buyer-agreement.none{background:#fff;color:#10223d}
+.buyer-strip-actions .buyer-open{background:#f2f5fa}
+@media(max-width:650px){.buyer-strip-actions{width:100%}.buyer-strip-actions .buyer-open{flex:1}.buyer-strip-meta{gap:5px 9px}#leadsTableWrap .records-table>tbody>tr>td{padding:9px}}
 </style>
 <link rel="icon" type="image/png" sizes="192x192" href="connect360-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
@@ -234,6 +264,12 @@
     <button type="button" id="tabPartnerBtn" class="lead-type-tab" onclick="switchLeadTypeTab('partner')" style="padding:12px 22px;border:none;background:none;cursor:pointer;font-family:inherit;font-size:.95rem;font-weight:700;color:#8a8578;border-bottom:3px solid transparent;margin-bottom:-2px;">🤝 משקיעים/שותפות</button>
   </div>
 
+  <div id="buyerAgreementTabs" role="group" aria-label="סינון לפי הסכם">
+    <button type="button" data-agreement="all" aria-pressed="true" onclick="selectBuyerAgreement('all')">כל הקונים והמשקיעים<strong>…</strong></button>
+    <button type="button" data-agreement="אין הסכם" aria-pressed="false" onclick="selectBuyerAgreement(this.dataset.agreement)">ללא הסכם<strong>…</strong></button>
+    <button type="button" data-agreement="נשלח הסכם לחתימה" aria-pressed="false" onclick="selectBuyerAgreement(this.dataset.agreement)">נשלח הסכם<strong>…</strong></button>
+    <button type="button" data-agreement="יש הסכם חתום" aria-pressed="false" onclick="selectBuyerAgreement(this.dataset.agreement)">הסכמים חתומים<strong>…</strong></button>
+  </div>
   <div class="filters" id="leadsFilters">
     <input type="text" id="fSearch" placeholder="חיפוש לפי שם, טלפון, עיר, תחום, הערות...">
     <select id="fType">
@@ -896,9 +932,30 @@ function leadVisibleOnBuyersList(l){
   if ((l.website_intake_stage === 'new' || l.website_intake_stage === 'contacted' || l.website_intake_stage === 'training') && !leadHasSignedAgreement(l)) return false;
   return l.type === 'buyer' || l.type === 'partner';
 }
+function selectBuyerAgreement(value){
+  document.getElementById('fAgreement').value=value;
+  document.getElementById('fSort').value='created_desc';
+  switchLeadTypeTab('all');
+}
+function syncBuyerAgreementTabs(){
+  const tabs=document.getElementById('buyerAgreementTabs');
+  tabs.hidden=LEAD_VIEW_MODE==='archive';
+  const value=document.getElementById('fAgreement').value;
+  const eligible=ALL_LEADS.filter(l=>!l.crm_stage&&leadVisibleOnBuyersList(l));
+  tabs.querySelectorAll('button').forEach(btn=>{
+    const key=btn.dataset.agreement;
+    btn.setAttribute('aria-pressed',String(key===value&&document.getElementById('fType').value==='all'));
+    btn.querySelector('strong').textContent=LEADS_DATA_READY?(key==='all'?eligible.length:eligible.filter(l=>(l.agreement_status||'אין הסכם')===key).length).toLocaleString('he-IL'):'…';
+  });
+}
+function openBuyerMatches(id){
+  openLeadForm(id);
+  requestAnimationFrame(()=>{const box=document.getElementById('leadMatchesModuleBox');if(box)box.scrollIntoView({block:'start',behavior:'smooth'});});
+}
 function renderTable(){
   if (typeof LEAD_VIEW_MODE !== 'undefined' && LEAD_VIEW_MODE === 'archive'){ renderArchiveLeadsTable(); return; }
   syncLeadArchiveChrome();
+  syncBuyerAgreementTabs();
   const search = document.getElementById('fSearch').value.trim().toLowerCase();
   const type = document.getElementById('fType').value;
   const agreement = document.getElementById('fAgreement').value;
@@ -961,9 +1018,18 @@ function renderTable(){
     const nameCell = leadIdentityCell(l, personName, statusEmoji);
 
     return `<tr class="${rowCls}" data-lead-id="${esc(l.id)}" style="cursor:pointer;" onclick="openLeadForm('${l.id}')">
-      <td data-label="שם / עסק">
-        <div class="record-identity">
-          <div style="position:relative;flex-shrink:0;" onclick="event.stopPropagation()">
+      <td colspan="11">
+        <div class="buyer-strip-heading"><button type="button" class="buyer-strip-name" onclick="event.stopPropagation();openLeadForm('${l.id}')"><bdi>${esc(personName)}</bdi></button>${clientNumberBadge(l)}${typeBadge}</div>
+        <div class="buyer-strip-meta"><span>${cityCell}</span>${l.phone?`<a dir="ltr" href="tel:${esc(l.phone)}" onclick="event.stopPropagation()">${fmtPhone(l.phone)}</a>`:''}${l.email?`<a dir="ltr" href="mailto:${esc(l.email)}" onclick="event.stopPropagation()">${esc(l.email)}</a>`:''}<span>נקלט: ${fmtDate(l.created_at)}</span></div>
+        <div class="buyer-strip-bottom">
+          ${l.type==='buyer'?`<button class="buyer-match-count" type="button" onclick="event.stopPropagation();openBuyerMatches('${l.id}')">התאמות: ${MATCH_COUNT_BY_BUYER[l.id]||0}</button>`:''}
+          <span onclick="event.stopPropagation()">${ratingBadge(l.id)}</span>
+          <div class="buyer-strip-actions" onclick="event.stopPropagation()">
+            ${l.phone?`<a href="tel:${esc(l.phone)}" aria-label="חיוג">חיוג</a>${waBtn(l.phone)}`:''}
+            ${l.email?`<a href="mailto:${esc(l.email)}">מייל</a>`:''}
+            <button type="button" class="buyer-agreement ${rowCls==='row-signed'?'signed':rowCls==='row-sent'?'sent':'none'}" onclick="openLeadForm('${l.id}')">${esc(agrStatus)}</button>
+            ${canSendAgreement()&&rowCls!=='row-signed'&&!isGrantOnlyViewer(l)?`<button type="button" onclick="sendAgreementForLead('${l.id}')">שלח הסכם</button>`:''}
+            <div style="position:relative;flex-shrink:0;" onclick="event.stopPropagation()">
             <button type="button" class="row-menu-btn" data-record-menu onclick="BSDRecordActions.toggleMenu(event)" aria-expanded="false" aria-label="פעולות" title="פעולות">⋮</button>
             <div class="bsd-forms-menu" style="display:none;position:absolute;top:100%;right:0;margin-top:4px;background:#152645;border:1px solid rgba(255,255,255,.15);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.45);min-width:180px;z-index:70;overflow:hidden;">
               <a href="javascript:void(0)" onclick="openLeadForm('${l.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;">${isGrantOnlyViewer(l) ? '👁️ צפייה' : '✏️ ערוך'}</a>
@@ -975,19 +1041,10 @@ function renderTable(){
               ${canManageLead(l) ? `<a href="javascript:void(0)" onclick="archiveLead('${l.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📁 העבר לארכיון</a>` : ''}
             </div>
           </div>
-          ${nameCell}
+            <button type="button" class="buyer-open" onclick="openLeadForm('${l.id}')">פתח כרטיס ←</button>
+          </div>
         </div>
       </td>
-      <td data-label="סוג">${typeBadge}</td>
-      <td data-label="טלפון" class="phone-cell" dir="ltr" style="text-align:right;unicode-bidi:isolate;" onclick="event.stopPropagation()">${l.phone ? `<a href="tel:${esc(l.phone)}" style="color:inherit;text-decoration:none;">📞 ${fmtPhone(l.phone)}</a>${waBtn(l.phone)}` : '—'}</td>
-      <td data-label="עיר">${cityCell}</td>
-      <td data-label="אימייל" class="email-cell" title="${esc(l.email||'')}">${esc(l.email||'—')}</td>
-      <td data-label="הוזן ע&quot;י">${l.created_by ? `<b style="color:${creatorColor(l.created_by) || '#333'};">${esc(userName(l.created_by))}</b>` : 'לא ידוע'}</td>
-      <td data-label="מטופל ע&quot;י">${l.handled_by ? esc(userName(l.handled_by)) : '—'}</td>
-      <td data-label="סטטוס הסכם">${agreementBadge(l.agreement_status)}</td>
-      <td data-label="נוצר">${fmtDate(l.created_at)}</td>
-      <td data-label="עודכן">${fmtDate(l.updated_at)}</td>
-      <td data-label="הערות" class="notes-cell"><div class="notes-preview" title="${esc(l.notes||'')}">${esc(l.notes||'—')}</div></td>
     </tr>`;
   }).join('');
 }
@@ -2031,6 +2088,7 @@ function syncLeadArchiveChrome(){
   if (strips) strips.hidden = !archive;
   if (filters) filters.hidden = archive;
   if (tabs) tabs.hidden = archive;
+  document.getElementById('buyerAgreementTabs').hidden=archive;
 }
 function setLeadViewMode(mode){
   LEAD_VIEW_MODE = mode;
@@ -2077,7 +2135,7 @@ function renderArchiveLeadsTable(){
     document.querySelectorAll('button[onclick^="openLeadForm(null"]').forEach(b => b.style.display = 'none');
   }
   const restored = restoreLeadsPageCache();
-  switchLeadTypeTab('buyer');
+  switchLeadTypeTab('all');
   // Buyer rows are the primary content. Do not even start optional requests
   // until they arrive: production Android logs showed simultaneous notes,
   // ratings and list calls turning a small authenticated read into a 48 second
@@ -2085,7 +2143,7 @@ function renderArchiveLeadsTable(){
   // inside its short TTL; a stale cache is painted before that read returns.
   if (new URLSearchParams(location.search).get('view') === 'archive') LEAD_VIEW_MODE = 'archive';
   const loaded = await loadLeads({ revalidate:true, preserveExisting:restored, skipUrlHandling:restored });
-  switchLeadTypeTab('buyer');
+  switchLeadTypeTab('all');
   if (restored) await maybeHandleUrlParams();
   restoreLeadsListFromHistory();
   if (!loaded) return;
