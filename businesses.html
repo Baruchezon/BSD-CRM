@@ -154,7 +154,12 @@
   .toast{position:fixed;bottom:24px;left:24px;background:var(--navy);color:#fff;padding:12px 20px;border-radius:8px;font-size:.85rem;z-index:80;box-shadow:0 6px 20px rgba(0,0,0,.3);}
   /* התאמת סרגלי הפעולות של רשימת העסקים למסכי מובייל */
   .biz-toolbar-actions{display:flex;gap:8px;align-items:stretch;}
-  .biz-section-tabs{display:flex;gap:8px;margin:0 0 12px;}
+  .biz-section-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;}
+  .biz-section-tabs .biz-agreement-tab{font-weight:700;min-height:44px;border:1px solid #b7c1cf;color:#17243a;background:#fff;}
+  .biz-section-tabs .biz-agreement-tab[data-agreement-filter="נשלח הסכם לחתימה"]{background:#facc15;border-color:#b58a00;color:#302400;}
+  .biz-section-tabs .biz-agreement-tab[data-agreement-filter="יש הסכם חתום"]{background:#16804a;border-color:#116338;color:#fff;}
+  .biz-section-tabs .biz-agreement-tab[aria-pressed="true"]{outline:3px solid #17243a;outline-offset:1px;}
+  .biz-section-tabs button:focus-visible{outline:3px solid #2563eb;outline-offset:2px;}
 
   @media (max-width:640px){
     .wrap{padding:14px 10px 48px;}
@@ -591,7 +596,10 @@
   </div>
 
   <div class="biz-section-tabs">
-    <button type="button" id="bizTabMine" class="btn btn-primary" onclick="switchBizTab('mine')">📋 עסקים למכירה</button>
+    <button type="button" id="bizTabMine" class="btn btn-primary" aria-pressed="true" onclick="selectBizAgreement('all')">📋 עסקים למכירה</button>
+    <button type="button" class="btn biz-agreement-tab" data-agreement-filter="אין הסכם" aria-pressed="false" onclick="selectBizAgreement(this.dataset.agreementFilter)">ללא הסכם</button>
+    <button type="button" class="btn biz-agreement-tab" data-agreement-filter="נשלח הסכם לחתימה" aria-pressed="false" onclick="selectBizAgreement(this.dataset.agreementFilter)">נשלח הסכם</button>
+    <button type="button" class="btn biz-agreement-tab" data-agreement-filter="יש הסכם חתום" aria-pressed="false" onclick="selectBizAgreement(this.dataset.agreementFilter)">הסכמים חתומים</button>
     <button type="button" id="bizTabAnon" class="btn btn-ghost" onclick="switchBizTab('anon')">🪪 עסקים אנונימיים</button>
     <button type="button" id="bizTabRequests" class="btn btn-ghost" onclick="switchBizTab('requests')">🔓 בקשות גישה <span id="pendingReqBadge" style="display:none;background:#b3402c;color:#fff;border-radius:10px;padding:1px 7px;font-size:.7rem;margin-right:4px;"></span></button>
   </div>
@@ -1854,6 +1862,7 @@ function renderTable(){
   const status = document.getElementById('fStatus').value;
   const field = document.getElementById('fField').value;
   const agreement = document.getElementById('fAgreement').value;
+  syncBizAgreementTabs();
   const createdBy = document.getElementById('fCreatedBy').value;
   const sort = document.getElementById('fSort').value;
 
@@ -3016,6 +3025,20 @@ async function toggleBizAccessAudit(bizId){
 let ALL_ANON_BIZ = [];
 let BIZ_TAB = 'mine';
 
+function syncBizAgreementTabs(){
+  const agreement = document.getElementById('fAgreement').value;
+  const active = BIZ_TAB === 'mine' && BIZ_VIEW_MODE === 'active';
+  const all = document.getElementById('bizTabMine');
+  all.className = 'btn ' + (active && agreement === 'all' ? 'btn-primary' : 'btn-ghost');
+  all.setAttribute('aria-pressed', String(active && agreement === 'all'));
+  document.querySelectorAll('.biz-agreement-tab').forEach(btn => btn.setAttribute('aria-pressed', String(active && btn.dataset.agreementFilter === agreement)));
+}
+function selectBizAgreement(agreement){
+  document.getElementById('fAgreement').value = agreement;
+  document.getElementById('fSort').value = 'created_desc';
+  switchBizTab('mine');
+  setBizViewMode('active');
+}
 function switchBizTab(tab){
   BIZ_TAB = tab;
   document.getElementById('bizTabMine').className = 'btn ' + (tab==='mine' ? 'btn-primary' : 'btn-ghost');
@@ -3026,6 +3049,7 @@ function switchBizTab(tab){
   document.getElementById('requestsBizSection').style.display = tab==='requests' ? '' : 'none';
   if (tab === 'anon' && !ALL_ANON_BIZ.length) loadAnonymousBusinesses();
   if (tab === 'requests') loadAccessRequests();
+  syncBizAgreementTabs();
 }
 
 async function loadAccessRequests(){
@@ -7052,6 +7076,7 @@ async function restoreBizFromArchive(id){
 let BIZ_VIEW_MODE = 'active';
 function syncBizArchiveChrome(){
   const archive = BIZ_VIEW_MODE === 'archive';
+  syncBizAgreementTabs();
   const tableWrap = document.getElementById('bizTableWrap');
   const strips = document.getElementById('bizArchiveStrips');
   const filters = document.getElementById('bizFilters');
