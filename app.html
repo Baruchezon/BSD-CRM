@@ -220,6 +220,7 @@
   <div class="section-title">תמונת מצב כללית</div>
   <div class="kpi-grid">
     <a href="leads.html" class="kpi-link"><div class="kpi c-blue"><div class="icon">👤</div><div class="num" id="k_buyers">–</div><div class="label">קונים</div></div></a>
+    <a href="leads-hub.html" class="kpi-link" onclick="event.preventDefault();openPotentialBuyers()"><div class="kpi c-teal"><div class="icon">👥</div><div class="num" id="k_potentialBuyers">–</div><div class="label">קונים פוטנציאליים</div></div></a>
     <a href="businesses.html" class="kpi-link"><div class="kpi c-navy"><div class="icon">🏢</div><div class="num" id="k_businesses">–</div><div class="label">עסקים למכירה</div></div></a>
     <a href="matches-workspace.html" class="kpi-link"><div class="kpi c-green"><div class="icon">🔗</div><div class="num" id="k_matches">–</div><div class="label">התאמות פתוחות</div></div></a>
     <a href="users.html" class="kpi-link"><div class="kpi c-teal"><div class="icon">🧑‍💼</div><div class="num" id="k_activeUsers">–</div><div class="label">משתמשים פעילים</div></div></a>
@@ -440,6 +441,34 @@ function getGreeting(){
   return { timeGreeting, blessing };
 }
 
+let potentialBuyerRows = [];
+function dashboardBuyerActive(l){
+  return !l.is_archived && !l.crm_stage && ['buyer','partner'].includes(l.type) &&
+    (!['new','contacted','training'].includes(l.website_intake_stage) || l.agreement_status === 'יש הסכם חתום' || l.agreement_signed === true);
+}
+function dashboardBuyerPotential(l){
+  if(l.is_archived || l.website_intake_stage === 'training' || l.status === 'סגור' || dashboardBuyerActive(l)) return false;
+  if(l.lead_side === 'seller' || l.type === 'seller') return false;
+  return l.lead_side === 'buyer' || l.website_inquiry_kind === 'buyer' || String(l.website_purpose_guess || '').replace(/\s*\(ניחוש\)\s*$/, '').trim() === 'מחפש לקנות עסק' || (['buyer','partner'].includes(l.type) && !!l.crm_stage);
+}
+async function dashboardBuyerCounts(){
+  const rows = [];
+  for(let offset=0;;offset+=500){
+    const {data,error}=await ownFilter(window.supabaseClient.from('leads').select('id,type,is_archived,crm_stage,website_intake_stage,agreement_status,agreement_signed,lead_side,website_inquiry_kind,website_purpose_guess,status,full_name,requested_field,requested_area')).order('id').range(offset,offset+499);
+    if(error){console.warn(error);potentialBuyerRows=[];document.getElementById('k_potentialBuyers').textContent='—';return '—';}
+    rows.push(...(data||[]));if(!data || data.length<500)break;
+  }
+  potentialBuyerRows=rows.filter(dashboardBuyerPotential);
+  document.getElementById('k_potentialBuyers').textContent=potentialBuyerRows.length;
+  return rows.filter(dashboardBuyerActive).length;
+}
+function openPotentialBuyers(){
+  const escText=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  document.getElementById('extTitle').textContent='קונים פוטנציאליים';
+  document.getElementById('extSub').textContent=potentialBuyerRows.length+' קונים פוטנציאליים';
+  document.getElementById('extBody').innerHTML=potentialBuyerRows.map(l=>'<div style="border:2px solid #77869b;border-radius:9px;padding:10px;margin:10px 0;font-size:16px"><b>'+escText(l.full_name||'ללא שם')+'</b><div>'+escText([l.requested_field,l.requested_area].filter(Boolean).join(' · '))+'</div><a href="leads-hub.html?open='+encodeURIComponent(l.id)+'">פתח ליד</a> · <a href="smart-matches.html?targetType=buyer&targetId='+encodeURIComponent(l.id)+'">התאמות AI</a></div>').join('')||'אין קונים פוטנציאליים להצגה';
+  document.getElementById('extOverlay').style.display='flex';
+}
 async function loadGeneral(){
   if (CURRENT_PROFILE && CURRENT_PROFILE.role === 'agent') {
     // "סוכן" = לקוח חיצוני שמקבל שירות מהמערכת, לא איש צוות BSD - אין לו עניין
@@ -448,7 +477,7 @@ async function loadGeneral(){
     if (usersTile) usersTile.style.display = 'none';
   }
   const values = await Promise.all([
-    count('leads', q=>ownFilter(q.eq('type','buyer'))),
+    dashboardBuyerCounts(),
     count('businesses', q=>ownFilter(q)),
     count('matches', q=>matchesOwnFilter(q.not('status','in','("העסקה נסגרה","העסקה נעצרה")'))),
     count('profiles', q=>q.eq('status','active'))
