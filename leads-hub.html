@@ -1124,12 +1124,12 @@ async function openHiddenY2026ReviewPanel(){
 }
 
 function currentRows(){
-  if (CURRENT_TAB === 'manual') return [...[...ALL_MANUAL, ...ALL_SELLERS].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)), ...STAGED_LEADS_TAB];
+  if (CURRENT_TAB === 'manual') return [...ALL_MANUAL, ...ALL_SELLERS, ...STAGED_LEADS_TAB].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
   if (CURRENT_TAB === 'in_progress') return ALL_IN_PROGRESS;
-  if (CURRENT_TAB === 'seller') return ALL_SELLERS;
-  if (CURRENT_TAB === 'buyer') return ALL_BUYERS;
+  if (CURRENT_TAB === 'seller') return [...ALL_SELLERS].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+  if (CURRENT_TAB === 'buyer') return [...ALL_BUYERS].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
   if (CURRENT_TAB === 'y2026') return ALL_LEADS_2026;
-  return ALL_PARTNERS;
+  return [...ALL_PARTNERS].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
 }
 function leadTypeLabel(t){
   return { seller: 'מוכר', buyer: 'קונה', partner: 'שותפות/השקעה' }[t] || (t || '—');
