@@ -29,7 +29,7 @@
     const chunks = (arr, n) => { const r = []; for (let i = 0; i < arr.length; i += n) r.push(arr.slice(i, i + n)); return r; };
     try {
       for (const part of chunks(buyerIds, 150)){
-        const { data } = await db.from('leads').select('id,handled_by,created_by').in('id', part);
+        const { data } = await db.from('leads').select('id,handled_by,created_by,agreement_status').in('id', part);
         (data || []).forEach(r => { out.leads[r.id] = r; });
       }
     } catch(_e) {}
@@ -81,22 +81,30 @@
     const rec = people.leads[first.buyer_id];
     const facts = [
       b.client_number && ['מספר לקוח', b.client_number], b.city && ['עיר', b.city], b.phone && ['טלפון', b.phone],
-      b.phone2 && ['טלפון נוסף', b.phone2], b.email && ['מייל', b.email], b.agreement_status && ['הסכם', b.agreement_status]
+      b.phone2 && ['טלפון נוסף', b.phone2], b.email && ['מייל', b.email]
     ].filter(Boolean);
     const brief = first.buyer_brief || {};
-    return `<section class="smr-subject"><div class="smr-subject-h">👤 הקונה: ${e(first.buyer)}</div>
+    return `<section class="smr-subject"><div class="smr-subject-h">👤 הקונה: ${e(first.buyer)} ${buyerAgreementBadge(rec ? rec.agreement_status : b.agreement_status)}</div>
       <div class="smr-facts">${facts.map(f => `<div><span>${e(f[0])}</span><b ${/טלפון|מייל/.test(f[0]) ? 'dir="ltr"' : ''}>${e(f[1])}</b></div>`).join('')}</div>
       <div class="smr-agent">${e(agentLine(b, rec, people))}</div>
       ${brief.looking || brief.latest ? `<div class="smr-brief"><b>מה הקונה ביקש:</b> ${e(brief.looking || '')}${brief.latest ? '<br>' + e(brief.latest) : ''}</div>` : ''}</section>`;
   }
 
+function buyerAgreementBadge(status){
+  const signed = status === 'יש הסכם חתום';
+  const sent = status === 'נשלח הסכם לחתימה';
+  const label = signed ? 'הסכם חתום' : sent ? 'נשלח הסכם' : !status || status === 'אין הסכם' ? 'אין הסכם' : 'סטטוס לא ידוע';
+  const bg = signed ? '#16804a' : sent ? '#facc15' : '#d1d5db';
+  const fg = signed ? '#fff' : '#302400';
+  return '<span style="display:inline-block;vertical-align:middle;white-space:nowrap;max-width:100%;padding:3px 9px;border-radius:6px;font-size:14px;font-weight:800;line-height:1.35;background:'+bg+';color:'+fg+';print-color-adjust:exact;-webkit-print-color-adjust:exact">'+label+'</span>';
+}
   function matchCard(sideBiz, s, i, people){
     const b = s.buyer_info || {}, z = s.business_info || {};
     const bucket = window.BSDSmartPick.scoreBucket(s.score);
     const brief = s.buyer_brief || {};
     const bizBrief = s.business_brief || {};
     const buyerRec = people.leads[s.buyer_id], bizRec = people.biz[s.business_id];
-    const buyerBox = `<div class="smr-party"><div class="smr-party-h">👤 ${e(s.buyer)} ${b.client_number ? '<small>' + e(b.client_number) + '</small>' : ''}</div>
+    const buyerBox = `<div class="smr-party"><div class="smr-party-h">👤 ${e(s.buyer)} ${b.client_number ? '<small>' + e(b.client_number) + '</small>' : ''} ${buyerAgreementBadge(buyerRec ? buyerRec.agreement_status : b.agreement_status)}</div>
       <div class="smr-party-l">${b.city ? '📍 ' + e(b.city) + ' &nbsp; ' : ''}${b.phone ? '📞 <span dir="ltr">' + e(b.phone) + '</span> &nbsp; ' : ''}${b.phone2 ? '📞 <span dir="ltr">' + e(b.phone2) + '</span> &nbsp; ' : ''}${b.email ? '✉️ <span dir="ltr">' + e(b.email) + '</span>' : ''}</div>
       <div class="smr-agent">${e(agentLine(b, buyerRec, people))}</div></div>`;
     const bizBox = `<div class="smr-party"><div class="smr-party-h">🏪 ${e(s.business)} ${z.number ? '<small>' + e(z.number) + '</small>' : ''}</div>
@@ -108,7 +116,6 @@
     const facts = [
       z.annual_revenue && 'מחזור שנתי: ' + fmtMoney(z.annual_revenue),
       z.net_profit && 'רווח שנתי: ' + fmtMoney(z.net_profit),
-      b.agreement_status && 'הסכם עם הקונה: ' + b.agreement_status,
       s._existing && ('כבר קיימת כהתאמה' + (s.existing_match && s.existing_match.status ? ' · ' + s.existing_match.status : ''))
     ].filter(Boolean);
     return `<article class="smr-card">
