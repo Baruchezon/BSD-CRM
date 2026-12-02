@@ -746,6 +746,14 @@ async function saveSuggestedMatch(button){
   }
 }
 
+function buyerAgreementBadge(status){
+  const signed = status === 'יש הסכם חתום';
+  const sent = status === 'נשלח הסכם לחתימה';
+  const label = signed ? 'הסכם חתום' : sent ? 'נשלח הסכם' : !status || status === 'אין הסכם' ? 'אין הסכם' : 'סטטוס לא ידוע';
+  const bg = signed ? '#16804a' : sent ? '#facc15' : '#d1d5db';
+  const fg = signed ? '#fff' : '#302400';
+  return '<span style="display:inline-block;vertical-align:middle;white-space:nowrap;max-width:100%;padding:3px 9px;border-radius:6px;font-size:14px;font-weight:800;line-height:1.35;background:'+bg+';color:'+fg+';print-color-adjust:exact;-webkit-print-color-adjust:exact">'+label+'</span>';
+}
 function cardHtml(s, idx){
   const b = s.buyer_info || {}, z = s.business_info || {};
   const chips = [];
@@ -782,7 +790,7 @@ function cardHtml(s, idx){
       <div class="sm-score lvl-${BUCKET_CLASS[window.BSDSmartPick.scoreBucket(s.score)]||'low'}">${s.score}%<small>${LEVEL_LABEL[window.BSDSmartPick.scoreBucket(s.score)]||''}</small></div>
       <div style="min-width:0;">
         <div class="sm-names">
-          <a href="${leadUrl}" ${stop} title="פתח את כרטיס הקונה">👤 ${esc(s.buyer)}</a>${b.client_number?`<span class="chip gray">${esc(b.client_number)}</span>`:''}
+          <a href="${leadUrl}" ${stop} title="פתח את כרטיס הקונה">👤 ${esc(s.buyer)}</a>${b.client_number?`<span class="chip gray">${esc(b.client_number)}</span>`:''} ${buyerAgreementBadge(b.agreement_status)}
           <span class="sm-arrow">⟷</span>
           <a href="${bizUrl}" ${stop} title="פתח את כרטיס העסק">🏪 ${esc(s.business)}</a>${z.number?`<span class="chip gray">${esc(z.number)}</span>`:''}
         </div>
