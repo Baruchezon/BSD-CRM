@@ -101,11 +101,10 @@ Deno.serve(async (req) => {
   // --- קריאה בלבד: קונים פעילים, עסקים פעילים, התאמות קיימות, הפצות, הערות ---
   const [buyersRes, bizRes, matchesRes, distRes] = await Promise.all([
     readAll(() => supabase.from('leads')
-      .select('id, referred_by_agent_name,origin_entered_by_name,original_source,source,created_by, handled_by, client_number, full_name, phone, phone2, email, city, address, status, agreement_status, buyer_type, requested_field, requested_categories, requested_area, budget, equity, financing_capacity, requested_revenue, requested_profit, involvement_level, partnership_willingness, notes, meeting_summary, intake_customer_wants, intake_important_details, intake_conversation_summary')
+      .select('id, referred_by_agent_name,origin_entered_by_name,original_source,source,created_by, handled_by, client_number, full_name, phone, phone2, email, city, address, status, agreement_status, buyer_type, requested_field, requested_categories, requested_area, budget, equity, financing_capacity, requested_revenue, requested_profit, involvement_level, partnership_willingness, notes, meeting_summary, intake_customer_wants, intake_important_details, intake_conversation_summary, lead_side, website_inquiry_kind, website_purpose_guess, website_intake_stage, crm_stage, agreement_signed, type')
       .eq('type', 'buyer')
       .or('status.is.null,status.neq.סגור')
-      .or('is_archived.is.null,is_archived.eq.false')
-      .is('crm_stage', null)), // 22.10.2026: לא כולל לקוחות בטיפול / שהוחזרו ללידים
+      .or('is_archived.is.null,is_archived.eq.false')),
     readAll(() => supabase.from('businesses')
       .select('id, referred_by_agent_name,origin_entered_by_name,original_source,source,business_number, id_number, internal_name, anon_display_name, field, category, subcategory, city, region, address, asking_price, annual_revenue, operating_profit, net_profit, employees_count, years_active, short_description, sale_reason, notes, anon_summary, internal_business_summary, website, owner_phone, anon_card_show_price, created_at, status, agreement_status')
       .eq('listing_status', 'active')
@@ -116,7 +115,11 @@ Deno.serve(async (req) => {
   ]);
   const firstErr = buyersRes.error || bizRes.error || matchesRes.error || distRes.error;
   if (firstErr) return jsonResponse({ error: 'שגיאה בקריאת הנתונים: ' + firstErr.message }, 500);
-  let buyers = buyersRes.data ?? [];
+  let buyers = (buyersRes.data ?? []).filter((b: any) => {
+    if (b.website_intake_stage === 'training' || b.lead_side === 'seller') return false;
+    if (!b.crm_stage && (!['new','contacted'].includes(b.website_intake_stage) || b.agreement_status === 'יש הסכם חתום' || b.agreement_signed === true)) return true;
+    return b.lead_side === 'buyer' || b.website_inquiry_kind === 'buyer' || String(b.website_purpose_guess || '').replace(/\s*\(ניחוש\)\s*$/, '').trim() === 'מחפש לקנות עסק' || !!b.crm_stage;
+  });
   let businesses = bizRes.data ?? [];
   // 06.10.2026: סוכן (לא אדמין/מנהל) - רק עסקים ששוחררו אליו, ובעסק אנונימי רק שדות אנונימיים.
   if (!fullAccess) {
