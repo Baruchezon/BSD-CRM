@@ -162,14 +162,14 @@ function buyerAgreementBadge(status){
     .smr-brief{margin-top:8px;font-size:13px;line-height:1.6;background:#fff;border-radius:8px;padding:8px 10px;border:1px solid #e3e8f1;}
     .smr-h2{font-size:17px;color:#17365D;margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid #e6dfca;}
     .smr-muted{color:#7b8293;font-size:12.5px;}
-    .smr-card{border:1px solid #e2dccb;border-radius:12px;padding:12px 14px;margin:12px 0;break-inside:avoid;page-break-inside:avoid;}
+    .smr-card{border:2px solid #77869b;border-radius:12px;padding:12px 14px;margin:14px 0;break-inside:avoid;page-break-inside:avoid;}
     .smr-card-top{display:flex;gap:12px;align-items:flex-start;}
     .smr-score{flex:none;width:58px;height:58px;border-radius:50%;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:16px;line-height:1;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
     .smr-score small{font-size:10px;margin-top:3px;}
     .smr-num{font-size:12px;color:#C89B2C;font-weight:800;}
     .smr-sum{font-size:13.5px;line-height:1.6;color:#2f3647;}
     .smr-parties{margin:10px 0 6px;}
-    .smr-party{background:#f7f5ee;border-radius:9px;padding:8px 10px;}
+    .smr-party{background:#f7f5ee;border:1px solid #77869b;border-radius:9px;padding:8px 10px;}
     .smr-party-h{font-weight:800;color:#17365D;font-size:14.5px;} .smr-party-h small{color:#6c7488;font-weight:600;}
     .smr-party-l{font-size:12.5px;color:#2f3647;margin-top:3px;line-height:1.6;}
     .smr-cols{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;}
