@@ -186,6 +186,12 @@
 #leadsTableWrap .records-table>tbody>tr>td:before{display:none!important;content:none!important}
 #leadsTableWrap>div:last-child:not(.table-scroll-inner){display:none!important}
 .buyer-strip-heading,.buyer-strip-meta,.buyer-strip-bottom,.buyer-strip-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;min-width:0}
+/* Match business list agreement colors on the buyer heading only. */
+#leadsTableWrap .buyer-strip-heading{background:#e0e4e9;border:1px solid #b8c1cd;border-radius:8px;padding:6px 10px;box-sizing:border-box;min-width:0}
+#leadsTableWrap tr.row-signed .buyer-strip-heading{background:#79c99a;border-color:#479d6d}
+#leadsTableWrap tr.row-sent .buyer-strip-heading{background:#ffc15b;border-color:#d79425}
+#leadsTableWrap .buyer-strip-heading .buyer-strip-name{color:#10223d}
+
 .buyer-strip-name{font:800 clamp(1.32rem,1.1rem + .65vw,1.65rem)/1.32 Arial,sans-serif;color:#10223d;background:none;border:0;padding:0;text-align:right;cursor:pointer;overflow-wrap:anywhere;max-width:100%}
 .buyer-strip-meta{margin:5px 0 8px;font:600 1rem/1.45 Arial,sans-serif;color:#334155}
 .buyer-strip-meta a{color:#1d4e89;overflow-wrap:anywhere;max-width:100%}
