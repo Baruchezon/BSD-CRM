@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612020705';
+    var PAGE_BUILD = '202612020733';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -531,7 +531,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
 <link rel="manifest" href="manifest-connect360.json?v=brand20261202">
 <meta name="apple-mobile-web-app-title" content="Connect360">
-<link rel="stylesheet" href="css/smart-business-card.css?v=202612020705">
+<link rel="stylesheet" href="css/smart-business-card.css?v=202612020733">
 </head>
 <body>
 
@@ -713,7 +713,7 @@
 <script src="js/outreachModule.js?v=202610181800"></script>
 <script src="js/anonAgreementMark.js?v=202610061550"></script>
 <script src="js/anonSummarySend.js?v=202611161130"></script>
-<script src="js/smart-business-card.js?v=202612020705"></script>
+<script src="js/smart-business-card.js?v=202612020733"></script>
 <script>
 let ALL_BIZ = [];
 let ARCHIVED_BIZ = [];
@@ -6347,7 +6347,7 @@ async function saveBiz(e){
   }
   form.dataset.saving = 'true';
   form.inert = true;
-  const submitBtn = form.querySelector('button[type="submit"]');
+  const submitBtn = form.querySelector('button[type="submit"]') || document.querySelector('button[type="submit"][form="' + form.id + '"]');
   bsdSetButtonLoading(submitBtn, true, 'שומר...');
   let bizSaveOk = false;
   try {
@@ -7185,5 +7185,6 @@ window.addEventListener('bsd:vip-publication-changed', event => {
 <script src="js/site-poster-generator.js?v=202611300850" defer></script>
 </body>
 </html>
+
 
 

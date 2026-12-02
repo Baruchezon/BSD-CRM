@@ -77,3 +77,51 @@
  .smart-business-card .form-grid{grid-template-columns:1fr;}
  .smart-business-card .form-grid>.full,.smart-business-card .form-grid>.section-h{grid-column:1/-1;}
 }
+
+/* Two compact rows: record actions, then five tabs. The pane owns the remaining height. */
+.modal.smart-business-card.biz-fullpage-modal{height:100dvh;max-height:100dvh;min-height:0;}
+.modal.smart-business-card>.biz-sticky-top{
+ display:grid !important;grid-template-columns:40px minmax(0,1fr) auto auto;
+ align-items:center;gap:6px 10px;padding:6px 12px !important;
+ max-height:none;overflow:visible !important;border:0;border-bottom:1px solid #ccd5e2;
+ background:#fff;flex:0 0 auto !important;
+}
+.modal.smart-business-card>.biz-sticky-top>.smart-back{grid-area:1/1;min-width:40px;min-height:40px;padding:4px;border:1px solid #ccd5e2;box-shadow:none;border-radius:8px;font-size:25px !important;}
+.modal.smart-business-card>.biz-sticky-top>h3{grid-area:1/2;display:block;min-width:0;padding:0;border:0;margin:0;font:800 18px/1.3 Arial,sans-serif;}
+.modal.smart-business-card .biz-sticky-top .biz-name-big{font:800 18px/1.3 Arial,sans-serif;white-space:normal;overflow-wrap:anywhere;}
+.modal.smart-business-card .biz-sticky-top .biz-number-badge{display:inline-block;font-size:12px;padding:2px 6px;margin-inline-start:6px;vertical-align:middle;}
+.modal.smart-business-card>.biz-sticky-top>.smart-header-contact{grid-area:1/3;min-height:40px;padding:7px 12px;border:1px solid #9bb4d6;border-radius:8px;background:#edf4ff;color:#174b8b;font-weight:700;box-shadow:none;}
+.modal.smart-business-card>.biz-sticky-top>.biz-header-actions{grid-area:1/4;position:static !important;display:flex;gap:0;margin:0 !important;padding:0 !important;background:none !important;border:0;box-shadow:none !important;}
+.modal.smart-business-card .biz-header-actions .smart-save{min-height:42px;padding:8px 18px;border:1px solid #09613b;border-radius:8px;background:#087744;color:#fff;font-weight:800;box-shadow:0 2px 3px #0f51321f;}
+.modal.smart-business-card .smart-header-cancel,.modal.smart-business-card [data-card-contacts][hidden]{display:none !important;}
+.modal.smart-business-card>.biz-sticky-top>#bizFormError,.modal.smart-business-card>.biz-sticky-top>#bizDupBanner{grid-column:1/-1;}
+.modal.smart-business-card>#bizForm{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:hidden;}
+.modal.smart-business-card>#bizForm>.biz-tabbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:6px 12px;background:#f5f7fb;flex:0 0 auto;border-bottom:1px solid #ccd5e2;}
+.modal.smart-business-card>#bizForm>.biz-tabbar>button{grid-column:auto;min-height:42px;padding:7px 5px;margin:0;border:1px solid var(--tab-line,#c2cddd);border-radius:8px;background:var(--tab-tint,#fff);color:var(--tab-ink,#152645);font:700 17px/1.25 Arial,sans-serif;box-shadow:none;white-space:normal;overflow:visible;}
+.modal.smart-business-card>#bizForm>.biz-tabbar>button[data-tab="brief"]{--tab-line:#d5bc7b;--tab-tint:#fff7df;--tab-ink:#805900;}
+.modal.smart-business-card>#bizForm>.biz-tabbar>button[data-tab="details"]{--tab-line:#a8c6e9;--tab-tint:#edf5ff;--tab-ink:#1d568f;}
+.modal.smart-business-card>#bizForm>.biz-tabbar>button[data-tab="meetings"]{--tab-line:#c9b4e5;--tab-tint:#f5efff;--tab-ink:#68409a;}
+.modal.smart-business-card>#bizForm>.biz-tabbar>button[data-tab="files"]{--tab-line:#9bcbd2;--tab-tint:#ecf9fb;--tab-ink:#096571;}
+.modal.smart-business-card>#bizForm>.biz-tabbar>button[data-tab="access"]{--tab-line:#a0cdb9;--tab-tint:#edf9f1;--tab-ink:#146443;}
+.modal.smart-business-card>#bizForm>.biz-tabbar>button.active{background:var(--tab-ink);color:#fff;border-color:var(--tab-ink);box-shadow:none;}
+.modal.smart-business-card>#bizForm>.biz-tabbar>button:first-child{grid-column:auto;}
+.modal.smart-business-card>#bizForm>.biz-summary-strip{display:none !important;}
+.modal.smart-business-card>#bizForm>.biz-tabpanes{flex:1 1 auto !important;min-height:0;overflow-y:auto !important;padding:12px;}
+.smart-contact-dialog{max-height:80dvh;overflow-y:auto;}
+.smart-business-card .smart-contact-dialog h3{font-size:22px;margin:0 0 14px;border:0;padding:0;}
+.smart-contact-dialog .smart-quick-actions{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:12px;}
+.smart-contact-dialog [data-card-contacts][hidden]{display:none !important;}
+.smart-contact-dialog .smart-agreement{margin:10px 0;}
+.smart-contact-dialog::backdrop{background:rgba(15,30,53,.4);}
+@media(max-width:700px){
+ .modal.smart-business-card>.biz-sticky-top{grid-template-columns:34px minmax(0,1fr) auto auto;gap:5px;padding:5px 7px !important;}
+ .modal.smart-business-card>.biz-sticky-top>.smart-back{min-width:34px;min-height:40px;}
+ .modal.smart-business-card>.biz-sticky-top>h3,.modal.smart-business-card .biz-sticky-top .biz-name-big{font-size:17px;line-height:1.25;}
+ .modal.smart-business-card .biz-sticky-top .biz-number-badge{display:none;}
+ .modal.smart-business-card>.biz-sticky-top>.smart-header-contact{padding:7px 8px;font-size:16px !important;}
+ .modal.smart-business-card .biz-header-actions .smart-save{padding:8px 10px;font-size:16px !important;}
+ .modal.smart-business-card>#bizForm>.biz-tabbar{gap:4px;padding:5px 7px;}
+ .modal.smart-business-card>#bizForm>.biz-tabbar>button{min-height:44px;padding:6px 2px;font-size:16px;line-height:1.25;overflow-wrap:anywhere;}
+ .modal.smart-business-card>#bizForm>.biz-tabpanes{padding:10px;}
+}
+

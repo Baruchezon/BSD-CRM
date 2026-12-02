@@ -123,6 +123,40 @@
     if(error)throw error;if(!data?.storage_path)throw new Error('לא נמצא PDF מעודכן להורדה');
     return root.bsdOpenPrivateFile({bucket:'business-files',path:data.storage_path,downloadName:data.file_name||true,label:'התקציר'});
   }
+  function compactHeader(modal){
+    const header=modal.querySelector('.biz-sticky-top');
+    if(!header||header.dataset.compactHeader)return;
+    header.dataset.compactHeader='true';
+    const title=header.querySelector('h3');
+    const back=header.querySelector('.smart-back');
+    const actions=header.querySelector('.biz-header-actions');
+    const quickActions=header.querySelector('.smart-quick-actions');
+    const agreement=header.querySelector('.smart-agreement');
+    if(title?.querySelector('.biz-name-big')){
+      [...title.childNodes].filter(node=>node.nodeType===3&&/עריכת עסק/.test(node.textContent)).forEach(node=>node.remove());
+    }
+    if(back){back.textContent='→';back.setAttribute('aria-label','חזרה לרשימת העסקים');back.title='חזרה לרשימת העסקים';}
+    const save=actions?.querySelector('button[type="submit"]');
+    if(save){save.classList.add('smart-save');save.textContent='שמירה';save.setAttribute('aria-label','שמירת השינויים בכרטיס העסק');}
+    actions?.querySelectorAll('button[type="button"]').forEach(button=>{button.classList.add('smart-header-cancel');button.hidden=true;});
+    const contactButton=document.createElement('button');
+    contactButton.type='button';contactButton.className='smart-header-contact';contactButton.textContent='תקשורת';
+    contactButton.title='חיוג, וואטסאפ, מייל והסכם';contactButton.setAttribute('aria-haspopup','dialog');
+    const dialog=document.createElement('dialog');dialog.className='smart-dialog smart-contact-dialog';dialog.setAttribute('aria-label','תקשורת והסכם');
+    const heading=document.createElement('h3');heading.textContent='תקשורת והסכם';dialog.append(heading);
+    if(quickActions){
+      dialog.append(quickActions);
+      quickActions.querySelectorAll('button').forEach(button=>{
+        const handler=button.onclick;
+        button.onclick=event=>{dialog.close();if(handler)handler.call(button,event);};
+      });
+    }
+    if(agreement)dialog.append(agreement);
+    const keep=new Set([title,back,actions,document.getElementById('bizFormError'),document.getElementById('bizDupBanner')]);
+    for(const node of [...header.children])if(!keep.has(node))dialog.append(node);
+    const close=document.createElement('button');close.type='button';close.className='btn btn-ghost';close.textContent='סגירה';close.onclick=()=>dialog.close();dialog.append(close);
+    contactButton.onclick=()=>dialog.showModal();header.append(contactButton);modal.append(dialog);
+  }
   function mount(business){
     state={business:{...(business||{})},saveBaseline:{...(business||{})},token:++sequence,data:null,stale:false,generating:false,message:'',autoAttempted:false};
     const modal=document.getElementById('modalBox');modal.classList.add('smart-business-card');
@@ -140,6 +174,7 @@
     contact.querySelectorAll('[data-quick]').forEach(button=>button.onclick=()=>quick(button.dataset.quick));
     const existingContacts=modal.querySelector('[data-card-contacts]');if(existingContacts)existingContacts.hidden=true;
     const agreement=modal.querySelectorAll('.biz-sticky-top>.agr-note,.biz-sticky-top>.agr-upload-row');if(agreement.length){const fold=document.createElement('details');fold.className='smart-agreement';fold.innerHTML='<summary>סטטוס ההסכם והמסמכים</summary>';for(const el of agreement)fold.append(el);modal.querySelector('.biz-sticky-top').append(fold);}
+    compactHeader(modal);
     const tracked=['anon_summary_guidance',...document.querySelectorAll('[data-year-field],[data-intake]')].map(x=>typeof x==='string'?x:x.id);if(typeof BIZ_TRACKED_FIELDS!=='undefined')tracked.forEach(key=>{if(!BIZ_TRACKED_FIELDS.includes(key))BIZ_TRACKED_FIELDS.push(key);});
     document.getElementById('bizForm').addEventListener('input',()=>renderBrief());
     document.getElementById('bizForm').addEventListener('change',()=>renderBrief());
@@ -169,6 +204,7 @@
     let last=0;setInterval(()=>{if(!active()||document.hidden||Date.now()-last<28000)return;last=Date.now();refresh().catch(()=>{});},30000);
     root.addEventListener?.('focus',()=>{if(active())refresh().catch(()=>{});});
   }
-  const api={aliases,resolveYears,money,mount,prepareSave,refresh,load,downloadPdf,downloadLatestSummaryPdf};root.BSDSmartCard=api;
+  const api={aliases,resolveYears,money,mount,compactHeader,prepareSave,refresh,load,downloadPdf,downloadLatestSummaryPdf};root.BSDSmartCard=api;
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
+

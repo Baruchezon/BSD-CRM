@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>בדיקת תצוגת כרטיס עסק</title></head><body>
+<script>
+(async()=>{
+  if(!new URLSearchParams(location.search).has('frame')){
+    document.body.style.cssText='margin:14px;background:#edf1f7;font:18px Arial;color:#152645';
+    document.body.innerHTML='<h1 style="font-size:22px">בדיקת תצוגה בלבד • נתונים מדומים</h1><div id="sizes" style="display:flex;gap:10px;margin-bottom:12px">'+[[1200,760,'מחשב'],[768,900,'טאבלט'],[390,844,'טלפון'],[320,640,'טלפון קטן']].map(([w,h,label])=>'<button style="font:18px Arial;padding:10px" data-width="'+w+'" data-height="'+h+'">'+label+'</button>').join('')+'</div><iframe id="fixtureFrame" title="כרטיס עסק עם נתונים מדומים" style="display:block;background:white;border:1px solid #64748b;width:1200px;height:760px" src="'+location.pathname+'?frame=1"></iframe>';
+    document.getElementById('sizes').onclick=e=>{const b=e.target.closest('button');if(!b)return;const f=document.getElementById('fixtureFrame');f.style.width=b.dataset.width+'px';f.style.height=b.dataset.height+'px';};
+    return;
+  }
+  const asset=async tag=>new Promise((resolve,reject)=>{tag.onload=resolve;tag.onerror=reject;document.head.append(tag);});
+  const style=async href=>{const tag=document.createElement('link');tag.rel='stylesheet';tag.href=href;await asset(tag);};
+  await style('../../css/style.css');
+  const markup=await fetch('../../businesses.html?layout-fixture='+Date.now()).then(r=>r.text());
+  const original=new DOMParser().parseFromString(markup,'text/html');for(const tag of original.head.querySelectorAll('style'))document.head.append(tag.cloneNode(true));
+  await style('../../css/smart-business-card.css?header-fixture=202612020750');
+  const module=document.createElement('script');module.src='../../js/smart-business-card.js?header-fixture=202612020750';await asset(module);
+  const tabs=[['brief','תקציר העסק'],['details','פרטי העסק'],['meetings','שיחות ופגישות'],['files','קבצים ותקצירים'],['access','הפצה ופורטל']];
+  document.body.innerHTML=`<div id="overlay" class="overlay open biz-fullpage"><div id="modalBox" class="modal biz-fullpage-modal smart-business-card">
+    <div class="biz-sticky-top"><h3>עריכת עסק <span class="biz-name-big">עסק לדוגמה בתחום השירותים והתחזוקה לעסקים</span><span class="biz-number-badge">BSD-B-0001</span></h3>
+      <div class="bsd-card-contacts" data-card-contacts hidden><button>חיוג קודם</button><button>וואטסאפ קודם</button></div>
+      <span class="record-origin">מידע משני לדוגמה</span>
+      <button type="button" class="btn btn-ghost smart-back">חזרה לרשימה</button>
+      <div class="smart-quick-actions"><button type="button">חיוג</button><button type="button">וואטסאפ</button><button type="button">מייל</button><button type="button">הסכם</button></div>
+      <details class="smart-agreement"><summary>סטטוס ההסכם והמסמכים</summary><p>דוגמה בלבד</p></details>
+      <div id="bizFormError" style="display:none"></div><div id="bizDupBanner" style="display:none"></div>
+      <div class="modal-actions biz-header-actions"><button type="button" class="btn btn-ghost">ביטול</button><button type="submit" form="bizForm" class="btn btn-primary">שמירה</button></div>
+    </div>
+    <form id="bizForm"><div class="biz-tabbar">${tabs.map(([id,label],i)=>`<button type="button" data-tab="${id}" class="${i?'':'active'}">${label}</button>`).join('')}</div>
+      <div class="biz-summary-strip">פס מידע משני שאינו אמור לתפוס גובה</div>
+      <div class="biz-tabpanes">${tabs.map(([id,label],i)=>`<section class="biz-tabpane ${i?'':'active'}" data-tab="${id}"><h2>${label}</h2><p>תוכן בדיקה שמאפשר לוודא כי אזור העבודה נשאר גדול ונגלל בפני עצמו.</p><div id="fixtureSaveStatus" role="status"></div>${Array.from({length:18},(_,n)=>`<div class="field" style="margin-bottom:14px"><label>שדה בדיקה ${n+1}</label><input value="מידע לדוגמה ${n+1}" style="width:100%"></div>`).join('')}</section>`).join('')}</div>
+    </form></div></div>`;
+  const modal=document.getElementById('modalBox');BSDSmartCard.compactHeader(modal);
+  document.getElementById('bizForm').onsubmit=e=>{e.preventDefault();document.querySelector('.biz-tabpane.active [role="status"]').textContent='בדיקת שמירה הצליחה';};
+  modal.querySelector('.biz-tabbar').onclick=e=>{const b=e.target.closest('button[data-tab]');if(!b)return;modal.querySelectorAll('.biz-tabbar button,.biz-tabpane').forEach(n=>n.classList.remove('active'));b.classList.add('active');modal.querySelector('.biz-tabpane[data-tab="'+b.dataset.tab+'"]').classList.add('active');modal.querySelector('.biz-tabpanes').scrollTop=0;};
+})().catch(e=>{document.body.textContent='בדיקת התצוגה נכשלה: '+e.message;});
+</script></body></html>
