@@ -86,7 +86,8 @@ const ANON_CARD_TOOL = {
 async function computeAnonSourceHash(biz: Record<string, unknown>): Promise<string> {
   const parts = [
     biz.field, biz.category, biz.city,
-    biz.short_description, biz.notes,
+    biz.short_description, biz.notes, biz.anon_summary_guidance,
+    biz.anon_card_show_price ? biz.asking_price : null,
     biz.years_active, biz.annual_revenue, biz.operating_profit, biz.net_profit, biz.employees_count,
     biz.anon_card_show_reason ? biz.sale_reason : null,
   ];
@@ -111,27 +112,31 @@ function buildFallbackDisplayName(biz: Record<string, unknown>): string | null {
 // של המוכר, סיכומי פגישות של העסק ושדות סיכום מכרטיס הליד של המוכר.
 async function loadAnonExtras(biz: Record<string, unknown>): Promise<AnonExtras> {
   const extras: AnonExtras = { calls: [], meetings: [], leadTexts: [] };
-  try {
-    const sellerId = typeof biz.seller_id === 'string' ? biz.seller_id : null;
-    if (sellerId) {
-      const { data: calls } = await supabase.from('phone_calls')
-        .select('started_at, ai_gist, ai_body, ai_next_steps, research_summary, transcript')
-        .or(`lead_id.eq.${sellerId},existing_lead_ids.cs.{${sellerId}}`)
-        .eq('is_test', false).order('started_at', { ascending: false }).limit(5);
-      (calls || []).forEach((c: Record<string, unknown>) => {
-        const t = [c.ai_gist, c.ai_body, c.research_summary].filter(Boolean).join('\n');
-        const tr = typeof c.transcript === 'string' && c.transcript.trim() ? '\nתמלול:\n' + c.transcript.slice(0, 12000) : '';
-        if (t || tr) extras.calls!.push(t + tr);
-      });
-      const { data: lead } = await supabase.from('leads')
-        .select('meeting_summary, intake_conversation_summary, intake_important_details, current_business_info')
-        .eq('id', sellerId).maybeSingle();
-      if (lead) Object.values(lead).forEach(v => { if (typeof v === 'string' && v.trim()) extras.leadTexts!.push(v); });
+  async function rows(query: () => any): Promise<Record<string, unknown>[]> {
+    const result: Record<string, unknown>[] = [];
+    for (let start=0;;start+=200) {
+      const {data,error}=await query().range(start,start+199);
+      if(error)throw new Error(error.message);
+      result.push(...(data||[]));if((data||[]).length<200)return result;
     }
-    const { data: meetings } = await supabase.from('match_meetings')
-      .select('summary_text').eq('business_id', biz.id as string).is('deleted_at', null).limit(5);
-    (meetings || []).forEach((m: Record<string, unknown>) => { if (typeof m.summary_text === 'string' && m.summary_text.trim()) extras.meetings!.push(m.summary_text); });
-  } catch (_e) { /* מקורות משלימים - כשל בהם לא מפיל את התקציר */ }
+  }
+  const sellerId = typeof biz.seller_id === 'string' ? biz.seller_id : null;
+  if (sellerId) {
+    const calls=await rows(()=>supabase.from('phone_calls').select('id,started_at,ai_gist,ai_body,research_summary,transcript').or(`lead_id.eq.${sellerId},existing_lead_ids.cs.{${sellerId}}`).eq('is_test',false).order('id'));
+    calls.forEach(c=>{const text=[c.ai_gist,c.ai_body,c.research_summary,c.transcript].filter(Boolean).join('\n');if(text)extras.calls!.push(text);});
+    const {data:lead,error}=await supabase.from('leads').select('meeting_summary,intake_conversation_summary,intake_important_details,current_business_info').eq('id',sellerId).maybeSingle();
+    if(error)throw error;
+    if(lead)Object.values(lead).forEach(value=>{if(typeof value==='string'&&value.trim())extras.leadTexts!.push(value);});
+    const notes=await rows(()=>supabase.from('record_notes').select('id,note_text').eq('table_name','leads').eq('record_id',sellerId).order('id'));
+    notes.forEach(n=>{if(n.note_text)extras.leadTexts!.push(String(n.note_text));});
+  }
+  const notes=await rows(()=>supabase.from('record_notes').select('id,note_text').eq('table_name','businesses').eq('record_id',biz.id).order('id'));
+  notes.forEach(n=>{if(n.note_text)extras.leadTexts!.push(String(n.note_text));});
+  const meetings=await rows(()=>supabase.from('match_meetings').select('id,summary_text,raw_transcript').eq('business_id',biz.id).is('match_id',null).is('deleted_at',null).order('id'));
+  meetings.forEach(m=>{const text=[m.summary_text,m.raw_transcript].filter(Boolean).join('\n');if(text)extras.meetings!.push(text);});
+  if(biz.intake_details)extras.leadTexts!.push('מידע מטופס הפגישה: '+JSON.stringify(biz.intake_details));
+  const {data:brief}=await supabase.from('business_card_briefs').select('data,stale').eq('business_id',biz.id).maybeSingle();
+  if(brief&&!brief.stale)extras.leadTexts!.push('ריכוז עובדות ממסמכי העסק: '+JSON.stringify(brief.data));
   return extras;
 }
 
@@ -183,7 +188,7 @@ async function generateSummary(biz: Record<string, unknown>, form: unknown): Pro
     },
     body: JSON.stringify({
       model: 'claude-sonnet-5',
-      // 20.10.2026: תקציר אתר קצר (3 כותרות, 120-170 מילים) - 8000, עם בדיקת stop_reason למטה.
+      // 20.10.2026: תקציר מובנה מלא (8 פרקים) - 8000, עם בדיקת stop_reason למטה.
       max_tokens: 8000,
       system: systemPrompt,
       messages: [{ role: 'user', content: userContent }],
@@ -269,8 +274,6 @@ Deno.serve(async (req: Request) => {
       if (concerns.length && body.accept_anonymity_risk !== true) {
         return jsonResponse({ error: 'זוהה מידע שעלול לזהות את העסק. ניתן להמשיך לאחר אישור מפורש.', concerns, requires_explicit_confirmation: true }, 422);
       }
-      // Explicit approval is allowed only after normal admin/manager authentication.
-      // Keep warnings and audit the intentional exception without disclosing content.
       if (concerns.length) {
         console.warn('BSD anonymous summary risk accepted by authorized user', {
           business_id, approved_by: userData.user.id, concern_count: concerns.length
@@ -314,3 +317,4 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: e instanceof Error ? e.message : String(e) }, 500);
   }
 });
+

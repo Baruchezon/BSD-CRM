@@ -454,7 +454,8 @@ document.getElementById('intakeForm').addEventListener('submit', async function(
     operating_profit: num(g('operating_profit')),
     net_profit: num(g('net_profit')),
     sale_reason: g('sale_reason') || null,
-    notes: g('notes') || null
+    notes: g('notes') || null,
+    intake_details: {area_sqm: g('area_sqm') || null, rent: g('rent') || null, lease_remaining: g('lease_remaining') || null, inventory_desc: g('inventory_desc') || null, inventory_value: g('inventory_value') || null, equipment: g('equipment') || null, customers: g('customers') || null, suppliers: g('suppliers') || null, strengths: g('strengths') || null, weaknesses: g('weaknesses') || null, competitors: g('competitors') || null, seasonality: g('seasonality') || null, key_employees: g('key_employees') || null, general_impressions: g('general_impressions') || null}
   };
   if (!EXISTING_BUSINESS_ID){
     payload.status = 'חדש';
@@ -584,6 +585,20 @@ function setVal(id, v){ const el = document.getElementById(id); if (el && (v !==
       setVal('net_profit', biz.net_profit);
       setVal('sale_reason', biz.sale_reason);
       setVal('notes', biz.notes);
+      setVal('area_sqm', biz.intake_details?.area_sqm);
+      setVal('rent', biz.intake_details?.rent);
+      setVal('lease_remaining', biz.intake_details?.lease_remaining);
+      setVal('inventory_desc', biz.intake_details?.inventory_desc);
+      setVal('inventory_value', biz.intake_details?.inventory_value);
+      setVal('equipment', biz.intake_details?.equipment);
+      setVal('customers', biz.intake_details?.customers);
+      setVal('suppliers', biz.intake_details?.suppliers);
+      setVal('strengths', biz.intake_details?.strengths);
+      setVal('weaknesses', biz.intake_details?.weaknesses);
+      setVal('competitors', biz.intake_details?.competitors);
+      setVal('seasonality', biz.intake_details?.seasonality);
+      setVal('key_employees', biz.intake_details?.key_employees);
+      setVal('general_impressions', biz.intake_details?.general_impressions);
 
       document.querySelector('.filler-banner > div:first-child').innerHTML = '📋 <b>מילוי טופס פגישה לעסק קיים: ' + esc(biz.internal_name || '') + (biz.business_number ? ' (' + esc(biz.business_number) + ')' : '') + '</b> - הפרטים הוזנו מראש מכרטיס העסק, ניתן לערוך ולהשלים';
       const submitBtn = document.getElementById('submitBtn');
@@ -594,3 +609,4 @@ function setVal(id, v){ const el = document.getElementById(id); if (el && (v !==
 </script>
 </body>
 </html>
+

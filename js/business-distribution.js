@@ -10,6 +10,7 @@
   const empty = document.getElementById('distributionEmpty');
   const broadcast = typeof BroadcastChannel === 'function' ? new BroadcastChannel('bsd-business-distribution') : null;
   const rows = new Map();
+  const embedded = new Map();
   const refreshVersions = new Map();
   let users = [];
   let adam = null;
@@ -30,6 +31,7 @@
   };
 
   function notify(id){
+    window.BSDSmartCard?.refresh().catch(() => {});
     if (broadcast) broadcast.postMessage(id);
     else { try { localStorage.setItem('bsd-distribution-change', JSON.stringify({ id, at: Date.now() })); } catch (_){} }
   }
@@ -187,6 +189,12 @@
       if (element) element.outerHTML = renderRow(row);
     } else {
       rowsElement.innerHTML = [...rows.values()].map(renderRow).join('');
+    }
+    for (const [id, host] of embedded) {
+      if (!host.isConnected) { embedded.delete(id); continue; }
+      const item = rows.get(id);
+      if (!item || (row && row.b.id !== id)) continue;
+      host.innerHTML = '<div class="smart-actions"><button type="button" class="btn btn-primary" data-embedded-save '+(busy || !dirty(item) ? 'disabled' : '')+'>שמור שינויים בהפצה</button><button type="button" class="btn btn-ghost" data-embedded-reload>רענן</button></div>' + renderRow(item).replaceAll('distributionGrants_', 'smartDistributionGrants_');
     }
     filter();
     updateToolbar();
@@ -404,7 +412,9 @@
   }
 
   function focusGrants(row){
-    const editor = document.getElementById('distributionGrants_' + row.b.id);
+    const editor = embedded.get(row.b.id)?.isConnected
+      ? embedded.get(row.b.id).querySelector('.distribution-editor')
+      : document.getElementById('distributionGrants_' + row.b.id);
     editor?.querySelector('[data-new-user]')?.focus({ preventScroll: true });
     editor?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
@@ -508,6 +518,7 @@
   }
 
   async function receiveChange(id){
+    if (embedded.get(id)?.isConnected) await refreshRow(id);
     if (!page.hidden){
       refreshRow(id);
       return;
@@ -547,6 +558,32 @@
 
   window.BSDBusinessDistribution = {
     notify,
+    isDirty(id){ return rows.has(id) && dirty(rows.get(id)) && !!embedded.get(id)?.isConnected; },
+    async saveEmbedded(id){
+      const row = rows.get(id); if (!row || busy || !dirty(row)) return;
+      busy = true; row.error = ''; render(row);
+      try { await saveRow(row); await bsdRevalidateOpenBizForm(id); }
+      catch (error) { row.error = error.message || 'שמירת ההפצה נכשלה'; }
+      finally { busy = false; render(row); }
+      return !row.error;
+    },
+    async mount(host, id){
+      embedded.set(id,host); host.textContent='טוען את ההפצה המשותפת…';
+      host.onchange=onChange;
+      host.onclick=event=>{
+        if(event.target.closest('[data-embedded-save]')) { window.BSDBusinessDistribution.saveEmbedded(id); return; }
+        if(event.target.closest('[data-embedded-reload]')) { refreshRow(id); return; }
+        onAction(event);
+      };
+      try {
+        const [b,grants,channels,staff,requests]=await Promise.all([freshBusiness(id),freshGrants(id),loadChannels(id),db().rpc('get_active_users_basic').then(unwrap),CURRENT_PROFILE.role==='admin'?facebookRequestsQuery().eq('related_id',id).limit(1).then(unwrap):[]]);
+        if(!host.isConnected || embedded.get(id)!==host)return;
+        users=staff||[];
+        const candidates=users.filter(user=>/^(אדם|adam)(?:\s|$)/i.test((user.full_name||'').trim()));
+        adam=candidates.length===1?candidates[0]:null;
+        rows.set(id,makeRow(b,grants,channels,requests.length>0));render(rows.get(id));
+      } catch(error) {host.textContent='טעינת ההפצה נכשלה: '+error.message;}
+    },
     open(){
       document.getElementById('businessListPage').hidden = true;
       page.hidden = false;
@@ -577,3 +614,4 @@
     }
   };
 })();
+

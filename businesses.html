@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612020509';
+    var PAGE_BUILD = '202612020705';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -526,11 +526,12 @@
   }
 
 </style>
-<link rel="stylesheet" href="css/business-distribution.css?v=202612011828">
+<link rel="stylesheet" href="css/business-distribution.css?v=202612020705">
 <link rel="icon" type="image/png" sizes="192x192" href="connect360-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
 <link rel="manifest" href="manifest-connect360.json">
 <meta name="apple-mobile-web-app-title" content="Connect360">
+<link rel="stylesheet" href="css/smart-business-card.css?v=202612020705">
 </head>
 <body>
 
@@ -712,6 +713,7 @@
 <script src="js/outreachModule.js?v=202610181800"></script>
 <script src="js/anonAgreementMark.js?v=202610061550"></script>
 <script src="js/anonSummarySend.js?v=202611161130"></script>
+<script src="js/smart-business-card.js?v=202612020705"></script>
 <script>
 let ALL_BIZ = [];
 let ARCHIVED_BIZ = [];
@@ -801,7 +803,7 @@ const BIZ_TRACKED_FIELDS = ['address','agreement_status','annual_revenue','anon_
   'bizFacebook','bizGrantUser','bizGrantLevel','bsdPublicPhotoApproved','bsdSitePublishTitle','bsdSitePublishText','category','city','discretion_level','employees_count','entity_type','field','handled_by','id_number',
   'internal_business_summary','internal_name','legal_name','listing_status','net_profit','notes','operating_profit',
   'owner_email','owner_name','owner_phone','pre_research','public_listing_active','referred_by_broker_id','region',
-  'removal_reason','sale_reason','sellerPortalEnabled','short_description','sold_to','status','subcategory','website','years_active'];
+  'removal_reason','sale_reason','anon_summary_guidance','sellerPortalEnabled','short_description','sold_to','status','subcategory','website','years_active'];
 let BIZ_DIRTY_BASE = {};      // { fieldId: value before the user first touched it }
 let BIZ_EXIT_AFTER_SAVE = null; // what to do after a successful «שמור וצא»
 let BIZ_LEAVE_DIALOG_OPEN = false;
@@ -836,6 +838,7 @@ function bsdBizIsDirty(){
   if (form.dataset.distributionEdited === 'true' && Object.keys(BIZ_DIRTY_BASE).length) return true;
   if (distributionGrantChanges(document.getElementById('bizAccessGrantsList')?.distributionGrants).length) return true;
   if (form.distributionNotifications?.size) return true;
+  if (window.BSDBusinessDistribution?.isDirty(form.dataset.bizId)) return true;
   return Object.keys(BIZ_DIRTY_BASE).some(id => {
     const el = document.getElementById(id);
     return el && form.contains(el) && bsdBizFieldVal(el) !== BIZ_DIRTY_BASE[id];
@@ -2086,18 +2089,13 @@ function bsdTabifyBizForm(biz){
     }
 
     const TAB_DEFS = [
-      {id:'details',   label:'פרטי עסק',                match:t=>/^זיהוי$|^תיאור$|^סיווג ומיקום$/.test(t)},
-      {id:'owner',     label:'בעלים ויצירת קשר',          match:t=>/^פרטי בעל העסק$|WhatsApp/.test(t)},
-      {id:'finance',   label:'נתונים עסקיים ופיננסיים',   match:t=>/^נתונים כספיים$/.test(t)},
-      {id:'mgmt',      label:'ניהול, סטטוס והסכם',        match:t=>/^ניהול ומעקב$|^מצב מדף$/.test(t)},
-      {id:'notes',     label:'הערות והיסטוריה',           match:t=>/^(📝\s*)?הערות(\s|$)/.test(t)},
-      {id:'matches',   label:'קונים והתאמות',             match:t=>/קונים פוטנציאליים והתאמות/.test(t)},
-      {id:'meetings',  label:'פגישות',                   match:t=>/טופס פגישה ראשונה|הקלטות ותמלולים/.test(t)},
-      {id:'summaries', label:'תקצירים אנונימיים',   match:t=>/כרטיס אנונימי|תקציר עסקי פנימי מלא/.test(t)},
-      {id:'files',     label:'מסמכים וקבצים',             match:t=>/תיק מכירה|קבצים מצורפים/.test(t)},
-      {id:'access',    label:'הפצה',              match:t=>/הפצה והרשאות|שליחה לקונים ולמתווכים|כניסה לפורטל|פורטל בעלי עסקים/.test(t)},
+      {id:'brief', label:'תקציר העסק', match:t=>false},
+      {id:'details', label:'פרטי העסק', match:t=>/^זיהוי$|^תיאור$|^סיווג ומיקום$|^פרטי בעל העסק$|^נתונים כספיים$|^ניהול ומעקב$|^מצב מדף$/.test(t)},
+      {id:'meetings', label:'שיחות ופגישות', match:t=>/הערות|טופס פגישה ראשונה|הקלטות ותמלולים|WhatsApp/.test(t)},
+      {id:'files', label:'קבצים ותקצירים', match:t=>/כרטיס אנונימי|תקציר עסקי פנימי מלא|תיק מכירה|קבצים מצורפים/.test(t)},
+      {id:'access', label:'הפצה ופורטל', match:t=>/הפצה והרשאות|שליחה לקונים ולמתווכים|כניסה לפורטל|פורטל בעלי עסקים|קונים פוטנציאליים והתאמות|פניות יזומות/.test(t)},
     ];
-    const FALLBACK_ID = 'other', FALLBACK_LABEL = 'נוסף';
+    const FALLBACK_ID = 'details', FALLBACK_LABEL = 'פרטי העסק';
 
     // חלק מכותרות הסעיפים (section-h) מכילות גם כפתורים מקוננים (לדוגמה
     // "הערות" עם כפתורי הקלטה/AI, "WhatsApp" עם כפתור שליחה) - לוקחים רק
@@ -2164,7 +2162,8 @@ function bsdTabifyBizForm(biz){
       segments.forEach(seg => {
         const text = segText(seg.header);
         // 29.11.2026: שיוך מפורש לפי data-biz-tab על הכותרת (יציב), ורק אחר כך לפי טקסט.
-        const explicitTab = seg.header && seg.header.dataset ? seg.header.dataset.bizTab : '';
+        const oldTab = seg.header && seg.header.dataset ? seg.header.dataset.bizTab : '';
+        const explicitTab = window.BSDSmartCard?.aliases[oldTab] || oldTab;
         const def = (explicitTab && TAB_DEFS.find(td => td.id === explicitTab)) || TAB_DEFS.find(td => td.match(text));
         const tabId = def ? def.id : FALLBACK_ID;
         const label = def ? def.label : FALLBACK_LABEL;
@@ -2175,6 +2174,13 @@ function bsdTabifyBizForm(biz){
     }
     assign(gridSegments, true);
     assign(blockSegments, false);
+    getPaneTarget('brief', 'תקציר העסק', false).innerHTML = '<div id="smartBusinessBrief"></div>';
+    if (biz && bsdIsAdminOrManager(CURRENT_PROFILE)) {
+      const distribution = document.createElement('section');
+      distribution.id = 'smartSharedDistribution';
+      distribution.className = 'smart-embedded-distribution';
+      getPaneTarget('access', 'הפצה ופורטל', false).prepend(distribution);
+    }
 
     const order = TAB_DEFS.map(td => td.id).concat(Object.keys(panesById).filter(id => !TAB_DEFS.some(td => td.id === id)));
     const activeIds = order.filter(id => panesById[id]);
@@ -2611,6 +2617,7 @@ function openBizForm(id){
   document.getElementById('overlay').classList.add('open');
   document.getElementById('overlay').scrollTop = 0;
   document.getElementById('bizForm').dataset.bizId = biz ? biz.id : '';
+  window.BSDSmartCard?.mount(biz);
   document.getElementById('bizForm').addEventListener('submit', saveBiz);
   if (window.BSDSellerPortal) BSDSellerPortal.mount(biz);
   if (biz && document.getElementById('bizFacebook')) loadFacebookRequest(biz.id);
@@ -2671,7 +2678,8 @@ function openBizForm(id){
 async function computeAnonSourceFingerprint(biz){
   const parts = [
     biz.field, biz.category, biz.city,
-    biz.short_description, biz.notes,
+    biz.short_description, biz.notes, biz.anon_summary_guidance,
+    biz.anon_card_show_price ? biz.asking_price : null,
     biz.years_active, biz.annual_revenue, biz.operating_profit, biz.net_profit, biz.employees_count,
     biz.anon_card_show_reason ? biz.sale_reason : null,
   ];
@@ -3594,6 +3602,7 @@ async function generateActivityReport(bizId){
     statusEl.style.color = '#1e7b34'; statusEl.textContent = `✓ הדוח הופק ונשמר (גרסה ${versionNum})`;
     toast(`דוח פעילות הופק ונשמר (גרסה ${versionNum})`);
     await loadSaleFileModule(bizId);
+    await window.BSDSmartCard?.downloadLatestSummaryPdf(bizId, documentType);
     openSaleFileCategory(bizId, 'exec_summary');
     const box = document.getElementById('saleFileModuleBox');
     if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -4313,7 +4322,7 @@ async function confirmInternalSummaryDraft(bizId){
 // נחשבים "מהותיים"; שינוי בכל שדה אחר (סטטוס, מטפל, כתובת, טלפון וכו')
 // לעולם לא מפעיל רענון.
 // ============================================================================
-const ANON_SIGNIFICANT_FIELDS = ['short_description','notes','field','category','city','annual_revenue','operating_profit','net_profit','employees_count','years_active'];
+const ANON_SIGNIFICANT_FIELDS = ['asking_price','anon_summary_guidance','short_description','notes','field','category','city','annual_revenue','operating_profit','net_profit','employees_count','years_active'];
 
 function anonSignificantFieldsChanged(existingBiz, payload){
   const changed = [];
@@ -4388,11 +4397,11 @@ async function maybeAutoRefreshAnonSummary(bizId, existingBiz, payload){
 // הם השתנו בשרת מאז שהטופס נפתח (אישור AI, משתמש אחר, עדכון ידני) - לא דורסים
 // אלא שואלים.
 // ============================================================================
-const BIZ_GUARDED_TEXT_FIELDS = ['anon_summary','anon_display_name','internal_business_summary','short_description','notes','pre_research'];
+const BIZ_GUARDED_TEXT_FIELDS = ['anon_summary_guidance','anon_summary','anon_display_name','internal_business_summary','short_description','notes','pre_research'];
 const BIZ_GUARDED_FIELD_LABELS = {
   anon_summary: 'תקציר אנונימי', anon_display_name: 'שם תצוגה אנונימי',
   internal_business_summary: 'תקציר עסקי פנימי מלא', short_description: 'כל המידע על העסק', notes: 'הערות',
-  pre_research: '🔎 חקר מקדים',
+  pre_research: '🔎 חקר מקדים', anon_summary_guidance: 'הדגשים לתקציר האנונימי',
 };
 let BIZ_FORM_BASELINE = null; // { bizId, form:{field:value as shown}, db:{field:value from server} }
 let BIZ_PENDING_CONFLICT = null;
@@ -4577,6 +4586,7 @@ function openBizDistribution(id){
 }
 
 function bsdActivateBizTab(tabId){
+  tabId = window.BSDSmartCard?.aliases[tabId] || tabId;
   const btn = document.querySelector(`.biz-tabbar button[data-tab="${tabId}"]`);
   if (btn && !btn.classList.contains('active')) btn.click();
   return !!btn;
@@ -4768,6 +4778,7 @@ function bsdCollectAnonAiForm(){
     anon_text: bsdAiFormVal('anon_summary'),
     // 20.10.2026 (ברוך): התקציר קורא את כל הכרטיס - גם הערות וחקר מקדים (השרת מנקה מזהים).
     notes: bsdAiFormVal('notes'), pre_research: bsdAiFormVal('pre_research'),
+    guidance: bsdAiFormVal('anon_summary_guidance'),
     field: bsdAiFormVal('field'), category: bsdAiFormVal('category'), region: bsdAiFormVal('region'),
     annual_revenue: bsdAiFormVal('annual_revenue'), years_active: bsdAiFormVal('years_active'), employees_count: bsdAiFormVal('employees_count'),
   };
@@ -6355,6 +6366,7 @@ async function saveBiz(e){
     legal_name: g('legal_name'),
     entity_type: g('entity_type') || null,
     notes: g('notes'),
+    anon_summary_guidance: g('anon_summary_guidance'),
     field: g('field'), category: g('category'), subcategory: g('subcategory'),
     city: g('city'), region: g('region'), address: g('address'),
     asking_price: num(g('asking_price')), annual_revenue: num(g('annual_revenue')),
@@ -6407,6 +6419,8 @@ async function saveBiz(e){
     if (window.bsdSaveFlash) window.bsdSaveFlash('error', '✖ השמירה לא בוצעה', String(msg || '').replace(/^❌\s*/, ''));
     else toast(msg);
   };
+  // Smart card extends data without renaming any existing field or API.
+  try { await window.BSDSmartCard?.prepareSave(payload); } catch (error) { showFormError(error.message); return; }
   const existingBiz = ALL_BIZ.find(b => b.id === bizId) || ARCHIVED_BIZ.find(b => b.id === bizId);
   const wasAnonActive = !!existingBiz?.anon_card_active;
 
@@ -6493,6 +6507,7 @@ async function saveBiz(e){
   // 11.10.2026: תווית «ממוצע N שנים (...)» של השדות הכספיים - נשלחת רק אם השתנתה
   // (מילוי מהניתוח הכלכלי, או עריכה ידנית של שדה שמוחקת רק את התווית שלו).
   if (bizId && window.BSDEconFill) Object.assign(payload, window.BSDEconFill.savePatch(bizId));
+  if (!document.getElementById('anon_summary_guidance')) delete payload.anon_summary_guidance;
 
   // 04.10.2026 - בלי דריסה: שדות טקסט ארוכים (תקציר אנונימי, שם תצוגה, תקציר פנימי,
   // תיאור, הערות) נשלחים רק אם שונו בטופס הזה. אם שונו גם בשרת מאז שהטופס נפתח
@@ -6587,7 +6602,9 @@ async function saveBiz(e){
   const portalRequested = !bizId && !!document.getElementById('sellerPortalEnabled')?.checked;
   if (bizId){
     const fields = distributionBefore ? 'id,distribution_status,anon_card_active,public_listing_active,listing_status,is_archived,crm_stage,public_listing_use_generic_copy' : 'id';
-    ({ data: savedDistribution, error } = await window.supabaseClient.from('businesses').update(payload).eq('id', bizId).select(fields).single());
+    let recordUpdate = window.supabaseClient.from('businesses').update(payload).eq('id', bizId);
+    if (form.dataset.smartExpectedVersion) recordUpdate = recordUpdate.eq('updated_at', form.dataset.smartExpectedVersion);
+    ({ data: savedDistribution, error } = await recordUpdate.select(fields).single());
     if (!error) bsdLogActivity('update', 'businesses', bizId);
   } else {
     payload.created_by = CURRENT_PROFILE ? CURRENT_PROFILE.id : null;
@@ -6607,7 +6624,11 @@ async function saveBiz(e){
       document.getElementById('bizFormError').scrollIntoView({behavior:'smooth', block:'nearest'});
       return;
     }
-    showFormError('❌ שגיאה בשמירה: ' + error.message); return;
+    showFormError(error.code === 'PGRST116' ? 'כרטיס העסק השתנה בזמן השמירה. לא נדרס מידע. רענן את הכרטיס ובדוק את השינויים.' : ('❌ שגיאה בשמירה: ' + error.message)); return;
+  }
+  if (bizId && window.BSDBusinessDistribution?.isDirty(bizId)) {
+    const done = await window.BSDBusinessDistribution.saveEmbedded(bizId);
+    if (!done) { showFormError('כרטיס העסק נשמר, אך שמירת ההפצה לא הושלמה. פרטי השגיאה מוצגים בלשונית הפצה ופורטל.'); bsdActivateBizTab('access'); return; }
   }
   if (distributionBefore){
     const saved = savedDistribution;
@@ -7159,7 +7180,7 @@ window.addEventListener('bsd:vip-publication-changed', event => {
   saveBusinessPageCache();
 });
 </script>
-<script src="js/business-distribution.js?v=202612011847"></script>
+<script src="js/business-distribution.js?v=202612020705"></script>
 <script src="js/business-public-photos.js?v=202611301345"></script>
 <script src="js/site-poster-generator.js?v=202611300850" defer></script>
 </body>

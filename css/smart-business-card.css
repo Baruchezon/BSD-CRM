@@ -1,0 +1,79 @@
+.modal.smart-business-card{font-family:Arial,sans-serif;color:#152645;background:#fff;font-size:18px;}
+.smart-business-card .biz-sticky-top{gap:7px 12px;padding:10px 14px !important;border-bottom:2px solid #a98a42;}
+.smart-business-card .biz-sticky-top h3{font-size:24px;line-height:1.4;flex:1;min-width:0;}
+.smart-business-card .biz-name-big{white-space:normal;overflow-wrap:anywhere;font-size:24px;}
+.smart-business-card .biz-sticky-top .biz-header-actions{margin:0;}
+.smart-business-card .biz-tabbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:12px 14px;background:#f4f6fa;border-bottom:1px solid #aeb9cb;}
+.smart-business-card .biz-tabbar>button{font-family:Arial,sans-serif;font-size:19px;font-weight:800;line-height:1.35;padding:12px 10px;min-height:52px;white-space:normal;text-overflow:clip;overflow:visible;border:2px solid #526583;border-radius:10px;color:#152645;background:#fff;}
+.smart-business-card .biz-tabbar>button:first-child{grid-column:1/-1;}
+.smart-business-card .biz-tabbar>button.active{background:#152645;color:#fff;border-color:#152645;}
+.smart-business-card .biz-summary-strip{display:none;}
+.smart-business-card .biz-tabpanes{padding:16px;}
+.smart-business-card .biz-tabpanes .section-h{font-size:22px;border:1px solid #bdc6d6;border-right:5px solid #b28b28;color:#152645;background:#eef2f8;padding:12px;margin:16px 0 12px;}
+.smart-business-card .field label,.smart-business-card label{color:#152645;font-size:18px;font-weight:700;line-height:1.5;}
+.smart-business-card .field input,.smart-business-card .field textarea,.smart-business-card .field select,.smart-business-card textarea#anon_summary_guidance{font-family:Arial,sans-serif;font-size:19px;line-height:1.6;color:#111c32;background:#fff;border:1.5px solid #8593ab;border-radius:8px;padding:10px;}
+.smart-business-card .btn,.smart-business-card button:not(.biz-tabbar>button){font-family:Arial,sans-serif;min-height:44px;font-size:17px !important;line-height:1.35;}
+.smart-business-card .field label{font-size:18px !important;}
+.smart-business-card [style*="font-size:.7"],.smart-business-card [style*="font-size:.8"]{font-size:16px !important;}
+.smart-business-card [style*="color:#999"],.smart-business-card [style*="color:#aaa"],.smart-business-card [style*="color:#8a8578"]{color:#34425b !important;}
+.smart-business-card input[type="file"]{max-width:100%;width:100%;font-size:17px;}
+.smart-quick-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%;}
+.smart-quick-actions>button{border:2px solid #aa8428;border-radius:9px;background:#fff;color:#152645;padding:10px 5px;font-weight:800;}
+.smart-business-card .smart-agreement{width:100%;border:1px solid #bdc6d6;border-radius:8px;padding:5px 10px;font-size:16px;background:#fff;}
+.smart-business-card .smart-agreement summary{cursor:pointer;font-weight:700;}
+.smart-business-card .smart-agreement .agr-note{margin:0;padding:6px;font-size:17px;color:#152645;}
+.smart-frame{border:1.5px solid #8593ab;border-radius:10px;padding:15px;margin:12px 0;background:#fff;color:#152645;}
+.smart-frame h3{font-size:22px;line-height:1.4;margin:0 0 12px;}
+.smart-frame p,.smart-frame li{font-size:18px;line-height:1.65;}
+.smart-frame summary{font-size:19px;font-weight:700;cursor:pointer;}
+.smart-section-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;}
+.smart-section-heading h2{font-size:25px;margin:0;line-height:1.4;}
+.smart-asking{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border:3px solid #ad8721;border-radius:12px;background:#fffaf0;padding:16px;margin:14px 0;font-size:22px;font-weight:800;}
+.smart-asking strong{font-size:34px;line-height:1.25;}
+.smart-live-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;}
+.smart-live-values>div{display:flex;flex-direction:column;gap:6px;border:1px solid #9ba9be;border-radius:9px;padding:12px;background:#f5f7fb;font-size:18px;}
+.smart-live-values strong{font-size:24px;}
+.smart-live-values small,.smart-source-note{font-size:16px;line-height:1.5;color:#34425b;}
+.smart-finance-scroll{overflow-x:auto;}
+.smart-business-card table.smart-year-table{display:table !important;table-layout:auto;width:100%;min-width:540px;background:#fff;border:1px solid #8b9ab2;border-collapse:collapse;box-shadow:none;}
+.smart-business-card table.smart-year-table thead{display:table-header-group !important;}
+.smart-business-card table.smart-year-table tbody{display:table-row-group !important;}
+.smart-business-card table.smart-year-table tr{display:table-row !important;border:0;border-radius:0;margin:0;padding:0;}
+.smart-business-card table.smart-year-table th,.smart-business-card table.smart-year-table td{display:table-cell !important;width:auto !important;min-width:0;padding:12px 9px;border:1px solid #93a1b7;font-size:19px;line-height:1.4;text-align:right;}
+.smart-business-card table.smart-year-table thead th{background:#152645;color:#fff;}
+.smart-business-card table.smart-year-table td::before{display:none !important;}
+.smart-year-table small{display:block;font-size:14px;line-height:1.4;color:#34425b;margin-top:5px;}
+.smart-year-table bdi{white-space:nowrap;font-weight:700;}
+.smart-warning{font-size:17px;line-height:1.6;color:#813a00;background:#fff1d1;border:1px solid #b67526;border-radius:7px;padding:8px;}
+.smart-paragraph{white-space:pre-wrap;overflow-wrap:anywhere;font-size:19px;line-height:1.75;}
+.smart-actions{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-top:12px;}
+.smart-year-edit{border:1px solid #8593ab;border-radius:8px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0;padding:12px;}
+.smart-year-edit label{display:flex;flex-direction:column;min-width:0;gap:6px;}
+.smart-year-edit input,.smart-year-edit select{width:100%;min-width:0;}
+.smart-frame textarea{width:100%;box-sizing:border-box;}
+.smart-dialog{max-width:620px;width:calc(100% - 30px);border:2px solid #a98526;border-radius:12px;padding:20px;font:18px Arial;}
+.smart-business-card .smart-distribution-legacy{display:none !important;}
+.smart-business-card .smart-embedded-distribution .distribution-flow,.smart-business-card .smart-embedded-distribution .distribution-business{display:none;}
+.smart-business-card .smart-embedded-distribution .distribution-row{display:block;}
+.smart-business-card .distribution-check span{font-size:18px;line-height:1.5;color:#152645;}
+.smart-business-card .distribution-group{border:1.5px solid #8593ab;background:#fff;}
+.smart-business-card .distribution-group h4{font-size:20px;color:#152645;}
+@media(max-width:700px){
+ .smart-business-card .biz-tabbar{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:8px 10px;}
+ .smart-business-card .biz-tabbar>button{font-size:17px;min-height:48px;padding:9px 6px;}
+ .smart-business-card .biz-sticky-top h3,.smart-business-card .biz-name-big{font-size:21px;}
+ .smart-business-card .biz-header-actions{position:static !important;box-shadow:none !important;padding:0 !important;}
+ .smart-business-card .biz-tabpanes{padding:10px;}
+ .smart-business-card .biz-sticky-top{max-height:38dvh;overflow-y:auto !important;}
+ .smart-live-values{grid-template-columns:1fr;}
+ .smart-live-values>div{display:grid;grid-template-columns:1fr 1fr;align-items:center;}
+ .smart-live-values small{grid-column:1/-1;}
+ .smart-asking strong{font-size:29px;}
+ .smart-section-heading h2{font-size:23px;}
+ .smart-year-edit{grid-template-columns:repeat(2,minmax(0,1fr));}
+ .smart-quick-actions{gap:5px;}
+ .smart-quick-actions>button{font-size:16px !important;}
+ .smart-frame{padding:12px;}
+ .smart-business-card .form-grid{grid-template-columns:1fr;}
+ .smart-business-card .form-grid>.full,.smart-business-card .form-grid>.section-h{grid-column:1/-1;}
+}

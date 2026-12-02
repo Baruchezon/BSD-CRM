@@ -2,15 +2,16 @@
 // 06.10.2026 so they can be unit-tested (tests/two_box_edge_test.ts).
 // Region map is mirrored 1:1 in businesses.html between the same markers.
 
-// ---------- שלב 1: בניית הקלט ל-AI ----------
+// ---------- שלב 1: בניית הקלט ל-AI (06.10.2026, בקשת ברוך) ----------
 // הכפתור עובד על מה שכתוב כרגע על המסך, לא על מה ששמור במסד. הדפדפן שולח
-// body.form. 20.10.2026: נשלחים כל מקורות הכרטיס (כל המידע, תקציר פנימי,
-// הערות, חקר מקדים, סיבת מכירה, שיחות, פגישות, כרטיס המוכר והטקסט האנונימי).
-// קובץ ששמו מכיל «אנונימי» הוא הבסיס ונשלח ראשון (BASE_FILE_INSTRUCTION).
-// מזהים (שם, טלפון, עיר, כתובת, ח.פ) מנוקים מהטקסט לפני ה-AI.
-// כשדות מובנים לא נשלחים: עיר, כתובת, רווח תפעולי/נקי, שם העסק/הבעלים/טלפון.
-// מחיר מבוקש נשלח רק אם "הצג מחיר" מסומן.
-// בלי body.form (קריאה ישנה) - הטקסטים נלקחים מהערכים השמורים במסד.
+// body.form. סדר עדיפות לטקסט המקור (עודכן 06.10.2026 15:22, אושר ע"י ברוך):
+//   1. "כל המידע על העסק" (short_description) - התיבה המלאה
+//   2. התקציר העסקי הפנימי הישן (אם התיבה המלאה ריקה)
+//   3. הטקסט שכבר בתיבת התקציר האנונימי (מוצא אחרון)
+// הערות (notes) לא נשלחות בכוונה - יש בהן לרוב מידע אישי על לידים/בירורים.
+// לעולם לא נשלחים ל-AI: עיר, כתובת, רווח תפעולי/נקי, שם העסק/הבעלים/טלפון.
+// מחיר מבוקש נשלח רק אם "הצג מחיר" מסומן, וסיבת מכירה רק אם סומנה.
+// בלי body.form (קריאה ישנה) - הכל נלקח מהערכים השמורים במסד, באותו סדר.
 function filled(v: unknown): boolean {
   return v !== null && v !== undefined && String(v).trim() !== '';
 }
@@ -74,6 +75,7 @@ export type AnonInput = {
   category: string;
   region: string;
   facts: string[];
+  guidance: string;
 };
 
 const MAX_SECTION = 14000;
@@ -113,7 +115,7 @@ export function redactIdentifiers(text: string, biz: Record<string, unknown>): s
     const first = name.split(/\s+/)[0].replace(/["״'׳]/g, '');
     if (first.length >= 3) exact.push(first);
   }
-  for (const k of ['owner_name', 'legal_name', 'anonymous_name', 'address', 'website', 'owner_email', 'owner_phone']) {
+  for (const k of ['owner_name', 'anonymous_name', 'address', 'website', 'owner_email', 'owner_phone']) {
     const v = str(biz[k]);
     if (v.length >= 3) exact.push(v);
   }
@@ -174,7 +176,7 @@ export function buildAnonInput(biz: Record<string, unknown>, form: unknown, extr
 
   const cityForRegion = (f && filled(f.city_for_region)) ? str(f.city_for_region) : str(biz.city);
   const region = effectiveRegion(pick('region'), cityForRegion);
-  return { sourceLabel, sourceText, field: pick('field'), category: pick('category'), region, facts };
+  return { guidance: redactIdentifiers(box('guidance','anon_summary_guidance'),biz), sourceLabel, sourceText, field: pick('field'), category: pick('category'), region, facts };
 }
 
 // 20.10.2026 21:24 (ברוך): אם בקבצי הכרטיס יש קובץ ששמו מכיל «אנונימי» - הוא הבסיס.
@@ -222,6 +224,9 @@ export function buildAnonPrompts(input: AnonInput): { systemPrompt: string; user
 אזור: ${input.region || '(לא צוין - אל תציין מיקום)'}
 ${input.facts.join('\n')}
 
+דגשים שביקש המתווך לניסוח (חלים רק במסגרת כללי האנונימיות והעובדות. הדגשים אינם מקור לעובדות חדשות):
+${input.guidance || '(אין דגשים נוספים)'}
+
 חומרי הכרטיס - ${input.sourceLabel}:
 """
 ${input.sourceText}
@@ -243,7 +248,7 @@ export function localSafetyScan(text: string, biz: Record<string, unknown>): str
 
   // התאמה ישירה לזיהויים אמיתיים של העסק (רק מזהים בני 3+ תווים, כדי לא ליפול על מילים כלליות)
   const identifiers: Array<[string, unknown]> = [
-    ['שם העסק', biz.internal_name], ['שם משפטי', biz.legal_name], ['שם אנונימי קיים', biz.anonymous_name],
+    ['שם העסק', biz.internal_name], ['שם אנונימי קיים', biz.anonymous_name],
     ['שם הבעלים', biz.owner_name], ['כתובת', biz.address], ['אתר', biz.website],
     ['ח.פ', biz.id_number], ['טלפון בעלים', biz.owner_phone], ['אימייל בעלים', biz.owner_email],
   ];
@@ -296,3 +301,4 @@ export function hasHebrewWord(text: string, word: string): boolean {
   const re = new RegExp(`(^|[^\\u0590-\\u05FFa-zA-Z0-9])[ובלמהשכ]{0,2}${escapeRe(word)}(?=$|[^\\u0590-\\u05FFa-zA-Z0-9])`, 'i');
   return re.test(text);
 }
+

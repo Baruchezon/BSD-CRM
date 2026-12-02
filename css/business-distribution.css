@@ -73,3 +73,10 @@
 .distribution-delivery { font-size: .875rem; line-height: 1.6; }
 .distribution-delivery:empty { display: none; }
 .distribution-delivery.delivery-warning { padding: 10px 12px; background: #fff3d6; border: 1px solid #cfa23d; border-radius: 8px; color: #694900; }
+
+
+/* Shared readable controls: the embedded card and central distribution use the same renderer. */
+.distribution-group h4{font-size:19px;font-weight:800;}
+.distribution-check{font-size:18px;min-height:44px;border:1px solid #a5afbf;background:#fff;}
+.distribution-check span{line-height:1.5;color:#152645;}
+.distribution-check input{width:22px;height:22px;flex-shrink:0;}
