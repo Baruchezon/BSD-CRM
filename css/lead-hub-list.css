@@ -1,0 +1,195 @@
+.lead-hub {
+  max-width: none;
+  padding-inline: clamp(12px, 2.5vw, 28px);
+  font-family: Arial, sans-serif;
+}
+.lead-hub .toolbar { margin-bottom: 16px; }
+.lead-hub h1 { margin: 0; color: #10223d; font-size: clamp(1.7rem, 1.4rem + 1vw, 2.25rem); }
+.lead-toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.lead-hub .toolbar .btn,
+.lead-hub .lead-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  text-decoration: none;
+  font-size: 1rem;
+}
+.lead-hub .toolbar .lead-hub-back { display: none; }
+.lead-hub .lead-tabs {
+  overflow: visible;
+  flex-wrap: wrap;
+  border: 0;
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+.lead-hub .lead-tab {
+  margin: 0;
+  padding: 9px 14px;
+  border: 1px solid #aebacf;
+  border-radius: 8px;
+  background: #fff;
+  color: #10223d;
+}
+.lead-hub .lead-tab.active { background: #10223d; color: #fff; border-color: #10223d; }
+.lead-hub .lead-tab .count { margin-inline-start: 8px; }
+.lead-hub .filters input,
+.lead-hub .filters select {
+  min-height: 44px;
+  border-color: #8797ac;
+  background: #fff;
+  color: #10223d;
+  font-size: 1rem;
+}
+.lead-hub .filters input[type="text"] { flex: 1 1 280px; min-width: 0; }
+.lead-hub .table-scroll-inner { overflow: visible !important; }
+.lead-hub .lead-compact,
+.lead-hub .lead-compact > tbody {
+  display: block;
+  width: 100%;
+  background: transparent;
+  overflow: visible;
+  box-shadow: none;
+}
+.lead-hub .lead-compact > thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.lead-hub .lead-compact > tbody { display: grid; gap: 12px; }
+.lead-hub .lead-compact > tbody > tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.2fr);
+  grid-template-areas: "identity identity city phone" "creator created notes notes";
+  gap: 9px 16px;
+  margin: 0;
+  padding: 13px 16px;
+  border: 2px solid #7b8ba0;
+  border-inline-start-width: 5px;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 2px 5px rgba(14,27,52,.10);
+  align-items: start;
+}
+.lead-hub .lead-compact.call-cols > tbody > tr {
+  grid-template-areas: "identity identity status phone" "city last-call creator created" "notes notes notes notes";
+}
+.lead-hub .lead-compact.y2026 > tbody > tr {
+  grid-template-areas: "identity identity classification status" "existence existence created created";
+}
+.lead-hub .lead-compact > tbody > tr.row-spoken { border-inline-start-color: #bc5705; }
+.lead-hub .lead-compact > tbody > tr.row-followup { border-inline-start-color: #2563a6; }
+.lead-hub .lead-compact > tbody > tr.row-meeting { border-inline-start-color: #08783f; }
+.lead-hub .lead-compact > tbody > tr:hover { background: #f8faff; }
+.lead-hub .lead-compact > tbody > tr.empty-row { grid-template-areas: none; border-inline-start-width: 2px; }
+.lead-hub .lead-compact > tbody > tr.empty-row > td { grid-column: 1 / -1; text-align: center; padding: 14px; }
+.lead-hub .lead-compact > tbody > tr > td {
+  display: block;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  text-align: start;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+.lead-hub .lead-compact td[data-label]::before {
+  content: attr(data-label);
+  display: block;
+  margin-bottom: 2px;
+  color: #435168;
+  font-size: .875rem;
+  font-weight: 700;
+}
+.lead-hub .lead-identity { grid-area: identity; }
+.lead-hub [data-column="phone"] { grid-area: phone; }
+.lead-hub [data-column="city"] { grid-area: city; }
+.lead-hub [data-column="status"] { grid-area: status; }
+.lead-hub [data-column="last-call"] { grid-area: last-call; }
+.lead-hub [data-column="creator"] { grid-area: creator; }
+.lead-hub [data-column="created"] { grid-area: created; }
+.lead-hub [data-column="notes"] { grid-area: notes; }
+.lead-hub [data-column="classification"] { grid-area: classification; }
+.lead-hub [data-column="existence"] { grid-area: existence; }
+.lead-identity-content { display: flex; align-items: flex-start; gap: 9px; }
+.lead-person { min-width: 0; flex: 1; }
+.lead-hub .lead-title-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-align: start;
+  color: #10223d;
+  font: 800 clamp(1.28rem, 1.1rem + .6vw, 1.6rem)/1.3 Arial, sans-serif;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.lead-hub .sub-name { font-size: .95rem; color: #435168; }
+.lead-hub .badge,
+.lead-hub .side-badge { font-size: .875rem; }
+.lead-hub .side-seller { background-color: #a13f09; }
+.lead-hub .row-menu-btn { min-width: 44px; min-height: 44px; background: #fff; border-color: #aebacf; }
+.lead-hub .phone-cell a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  font-weight: 700;
+}
+.lead-hub .phone-cell a[href^="https"] { justify-content: center; min-width: 44px; }
+.lead-hub .call-status-select {
+  max-width: 100%;
+  min-height: 44px;
+  font-size: .95rem;
+  color: #10223d;
+  border-color: #8797ac;
+}
+.lead-hub .row-spoken .call-status-select { background: #fff1ce; color: #663405; }
+.lead-hub .row-followup .call-status-select { background: #e0f2fe; color: #174975; }
+.lead-hub .row-meeting .call-status-select { background: #dcf5e3; color: #145331; }
+.lead-hub .next-due { font-size: .875rem; }
+.lead-hub .notes-preview { height: auto; min-height: 0; max-height: none; }
+.lead-hub :is(button, a, select, input):focus-visible { outline: 2px solid #1d4e96; outline-offset: 2px; }
+
+@media (max-width: 760px) {
+  .lead-hub-header #headerUserInfo { display: none; }
+  .lead-hub .toolbar .lead-hub-back { display: inline-flex; }
+  .lead-hub .filters input[type="text"],
+  .lead-hub .filters select { flex: none; width: 100%; }
+  .lead-hub .lead-tabs { gap: 6px; }
+  .lead-hub .lead-compact > tbody > tr > .phone-cell {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    column-gap: 2px;
+  }
+  .lead-hub .phone-cell a[href^="https"] { margin-inline-start: 0 !important; }
+  .lead-hub .toolbar .btn,
+  .lead-hub .lead-tab { font-size: .95rem; padding-inline: 10px; }
+  .lead-hub .lead-compact > tbody > tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "identity identity" "phone city" "creator created" "notes notes";
+    gap: 8px 12px;
+    padding: 11px 10px;
+  }
+  .lead-hub .lead-compact.call-cols > tbody > tr {
+    grid-template-areas: "identity identity" "phone status" "city last-call" "creator created" "notes notes";
+  }
+  .lead-hub .lead-compact.y2026 > tbody > tr {
+    grid-template-areas: "identity identity" "classification status" "existence created";
+  }
+}
+@media (max-width: 380px) {
+  .lead-hub .lead-compact.call-cols > tbody > tr {
+    grid-template-areas: "identity identity" "phone phone" "status last-call" "city city" "creator created" "notes notes";
+  }
+}

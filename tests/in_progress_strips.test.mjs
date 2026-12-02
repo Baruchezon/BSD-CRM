@@ -6,7 +6,7 @@ const html = fs.readFileSync(new URL('../leads-hub.html', import.meta.url),'utf8
 const inviteScript = fs.readFileSync(new URL('../js/business-alert-invite.js', import.meta.url), 'utf8');
 const fn = name => html.slice(html.indexOf('function '+name+'('), html.indexOf('\n}', html.indexOf('function '+name+'('))+2);
 function harness(editable=true, role='admin'){
- const c={window:{},CURRENT_PROFILE:{role},esc:s=>String(s??'').replaceAll('<','&lt;'),canEditRecord:()=>editable,canSendAgreement:()=>true,
+ const c={window:{},BSDOrigin:{html:()=>''},CURRENT_PROFILE:{role},esc:s=>String(s??'').replaceAll('<','&lt;'),canEditRecord:()=>editable,canSendAgreement:()=>true,
  stagedTable:r=>r.__staged==='business'?'businesses':'leads',notesTooltip:()=> 'הערות',
  leadBusinessLabel:r=>r.business_name||'',leadSourceBadge:()=>'<span>מקור</span>',
  leadCallStatusValue:()=> 'not_contacted',LEAD_CALL_ROW_CLASS:{},LEAD_CALL_STATUSES:[['not_contacted','ממתין']],
@@ -16,7 +16,7 @@ function harness(editable=true, role='admin'){
  vm.createContext(c);
  vm.runInContext(inviteScript,c);
  c.BSDBusinessAlertInvite=c.window.BSDBusinessAlertInvite;
- vm.runInContext(['stagedRowHtml','leadCardTypeValue','leadSide','leadIsWebsite'].map(fn).join('\n'),c);
+ vm.runInContext(['stagedRowHtml','leadTitleButton','leadCardTypeValue','leadSide','leadIsWebsite'].map(fn).join('\n'),c);
  return c;
 }
 for(const kind of ['business','buyer']) test(kind+' renders full actionable table rows',()=>{
@@ -28,7 +28,7 @@ for(const kind of ['business','buyer']) test(kind+' renders full actionable tabl
  assert.ok(row.includes(kind==='business'?r.owner_name:r.full_name));
  assert.ok(row.includes('notes-cell'));assert.ok(row.includes(r.notes));
  assert.ok(row.includes("deleteRecord('r1')"));assert.ok(row.includes("stagedSendAgreement('r1')"));
- assert.ok(row.includes('toggleFormsMenu(event)'));assert.ok(row.includes("openStagedCard('r1')"));
+ assert.ok(row.includes('BSDRecordActions.toggleMenu(event)'));assert.ok(row.includes("openStagedCard('r1')"));
  assert.ok(!row.includes('colspan='));assert.ok(!row.includes('tel:BSD-B-42'));
  assert.equal(row.includes('setLeadCallStatus('),kind!=='business');
  assert.equal(row.includes('הזמנה לרישום VIP'),kind==='buyer');

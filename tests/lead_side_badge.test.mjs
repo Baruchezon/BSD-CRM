@@ -95,7 +95,7 @@ test('wiring: badge on every lead row (manual, site, 2026), in the card header a
     const ret = name.indexOf('return', at);
     assert.ok(name.slice(ret, name.indexOf('\n', ret)).includes('${side}'), branch);
   }
-  assert.match(name, /return `<div class="primary-name">\$\{esc\(personName\)\}<\/div>\$\{side\}\$\{badge \?/);
+  assert.match(name, /return `\$\{leadTitleButton\(personName, action\)\}\$\{side\}\$\{badge \?/);
   const card = hub.slice(hub.indexOf('function renderWebsiteLeadConversationForm('), hub.indexOf('function leadCardTypeValue('));
   assert.match(card, /<h3>כרטיס ליד — \$\{esc\(personName\)\} \$\{leadSideBadge\(r, \{ editable:false \}\)\}<\/h3>/);
   const ro = hub.slice(hub.indexOf('function openReadOnly('), hub.indexOf('function openAddChoice('));
