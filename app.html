@@ -466,8 +466,8 @@ function openPotentialBuyers(){
   const escText=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   document.getElementById('extTitle').textContent='קונים פוטנציאליים';
   document.getElementById('extSub').textContent=potentialBuyerRows.length+' קונים פוטנציאליים';
-  document.getElementById('extBody').innerHTML=potentialBuyerRows.map(l=>'<div style="border:2px solid #77869b;border-radius:9px;padding:10px;margin:10px 0;font-size:16px"><b>'+escText(l.full_name||'ללא שם')+'</b><div>'+escText([l.requested_field,l.requested_area].filter(Boolean).join(' · '))+'</div><a href="leads-hub.html?open='+encodeURIComponent(l.id)+'">פתח ליד</a> · <a href="smart-matches.html?targetType=buyer&targetId='+encodeURIComponent(l.id)+'">התאמות AI</a></div>').join('')||'אין קונים פוטנציאליים להצגה';
-  document.getElementById('extOverlay').style.display='flex';
+  document.getElementById('extBody').innerHTML=potentialBuyerRows.map(l=>'<div style="border:2px solid #77869b;border-radius:9px;padding:10px;margin:10px 0;font-size:16px"><b>'+escText(l.full_name||'ללא שם')+'</b><div>'+escText([l.requested_field,l.requested_area].filter(Boolean).join(' · '))+'</div><a href="leads-hub.html?open='+encodeURIComponent(l.id)+'">פתח ליד</a> · <a href="smart-matches.html?side=buyer&id='+encodeURIComponent(l.id)+'">התאמות AI</a></div>').join('')||'אין קונים פוטנציאליים להצגה';
+  document.getElementById('extOverlay').classList.add('open');
 }
 async function loadGeneral(){
   if (CURRENT_PROFILE && CURRENT_PROFILE.role === 'agent') {
