@@ -43,13 +43,22 @@ test('business list shows the current VIP publication status', async () => {
 test('business and buyer identity columns use fixed aligned slots', async () => {
   const businesses = await readFile(new URL('../../businesses.html', import.meta.url), 'utf8');
   const leads = await readFile(new URL('../../leads.html', import.meta.url), 'utf8');
-  for (const page of [businesses, leads]) {
-    assert.match(page, /class="record-identity"/);
-    assert.match(page, /class="record-title-line"/);
-    assert.match(page, /class="record-number-slot"/);
-    assert.match(page, /record-status-grid/);
-  }
+  // Business rows still use the fixed identity grid (menu column, title, number, status).
+  assert.match(businesses, /class="record-identity"/);
+  assert.match(businesses, /class="record-title-line"/);
+  assert.match(businesses, /class="record-number-slot"/);
+  assert.match(businesses, /record-status-grid/);
   assert.match(businesses, /businessIdentityCell/);
+  // Buyers list identity was replaced by compact strips (2ddc829, 2026-12-02).
+  // The strip rows are the aligned slots: name and client number on one flex row,
+  // then meta and actions. leadIdentityCell remains for the name/number contract.
+  assert.match(leads, /class="buyer-strip-heading"/);
+  assert.match(leads, /class="buyer-strip-name"/);
+  assert.match(leads, /class="buyer-strip-heading">[\s\S]{0,400}\$\{clientNumberBadge\(l\)\}/);
+  assert.match(leads, /class="buyer-strip-meta"/);
+  assert.match(leads, /class="buyer-strip-bottom"/);
+  assert.match(leads, /class="buyer-strip-actions"/);
+  assert.match(leads, /\.buyer-strip-heading,\.buyer-strip-meta,\.buyer-strip-bottom,\.buyer-strip-actions\{display:flex;align-items:center/);
   assert.match(leads, /leadIdentityCell/);
 });
 
