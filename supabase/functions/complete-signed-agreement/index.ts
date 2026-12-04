@@ -75,6 +75,7 @@ async function sendMail(opts: {
   filename: string;
   pdfBase64: string;
   replyTo?: string;
+  idempotencyKey?: string;
 }) {
   if (!RESEND_API_KEY) throw new Error("RESEND_API_KEY is not configured");
   const payload: Record<string, unknown> = {
@@ -91,6 +92,7 @@ async function sendMail(opts: {
     headers: {
       "Authorization": `Bearer ${RESEND_API_KEY}`,
       "Content-Type": "application/json",
+      ...(opts.idempotencyKey ? {"Idempotency-Key":opts.idempotencyKey} : {}),
     },
     body: JSON.stringify(payload),
   });
@@ -99,6 +101,91 @@ async function sendMail(opts: {
     throw new Error(String(responseBody?.message || responseBody?.error || `HTTP ${response.status}`));
   }
   return responseBody?.id || null;
+}
+
+async function completeBrokerOffer(req: Request, input: {
+  recordId: string;
+  token: string;
+  number: string;
+  signerEmail: string;
+  pdfBase64: string;
+  fileName: string;
+  details: Record<string, unknown>;
+  completed: boolean;
+  priorNumber: string | null;
+  emailAlreadySent: boolean;
+}) {
+  const { recordId, token, number, details } = input;
+  const first = safeText(details.first_name, 100);
+  const last = safeText(details.last_name, 100);
+  const office = safeText(details.entity, 120);
+  const city = safeText(details.city, 120);
+  const address = safeText(details.address, 140);
+  const email = input.signerEmail;
+  if (!first || !last || !office || !city || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return json(req, { error: "יש למלא שם פרטי, שם משפחה, אימייל, שם חברה או עוסק מורשה ועיר.", code: "broker_required_fields" }, 400);
+  }
+  if (input.completed && input.priorNumber !== number) {
+    return json(req, { error: "ההסכם הזה כבר נחתם ונשמר.", code: "agreement_conflict" }, 409);
+  }
+  const storagePath = `agreements/brokers/${token}/${recordId}.pdf`;
+  const bucket = supabase.storage.from(BUCKET);
+  let pdfBytes: Uint8Array | null = null;
+  if (!input.completed) {
+    if (!input.pdfBase64) return json(req, { error: "Missing PDF data", code: "missing_pdf" }, 400);
+    try { pdfBytes = base64ToBytes(input.pdfBase64); }
+    catch { return json(req, { error: "Invalid PDF data", code: "invalid_pdf" }, 400); }
+    if (pdfBytes.length < 100 || pdfBytes.length > 10 * 1024 * 1024) {
+      return json(req, { error: "PDF size is invalid", code: "invalid_pdf_size" }, 400);
+    }
+    const { error } = await bucket.upload(storagePath, pdfBytes, {
+      upsert: false, contentType: "application/pdf", cacheControl: "no-cache",
+    });
+    if (error) {
+      const { data: stored } = await bucket.download(storagePath);
+      if (!stored) return json(req, { error: "PDF storage failed", code: "upload_failed" }, 500);
+      pdfBytes = new Uint8Array(await stored.arrayBuffer());
+    }
+
+    const { data: saved, error: saveError } = await supabase.rpc("record_broker_signed_offer", {
+      p_broker_id: recordId, p_token: token, p_number: number, p_path: storagePath, p_size: pdfBytes.length,
+      p_first: first, p_last: last, p_email: email, p_office: office, p_city: city, p_address: address,
+    });
+    if (saveError) return json(req, { error: "שמירת ההסכם בכרטיס נכשלה.", code: "crm_update_failed" }, 500);
+    if (!saved) return json(req, { error: "כרטיס ההסכם השתנה. יש לפתוח את הקישור העדכני.", code: "offer_changed" }, 409);
+  }
+
+  let emailSent = input.completed && input.emailAlreadySent;
+  let warning: string | null = null;
+  if (!emailSent) {
+    try {
+      if (!pdfBytes) {
+        const { data: stored, error } = await bucket.download(storagePath);
+        if (error || !stored) throw new Error("לא ניתן לקרוא את ההסכם החתום השמור");
+        pdfBytes = new Uint8Array(await stored.arrayBuffer());
+      }
+      await sendMail({
+        subject: `הסכם מתווך חתום | ${first} ${last}`,
+        bodyText: [
+          `שם המתווך: ${first} ${last}`, `חברה או עוסק מורשה: ${office}`, `עיר: ${city}`,
+          `אימייל: ${email}`, `מספר הסכם: ${number}`,
+          "ההסכם החתום מצורף למייל ונשמר בכרטיס המתווך.", "", SIGNATURE_TEXT,
+        ].join("\n"),
+        filename: input.fileName,
+        pdfBase64: bytesToBase64(pdfBytes),
+        replyTo: email,
+        idempotencyKey: `broker-agreement/${token}`,
+      });
+      emailSent = true;
+    } catch (error) {
+      warning = (error instanceof Error ? error.message : String(error)).slice(0, 1000);
+    }
+    await supabase.from("brokers").update(emailSent
+      ? { agreement_email_sent_at: new Date().toISOString(), agreement_email_last_error: null }
+      : { agreement_email_last_error: warning })
+      .eq("id", recordId).eq("cooperation_completed_token", token);
+  }
+  return json(req, { ok: true, saved: true, email_sent: emailSent, warning, record_id: recordId, storage_path: storagePath });
 }
 
 Deno.serve(async (req: Request) => {
@@ -178,10 +265,10 @@ Deno.serve(async (req: Request) => {
     "id", phoneColumn, "agreement_status", "agreement_number",
     "agreement_pdf_path", "agreement_email_sent_at",
   ];
-  if (tableName === "brokers") selectColumns.push("cooperation_token");
+  if (tableName === "brokers") selectColumns.push("cooperation_token", "cooperation_completed_token");
   const { data: record, error: recordError } = await supabase
     .from(tableName).select(selectColumns.join(",")).eq("id", recordId).maybeSingle()
-    .overrideTypes<{ id: string; agreement_status: string; agreement_number: string | null; agreement_pdf_path: string | null; agreement_email_sent_at: string | null; cooperation_token?: string } & Record<string, unknown>>();
+    .overrideTypes<{ id: string; agreement_status: string; agreement_number: string | null; agreement_pdf_path: string | null; agreement_email_sent_at: string | null; cooperation_token?: string; cooperation_completed_token?: string } & Record<string, unknown>>();
 
   if (recordError || !record) {
     return json(req, { error: "Agreement record was not found", code: "record_lookup_failed" }, 404);
@@ -202,6 +289,11 @@ Deno.serve(async (req: Request) => {
     if (offerError || !offer || (offer as { id: string }).id !== recordId) {
       return json(req, { error: "תוקף הקישור פג או שהקישור הוחלף", code: "offer_unavailable" }, 409);
     }
+    return completeBrokerOffer(req, {
+      recordId, token: offerToken, number: agreementNumber, signerEmail, pdfBase64, fileName: filename, details,
+      completed: record.cooperation_completed_token === offerToken, priorNumber: record.agreement_number,
+      emailAlreadySent: Boolean(record.agreement_email_sent_at),
+    });
   }
   if (!["נשלח הסכם לחתימה", "יש הסכם חתום"].includes(record.agreement_status || "")) {
     return json(req, { error: "Agreement is not awaiting signature", code: "invalid_status" }, 409);
@@ -213,7 +305,7 @@ Deno.serve(async (req: Request) => {
 
   let pdfBytes: Uint8Array;
   let pdfForEmail: string;
-  let storagePath = record.agreement_pdf_path || (offerToken ? `agreements/brokers/${offerToken}/${recordId}.pdf` : `agreements/${tableName}/${recordId}.pdf`);
+  let storagePath = record.agreement_pdf_path || `agreements/${tableName}/${recordId}.pdf`;
 
   if (pdfBase64) {
     try {
@@ -268,8 +360,7 @@ Deno.serve(async (req: Request) => {
     if (update[key] === undefined) delete update[key];
   }
 
-  let updateQuery = supabase.from(tableName).update(update).eq("id", recordId);
-  if (offerToken && tableName === "brokers") updateQuery = updateQuery.eq("cooperation_token", offerToken);
+  const updateQuery = supabase.from(tableName).update(update).eq("id", recordId);
   const { data: savedRecord, error: updateError } = await updateQuery.select("id").maybeSingle();
   if (!updateError && !savedRecord) {
     return json(req, { error: "כרטיס ההסכם השתנה. יש לפתוח את הקישור העדכני.", code: "offer_changed" }, 409);
