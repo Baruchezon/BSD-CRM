@@ -38,6 +38,11 @@
 <script src="js/bsdBlackBox.js?v=20261010"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
 <style>
+  #brokerAgreementForm p{margin:8px 0;}
+  #brokerAgreementError{color:#a12332;margin-top:8px;}
+  #brokerAgreementForm .form-grid{align-items:start;}
+  #brokerAgreementTerms{min-height:96px;}
+
   .wrap{padding:24px 28px 60px;max-width:1300px;margin:0 auto;}
   .nav{display:flex;gap:6px;flex-wrap:wrap;}
   .nav a{color:#cfd6e6;text-decoration:none;padding:8px 14px;border-radius:8px;font-size:.85rem;}
@@ -151,6 +156,7 @@
       <h2>🧑‍💼 מתווכים / סוכנים</h2>
       <div class="add-btns">
         <button type="button" class="btn btn-ghost" id="viewArchiveBtn" onclick="setViewMode('archive')">📁 ארכיון</button>
+        <button type="button" class="btn btn-ghost" id="newBrokerAgreementBtn" onclick="sendAgreementForBroker(null)" hidden>הסכם מתווך חדש</button>
         <button type="button" class="btn btn-broker" id="newBrokerBtn" onclick="openBrokerForm(null)">+ מתווך חדש</button>
         <a href="broker-reports.html" id="brokerReportsLink" class="btn btn-ghost" style="display:none;text-decoration:none;">📊 דוח פעילות</a>
       </div>
@@ -374,18 +380,36 @@ function brokerAgreementBanner(b){
   return html;
 }
 
+function canPrepareBrokerAgreement(){
+  return isBrokerViewer() && (['admin', 'manager'].includes(CURRENT_PROFILE.role) || CURRENT_PROFILE.can_send_agreement === true);
+}
+
 function sendAgreementForBroker(id){
-  const broker = ALL_BROKERS.find(b => b.id === id);
-  if (!broker || !canEditBroker(broker) || broker.status !== 'פעיל' || broker.agreement_status === 'יש הסכם חתום') return;
+  const broker = id ? ALL_BROKERS.find(b => b.id === id) : null;
+  if (!canPrepareBrokerAgreement() || (id && (!broker || !canEditBroker(broker)
+    || broker.status !== 'פעיל' || broker.agreement_status === 'יש הסכם חתום'))) return;
   const modal = document.getElementById('modalBox');
   modal.innerHTML = `
-    <h3>הסכם שיתוף פעולה עם ${esc(broker.full_name || broker.first_name)}</h3>
+    <h3>הכנת הסכם שיתוף פעולה</h3>
     <form id="brokerAgreementForm">
-      <div class="field"><label for="brokerPct">אחוז למתווך מתוך עמלת BSD שנגבתה מהצד שהביא</label>
-        <input type="number" id="brokerPct" min="0" max="100" step="0.01" value="${esc(broker.cooperation_pct ?? 50)}" required>
+      <div class="form-grid">
+        <div class="field"><label for="brokerAgreementName">שם מלא</label>
+          <input id="brokerAgreementName" name="name" value="${esc(broker?.full_name || [broker?.first_name, broker?.last_name].filter(Boolean).join(' '))}" maxlength="100" required></div>
+        <div class="field"><label for="brokerAgreementPhone">טלפון לוואטסאפ</label>
+          <input type="tel" dir="ltr" id="brokerAgreementPhone" name="phone" value="${esc(broker?.phone || '')}" maxlength="32" required></div>
+        <div class="field"><label for="brokerAgreementEmail">דוא״ל</label>
+          <input type="email" dir="ltr" id="brokerAgreementEmail" name="email" value="${esc(broker?.email || '')}" maxlength="100"></div>
+        <div class="field"><label for="brokerAgreementOffice">שם המשרד או החברה</label>
+          <input id="brokerAgreementOffice" name="office" value="${esc(broker?.office_name || '')}" maxlength="100"></div>
+        <div class="field full"><label for="brokerPct">אחוז למתווך מתוך העמלה שנגבתה מהצד שהביא</label>
+          <input type="number" id="brokerPct" min="0" max="100" step="0.01" value="${esc(broker?.cooperation_pct ?? 70)}" required></div>
+        <div class="field full"><label for="brokerAgreementTerms">תנאים מיוחדים שיופיעו בהסכם</label>
+          <textarea id="brokerAgreementTerms" name="terms" maxlength="700" placeholder="למשל מדרגות עמלה, חלוקה אחרת או מועדי תשלום מוסכמים">${esc(broker?.cooperation_offer_details?.token === broker?.cooperation_token ? broker?.cooperation_offer_details?.terms || '' : '')}</textarea>
+        </div>
       </div>
-      <p class="agr-note">האחוז חל על כל תקבול בפועל, ורק על העמלה מהקונה או מהמוכר שהמתווך הביא. חלק המתווך משולם תוך שלושה ימים מכל תקבול.</p>
-      ${broker.agreement_status === 'נשלח הסכם לחתימה' ? '<p class="agr-note">הפקת קישור חדש תחליף את הקישור הקודם לנוסח זה.</p>' : ''}
+      <p class="agr-note">כל תשלום למתווך מחושב רק מתוך העמלה שהתקבלה בפועל מהצד שהביא. התנאים המיוחדים קובעים את האחוזים והמועדים אם סוכם אחרת.</p>
+      <p class="agr-note">${broker ? 'פרטי הקשר שתעדכן כאן יישמרו בכרטיס המתווך.' : 'הפקת ההסכם תיצור גם כרטיס מתווך חדש.'}</p>
+      ${broker?.agreement_status === 'נשלח הסכם לחתימה' ? '<p class="agr-note">הפקת קישור חדש תחליף את הקישור הקודם.</p>' : ''}
       <div id="brokerAgreementError" role="alert"></div>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" onclick="closeModal()">ביטול</button>
@@ -397,9 +421,20 @@ function sendAgreementForBroker(id){
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const errorBox = document.getElementById('brokerAgreementError');
-    const rawPhone = (broker.phone || '').replace(/\D/g, '');
-    const phone = rawPhone.startsWith('0') ? '972' + rawPhone.slice(1) : rawPhone;
-    if (!/^[1-9]\d{7,14}$/.test(phone)){ errorBox.textContent = 'יש לעדכן מספר טלפון תקין בכרטיס המתווך'; return; }
+    errorBox.textContent = '';
+    const fields = new FormData(form);
+    const name = String(fields.get('name')).trim();
+    const storedPhone = String(fields.get('phone')).trim();
+    const digits = storedPhone.replace(/\D/g, '');
+    const phone = digits.startsWith('0') ? '972' + digits.slice(1) : digits;
+    if (!name){ errorBox.textContent = 'יש למלא את שם המתווך'; return; }
+    if (!/^\+?[0-9(). -]+$/.test(storedPhone) || !/^[1-9]\d{7,14}$/.test(phone)){
+      errorBox.textContent = 'יש להזין מספר טלפון תקין לוואטסאפ'; return;
+    }
+    const terms = String(fields.get('terms')).trim();
+    if (terms.split('\n').length > 15){
+      errorBox.textContent = 'אפשר להזין עד 15 שורות בתנאים המיוחדים'; return;
+    }
     const tab = window.open('about:blank', '_blank');
     if (!tab){ errorBox.textContent = 'הדפדפן חסם את חלון הוואטסאפ. אפשר לפתוח חלונות קופצים ולנסות שוב.'; return; }
     tab.opener = null;
@@ -407,10 +442,13 @@ function sendAgreementForBroker(id){
     btn.disabled = true;
     try {
       const pct = document.getElementById('brokerPct').valueAsNumber;
-      const { data: code, error } = await window.supabaseClient.rpc('prepare_broker_cooperation', {p_broker_id:id, p_pct:pct});
+      const { data: code, error } = await window.supabaseClient.rpc('prepare_broker_cooperation_offer', {
+        p_broker_id: id, p_pct: pct, p_name: name, p_phone: storedPhone,
+        p_email: String(fields.get('email')).trim(), p_office: String(fields.get('office')).trim(), p_terms: terms
+      });
       if (error) throw error;
       const shortLink = 'https://zcdlegcvfirwzitfxjcs.supabase.co/functions/v1/go/' + encodeURIComponent(code);
-      const message = `שלום ${broker.first_name}, שמח על שיתוף הפעולה. הנה ההסכם של BSD לעיון ולחתימה: ${shortLink}`;
+      const message = `שלום ${name.split(/\s+/)[0]}, שמח על שיתוף הפעולה. הנה הסכם המתווך לעיון ולחתימה: ${shortLink}`;
       tab.location.href = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(message);
       closeModal();
       await loadBrokers();
@@ -421,7 +459,7 @@ function sendAgreementForBroker(id){
       btn.disabled = false;
     }
   });
-  document.getElementById('brokerPct').focus();
+  document.getElementById(broker ? 'brokerPct' : 'brokerAgreementName').focus();
 }
 
 async function logBrokerAudit(brokerId, actionType, oldValue, newValue, details){
@@ -555,7 +593,7 @@ function renderTable(){
           <summary class="btn btn-ghost" aria-label="פעולות עבור ${esc(name)}">⋮</summary>
           <div class="broker-menu">
             <button type="button" class="btn" onclick="this.closest('details').open=false;openBrokerForm('${b.id}')">${canEdit ? 'עריכת כרטיס' : 'פתיחת כרטיס'}</button>
-            ${canEdit && active && agrStatus !== 'יש הסכם חתום' ? `<button type="button" class="btn" onclick="this.closest('details').open=false;sendAgreementForBroker('${b.id}')">שליחת הסכם בוואטסאפ</button>` : ''}
+            ${canPrepareBrokerAgreement() && canEdit && active && agrStatus !== 'יש הסכם חתום' ? `<button type="button" class="btn" onclick="this.closest('details').open=false;sendAgreementForBroker('${b.id}')">שליחת הסכם בוואטסאפ</button>` : ''}
             ${canDeleteBroker() && !b.is_archived ? `<button type="button" class="btn" onclick="this.closest('details').open=false;archiveBroker('${b.id}')">העברה לארכיון</button>` : ''}
           </div>
         </details>
@@ -605,7 +643,9 @@ function openBrokerForm(id, section){
         </div>
         ${textareaRow('notes','הערות חופשיות', b?.notes, 90)}
         <div class="section-h">הסכם ועמלות</div>
-        <div class="field full"><div class="agr-note">חלק המתווך מתוך עמלת BSD שנגבתה מהצד שהביא: ${b?.cooperation_pct == null && b?.agreement_status === 'יש הסכם חתום' ? 'לפי ההסכם השמור' : esc(b?.cooperation_pct ?? 50) + '%'}.</div></div>
+        <div class="field full"><div class="agr-note">${b?.cooperation_pct != null
+          ? `חלק המתווך מתוך עמלת הצד שהביא: ${esc(b.cooperation_pct)}%.`
+          : b?.agreement_status === 'יש הסכם חתום' ? 'חלק המתווך מופיע בהסכם השמור.' : 'אחוז העמלה נקבע בהכנת ההסכם.'}</div></div>
         ${textareaRow('commission_terms','תיעוד סיכום העמלות', b?.commission_terms, 80)}
         <div class="field"><label>סטטוס הסכם</label>
           <select id="agreement_status" ${editable?'':'disabled'}>
@@ -615,7 +655,7 @@ function openBrokerForm(id, section){
           </select>
         </div>
         ${b ? `<div class="field full">${brokerAgreementBanner(b)}
-          ${editable && !b.is_archived && b.status === 'פעיל' && b.agreement_status !== 'יש הסכם חתום' ? `<button type="button" class="btn btn-ghost" style="margin-top:8px;" onclick="sendAgreementForBroker('${b.id}')">שליחת הסכם בוואטסאפ</button>` : ''}
+          ${canPrepareBrokerAgreement() && editable && !b.is_archived && b.status === 'פעיל' && b.agreement_status !== 'יש הסכם חתום' ? `<button type="button" class="btn btn-ghost" style="margin-top:8px;" onclick="sendAgreementForBroker('${b.id}')">שליחת הסכם בוואטסאפ</button>` : ''}
         </div>` : `<div class="field full" style="color:#888;font-size:.8rem;">ניתן להפיק ולשלוח הסכם התקשרות רק לאחר שמירת המתווך בפעם הראשונה</div>`}
         <div class="field"><label>סטטוס מתווך</label>
           <select id="broker_status" ${['admin','manager'].includes(CURRENT_PROFILE?.role) ? '' : 'disabled'}>
@@ -797,6 +837,7 @@ document.getElementById('overlay').addEventListener('click', (e) => { if (e.targ
     return;
   }
   document.getElementById('brokersModuleBox').style.display = 'block';
+  document.getElementById('newBrokerAgreementBtn').hidden = !canPrepareBrokerAgreement();
   if (!canEditBroker(null)) document.getElementById('newBrokerBtn').style.display = 'none';
   if (['admin','manager'].includes(CURRENT_PROFILE?.role)) document.getElementById('brokerReportsLink').style.display = 'inline-block';
 
@@ -843,7 +884,7 @@ async function maybeOpenBrokerFromUrl(){
     }
   }
   if (!broker) return;
-  if (new URLSearchParams(location.search).get('agreement') === '1' && broker.agreement_status !== 'יש הסכם חתום' && broker.status === 'פעיל' && canEditBroker(broker) && !broker.is_archived) sendAgreementForBroker(broker.id);
+  if (new URLSearchParams(location.search).get('agreement') === '1' && broker.agreement_status !== 'יש הסכם חתום' && broker.status === 'פעיל' && canPrepareBrokerAgreement() && canEditBroker(broker) && !broker.is_archived) sendAgreementForBroker(broker.id);
   else openBrokerForm(broker.id);
 }
 </script>
