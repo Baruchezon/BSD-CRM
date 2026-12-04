@@ -103,6 +103,14 @@ async function sendMail(opts: {
   return responseBody?.id || null;
 }
 
+function validBrokerRegistration(value: unknown): boolean {
+  return typeof value === "string" && /^\d{9}$/.test(value.replace(/[\s.-]/g, ""));
+}
+
+function invalidBrokerRegistration(req: Request) {
+  return json(req, { error: "יש להזין מספר ח״פ, עוסק מורשה או תעודת זהות בן 9 ספרות.", code: "broker_registration_required" }, 400);
+}
+
 async function completeBrokerOffer(req: Request, input: {
   recordId: string;
   token: string;
@@ -125,6 +133,7 @@ async function completeBrokerOffer(req: Request, input: {
   if (!first || !last || !office || !city || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return json(req, { error: "יש למלא שם פרטי, שם משפחה, אימייל, שם חברה או עוסק מורשה ועיר.", code: "broker_required_fields" }, 400);
   }
+  if (!input.completed && !validBrokerRegistration(details.id_number)) return invalidBrokerRegistration(req);
   if (input.completed && input.priorNumber !== number) {
     return json(req, { error: "ההסכם הזה כבר נחתם ונשמר.", code: "agreement_conflict" }, 409);
   }
@@ -294,6 +303,9 @@ Deno.serve(async (req: Request) => {
       completed: record.cooperation_completed_token === offerToken, priorNumber: record.agreement_number,
       emailAlreadySent: Boolean(record.agreement_email_sent_at),
     });
+  }
+  if (tableName === "brokers" && record.agreement_status !== "יש הסכם חתום" && !validBrokerRegistration(details.id_number)) {
+    return invalidBrokerRegistration(req);
   }
   if (!["נשלח הסכם לחתימה", "יש הסכם חתום"].includes(record.agreement_status || "")) {
     return json(req, { error: "Agreement is not awaiting signature", code: "invalid_status" }, 409);
