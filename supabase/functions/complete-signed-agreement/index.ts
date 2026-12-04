@@ -213,7 +213,7 @@ Deno.serve(async (req: Request) => {
 
   let pdfBytes: Uint8Array;
   let pdfForEmail: string;
-  let storagePath = record.agreement_pdf_path || (offerToken ? `agreements/brokers/${recordId}/${offerToken}.pdf` : `agreements/${tableName}/${recordId}.pdf`);
+  let storagePath = record.agreement_pdf_path || (offerToken ? `agreements/brokers/${offerToken}/${recordId}.pdf` : `agreements/${tableName}/${recordId}.pdf`);
 
   if (pdfBase64) {
     try {
