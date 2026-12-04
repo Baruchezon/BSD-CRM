@@ -180,19 +180,11 @@
       return data || null;
     } catch (_) { return null; }
   }
-  async function loadBrokerDefaults() {
-    let referral = 20, full = 50;
-    try {
-      const { data } = await window.supabaseClient.from('settings').select('extra').eq('id', 1).single();
-      if (data && data.extra) {
-        if (data.extra.broker_referral_pct_default != null) referral = data.extra.broker_referral_pct_default;
-        if (data.extra.broker_full_handling_pct_default != null) full = data.extra.broker_full_handling_pct_default;
-      }
-    } catch (_) {}
-    return { referral, full };
-  }
-
   async function sendAgreement(r, rec) {
+    if (r.kind === 'broker'){
+      location.href = 'brokers.html?open=' + encodeURIComponent(rec.id) + '&agreement=1';
+      return;
+    }
     const table = DETAIL[r.kind][0];
     // נפתח חלון מיד בלחיצה (לפני כל המתנה לשרת), כדי שחוסם החלונות הקופצים
     // בטלפון ובדפדפן לא יחסום אותו. הכתובת נקבעת אחרי עדכון הסטטוס.
@@ -215,14 +207,6 @@
         params = new URLSearchParams({
           type: 'seller', recordId: rec.id, recordTable: 'businesses',
           name: rec.owner_name || '', phone: rec.owner_phone || '', biz: rec.internal_name || '',
-        });
-      } else {
-        const def = await loadBrokerDefaults();
-        const ctype = rec.commission_type || (rec.full_handling_pct != null && rec.referral_pct == null ? 'טיפול מלא' : 'הפניה');
-        const pct = ctype === 'טיפול מלא' ? (rec.full_handling_pct ?? def.full) : (rec.referral_pct ?? def.referral);
-        params = new URLSearchParams({
-          type: 'broker', recordId: rec.id, brokerId: rec.id, name: personName(rec), phone: rec.phone || '',
-          commissionType: ctype, pct: String(pct),
         });
       }
       if (window.BSD_CONFIG && window.BSD_CONFIG.WHATSAPP_API_UI === true && rec.whatsapp_channel === 'api') {

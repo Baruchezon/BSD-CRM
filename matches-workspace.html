@@ -1176,6 +1176,7 @@ function wsRenderAddSelect(){
     window.initSearchSelect('addBuyerSelect', ALL_BROKERS.filter(b=>!b.is_archived && b.status!=='חסום'), {
       getId: b => b.id,
       getLabel: b => (b.full_name||'מתווך ללא שם') + ' (מתווך)',
+      getSearchText: b => [b.phone, b.email].filter(Boolean).join(' '),
       onChange: (id)=>{ window.WS_SELECTED_BROKER = ALL_BROKERS.find(b=>b.id===id) || null; }
     });
   } else {
@@ -1264,6 +1265,7 @@ function nmRenderCounterpartySelect(){
     window.initSearchSelect('nmBuyerSelect', ALL_BROKERS.filter(b=>!b.is_archived && b.status!=='חסום'), {
       getId: b => b.id,
       getLabel: b => (b.full_name||'מתווך ללא שם') + ' (מתווך)',
+      getSearchText: b => [b.phone, b.email].filter(Boolean).join(' '),
       onChange: (id)=>{ window.NM_SELECTED_BROKER = ALL_BROKERS.find(b=>b.id===id) || null; updateNewMatchUI(); }
     });
   } else {
@@ -1315,6 +1317,23 @@ function openNewMatchModal(opts){
     getSearchText: b => bizSearchFields(b).join(' '),
     onChange: (id)=>{ window.NM_SELECTED_BIZ = ALL_BUSINESSES[id] || null; updateNewMatchUI(); }
   });
+  if (opts.brokerId){
+    nmSwitchType('broker');
+    const broker = ALL_BROKERS.find(b => b.id === opts.brokerId && !b.is_archived && b.status !== 'חסום');
+    if (broker){
+      window.NM_SELECTED_BROKER = broker;
+      document.getElementById('nmBuyerSelect').value = broker.id;
+      document.getElementById('nmBuyerSelect_input').value = (broker.full_name || 'מתווך') + ' (מתווך)';
+    }
+    const business = bizList.find(b => b.id === opts.businessId);
+    if (business){
+      window.NM_SELECTED_BIZ = business;
+      document.getElementById('nmBizSelect').value = business.id;
+      document.getElementById('nmBizSelect_input').value = business.internal_name || business.business_number || 'עסק';
+    }
+    document.getElementById('nmBizSelect_input').focus();
+    updateNewMatchUI();
+  }
   // 18.10.2026: "חבר לעסק" מתצוגת הקונים - הקונה כבר נבחר, נשאר לבחור עסק.
   if (opts.buyerId){
     const lead = ALL_LEADS.find(l=>String(l.id)===String(opts.buyerId));
@@ -1533,6 +1552,13 @@ document.getElementById('sortModeSelect').addEventListener('change', e=>{ sortMo
   if (!profile) return;
   CURRENT_PROFILE = profile;
   document.getElementById('whoAmI').textContent = `מחובר: ${profile.full_name || profile.email} (${profile.role})`;
+  const matchParams = new URLSearchParams(location.search);
+  const requestedBroker = matchParams.get('broker');
+  if (requestedBroker){
+    await loadEverything();
+    openNewMatchModal({brokerId:requestedBroker, businessId:matchParams.get('business')});
+    return;
+  }
   const restored = restoreMatchesPageCache();
   if (!restored) await loadEverything();
   else {

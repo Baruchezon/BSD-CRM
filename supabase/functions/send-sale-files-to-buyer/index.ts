@@ -163,6 +163,7 @@ Deno.serve(async (req: Request) => {
         .from('brokers')
         .select('id, full_name, first_name, last_name, email, phone, agreement_status, status')
         .eq('id', recipientId)
+        .eq('is_archived', false)
         .maybeSingle();
       if (brokerErr) { log('broker_lookup_error', { message: brokerErr.message }); return jsonResponse(500, { error: 'שגיאה בשליפת פרטי המתווך: ' + brokerErr.message }); }
       if (!broker) { log('broker_not_found'); return jsonResponse(404, { error: 'מתווך לא נמצא' }); }
@@ -424,7 +425,7 @@ Deno.serve(async (req: Request) => {
           log('match_updated', { match_id: existingMatch.id });
         } else {
           const insertPayload: Record<string, unknown> = recipientType === 'broker'
-            ? { business_id, broker_id: recipientId, counterparty_type: 'broker', status: 'חומרים מלאים נשלחו',
+            ? { business_id, broker_id: recipientId, counterparty_type: 'broker', status: 'תקציר נשלח',
                 match_source: 'אוטומטי - נשלחו קבצים במייל', last_action: actionText, last_action_at: nowIso, created_by: actorId }
             : { business_id, buyer_id: recipientId, status: 'חומרים מלאים נשלחו',
                 match_source: 'אוטומטי - נשלחו קבצים במייל', last_action: actionText, last_action_at: nowIso, created_by: actorId };

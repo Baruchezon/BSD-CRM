@@ -15,7 +15,7 @@ test('owner is always signed; a buyer is signed only with the exact agreement st
 });
 
 test('confidential level 2 without a signed agreement fails closed in Hebrew, and does not drop the file', () => {
-  for (const type of ['buyer', 'broker']){
+  for (const type of ['buyer']){
     const blocked = evaluateSaleFileAccess({
       recipientType: type, agreementStatus: 'אין הסכם', file_ids: ['a', 's'], files: [anon, secret],
     });
@@ -66,4 +66,18 @@ test('missing email messages name the right card', () => {
   assert.match(missingSaleFileEmailMessage('broker'), /מתווך/);
   assert.match(missingSaleFileEmailMessage('owner'), /בעל העסק/);
   assert.doesNotMatch(missingSaleFileEmailMessage('buyer'), /WhatsApp|Resend/);
+});
+
+test('brokers can receive only documents tagged anonymous summary, with or without a signature', () => {
+  const anonymousSummary = { ...anon, document_type: 'anonymous_summary' };
+  for (const agreementStatus of ['אין הסכם', 'יש הסכם חתום']) {
+    assert.equal(evaluateSaleFileAccess({
+      recipientType: 'broker', agreementStatus, file_ids: ['a'], files: [anonymousSummary],
+    }).ok, true);
+    for (const file of [anon, secret]) {
+      const result = evaluateSaleFileAccess({recipientType: 'broker', agreementStatus, file_ids: [file.id], files: [file]});
+      assert.equal(result.status, 403);
+      assert.match(result.error, /רק תקציר אנונימי/);
+    }
+  }
 });

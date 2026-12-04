@@ -39,7 +39,7 @@ test('button: same toolbar button, renamed, opens the new modal; no new buttons'
   assert.match(help, /שליחת תקצירים אנונימיים/);
 });
 
-test('privacy scan never blocks (Baruch 06.10): warning note in the list + confirmation step, row stays selectable', () => {
+test('buyer privacy findings warn while external broker findings block preparation', () => {
   const hits = api.scanAnonText('משחקייה בכפר קאסם עם רווח נקי של 280 אלף, ברחוב הרצל 12. לפרטים 052-1234567, yossi@example.com, www.starland.co.il. סטאר לנד', biz);
   assert.deepEqual(arr(api.warnCategories(hits)), ['טלפון', 'מייל', 'קישור', 'שם', 'כתובת', 'עיר', 'רווח']);
   assert.equal(api.warnNote(api.scanAnonText('העסק בכפר קאסם, רווחי מאוד', biz)), '⚠️ יש בטקסט: עיר / רווח');
@@ -54,8 +54,8 @@ test('privacy scan never blocks (Baruch 06.10): warning note in the list + confi
   // prepare: no text = blocked; content = warning carried to the confirmation step
   const prep = src.slice(src.indexOf('async function prepare'), src.indexOf('async function shareFiles'));
   assert.match(prep, /if \(!hasAnonText\(biz\)\) throw/);
-  assert.match(prep, /const warn = warnNote\(scanAnonText\(bizAnonText\(biz\), biz\)\);/);
-  assert.doesNotMatch(prep, /if \(hits\.length\) throw/);
+  assert.match(prep, /const hits = scanAnonText\(bizAnonText\(biz\), biz\);/);
+  assert.match(prep, /if \(recipient\.isBroker && hits\.length\) throw/);
   const actions = src.slice(src.indexOf('function renderActions'), src.indexOf('function onChange'));
   assert.match(actions, /const warned = S\.prepared\.filter\(p => p\.warn\);/);
   assert.match(actions, /\$\{warnBox\}/);
@@ -132,7 +132,7 @@ test('source: latest saved PDF only when it is fresh and anonymous level 1, othe
 test('content sent = anonymous text only (never description / notes / internal summary / profit fields)', () => {
   const prep = src.slice(src.indexOf('async function buildPdfFromText'), src.indexOf('async function shareFiles'));
   assert.match(prep, /bodyEl\.textContent = normText\(biz\.anon_summary\)\.trim\(\)/);
-  assert.match(prep, /if \(!hasAnonText\(biz\)\) throw[^\n]*\n\s+const warn = warnNote\(scanAnonText\(bizAnonText\(biz\), biz\)\);/, 'fresh row is re-checked (text exists) and re-scanned (warning) before every send');
+  assert.match(prep, /if \(!hasAnonText\(biz\)\) throw[^\n]*\n\s+const hits = scanAnonText\(bizAnonText\(biz\), biz\);/, 'fresh row is re-checked (text exists) and re-scanned (warning) before every send');
   for (const field of ['short_description', 'notes', 'internal_business_summary', 'sale_reason', 'asking_price']) {
     assert.ok(!new RegExp('biz\\.' + field).test(prep), field + ' must never be used in the sent file');
   }
@@ -252,13 +252,14 @@ test('after send: a concurrent insert (unique buyer+business) falls back to upda
 });
 
 test('buyer without agreement is blocked (same rule as before)', () => {
-  assert.match(src, /if \(!b\.agreement_status \|\| b\.agreement_status === 'אין הסכם'\) return/);
+  assert.match(src, /if \(!b.isBroker && \(!b\.agreement_status \|\| b\.agreement_status === 'אין הסכם'\)\) return/);
 });
 
 test('signed buyer is warned on the buyer list and in the confirmation, and the link only opens the sale-file send', () => {
   const warn = 'הקונה חתום — יישלח רק תקציר אנונימי. לשליחת חומר מלא השתמש בתיק המכירה';
   assert.equal(api.SIGNED_BUYER_WARNING, warn);
   assert.equal(api.buyerIsSigned({ agreement_status: 'יש הסכם חתום' }), true);
+  assert.equal(api.buyerIsSigned({ isBroker: true, agreement_status: 'יש הסכם חתום' }), false);
   assert.equal(api.buyerIsSigned({ agreement_status: 'נשלח הסכם לחתימה' }), false);
   assert.equal(api.buyerIsSigned({ agreement_status: 'אין הסכם' }), false);
   assert.equal(api.buyerIsSigned({}), false);

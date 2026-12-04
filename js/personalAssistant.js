@@ -97,7 +97,7 @@
     return f;
   }
   function detectScope(n) {
-    const broker = /מתווך|מתווכ/.test(n);
+    const broker = /מתווך|מתווכ|סוכן/.test(n);
     const business = /עסק|חברה/.test(n);
     const seller = /מוכר/.test(n);
     const buyer = /קונה|משקיע/.test(n);
@@ -688,9 +688,40 @@
     return { prose, cards, plan, readOnly: true };
   }
 
+  async function brokerMatchCommand(text, db){
+    const request = String(text || '').trim().match(/^(?:צור|תיצור|תעשה|רשום)\s+(?:לי\s+)?התאמה\s+(?:עם|בין|ל)\s*(?:סוכן(?:\s*[\/／]\s*מתווך|\s+מתווך)?|מתווך)\s+(.+?)\s+(?:ולעסק בשם|לעסק בשם|לבין העסק|ולעסק|לעסק)\s+(.+)$/);
+    if (!request) return null;
+    const name = value => norm(value.replace(/^["'״׳]+|["'״׳.?!]+$/g, ''));
+    const brokerName = name(request[1]);
+    const businessName = name(request[2]);
+    if (!brokerName || !businessName) return null;
+    const [brokers, businesses] = await Promise.all([
+      safeSelect(db, 'brokers', 'id,full_name,first_name,last_name', q => q.eq('is_archived', false).eq('status', 'פעיל').or(orIlike(['full_name'], brokerName)).limit(25)),
+      safeSelect(db, 'businesses', 'id,internal_name,business_number', q => q.eq('is_archived', false).or(orIlike(['internal_name','business_number'], businessName)).limit(25))
+    ]);
+    const brokerHits = brokers.rows.filter(row => norm(personName(row)) === brokerName);
+    const businessHits = businesses.rows.filter(row => [row.internal_name, row.business_number].some(value => norm(value) === businessName));
+    if (brokerHits.length !== 1 || businessHits.length !== 1) return {
+      prose: 'יש לציין שם מלא וייחודי של מתווך פעיל ואת שם העסק המדויק או את מספר העסק.', cards: [], readOnly:true
+    };
+    const [broker] = brokerHits;
+    const [business] = businessHits;
+    return {
+      prose: 'מצאתי את המתווך והעסק. אפשר לפתוח את טופס ההתאמה עם שניהם כבר מסומנים.',
+      readOnly:true,
+      cards:[{kind:'screen', kindLabel:'מתווך / סוכן', title:personName(broker) + ' · ' + businessTitle(business),
+        href:'matches-workspace.html?broker=' + encodeURIComponent(broker.id) + '&business=' + encodeURIComponent(business.id),
+        openLabel:'פתח התאמה לאישור'}]
+    };
+  }
+
   async function answerQuestion(text, deps) {
     const plan = planQuestion(text, deps && deps.context);
     const db = deps && deps.db;
+    if (db && typeof db.from === 'function'){
+      const command = await brokerMatchCommand(text, db);
+      if (command) return command;
+    }
     if (plan.kind === 'clarify') return { prose: CLARIFY, cards: [], plan, readOnly: true };
     if (!db || typeof db.from !== 'function') return { prose: 'אין חיבור למערכת. התחבר מחדש ונסה שוב.', cards: [], plan, readOnly: true };
     try {
