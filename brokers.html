@@ -77,8 +77,11 @@
   .broker-meta a{color:#1d4e89;}
   .broker-actions{padding:0 4px 2px;}
   .broker-actions .btn{padding:6px 10px;min-height:36px;text-decoration:none;}
-  .broker-strip details{position:relative;margin-inline-start:auto;}
-  .broker-menu{position:absolute;z-index:10;inset-inline-end:0;top:100%;min-width:190px;background:#152645;border-radius:8px;box-shadow:0 6px 18px #10223d55;}
+  .broker-strip{cursor:pointer;}
+  .broker-strip details{position:relative;flex:0 0 auto;}
+  .broker-strip summary{list-style:none;padding:4px 10px;font-size:1.15rem;}
+  .broker-strip summary::-webkit-details-marker{display:none;}
+  .broker-menu{position:absolute;z-index:10;inset-inline-start:0;top:100%;min-width:190px;background:#152645;border-radius:8px;box-shadow:0 6px 18px #10223d55;}
   .broker-menu button{width:100%;text-align:right;color:white;background:none;border:0;}
   .broker-menu button:hover,.broker-menu button:focus-visible{background:#334767;}
   .activity-box{border:1px solid #e5e1d5;border-radius:8px;max-height:240px;overflow:auto;}
@@ -364,6 +367,8 @@ function brokerAgreementBanner(b){
   let html = manualAgreementUploadWidget('brokers', b.id, canEditBroker(b));
   html += `<div class="agr-note">${icon} סטטוס הסכם נוכחי: ${esc(s)}${numPart}${pctPart}</div>`;
   const uploadedByPart = b.agreement_pdf_uploaded_by ? ` &nbsp;·&nbsp; הועלה ע"י ${esc(userName(b.agreement_pdf_uploaded_by))}` : '';
+  if (b.agreement_status === 'יש הסכם חתום' && hasPendingBrokerAgreement(b)) html += '<div class="agr-note">הסכם נוסף ממתין לחתימה</div>';
+  html += '<div id="brokerAgreementHistory"></div>';
   if (b.agreement_pdf_path){
     html += `<div class="agr-note" style="margin-top:6px;">
        📄 הסכם התקשרות חתום ${b.agreement_pdf_uploaded_at ? `&nbsp;·&nbsp; הועלה ${fmtDate(b.agreement_pdf_uploaded_at)}` : ''}${uploadedByPart}
@@ -387,7 +392,7 @@ function canPrepareBrokerAgreement(){
 function sendAgreementForBroker(id){
   const broker = id ? ALL_BROKERS.find(b => b.id === id) : null;
   if (!canPrepareBrokerAgreement() || (id && (!broker || !canEditBroker(broker)
-    || broker.status !== 'פעיל' || broker.agreement_status === 'יש הסכם חתום'))) return;
+    || broker.status !== 'פעיל'))) return;
   const modal = document.getElementById('modalBox');
   modal.innerHTML = `
     <h3>הכנת הסכם שיתוף פעולה</h3>
@@ -409,7 +414,7 @@ function sendAgreementForBroker(id){
       </div>
       <p class="agr-note">כל תשלום למתווך מחושב רק מתוך העמלה שהתקבלה בפועל מהצד שהביא. התנאים המיוחדים קובעים את האחוזים והמועדים אם סוכם אחרת.</p>
       <p class="agr-note">${broker ? 'פרטי הקשר שתעדכן כאן יישמרו בכרטיס המתווך.' : 'הפקת ההסכם תיצור גם כרטיס מתווך חדש.'}</p>
-      ${broker?.agreement_status === 'נשלח הסכם לחתימה' ? '<p class="agr-note">הפקת קישור חדש תחליף את הקישור הקודם.</p>' : ''}
+      ${broker && hasPendingBrokerAgreement(broker) ? '<p class="agr-note">הפקת קישור חדש תחליף את הקישור הקודם.</p>' : ''}
       <div id="brokerAgreementError" role="alert"></div>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" onclick="closeModal()">ביטול</button>
@@ -585,18 +590,16 @@ function renderTable(){
     const rowClass = agrStatus === 'יש הסכם חתום' ? 'row-signed' : agrStatus === 'נשלח הסכם לחתימה' ? 'row-sent' : '';
     const canEdit = canEditBroker(b);
     const active = !b.is_archived && b.status !== 'חסום';
-    return `<article class="broker-strip ${rowClass}">
+    return `<article class="broker-strip ${rowClass}" onclick="if(!event.target.closest('a, button, details')) openBrokerForm('${b.id}')">
       <div class="broker-heading">
-        <button type="button" class="broker-name" onclick="openBrokerForm('${b.id}')"><bdi>${esc(name)}</bdi></button>
-        ${brokerBadge()}${agreementBadgeHtml(b.agreement_status)}${b.is_archived ? '<span class="agr-badge agr-none">בארכיון</span>' : !active ? statusBadgeHtml(b.status) : ''}
-        <details name="broker-actions">
+        ${canPrepareBrokerAgreement() && canEdit && active ? `<details name="broker-actions">
           <summary class="btn btn-ghost" aria-label="פעולות עבור ${esc(name)}">⋮</summary>
-          <div class="broker-menu">
-            <button type="button" class="btn" onclick="this.closest('details').open=false;openBrokerForm('${b.id}')">${canEdit ? 'עריכת כרטיס' : 'פתיחת כרטיס'}</button>
-            ${canPrepareBrokerAgreement() && canEdit && active && agrStatus !== 'יש הסכם חתום' ? `<button type="button" class="btn" onclick="this.closest('details').open=false;sendAgreementForBroker('${b.id}')">שליחת הסכם בוואטסאפ</button>` : ''}
-            ${canDeleteBroker() && !b.is_archived ? `<button type="button" class="btn" onclick="this.closest('details').open=false;archiveBroker('${b.id}')">העברה לארכיון</button>` : ''}
-          </div>
-        </details>
+          <div class="broker-menu"><button type="button" class="btn" onclick="this.closest('details').open=false;sendAgreementForBroker('${b.id}')">שליחת הסכם נוסף</button></div>
+        </details>` : ''}
+        <button type="button" class="broker-name" onclick="openBrokerForm('${b.id}')"><bdi>${esc(name)}</bdi></button>
+        ${brokerBadge()}${agreementBadgeHtml(b.agreement_status)}
+        ${b.agreement_status === 'יש הסכם חתום' && hasPendingBrokerAgreement(b) ? '<span class="agr-badge agr-sent">הסכם נוסף ממתין לחתימה</span>' : ''}
+        ${b.is_archived ? '<span class="agr-badge agr-none">בארכיון</span>' : !active ? statusBadgeHtml(b.status) : ''}
       </div>
       <div class="broker-meta">
         ${b.office_name ? `<span>${esc(b.office_name)}</span>` : ''}
@@ -641,21 +644,21 @@ function openBrokerForm(id, section){
           <label style="font-weight:700;color:#5a2f9e;">🔎 מה המתווך מחפש</label>
           <textarea id="looking_for" style="min-height:80px;">${esc(b?.looking_for||'')}</textarea>
         </div>
-        ${textareaRow('notes','הערות חופשיות', b?.notes, 90)}
+        ${textareaRow('notes','סיכום שיחות עם המתווך', b?.notes, 90)}
         <div class="section-h">הסכם ועמלות</div>
         <div class="field full"><div class="agr-note">${b?.cooperation_pct != null
           ? `חלק המתווך מתוך עמלת הצד שהביא: ${esc(b.cooperation_pct)}%.`
           : b?.agreement_status === 'יש הסכם חתום' ? 'חלק המתווך מופיע בהסכם השמור.' : 'אחוז העמלה נקבע בהכנת ההסכם.'}</div></div>
         ${textareaRow('commission_terms','תיעוד סיכום העמלות', b?.commission_terms, 80)}
         <div class="field"><label>סטטוס הסכם</label>
-          <select id="agreement_status" ${editable?'':'disabled'}>
+          <select id="agreement_status" data-initial="${esc(b?.agreement_status || 'אין הסכם')}" ${editable?'':'disabled'}>
             <option value="אין הסכם" ${(!b?.agreement_status || b.agreement_status==='אין הסכם')?'selected':''}>אין הסכם</option>
             <option value="נשלח הסכם לחתימה" ${b?.agreement_status==='נשלח הסכם לחתימה'?'selected':''}>הסכם נשלח לחתימה</option>
             <option value="יש הסכם חתום" ${b?.agreement_status==='יש הסכם חתום'?'selected':''}>יש הסכם חתום</option>
           </select>
         </div>
         ${b ? `<div class="field full">${brokerAgreementBanner(b)}
-          ${canPrepareBrokerAgreement() && editable && !b.is_archived && b.status === 'פעיל' && b.agreement_status !== 'יש הסכם חתום' ? `<button type="button" class="btn btn-ghost" style="margin-top:8px;" onclick="sendAgreementForBroker('${b.id}')">שליחת הסכם בוואטסאפ</button>` : ''}
+          ${canPrepareBrokerAgreement() && editable && !b.is_archived && b.status === 'פעיל' ? `<button type="button" class="btn btn-ghost" style="margin-top:8px;" onclick="sendAgreementForBroker('${b.id}')">שליחת הסכם בוואטסאפ</button>` : ''}
         </div>` : `<div class="field full" style="color:#888;font-size:.8rem;">ניתן להפיק ולשלוח הסכם התקשרות רק לאחר שמירת המתווך בפעם הראשונה</div>`}
         <div class="field"><label>סטטוס מתווך</label>
           <select id="broker_status" ${['admin','manager'].includes(CURRENT_PROFILE?.role) ? '' : 'disabled'}>
@@ -681,7 +684,7 @@ function openBrokerForm(id, section){
     </form>`;
   document.getElementById('overlay').classList.add('open');
   if (!editable) modal.querySelectorAll('input, select, textarea').forEach(el => { el.disabled = true; });
-  if (b){ loadBrokerDocLog(b.id); loadBrokerReferredBiz(b.id); loadBrokerMatches(b.id); }
+  if (b){ loadBrokerDocLog(b.id); loadBrokerReferredBiz(b.id); loadBrokerMatches(b.id); loadBrokerAgreementHistory(b.id); }
   if (section){
     const target = document.getElementById(section);
     target?.focus();
@@ -765,11 +768,13 @@ async function saveBroker(id){
     short_note: document.getElementById('short_note').value.trim() || null,
     looking_for: document.getElementById('looking_for').value.trim() || null,
     notes: document.getElementById('notes').value.trim() || null,
-    agreement_status: document.getElementById('agreement_status').value,
     status: document.getElementById('broker_status').value,
     handled_by: document.getElementById('handled_by').value || null,
     updated_at: new Date().toISOString()
   };
+
+  const agreementStatus = document.getElementById('agreement_status');
+  if (!id || agreementStatus.value !== agreementStatus.dataset.initial) payload.agreement_status = agreementStatus.value;
 
   if (id){
     const before = ALL_BROKERS.find(b=>b.id===id) || ARCHIVED_BROKERS.find(b=>b.id===id);
@@ -848,19 +853,60 @@ document.getElementById('overlay').addEventListener('click', (e) => { if (e.targ
   await maybeOpenBrokerFromUrl();
 })();
 
+function hasPendingBrokerAgreement(broker){
+  return broker.agreement_status === 'נשלח הסכם לחתימה'
+    || Boolean(broker.cooperation_token && broker.cooperation_token !== broker.cooperation_completed_token);
+}
+
+async function loadBrokerAgreementHistory(id){
+  const box = document.getElementById('brokerAgreementHistory');
+  if (!box) return;
+  const {data, error} = await window.supabaseClient.from('signed_agreements')
+    .select('agreement_number,storage_path,signed_at')
+    .eq('table_name', 'brokers').eq('record_id', id).order('signed_at', {ascending:false});
+  if (error){ box.textContent = 'טעינת הסכמים קודמים נכשלה'; return; }
+  const broker = [...ALL_BROKERS, ...ARCHIVED_BROKERS].find(b => b.id === id);
+  const previous = (data || []).filter(record => record.storage_path !== broker?.agreement_pdf_path);
+  if (!previous.length) return;
+  const history = document.createElement('details');
+  const title = document.createElement('summary');
+  title.textContent = 'הסכמים חתומים קודמים';
+  history.append(title);
+  for (const record of previous){
+    const row = document.createElement('div');
+    row.className = 'doc-log-row';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-ghost';
+    button.textContent = 'צפייה בהסכם ' + record.agreement_number + ' · ' + fmtDate(record.signed_at);
+    button.addEventListener('click', async () => {
+      const tab = window.open('about:blank', '_blank');
+      if (!tab) return;
+      tab.opener = null;
+      const {data, error} = await window.supabaseClient.storage
+        .from(window.BSD_CONFIG.STORAGE_BUCKET).createSignedUrl(record.storage_path, 300);
+      if (error){ tab.close(); toast('שגיאה בפתיחת ההסכם'); return; }
+      tab.location.href = data.signedUrl;
+    });
+    row.append(button);
+    history.append(row);
+  }
+  box.replaceChildren(history);
+}
+
 async function refreshBrokerAgreementStatuses(){
   if (!isBrokerViewer() || document.getElementById('overlay').classList.contains('open')) return;
   if (document.visibilityState !== 'visible' || VIEW_MODE !== 'active') return;
-  const pending = ALL_BROKERS.filter(b => b.agreement_status === 'נשלח הסכם לחתימה');
+  const pending = ALL_BROKERS.filter(hasPendingBrokerAgreement);
   if (!pending.length) return;
   const {data, error} = await window.supabaseClient.from('brokers')
-    .select('id,agreement_status,agreement_pdf_path,agreement_number').in('id', pending.map(b=>b.id));
+    .select('id,agreement_status,agreement_pdf_path,agreement_number,cooperation_token,cooperation_completed_token,full_name,first_name,last_name,email,office_name,city').in('id', pending.map(b=>b.id));
   if (error) return;
   const fresh = new Map(data.map(b=>[b.id,b]));
   let changed = false;
   for (const broker of pending){
     const status = fresh.get(broker.id);
-    if (status && status.agreement_status !== broker.agreement_status){
+    if (status && (status.agreement_status !== broker.agreement_status || status.cooperation_completed_token !== broker.cooperation_completed_token || status.cooperation_token !== broker.cooperation_token)){
       Object.assign(broker, status);
       changed = true;
     }
@@ -884,7 +930,7 @@ async function maybeOpenBrokerFromUrl(){
     }
   }
   if (!broker) return;
-  if (new URLSearchParams(location.search).get('agreement') === '1' && broker.agreement_status !== 'יש הסכם חתום' && broker.status === 'פעיל' && canPrepareBrokerAgreement() && canEditBroker(broker) && !broker.is_archived) sendAgreementForBroker(broker.id);
+  if (new URLSearchParams(location.search).get('agreement') === '1' && broker.status === 'פעיל' && canPrepareBrokerAgreement() && canEditBroker(broker) && !broker.is_archived) sendAgreementForBroker(broker.id);
   else openBrokerForm(broker.id);
 }
 </script>
