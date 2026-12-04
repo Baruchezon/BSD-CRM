@@ -26,7 +26,7 @@ const biz = { id: 'biz-1', internal_name: 'שם פנימי אמיתי', anonymou
 ctx.ALL_BIZ = [biz];
 
 function preview(recipientType, agreementStatus){
-  const file = { value: 'file-1', dataset: { name: 'תקציר.pdf', cat: 'תקציר', conf: '1' }, checked: true };
+  const file = { value: 'file-1', dataset: { name: 'תקציר.pdf', cat: 'תקציר', conf: '1', type: 'anonymous_summary' }, checked: true };
   ctx.document._checked = [file];
   ctx.document._els = {
     sfSendStatus: { innerHTML: '', textContent: '' },

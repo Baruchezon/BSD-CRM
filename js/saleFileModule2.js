@@ -1029,7 +1029,7 @@ async function openSendToBuyerModal(bizId, bizName){
           const cat = sfCategoryMeta(sfBucketKeyForFile(f));
           return `
           <label style="display:flex;align-items:center;gap:8px;padding:5px 2px;font-size:.83rem;cursor:pointer;" onclick="sfOnFileLabelClick(event,this)">
-            <input type="checkbox" class="sfSendFileChk" data-conf="${f.confidentiality_level}" value="${f.id}" data-name="${esc(f.file_name)}" data-cat="${esc(cat.label)}" data-path="${esc(f.storage_path)}" style="width:auto;">
+            <input type="checkbox" class="sfSendFileChk" data-type="${esc(f.document_type || '')}" data-conf="${f.confidentiality_level}" value="${f.id}" data-name="${esc(f.file_name)}" data-cat="${esc(cat.label)}" data-path="${esc(f.storage_path)}" style="width:auto;">
             ${cat.icon} ${esc(f.file_name)} <span style="color:#8a93ab;font-size:.75rem;">(${esc(cat.label)}${f.confidentiality_level === 2 ? ' · חסוי' : ' · אנונימי'})</span>
           </label>`;
         }).join('')}
@@ -1188,21 +1188,12 @@ function sfOnBrokerChange(){
   if (detailsEl){
     detailsEl.innerHTML = `<span style="background:#7a3fd1;color:#fff;font-weight:800;font-size:.68rem;padding:2px 8px;border-radius:10px;">🔵 מתווך / סוכן</span> · 📞 ${esc(broker.phone || 'אין טלפון')} · 📧 ${esc(broker.email || 'אין אימייל')}`;
   }
-  const status = broker.agreement_status || 'אין הסכם';
-  const signed = status === 'יש הסכם חתום';
-  if (signed){
-    note.innerHTML = '<span style="color:#1f7a45;">✅ הסכם סודיות חתום, ניתן לשלוח חומר מלא</span>';
-    checkboxes.forEach(c => { c.disabled = false; c.closest('label').style.opacity = '1'; });
-  } else {
-    const statusLabel = status === 'נשלח הסכם לחתימה' ? 'הסכם נשלח לחתימה (טרם נחתם)' : 'אין הסכם';
-    note.innerHTML = `<span style="color:#b3402c;">🚫 ${esc(statusLabel)} — ניתן לשלוח חומר אנונימי בלבד</span>`;
-    checkboxes.forEach(c => {
-      const confidential = c.dataset.conf === '2';
-      c.disabled = confidential;
-      if (confidential) c.checked = false;
-      c.closest('label').style.opacity = confidential ? '.45' : '1';
-    });
-  }
+  note.textContent = 'למתווך אפשר להעביר תקציר אנונימי בלבד.';
+  checkboxes.forEach(c => {
+    c.disabled = c.dataset.conf !== '1' || c.dataset.type !== 'anonymous_summary';
+    if (c.disabled) c.checked = false;
+    c.closest('label').style.opacity = c.disabled ? '.45' : '1';
+  });
 }
 
 // 11.10.2026 (Baruch): the real/internal name may appear in the email subject,
@@ -1261,11 +1252,14 @@ function sfShowSendPreview(bizId, bizName){
     if (!selected.length){ fail('יש לבחור לפחות קובץ אחד מהרשימה למעלה (סמן ✔️ ליד הקובץ)'); return; }
     // 05.09.2026: בעל העסק תמיד "signed" - החלטת עיצוב מפורשת (ראו sfOnOwnerSelect).
     const signed = recipientType === 'owner' ? true : recipient.agreement_status === 'יש הסכם חתום';
-    const blockedNow = selected.filter(c => !signed && c.dataset.conf === '2');
+    const blockedNow = selected.filter(c => recipientType === 'broker'
+      ? c.dataset.conf !== '1' || c.dataset.type !== 'anonymous_summary'
+      : !signed && c.dataset.conf === '2');
     if (blockedNow.length){
       // רשת ביטחון בממשק בלבד - השרת יחסום את זה בכל מקרה גם אם זה נעקף
       const who = recipientType === 'broker' ? 'למתווך' : 'לקונה';
-      fail(`לא ניתן לשלוח את הקבצים הבאים: ${blockedNow.map(c=>c.dataset.name).join(', ')}. ${who} אין הסכם סודיות חתום.`);
+      fail(recipientType === 'broker' ? 'אפשר לשלוח למתווך תקציר אנונימי בלבד.'
+        : `לא ניתן לשלוח את הקבצים הבאים: ${blockedNow.map(c=>c.dataset.name).join(', ')}. ${who} אין הסכם סודיות חתום.`);
       return;
     }
     if (statusEl) statusEl.textContent = '';
@@ -1623,7 +1617,7 @@ async function sfDocumentMatchAfterSend(bizId, recipientId, fileIds, channelLabe
         matchId = existing.id; action = 'updated';
       } else {
         const { data: newMatch, error: insErr } = await window.supabaseClient.from('matches').insert({
-          business_id: bizId, broker_id: recipientId, counterparty_type: 'broker', status: 'חומרים מלאים נשלחו',
+          business_id: bizId, broker_id: recipientId, counterparty_type: 'broker', status: 'תקציר נשלח',
           match_source: `אוטומטי - נשלחו קבצים ב${channelLabel}`,
           last_action: actionText, last_action_at: nowIso,
           created_by: (typeof CURRENT_PROFILE !== 'undefined' && CURRENT_PROFILE ? CURRENT_PROFILE.id : null),

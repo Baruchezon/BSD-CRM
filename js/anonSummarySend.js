@@ -152,7 +152,7 @@
 
   function buyerLabel(b){ return (b && (b.full_name || [b.first_name, b.last_name].filter(Boolean).join(' ') || b.email)) || 'קונה ללא שם'; }
   function buyerFirstName(b){ return normText(b && (b.first_name || (b.full_name || '').split(' ')[0])).trim(); }
-  function buyerIsSigned(b){ return !!(b && b.agreement_status === SIGNED_AGREEMENT); }
+  function buyerIsSigned(b){ return !!(b && !b.isBroker && b.agreement_status === SIGNED_AGREEMENT); }
 
   function saleFileButton(biz){
     const label = (biz && (biz.business_number || biz.anon_display_name || biz.internal_name)) || 'העסק';
@@ -164,6 +164,7 @@
   }
   function buyerOptionHtml(b){
     const label = escHtml(buyerLabel(b) + (b.phone ? ' · ' + b.phone : ''));
+    if (b.isBroker) return label + ' <strong style="color:#642cae;">מתווך / סוכן</strong>';
     if (!buyerIsSigned(b)) return label;
     return `${label}<span class="anon-signed-warn" style="display:block;color:#8a5a00;font-weight:700;font-size:.75rem;line-height:1.45;margin-top:2px;">⚠️ ${escHtml(SIGNED_BUYER_WARNING)}</span>`;
   }
@@ -224,12 +225,13 @@
     el.innerHTML = html || '';
   }
 
-  async function open(){
+  async function open({brokerId, businessId} = {}){
     const canSend = g('canSendPresentations');
     if (typeof canSend === 'function' && !canSend()){ say('אין לך הרשאה לשלוח תקצירים אנונימיים. פנה למנהל המערכת.'); return; }
     close();
     const all = allBiz();
     S = { buyers: [], buyer: null, rows: eligibleBusinesses(all), info: {}, selected: new Set(), prepared: [], recorded: new Set(), query: '' };
+    if (businessId && S.rows.some(b => b.id === businessId)) S.selected.add(businessId);
 
     const overlay = document.createElement('div');
     overlay.id = 'anonSendOverlay';
@@ -237,12 +239,13 @@
     overlay.innerHTML = `
       <div style="background:#fff;border-radius:14px;max-width:680px;width:100%;margin:auto 0;padding:18px 18px 16px;box-shadow:0 20px 60px rgba(0,0,0,.4);font-family:'Heebo','Rubik',sans-serif;direction:rtl;box-sizing:border-box;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-          <h3 style="margin:0;color:#0e1b34;border-right:4px solid #25D366;padding-right:10px;font-size:1.1rem;">📤 שליחת תקצירים אנונימיים לקונה</h3>
+          <h3 style="margin:0;color:#0e1b34;border-right:4px solid #25D366;padding-right:10px;font-size:1.1rem;">📤 שליחת תקצירים אנונימיים</h3>
           <button type="button" data-act="close" aria-label="סגור" style="background:none;border:none;font-size:1.6rem;line-height:1;cursor:pointer;color:#0e1b34;min-width:44px;min-height:44px;">×</button>
         </div>
         <div style="font-size:.8rem;color:#6c7488;margin-bottom:12px;line-height:1.6;">נשלח רק התקציר האנונימי כקובץ PDF, בלי תיאור פנימי ובלי הערות. אם בתקציר יש עיר, רווח או פרט מזהה, תופיע הערה ⚠️ ואתה מחליט אם לשלוח.</div>
 
-        <label style="display:block;font-weight:700;font-size:.88rem;margin-bottom:4px;">1. קונה</label>
+        <label style="display:block;font-weight:700;font-size:.88rem;margin-bottom:4px;">נמען</label>
+        <select id="anonRecipientType" aria-label="סוג נמען" style="font:inherit;margin-bottom:8px;padding:6px 9px;"><option value="buyer">קונה</option><option value="broker">מתווך / סוכן</option></select>
         <div id="anonSendBuyerBox" style="margin-bottom:6px;">טוען קונים...</div>
         <div id="anonSendBuyerInfo" style="margin-bottom:12px;"></div>
 
@@ -261,48 +264,79 @@
 
     renderBizList();
     renderActions();
-    loadBuyers();
+    const type = document.getElementById('anonRecipientType');
+    if (brokerId) type.value = 'broker';
+    type.addEventListener('change', () => loadBuyers(type.value));
+    loadBuyers(type.value, brokerId);
     loadFileInfo();
   }
 
-  async function loadBuyers(){
+  async function loadBuyers(type, selectedId){
     const session = S;
     const box = document.getElementById('anonSendBuyerBox');
     const me = profile();
+    const isBroker = type === 'broker';
+    const noun = isBroker ? 'מתווכים' : 'קונים';
+    const request = Symbol();
+    S.recipientRequest = request;
+    S.buyer = null;
+    resetPrepared();
+    renderBuyerInfo();
+    renderBizList();
+    renderActions();
+    if (box) box.textContent = 'טוען ' + noun + '...';
     try {
       const all = [];
       for (let start = 0; ; start += 1000){
-        let q = sb().from('leads')
+        let q = sb().from(isBroker ? 'brokers' : 'leads')
           .select('id,full_name,first_name,last_name,email,phone,agreement_status,created_by,handled_by')
-          .eq('type', 'buyer').eq('is_archived', false)
-          .order('full_name', { ascending: true }).range(start, start + 999);
-        if (me && !['admin', 'manager'].includes(me.role)) q = q.or(`created_by.eq.${me.id},handled_by.eq.${me.id}`);
+          .eq('is_archived', false).order('full_name').order('id').range(start, start + 999);
+        q = isBroker ? q.eq('status', 'פעיל') : q.eq('type', 'buyer');
+        if (!isBroker && me && !['admin', 'manager'].includes(me.role)) q = q.or(`created_by.eq.${me.id},handled_by.eq.${me.id}`);
         const { data, error } = await q;
         if (error) throw error;
-        all.push(...(data || []));
+        all.push(...(data || []).map(row => isBroker ? {...row, isBroker:true} : row));
         if ((data || []).length < 1000) break;
       }
-      if (S !== session || !box) return;
+      if (S !== session || S.recipientRequest !== request || !box) return;
       S.buyers = all;
-      if (!all.length){ box.innerHTML = '<span style="color:#8a5a00;">אין קונים ברשימה שלך.</span>'; return; }
-      box.innerHTML = window.searchSelectHTML({ boxId: 'anonSendBuyerSelect', placeholder: 'הקלד שם קונה לחיפוש...' });
+      if (!all.length){ box.textContent = `אין ${noun} לבחירה`; return; }
+      box.innerHTML = window.searchSelectHTML({ boxId: 'anonSendBuyerSelect', placeholder: isBroker ? 'הקלד שם מתווך לחיפוש' : 'הקלד שם קונה לחיפוש' });
       const input = document.getElementById('anonSendBuyerSelect_input');
       if (input) input.style.cssText += ';width:100%;box-sizing:border-box;padding:11px 12px;font-size:.95rem;border:1px solid #d8d3c4;border-radius:8px;font-family:inherit;';
       window.initSearchSelect('anonSendBuyerSelect', all, {
         getId: b => b.id,
         getLabel: b => buyerLabel(b) + (b.phone ? ' · ' + b.phone : ''),
         getOptionHtml: buyerOptionHtml,
-        onChange: id => { if (!S) return; S.buyer = S.buyers.find(b => b.id === id) || null; S.recorded = new Set(); renderBuyerInfo(); renderBizList(); renderActions(); },
+        onChange: id => { if (!S) return; S.buyer = S.buyers.find(b => b.id === id) || null; resetPrepared(); renderBuyerInfo(); renderBizList(); renderActions(); },
+      });
+      if (selectedId){
+        S.buyer = all.find(row => row.id === selectedId) || null;
+        if (S.buyer){
+          input.value = buyerLabel(S.buyer);
+          document.getElementById('anonSendBuyerSelect').value = S.buyer.id;
+          renderBuyerInfo();
+          renderActions();
+        }
+      }
+      input?.addEventListener('input', () => {
+        document.getElementById('anonSendBuyerSelect').value = '';
+        S.buyer = null;
+        resetPrepared();
+        renderBuyerInfo();
+        renderBizList();
+        renderActions();
       });
     } catch (e){
-      if (box) box.innerHTML = `<span style="color:#b3402c;">שגיאה בטעינת קונים: ${escHtml(e.message || e)}</span>`;
+      if (S === session && S.recipientRequest === request && box) box.innerHTML = `<span style="color:#b3402c;">שגיאה בטעינת ${noun}: ${escHtml(e.message || e)}</span>`;
     }
   }
 
   function buyerBlockReason(b){
-    if (!b) return 'בחר קונה';
-    if (!b.agreement_status || b.agreement_status === 'אין הסכם') return `לא ניתן לשלוח ל${buyerLabel(b)}: עוד לא נשלח לו הסכם התקשרות.`;
+    if (!b) return 'יש לבחור נמען';
+    if (!b.isBroker && (!b.agreement_status || b.agreement_status === 'אין הסכם')) return `לא ניתן לשלוח ל${buyerLabel(b)}: עוד לא נשלח לו הסכם התקשרות.`;
     const ph = normalizePhone(b.phone);
+    if (!ph.valid && b.isBroker) return 'יש לעדכן מספר וואטסאפ תקין בכרטיס המתווך.';
     if (!ph.valid) return ph.reason === 'missing' ? 'לקונה אין טלפון שמור. יש להוסיף טלפון בכרטיס הקונה.' : 'הטלפון של הקונה לא תקין לוואטסאפ. יש לתקן בכרטיס הקונה.';
     return '';
   }
@@ -316,7 +350,7 @@
     const signed = buyerIsSigned(b);
     const chosen = signed ? S.rows.filter(row => S.selected.has(row.id)) : [];
     el.innerHTML = `<div style="background:#f7f5ef;border-radius:8px;padding:8px 12px;font-size:.85rem;line-height:1.7;">
-        <b>${escHtml(buyerLabel(b))}</b> · <span dir="ltr">${escHtml(b.phone || 'אין טלפון')}</span> · הסכם: ${escHtml(b.agreement_status || 'אין הסכם')}
+        <b>${escHtml(buyerLabel(b))}</b>${b.isBroker ? ' <strong style="color:#642cae;">מתווך / סוכן</strong>' : ''} · <span dir="ltr">${escHtml(b.phone || 'אין טלפון')}</span> · הסכם: ${escHtml(b.agreement_status || 'אין הסכם')}
       </div>${signed ? signedWarningHtml(chosen) : ''}${block ? `<div style="background:#fbe9e7;color:#b3402c;border-radius:8px;padding:8px 12px;font-size:.85rem;margin-top:6px;">❌ ${escHtml(block)}</div>` : ''}`;
   }
 
@@ -416,14 +450,18 @@
         ${warned.map(p => `<div><b>${escHtml(p.biz.business_number || p.biz.anon_display_name || 'עסק')}</b>: ${escHtml(p.warn)}</div>`).join('')}
         <div>אפשר לפתוח את הקובץ ולבדוק. בלחיצה על שליחה אתה מאשר לשלוח כמו שהוא.</div></div>` : '';
     const phone = normalizePhone(S.buyer && S.buyer.phone);
+    if (S.buyer?.isBroker && S.brokerHandedOff){
+      box.innerHTML = btn('close', 'סגור', false) + btn('record-broker', 'אישור ותיעוד אחרי שליחה בוואטסאפ', true);
+      return;
+    }
     const chatUrl = phone.valid ? `https://wa.me/${phone.e164}?text=${encodeURIComponent(waGreeting(S.buyer))}` : '';
     box.innerHTML = `
       <div style="width:100%;font-size:.82rem;line-height:1.7;margin-bottom:4px;">קבצים מוכנים: ${previews}</div>
       ${signedBox}
       ${warnBox}
-      ${share ? `<div style="width:100%;font-size:.8rem;color:#555;line-height:1.6;">בלחיצה על «שלח בוואטסאפ» נפתח חלון השיתוף: בוחרים WhatsApp ואז את ${escHtml(buyerLabel(S.buyer))}. אם הקונה לא שמור באנשי הקשר, לחצו קודם על «פתח צ'אט עם הקונה».</div>` : `<div style="width:100%;font-size:.8rem;color:#555;line-height:1.6;">בלחיצה הקובץ יורד למחשב ונפתח צ'אט וואטסאפ עם ${escHtml(buyerLabel(S.buyer))}. גוררים את הקובץ לצ'אט (או 📎 מסמך) ולוחצים שלח.</div>`}
+      ${share ? `<div style="width:100%;font-size:.8rem;color:#555;line-height:1.6;">בלחיצה על «שלח בוואטסאפ» נפתח חלון השיתוף: בוחרים WhatsApp ואז את ${escHtml(buyerLabel(S.buyer))}. אם הנמען אינו שמור באנשי הקשר, פתחו איתו צ׳אט תחילה.</div>` : `<div style="width:100%;font-size:.8rem;color:#555;line-height:1.6;">בלחיצה הקובץ יורד למחשב ונפתח צ'אט וואטסאפ עם ${escHtml(buyerLabel(S.buyer))}. גוררים את הקובץ לצ'אט (או 📎 מסמך) ולוחצים שלח.</div>`}
       ${btn('back', '↩ חזרה', false)}
-      ${chatUrl && share ? `<a href="${chatUrl}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:46px;padding:0 14px;border-radius:9px;border:1px solid #b7e0c0;color:#128C4A;text-decoration:none;font-weight:700;font-size:.9rem;">💬 פתח צ'אט עם הקונה</a>` : ''}
+      ${chatUrl && share ? `<a href="${chatUrl}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:46px;padding:0 14px;border-radius:9px;border:1px solid #b7e0c0;color:#128C4A;text-decoration:none;font-weight:700;font-size:.9rem;">💬 פתח צ׳אט עם הנמען</a>` : ''}
       ${share ? btn('share', '📲 שלח בוואטסאפ', true, false, '#25D366') : ''}
       ${(!share || !touch) ? btn('download', share ? '⬇️ הורד ופתח WhatsApp Web' : '📲 הורד PDF ופתח וואטסאפ', !share, false, '#25D366') : ''}`;
   }
@@ -445,6 +483,7 @@
     if (!S) return;
     S.prepared.forEach(p => { try { URL.revokeObjectURL(p.url); } catch (_e){} });
     S.prepared = [];
+    S.brokerHandedOff = false;
     S.recorded = new Set();
     setStatus('');
   }
@@ -457,6 +496,7 @@
     else if (act === 'prepare') prepare(el);
     else if (act === 'back'){ resetPrepared(); renderActions(); }
     else if (act === 'share') shareFiles(el);
+    else if (act === 'record-broker') recordAll('confirmed', el);
     else if (act === 'download') downloadAndOpenChat(el);
     else if (act === 'sale-file') openSaleFileSend(el.dataset.biz);
   }
@@ -530,6 +570,7 @@
     if (!S) return;
     const block = buyerBlockReason(S.buyer);
     if (block){ setStatus('❌ ' + escHtml(block), true); return; }
+    const session = S, recipient = S.buyer;
     const ids = Array.from(S.selected);
     if (!ids.length){ setStatus('בחר לפחות עסק אחד', true); return; }
     btnEl.disabled = true; btnEl.textContent = 'מכין...';
@@ -538,23 +579,25 @@
     try {
       for (const id of ids){
         const refresh = g('bsdRefreshBizRow');
-        const biz = (typeof refresh === 'function' ? await refresh(id) : null) || S.rows.find(b => b.id === id);
+        const biz = (typeof refresh === 'function' ? await refresh(id) : null) || session.rows.find(b => b.id === id);
         if (!biz) throw new Error('עסק לא נמצא');
         const label = biz.business_number || biz.anon_display_name || 'עסק';
         setStatus(`מכין את ${escHtml(label)}...`);
         // Re-check on the FRESH row: text may have changed since the list was opened.
-        // No anonymous text at all = nothing to send. Content findings are warnings only.
+        // Buyer warnings stay advisory. External broker summaries must pass the scan.
         if (!hasAnonText(biz)) throw new Error(`${label}: אין תקציר אנונימי. יש לכתוב תקציר אנונימי בכרטיס לפני שליחה.`);
-        const warn = warnNote(scanAnonText(bizAnonText(biz), biz));
-        let info = S.info[id] || {};
+        const hits = scanAnonText(bizAnonText(biz), biz);
+        if (recipient.isBroker && hits.length) throw new Error(`${label}: יש להסיר פרטים מזהים או נתוני רווח מהתקציר לפני שליחה למתווך (${hits.join(', ')})`);
+        const warn = warnNote(hits);
+        const info = session.info[id] || {};
         let fresh = false;
-        if (info.latest && window.BSDAnonPdf){
+        if (!recipient.isBroker && info.latest && window.BSDAnonPdf){
           const api = window.BSDAnonPdf;
           const hash = await api.hash(biz);
           const tagged = api.TAG_RE && api.TAG_RE.test(String(info.latest.storage_path || ''));
           fresh = api.freshness(info.latest, hash, tagged ? null : await api.changedAt(biz));
         }
-        let source = chooseSource(info.latest, fresh);
+        let source = recipient.isBroker ? 'generate' : chooseSource(info.latest, fresh);
         let blob = null;
         if (source === 'saved'){
           const { data, error } = await sb().storage.from(BUCKET).download(info.latest.storage_path);
@@ -565,7 +608,10 @@
         const file = new File([blob], pdfFileName(biz), { type: 'application/pdf' });
         out.push({ biz, source, savedFile: source === 'saved' ? info.latest : null, file, url: URL.createObjectURL(file), text: normText(biz.anon_summary).trim(), warn });
       }
-      if (!S) return;
+      if (S !== session || S.buyer !== recipient || ids.length !== S.selected.size || ids.some(id => !S.selected.has(id))){
+        out.forEach(p => URL.revokeObjectURL(p.url));
+        return;
+      }
       S.prepared = out;
       const warned = out.filter(p => p.warn).length;
       setStatus(`✅ ${out.length === 1 ? 'הקובץ מוכן' : out.length + ' קבצים מוכנים'}. אפשר לפתוח ולבדוק לפני השליחה.${warned ? ' <span style="color:#8a5a00;">⚠️ שים לב להערות למטה.</span>' : ''}`);
@@ -581,6 +627,9 @@
     if (!S || !S.prepared.length) return;
     const files = S.prepared.map(p => p.file);
     // navigator.share must run inside this click: files are already prepared.
+    const session = S;
+    const recipient = S.buyer;
+    const prepared = S.prepared;
     let shared = false;
     try {
       await navigator.share({ files, title: 'תקציר אנונימי - BSD' });
@@ -593,7 +642,7 @@
       }
       return;
     }
-    if (shared) await recordAll('share');
+    if (shared && S === session && S.buyer === recipient && S.prepared === prepared) await afterHandoff('share');
   }
 
   async function downloadAndOpenChat(){
@@ -607,11 +656,28 @@
       document.body.appendChild(a); a.click(); a.remove();
     });
     if (!win) setStatus('⚠️ הדפדפן חסם את פתיחת וואטסאפ. אפשר לפתוח את הצ\'אט ידנית.', true);
-    await recordAll('download');
+    await afterHandoff('download');
+  }
+
+  async function afterHandoff(via){
+    if (!S) return;
+    if (S.buyer?.isBroker){
+      S.brokerHandedOff = true;
+      setStatus('אחרי שליחת התקציר בוואטסאפ, לחץ על אישור כדי לתעד אותו בכרטיס המתווך.');
+      renderActions();
+    } else await recordAll(via);
   }
 
   // After sending: matches + match_activity_log + anon_distributions + activity log.
   async function recordOne(p, buyer, me, via){
+    if (buyer.isBroker){
+      const { error } = await sb().rpc('record_broker_anonymous_delivery', {
+        p_broker_id: buyer.id, p_business_id: p.biz.id, p_filename: p.file.name,
+        p_file_id: p.savedFile?.id || null
+      });
+      if (error) throw error;
+      return 'recorded';
+    }
     const nowIso = new Date().toISOString();
     const actionText = `נשלח לקונה תקציר אנונימי (PDF) בוואטסאפ: ${p.file.name}`;
     let matchId = null, action = 'failed';
@@ -654,8 +720,10 @@
     return action;
   }
 
-  async function recordAll(via){
+  async function recordAll(via, button){
     if (!S) return;
+    const session = S;
+    if (button) button.disabled = true;
     const buyer = S.buyer, me = profile();
     const todo = S.prepared.filter(p => !S.recorded.has(p.biz.id));
     if (!todo.length){ setStatus('✅ נשלח. ההתאמות כבר סומנו.'); return; }
@@ -664,9 +732,16 @@
     for (const p of todo){
       try {
         const a = await recordOne(p, buyer, me, via);
-        S.recorded.add(p.biz.id);
+        session.recorded.add(p.biz.id);
         if (a === 'created') created++; else if (a === 'updated') updated++;
       } catch (e){ failed.push((p.biz.business_number || 'עסק') + ': ' + ((e && e.message) || e)); }
+    }
+    if (S !== session) return;
+    if (buyer.isBroker){
+      const sent = todo.length - failed.length;
+      setStatus(failed.length ? `תועדו ${sent} עסקאות. שגיאה בתיעוד: ${escHtml(failed.join(' | '))}` : `תועדו ${sent} עסקאות בכרטיס המתווך ובמרכז ההתאמות.`, !!failed.length);
+      if (failed.length && button) button.disabled = false;
+      return;
     }
     const parts = [];
     if (created) parts.push(`${created} התאמות חדשות`);

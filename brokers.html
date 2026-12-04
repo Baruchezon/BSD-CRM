@@ -61,27 +61,24 @@
   .filters input, .filters select{padding:9px 12px;border:1px solid #d8d3c4;border-radius:8px;font-family:inherit;font-size:.85rem;}
   .filters input[type=text]{min-width:220px;}
 
-  table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 1px 0 rgba(255,255,255,.6) inset, 0 8px 20px rgba(14,27,52,.10), 0 2px 6px rgba(14,27,52,.06);}
-  thead th{background:var(--navy);color:#fff;padding:12px 14px;font-size:.8rem;text-align:right;white-space:nowrap;}
-  tbody td{padding:11px 14px;border-bottom:1px solid #f0ede4;font-size:.85rem;}
-  tbody tr:hover{background:#faf8f2;}
-  tbody tr.row-signed{background:#16a34a !important;border-right:10px solid #0b5e29;}
-  tbody tr.row-signed td{color:#fff !important;font-weight:700;}
-  tbody tr.row-signed:hover{background:#128a3e !important;}
-  tbody tr.row-sent{background:#fdeaea !important;border-right:10px solid #e08a80;}
-  tbody tr.row-sent td{color:#8a2c1f !important;font-weight:600;}
-  tbody tr.row-sent:hover{background:#fbdada !important;}
-  .row-menu-btn{border:1.5px solid #d8d3c4;background:#f7f5ee;color:#333;cursor:pointer;font-size:1.1rem;font-weight:700;padding:2px 8px;border-radius:8px;line-height:1.3;box-shadow:0 1px 3px rgba(0,0,0,.15);}
-  .row-menu-btn:hover{background:#eee8d8;}
-  .row-actions-menu{display:none;position:absolute;top:100%;right:0;margin-top:4px;background:#152645;border:1px solid rgba(255,255,255,.15);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.45);min-width:180px;z-index:70;overflow:hidden;}
-  .row-actions-menu a{display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);}
-  .row-actions-menu a:first-child{border-top:none;}
-  .proportional-table{table-layout:fixed;min-width:1050px;}
-  .proportional-table th, .proportional-table td{overflow-wrap:break-word;}
-  @media (max-width: 700px){ .proportional-table{table-layout:auto;min-width:0;} }
-  .empty-row td{text-align:center;color:#999;padding:30px;}
-  .primary-name{font-weight:700;color:var(--navy);}
-  .looking-cell{white-space:normal;word-break:break-word;max-width:320px;line-height:1.4;color:#555;}
+  .broker-strips{display:grid;gap:8px;}
+  .broker-strip{background:#fff;border:1px solid #d8dfe8;border-radius:10px;padding:8px;box-shadow:0 2px 7px #10223d12;}
+  .broker-heading,.broker-meta,.broker-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0;}
+  .broker-heading{background:#e0e4e9;border-radius:8px;padding:6px 10px;}
+  .row-signed .broker-heading{background:#79c99a;}
+  .row-sent .broker-heading{background:#ffc15b;}
+  .broker-name{font:800 clamp(1.25rem,1rem + .65vw,1.6rem)/1.3 Arial,sans-serif;color:#10223d;background:none;border:0;padding:0;cursor:pointer;text-align:right;overflow-wrap:anywhere;}
+  .broker-meta{padding:6px 4px;color:#334155;overflow-wrap:anywhere;}
+  .broker-meta a{color:#1d4e89;}
+  .broker-actions{padding:0 4px 2px;}
+  .broker-actions .btn{padding:6px 10px;min-height:36px;text-decoration:none;}
+  .broker-strip details{position:relative;margin-inline-start:auto;}
+  .broker-menu{position:absolute;z-index:10;inset-inline-end:0;top:100%;min-width:190px;background:#152645;border-radius:8px;box-shadow:0 6px 18px #10223d55;}
+  .broker-menu button{width:100%;text-align:right;color:white;background:none;border:0;}
+  .broker-menu button:hover,.broker-menu button:focus-visible{background:#334767;}
+  .activity-box{border:1px solid #e5e1d5;border-radius:8px;max-height:240px;overflow:auto;}
+  .empty-row{text-align:center;color:#586174;padding:20px;}
+  @media(max-width:640px){.wrap{padding:14px 10px 50px;}.add-btns{flex-wrap:wrap;}.filters input[type=text]{width:100%;min-width:0;}.doc-log-row{flex-wrap:wrap;}}
 
   /* Badge - "מתווך / סוכן": בולט ועקבי, זהה לכל מקום אחר שבו יופיע המתווך במערכת */
   .broker-badge{display:inline-flex;align-items:center;gap:4px;background:#7a3fd1;color:#fff;font-weight:800;font-size:.7rem;padding:3px 10px;border-radius:12px;letter-spacing:.2px;white-space:nowrap;}
@@ -160,7 +157,7 @@
     </div>
 
     <div class="filters">
-      <input type="text" id="fSearch" placeholder="חיפוש לפי שם, טלפון, אימייל, עיר, &quot;מה מחפש&quot;...">
+      <input type="text" id="fSearch" placeholder="חיפוש לפי שם, משרד, טלפון או אימייל">
       <select id="fStatus">
         <option value="all">כל הסטטוסים</option>
         <option value="פעיל">פעיל</option>
@@ -179,23 +176,8 @@
       </select>
     </div>
 
-    <div class="table-scroll-wrap" style="position:relative;">
-    <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
-    <table class="proportional-table">
-      <colgroup>
-        <col style="width:16%;"><col style="width:11%;"><col style="width:14%;"><col style="width:9%;">
-        <col style="width:25%;"><col style="width:9%;"><col style="width:9%;"><col style="width:7%;">
-      </colgroup>
-      <thead>
-        <tr>
-          <th>שם</th><th>טלפון</th><th>אימייל</th><th>עיר</th><th>מה מחפש</th><th>סטטוס הסכם</th><th>סטטוס</th><th>עסקים שהועברו</th>
-        </tr>
-      </thead>
-      <tbody id="brokersBody">
-        <tr class="empty-row"><td colspan="8">טוען...</td></tr>
-      </tbody>
-    </table>
-    </div>
+    <div id="brokersBody" class="broker-strips" aria-live="polite">
+      <div class="empty-row">טוען...</div>
     </div>
   </div>
 
@@ -210,13 +192,13 @@
 <script src="js/whatsapp-api.js?v=202610111200"></script>
 <script src="js/whatsapp-card.js?v=202610111200"></script>
 <script src="js/permissions.js?v=202608251709"></script>
-<script src="js/globalSearch.js?v=202611261245"></script>
+<script src="js/globalSearch.js?v=202612041100"></script>
 <script>
 let ALL_BROKERS = [];
 let ARCHIVED_BROKERS = [];
 let ALL_USERS = [];
 let CURRENT_PROFILE = null;
-let DOC_COUNT_BY_BROKER = {};   // broker_id -> מספר שליחות בפועל (broker_document_log)
+let SENT_BUSINESS_COUNT_BY_BROKER = {};
 let MATCH_COUNT_BY_BROKER = {}; // broker_id -> מספר התאמות (עסקים שהוא צד בהם)
 let REFERRED_BIZ_COUNT_BY_BROKER = {}; // broker_id -> מספר עסקים שהוא הביא/הפנה ל-BSD
 let VIEW_MODE = 'active';
@@ -286,18 +268,9 @@ function statusBadgeHtml(status){
   return status === 'חסום' ? `<span class="status-blocked">🚫 חסום</span>` : `<span class="status-active">✅ פעיל</span>`;
 }
 
-/* ─────────── הסכם התקשרות עם מתווך (משתמש באותו מנגנון הסכמים קיים כמו לידים/עסקים) ─────────── */
-let DEFAULT_REFERRAL_PCT = 20, DEFAULT_FULL_PCT = 50;
-async function loadAgreementDefaults(){
-  const { data, error } = await window.supabaseClient.from('settings').select('extra').eq('id', 1).single();
-  if (!error && data?.extra){
-    if (data.extra.broker_referral_pct_default != null) DEFAULT_REFERRAL_PCT = data.extra.broker_referral_pct_default;
-    if (data.extra.broker_full_handling_pct_default != null) DEFAULT_FULL_PCT = data.extra.broker_full_handling_pct_default;
-  }
-}
-
 async function _agreementSignedUrl(tableName, recordId, download){
-  const path = `agreements/${tableName}/${recordId}.pdf`;
+  const broker = [...ALL_BROKERS, ...ARCHIVED_BROKERS].find(b => b.id === recordId);
+  const path = broker?.agreement_pdf_path || `agreements/${tableName}/${recordId}.pdf`;
   const opts = download ? { download: true } : {};
   const { data, error } = await window.supabaseClient.storage
     .from(window.BSD_CONFIG.STORAGE_BUCKET).createSignedUrl(path, 300, opts);
@@ -341,7 +314,8 @@ async function handleManualAgreementFile(event, tableName, recordId){
     return;
   }
   if (statusEl) statusEl.textContent = 'מעלה...';
-  const path = `agreements/${tableName}/${recordId}.pdf`;
+  const broker = [...ALL_BROKERS, ...ARCHIVED_BROKERS].find(b => b.id === recordId);
+  const path = broker?.agreement_pdf_path || `agreements/${tableName}/${recordId}.pdf`;
   const { error: upErr } = await bsdUploadFile(window.BSD_CONFIG.STORAGE_BUCKET, path, file, {
     contentType: 'application/pdf',
     upsert: true,
@@ -400,33 +374,54 @@ function brokerAgreementBanner(b){
   return html;
 }
 
-async function sendAgreementForBroker(id){
-  const b = ALL_BROKERS.find(x => x.id === id) || ARCHIVED_BROKERS.find(x => x.id === id);
-  if (!b){ toast('מתווך לא נמצא'); return; }
-  await loadAgreementDefaults();
-
-  if (b.agreement_status !== 'יש הסכם חתום'){
-    const { error } = await window.supabaseClient.from('brokers')
-      .update({ agreement_status: 'נשלח הסכם לחתימה' }).eq('id', id);
-    if (error){ toast('שגיאה בעדכון סטטוס ההסכם: ' + error.message); return; }
-    b.agreement_status = 'נשלח הסכם לחתימה';
-  }
-
-  const existingType = b.commission_type || (b.full_handling_pct != null && b.referral_pct == null ? 'טיפול מלא' : 'הפניה');
-  const existingPct = existingType === 'טיפול מלא' ? (b.full_handling_pct ?? DEFAULT_FULL_PCT) : (b.referral_pct ?? DEFAULT_REFERRAL_PCT);
-  const params = new URLSearchParams({
-    type: 'broker',
-    recordId: id,
-    brokerId: id,
-    name: b.full_name || `${b.first_name} ${b.last_name}`,
-    phone: b.phone || '',
-    commissionType: existingType,
-    pct: String(existingPct)
+function sendAgreementForBroker(id){
+  const broker = ALL_BROKERS.find(b => b.id === id);
+  if (!broker || !canEditBroker(broker) || broker.status !== 'פעיל' || broker.agreement_status === 'יש הסכם חתום') return;
+  const modal = document.getElementById('modalBox');
+  modal.innerHTML = `
+    <h3>הסכם שיתוף פעולה עם ${esc(broker.full_name || broker.first_name)}</h3>
+    <form id="brokerAgreementForm">
+      <div class="field"><label for="brokerPct">אחוז למתווך מתוך עמלת BSD שנגבתה מהצד שהביא</label>
+        <input type="number" id="brokerPct" min="0" max="100" step="0.01" value="${esc(broker.cooperation_pct ?? 50)}" required>
+      </div>
+      <p class="agr-note">האחוז חל על כל תקבול בפועל, ורק על העמלה מהקונה או מהמוכר שהמתווך הביא. חלק המתווך משולם תוך שלושה ימים מכל תקבול.</p>
+      ${broker.agreement_status === 'נשלח הסכם לחתימה' ? '<p class="agr-note">הפקת קישור חדש תחליף את הקישור הקודם לנוסח זה.</p>' : ''}
+      <div id="brokerAgreementError" role="alert"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" onclick="closeModal()">ביטול</button>
+        <button type="submit" class="btn btn-broker">פתח הודעת וואטסאפ עם קישור לחתימה</button>
+      </div>
+    </form>`;
+  document.getElementById('overlay').classList.add('open');
+  const form = document.getElementById('brokerAgreementForm');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const errorBox = document.getElementById('brokerAgreementError');
+    const rawPhone = (broker.phone || '').replace(/\D/g, '');
+    const phone = rawPhone.startsWith('0') ? '972' + rawPhone.slice(1) : rawPhone;
+    if (!/^[1-9]\d{7,14}$/.test(phone)){ errorBox.textContent = 'יש לעדכן מספר טלפון תקין בכרטיס המתווך'; return; }
+    const tab = window.open('about:blank', '_blank');
+    if (!tab){ errorBox.textContent = 'הדפדפן חסם את חלון הוואטסאפ. אפשר לפתוח חלונות קופצים ולנסות שוב.'; return; }
+    tab.opener = null;
+    const btn = event.submitter;
+    btn.disabled = true;
+    try {
+      const pct = document.getElementById('brokerPct').valueAsNumber;
+      const { data: code, error } = await window.supabaseClient.rpc('prepare_broker_cooperation', {p_broker_id:id, p_pct:pct});
+      if (error) throw error;
+      const shortLink = 'https://zcdlegcvfirwzitfxjcs.supabase.co/functions/v1/go/' + encodeURIComponent(code);
+      const message = `שלום ${broker.first_name}, שמח על שיתוף הפעולה. הנה ההסכם של BSD לעיון ולחתימה: ${shortLink}`;
+      tab.location.href = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(message);
+      closeModal();
+      await loadBrokers();
+      toast('ההסכם ממתין לחתימה. יש ללחוץ על שליחה בוואטסאפ.');
+    } catch (error){
+      tab.close();
+      errorBox.textContent = error.message || 'שגיאה בהכנת ההסכם';
+      btn.disabled = false;
+    }
   });
-  // WhatsApp 077: cards switched to the API channel get the «שלח מ-077» button in admin-prep (054 button unchanged)
-  if (window.BSD_CONFIG.WHATSAPP_API_UI === true && b.whatsapp_channel === 'api'){ params.set('waApi', '1'); params.set('recordTable', 'brokers'); }
-  window.open('https://baruchezon.github.io/bsd-contracts/bsd-admin-prep.html?' + params.toString(), '_blank');
-  toast('נפתח ממשק הכנת ההסכם');
+  document.getElementById('brokerPct').focus();
 }
 
 async function logBrokerAudit(brokerId, actionType, oldValue, newValue, details){
@@ -469,7 +464,7 @@ async function loadBrokers(){
     .from('brokers').select('*').eq('is_archived', false).order('updated_at', { ascending:false });
   if (error){ toast('שגיאה בטעינת מתווכים: ' + error.message); return; }
   ALL_BROKERS = data || [];
-  await Promise.all([loadDocCounts(), loadMatchCounts(), loadReferredBizCounts()]);
+  await loadBrokerCounts();
   renderTable();
 }
 async function loadArchivedBrokers(){
@@ -477,32 +472,44 @@ async function loadArchivedBrokers(){
     .from('brokers').select('*').eq('is_archived', true).order('archived_at', { ascending:false });
   if (error){ toast('שגיאה בטעינת ארכיון מתווכים: ' + error.message); return; }
   ARCHIVED_BROKERS = data || [];
+  await loadBrokerCounts();
 }
-async function loadDocCounts(){
-  DOC_COUNT_BY_BROKER = {};
-  if (!ALL_BROKERS.length) return;
-  const ids = ALL_BROKERS.map(b=>b.id);
-  const { data } = await window.supabaseClient.from('broker_document_log').select('broker_id').in('broker_id', ids);
-  (data||[]).forEach(r => { DOC_COUNT_BY_BROKER[r.broker_id] = (DOC_COUNT_BY_BROKER[r.broker_id]||0)+1; });
-}
-// 03.09.2026 (משוב): מספר התאמות (עסקים) שהמתווך מחובר אליהם - בדיוק כמו
-// matchCountBadge אצל קונים ב-leads.html - כדי לראות במבט אחד ברשימה.
-async function loadMatchCounts(){
-  MATCH_COUNT_BY_BROKER = {};
-  if (!ALL_BROKERS.length) return;
-  const ids = ALL_BROKERS.map(b=>b.id);
-  const { data } = await window.supabaseClient.from('matches').select('broker_id').eq('counterparty_type','broker').in('broker_id', ids);
-  (data||[]).forEach(r => { MATCH_COUNT_BY_BROKER[r.broker_id] = (MATCH_COUNT_BY_BROKER[r.broker_id]||0)+1; });
-}
-// 03.09.2026 (משוב): מספר עסקים שהמתווך *הביא/הפנה* ל-BSD (שדה חדש
-// businesses.referred_by_broker_id) - נפרד לגמרי ממספר ההתאמות/מסמכים
-// שקיבל כנמען. מתווך יכול גם להביא עסק וגם לקבל עסקים כקונה פוטנציאלי.
-async function loadReferredBizCounts(){
-  REFERRED_BIZ_COUNT_BY_BROKER = {};
-  if (!ALL_BROKERS.length) return;
-  const ids = ALL_BROKERS.map(b=>b.id);
-  const { data } = await window.supabaseClient.from('businesses').select('referred_by_broker_id').in('referred_by_broker_id', ids).eq('is_archived', false);
-  (data||[]).forEach(r => { REFERRED_BIZ_COUNT_BY_BROKER[r.referred_by_broker_id] = (REFERRED_BIZ_COUNT_BY_BROKER[r.referred_by_broker_id]||0)+1; });
+// A business can have multiple deliveries (or several files in the same delivery).
+async function loadBrokerCounts(){
+  const ids = [...ALL_BROKERS, ...ARCHIVED_BROKERS].map(b => b.id);
+  if (!ids.length) return;
+  const sb = window.supabaseClient;
+  const readRows = async (table, filter) => {
+    const rows = [];
+    for (let offset = 0; ; offset += 1000){
+      const { data, error } = await filter(sb.from(table)).order('id').range(offset, offset + 999);
+      if (error) throw error;
+      rows.push(...data);
+      if (data.length < 1000) return rows;
+    }
+  };
+  try {
+    const [documents, matches, referrals] = await Promise.all([
+      readRows('broker_document_log', q => q.select('broker_id,business_id,business_number').in('broker_id', ids)),
+      readRows('matches', q => q.select('broker_id').eq('counterparty_type', 'broker').in('broker_id', ids)),
+      readRows('businesses', q => q.select('referred_by_broker_id').eq('is_archived', false).in('referred_by_broker_id', ids))
+    ]);
+    const sent = new Map();
+    for (const row of documents){
+      const key = row.business_id || row.business_number;
+      if (!key) continue;
+      if (!sent.has(row.broker_id)) sent.set(row.broker_id, new Set());
+      sent.get(row.broker_id).add(key);
+    }
+    SENT_BUSINESS_COUNT_BY_BROKER = Object.fromEntries([...sent].map(([id, businesses]) => [id, businesses.size]));
+    MATCH_COUNT_BY_BROKER = {};
+    REFERRED_BIZ_COUNT_BY_BROKER = {};
+    for (const row of matches) MATCH_COUNT_BY_BROKER[row.broker_id] = (MATCH_COUNT_BY_BROKER[row.broker_id] || 0) + 1;
+    for (const row of referrals) REFERRED_BIZ_COUNT_BY_BROKER[row.referred_by_broker_id] = (REFERRED_BIZ_COUNT_BY_BROKER[row.referred_by_broker_id] || 0) + 1;
+  } catch (error){
+    toast('שגיאה בטעינת ספירת עסקאות והתאמות: ' + error.message);
+    SENT_BUSINESS_COUNT_BY_BROKER = MATCH_COUNT_BY_BROKER = REFERRED_BIZ_COUNT_BY_BROKER = null;
+  }
 }
 
 function renderTable(){
@@ -515,12 +522,12 @@ function renderTable(){
   let filtered = list.filter(b => {
     if (fStatus!=='all' && b.status!==fStatus) return false;
     if (fAgreement!=='all' && (b.agreement_status||'אין הסכם')!==fAgreement) return false;
-    const docCount = DOC_COUNT_BY_BROKER[b.id]||0;
-    if (fActivity==='with' && docCount===0) return false;
-    if (fActivity==='without' && docCount>0) return false;
+    const docCount = SENT_BUSINESS_COUNT_BY_BROKER ? (SENT_BUSINESS_COUNT_BY_BROKER[b.id] || 0) : null;
+    if (fActivity==='with' && !docCount) return false;
+    if (fActivity==='without' && docCount!==0) return false;
     if (search){
       const name = (b.full_name || [b.first_name,b.last_name].filter(Boolean).join(' ')).toLowerCase();
-      const hay = [name, b.phone, b.email, b.city, b.looking_for].filter(Boolean).join(' ').toLowerCase();
+      const hay = [name, b.office_name, b.phone, b.email, b.city, b.looking_for].filter(Boolean).join(' ').toLowerCase();
       if (!hay.includes(search)) return false;
     }
     return true;
@@ -528,57 +535,47 @@ function renderTable(){
 
   const body = document.getElementById('brokersBody');
   if (!filtered.length){
-    body.innerHTML = `<tr class="empty-row"><td colspan="8">${VIEW_MODE==='archive' ? 'אין מתווכים בארכיון' : 'אין מתווכים תואמים'}</td></tr>`;
+    body.innerHTML = `<div class="empty-row">${VIEW_MODE==='archive' ? 'אין מתווכים בארכיון' : 'אין מתווכים תואמים'}</div>`;
     return;
   }
   body.innerHTML = filtered.map(b => {
-    const name = b.full_name || [b.first_name,b.last_name].filter(Boolean).join(' ') || '(ללא שם)';
-    const docCount = DOC_COUNT_BY_BROKER[b.id]||0;
+    const name = b.full_name || [b.first_name,b.last_name].filter(Boolean).join(' ') || 'ללא שם';
+    const docCount = SENT_BUSINESS_COUNT_BY_BROKER ? (SENT_BUSINESS_COUNT_BY_BROKER[b.id] || 0) : '—';
+    const matchCount = MATCH_COUNT_BY_BROKER ? (MATCH_COUNT_BY_BROKER[b.id] || 0) : '—';
+    const referredCount = REFERRED_BIZ_COUNT_BY_BROKER?.[b.id] || 0;
     const agrStatus = b.agreement_status || 'אין הסכם';
-    const rowCls = agrStatus === 'יש הסכם חתום' ? 'row-signed' : (agrStatus === 'נשלח הסכם לחתימה' ? 'row-sent' : '');
+    const rowClass = agrStatus === 'יש הסכם חתום' ? 'row-signed' : agrStatus === 'נשלח הסכם לחתימה' ? 'row-sent' : '';
     const canEdit = canEditBroker(b);
-    const canDelete = canDeleteBroker() && !b.is_archived;
-    const canSendAgr = canEdit && agrStatus !== 'יש הסכם חתום';
-    // 03.09.2026 (משוב): תגיות קומפקטיות ליד השם - בדיוק כמו ה"extras" אצל
-    // קונים (ratingBadge/matchCountBadge ב-leads.html) - כדי שאפשר יהיה
-    // לראות במבט אחד, בלי לפתוח את הכרטיס: כמה עסקים/מסמכים כבר הועברו
-    // וסטטוס ההסכם. זה מודול שלנו - אפשר להוסיף כאן יותר ממה שיש לקונים.
-    const matchCount = MATCH_COUNT_BY_BROKER[b.id]||0;
-    const referredCount = REFERRED_BIZ_COUNT_BY_BROKER[b.id]||0;
-    const glanceBadges = `<span style="display:inline-flex;align-items:center;gap:3px;background:#eef1f6;color:var(--navy);font-weight:700;font-size:.68rem;padding:2px 8px;border-radius:10px;white-space:nowrap;">🔗 ${matchCount} התאמות</span>` +
-      `<span style="display:inline-flex;align-items:center;gap:3px;background:#eef1f6;color:var(--navy);font-weight:700;font-size:.68rem;padding:2px 8px;border-radius:10px;white-space:nowrap;">📄 ${docCount} מסמכים</span>` +
-      (referredCount ? `<span style="display:inline-flex;align-items:center;gap:3px;background:#fdf3d8;color:#8a651e;font-weight:700;font-size:.68rem;padding:2px 8px;border-radius:10px;white-space:nowrap;">🏢 הביא ${referredCount} עסקים</span>` : '') +
-      agreementBadgeHtml(b.agreement_status);
-    return `<tr class="${rowCls}" style="cursor:pointer;" onclick="openBrokerForm('${b.id}')">
-      <td data-label="שם">
-        <div style="display:flex;align-items:flex-start;gap:8px;">
-          <div style="position:relative;flex-shrink:0;" onclick="event.stopPropagation()">
-            <button type="button" class="row-menu-btn" onclick="toggleFormsMenu(event)" title="פעולות">⋮</button>
-            <div class="row-actions-menu bsd-forms-menu">
-              <a href="javascript:void(0)" onclick="openBrokerForm('${b.id}')">${canEdit ? '✏️ ערוך' : '👁️ צפייה'}</a>
-              ${canSendAgr ? `<a href="javascript:void(0)" onclick="sendAgreementForBroker('${b.id}')">📄 שלח הסכם</a>` : ''}
-              ${canDelete ? `<a href="javascript:void(0)" onclick="archiveBroker('${b.id}')" style="color:#ffb4b4;">🗑️ מחק</a>` : ''}
-            </div>
+    const active = !b.is_archived && b.status !== 'חסום';
+    return `<article class="broker-strip ${rowClass}">
+      <div class="broker-heading">
+        <button type="button" class="broker-name" onclick="openBrokerForm('${b.id}')"><bdi>${esc(name)}</bdi></button>
+        ${brokerBadge()}${agreementBadgeHtml(b.agreement_status)}${b.is_archived ? '<span class="agr-badge agr-none">בארכיון</span>' : !active ? statusBadgeHtml(b.status) : ''}
+        <details name="broker-actions">
+          <summary class="btn btn-ghost" aria-label="פעולות עבור ${esc(name)}">⋮</summary>
+          <div class="broker-menu">
+            <button type="button" class="btn" onclick="this.closest('details').open=false;openBrokerForm('${b.id}')">${canEdit ? 'עריכת כרטיס' : 'פתיחת כרטיס'}</button>
+            ${canEdit && active && agrStatus !== 'יש הסכם חתום' ? `<button type="button" class="btn" onclick="this.closest('details').open=false;sendAgreementForBroker('${b.id}')">שליחת הסכם בוואטסאפ</button>` : ''}
+            ${canDeleteBroker() && !b.is_archived ? `<button type="button" class="btn" onclick="this.closest('details').open=false;archiveBroker('${b.id}')">העברה לארכיון</button>` : ''}
           </div>
-          <div>
-            <div class="primary-name">${esc(name)}</div>${brokerBadge()}
-            <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;" onclick="event.stopPropagation()">${glanceBadges}</div>
-          </div>
-        </div>
-      </td>
-      <td data-label="טלפון">${esc(b.phone||'—')}</td>
-      <td data-label="אימייל">${esc(b.email||'—')}</td>
-      <td data-label="עיר">${esc(b.city||'—')}</td>
-      <td class="looking-cell" data-label="מה מחפש">${esc(b.looking_for||'—')}</td>
-      <td data-label="סטטוס הסכם">${agreementBadgeHtml(b.agreement_status)}</td>
-      <td data-label="סטטוס">${statusBadgeHtml(b.status)}</td>
-      <td data-label="עסקים שהועברו" style="text-align:center;font-weight:700;">${docCount}</td>
-    </tr>`;
+        </details>
+      </div>
+      <div class="broker-meta">
+        ${b.office_name ? `<span>${esc(b.office_name)}</span>` : ''}
+        ${b.phone ? `<a dir="ltr" href="tel:${esc(b.phone)}">${esc(b.phone)}</a>` : ''}
+        ${b.email ? `<a dir="ltr" href="mailto:${esc(b.email)}">${esc(b.email)}</a>` : ''}
+      </div>
+      <div class="broker-actions">
+        <button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerDocLogBox')">עסקאות שהועברו: ${docCount}</button>
+        <button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerMatchesBox')">התאמות: ${matchCount}</button>
+        ${referredCount ? `<button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerReferredBizBox')">הפניות ל־BSD: ${referredCount}</button>` : ''}
+      </div>
+    </article>`;
   }).join('');
 }
 
 // --- כרטיס מתווך (יצירה/עריכה) ---
-function openBrokerForm(id){
+function openBrokerForm(id, section){
   const b = id ? [...ALL_BROKERS, ...ARCHIVED_BROKERS].find(x=>x.id===id) : null;
   if (b && !isBrokerViewer()){ toast('אין לך הרשאה לצפות בכרטיס מתווך'); return; }
   if (!b && !canEditBroker(null)){ toast('אין לך הרשאה ליצור מתווך חדש'); return; }
@@ -597,6 +594,7 @@ function openBrokerForm(id){
         ${fieldRow('last_name','שם משפחה *', b?.last_name)}
         ${fieldRow('phone','טלפון *', b?.phone)}
         ${fieldRow('email','דוא"ל', b?.email, 'email')}
+        ${fieldRow('office_name','שם החברה או המשרד', b?.office_name)}
         ${fieldRow('city','עיר מגורים', b?.city)}
         ${fieldRow('address','כתובת', b?.address)}
         <div class="section-h">אודות</div>
@@ -606,7 +604,9 @@ function openBrokerForm(id){
           <textarea id="looking_for" style="min-height:80px;">${esc(b?.looking_for||'')}</textarea>
         </div>
         ${textareaRow('notes','הערות חופשיות', b?.notes, 90)}
-        <div class="section-h">הסכם וסטטוס</div>
+        <div class="section-h">הסכם ועמלות</div>
+        <div class="field full"><div class="agr-note">חלק המתווך מתוך עמלת BSD שנגבתה מהצד שהביא: ${b?.cooperation_pct == null && b?.agreement_status === 'יש הסכם חתום' ? 'לפי ההסכם השמור' : esc(b?.cooperation_pct ?? 50) + '%'}.</div></div>
+        ${textareaRow('commission_terms','תיעוד סיכום העמלות', b?.commission_terms, 80)}
         <div class="field"><label>סטטוס הסכם</label>
           <select id="agreement_status" ${editable?'':'disabled'}>
             <option value="אין הסכם" ${(!b?.agreement_status || b.agreement_status==='אין הסכם')?'selected':''}>אין הסכם</option>
@@ -615,7 +615,7 @@ function openBrokerForm(id){
           </select>
         </div>
         ${b ? `<div class="field full">${brokerAgreementBanner(b)}
-          ${editable ? `<button type="button" class="btn btn-ghost" style="margin-top:8px;" onclick="sendAgreementForBroker('${b.id}')">📄 הפקת/שליחת הסכם התקשרות למתווך</button>` : ''}
+          ${editable && !b.is_archived && b.status === 'פעיל' && b.agreement_status !== 'יש הסכם חתום' ? `<button type="button" class="btn btn-ghost" style="margin-top:8px;" onclick="sendAgreementForBroker('${b.id}')">שליחת הסכם בוואטסאפ</button>` : ''}
         </div>` : `<div class="field full" style="color:#888;font-size:.8rem;">ניתן להפיק ולשלוח הסכם התקשרות רק לאחר שמירת המתווך בפעם הראשונה</div>`}
         <div class="field"><label>סטטוס מתווך</label>
           <select id="broker_status" ${['admin','manager'].includes(CURRENT_PROFILE?.role) ? '' : 'disabled'}>
@@ -623,8 +623,14 @@ function openBrokerForm(id){
             <option value="חסום" ${b?.status==='חסום'?'selected':''}>חסום</option>
           </select>
         </div>
-        ${b ? `<div class="field full"><label>🏢 עסקים שהמתווך הביא/הפנה ל-BSD</label><div id="brokerReferredBizBox" style="border:1px solid #e5e1d5;border-radius:8px;max-height:180px;overflow-y:auto;">טוען...</div></div>` : ''}
-        ${b ? `<div class="field full"><label>עסקים ומסמכים שהועברו</label><div id="brokerDocLogBox" style="border:1px solid #e5e1d5;border-radius:8px;max-height:220px;overflow-y:auto;">טוען...</div></div>` : ''}
+        ${b ? `<div class="field full"><label>התאמות לעסקים</label><div id="brokerMatchesBox" class="activity-box" tabindex="-1">טוען...</div>
+          ${!b.is_archived && b.status !== 'חסום' ? `<div class="broker-actions" style="margin-top:8px;">
+            <a class="btn btn-ghost" href="matches-workspace.html?broker=${encodeURIComponent(b.id)}">התאמה חדשה</a>
+            <a class="btn btn-broker" href="businesses.html?anonBroker=${encodeURIComponent(b.id)}">שליחת תקציר אנונימי</a>
+          </div>` : ''}
+        </div>` : ''}
+        ${b ? `<div class="field full"><label>🏢 עסקים שהמתווך הביא/הפנה ל-BSD</label><div id="brokerReferredBizBox" class="activity-box" tabindex="-1">טוען...</div></div>` : ''}
+        ${b ? `<div class="field full"><label>עסקים ומסמכים שהועברו</label><div id="brokerDocLogBox" class="activity-box" tabindex="-1">טוען...</div></div>` : ''}
       </div>
       <div class="modal-actions">
         ${(b && canDeleteBroker() && !b.is_archived) ? `<button type="button" class="btn btn-ghost" style="color:#a33;margin-left:auto;" onclick="archiveBroker('${b.id}')">📁 העבר לארכיון</button>` : ''}
@@ -634,9 +640,29 @@ function openBrokerForm(id){
       </div>
     </form>`;
   document.getElementById('overlay').classList.add('open');
-  if (b){ loadBrokerDocLog(b.id); loadBrokerReferredBiz(b.id); }
+  if (!editable) modal.querySelectorAll('input, select, textarea').forEach(el => { el.disabled = true; });
+  if (b){ loadBrokerDocLog(b.id); loadBrokerReferredBiz(b.id); loadBrokerMatches(b.id); }
+  if (section){
+    const target = document.getElementById(section);
+    target?.focus();
+    target?.scrollIntoView({block:'center'});
+  }
 }
 function closeModal(){ document.getElementById('overlay').classList.remove('open'); }
+
+async function loadBrokerMatches(brokerId){
+  const box = document.getElementById('brokerMatchesBox');
+  if (!box) return;
+  const { data, error } = await window.supabaseClient.from('matches')
+    .select('id,status,business_id,created_at,businesses(internal_name,business_number)')
+    .eq('broker_id', brokerId).eq('counterparty_type', 'broker').order('created_at', {ascending:false});
+  if (error){ box.textContent = 'שגיאה בטעינת ההתאמות'; return; }
+  if (!data.length){ box.textContent = 'אין התאמות למתווך'; return; }
+  box.innerHTML = data.map(m => `<div class="doc-log-row">
+    <a href="match-detail.html?id=${encodeURIComponent(m.id)}">${esc(m.businesses?.internal_name || m.businesses?.business_number || 'כרטיס התאמה')}</a>
+    <span>${esc(m.status)} · ${fmtDate(m.created_at)}</span>
+  </div>`).join('');
+}
 
 async function loadBrokerDocLog(brokerId){
   const box = document.getElementById('brokerDocLogBox');
@@ -648,11 +674,12 @@ async function loadBrokerDocLog(brokerId){
   if (error){ box.innerHTML = `<div style="padding:10px;color:#a33;font-size:.8rem;">שגיאה בטעינת היסטוריה: ${esc(error.message)}</div>`; return; }
   if (!data || !data.length){ box.innerHTML = `<div style="padding:14px;color:#999;font-size:.8rem;text-align:center;">אין עדיין עסקים או מסמכים שהועברו למתווך זה</div>`; return; }
   box.innerHTML = data.map(r => {
-    const bizName = r.businesses?.internal_name || '—';
+    const bizName = r.businesses?.internal_name || r.business_number || 'עסק';
+    const matchUrl = r.match_id ? 'match-detail.html?id=' + encodeURIComponent(r.match_id) : '';
     const bizNum = r.businesses?.business_number || r.business_number || '';
     const channelLabel = r.channel==='whatsapp' ? '📱 WhatsApp' : '📧 מייל';
     return `<div class="doc-log-row">
-      <div><b>${esc(bizName)}</b>${bizNum ? ' ('+esc(bizNum)+')' : ''}<br><span style="color:#888;">${esc(r.file_name||r.document_type||'מסמך')}</span></div>
+      <div>${matchUrl ? `<a href="${matchUrl}"><b>${esc(bizName)}</b></a>` : `<b>${esc(bizName)}</b>`}${bizNum ? ' ('+esc(bizNum)+')' : ''}<br><span style="color:#888;">${esc(r.file_name||r.document_type||'מסמך')}</span></div>
       <div style="text-align:left;white-space:nowrap;">${channelLabel}<br><span style="color:#888;">${fmtDateTime(r.sent_at)}</span><br><span style="color:#888;">ע"י ${esc(userName(r.sent_by))}</span></div>
     </div>`;
   }).join('');
@@ -691,6 +718,8 @@ async function saveBroker(id){
   const payload = {
     first_name, last_name, full_name: `${first_name} ${last_name}`,
     phone, email: email || null,
+    office_name: document.getElementById('office_name').value.trim() || null,
+    commission_terms: document.getElementById('commission_terms').value.trim() || null,
     city: document.getElementById('city').value.trim() || null,
     address: document.getElementById('address').value.trim() || null,
     short_note: document.getElementById('short_note').value.trim() || null,
@@ -778,6 +807,28 @@ document.getElementById('overlay').addEventListener('click', (e) => { if (e.targ
   await maybeOpenBrokerFromUrl();
 })();
 
+async function refreshBrokerAgreementStatuses(){
+  if (!isBrokerViewer() || document.getElementById('overlay').classList.contains('open')) return;
+  if (document.visibilityState !== 'visible' || VIEW_MODE !== 'active') return;
+  const pending = ALL_BROKERS.filter(b => b.agreement_status === 'נשלח הסכם לחתימה');
+  if (!pending.length) return;
+  const {data, error} = await window.supabaseClient.from('brokers')
+    .select('id,agreement_status,agreement_pdf_path,agreement_number').in('id', pending.map(b=>b.id));
+  if (error) return;
+  const fresh = new Map(data.map(b=>[b.id,b]));
+  let changed = false;
+  for (const broker of pending){
+    const status = fresh.get(broker.id);
+    if (status && status.agreement_status !== broker.agreement_status){
+      Object.assign(broker, status);
+      changed = true;
+    }
+  }
+  if (changed) renderTable();
+}
+window.addEventListener('focus', refreshBrokerAgreementStatuses);
+setInterval(refreshBrokerAgreementStatuses, 30000);
+
 // קישור עומק מ«עוזר אישי» וממסכים אחרים: brokers.html?open=<id>
 async function maybeOpenBrokerFromUrl(){
   const openId = new URLSearchParams(location.search).get('open');
@@ -791,7 +842,9 @@ async function maybeOpenBrokerFromUrl(){
       broker = data;
     }
   }
-  if (broker) openBrokerForm(broker.id);
+  if (!broker) return;
+  if (new URLSearchParams(location.search).get('agreement') === '1' && broker.agreement_status !== 'יש הסכם חתום' && broker.status === 'פעיל' && canEditBroker(broker) && !broker.is_archived) sendAgreementForBroker(broker.id);
+  else openBrokerForm(broker.id);
 }
 </script>
 </body>

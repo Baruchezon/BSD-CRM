@@ -115,6 +115,7 @@ Deno.serve(async (req: Request) => {
         .from('brokers')
         .select('id, full_name, first_name, last_name, phone, agreement_status, status')
         .eq('id', recipientId)
+        .eq('is_archived', false)
         .maybeSingle();
       if (brokerErr) { log('broker_lookup_error', { message: brokerErr.message }); return jsonResponse(500, { error: 'שגיאה בשליפת פרטי המתווך: ' + brokerErr.message }); }
       if (!broker) { log('broker_not_found'); return jsonResponse(404, { error: 'מתווך לא נמצא' }); }

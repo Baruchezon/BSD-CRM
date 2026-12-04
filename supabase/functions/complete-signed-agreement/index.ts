@@ -177,15 +177,31 @@ Deno.serve(async (req: Request) => {
   const selectColumns = [
     "id", phoneColumn, "agreement_status", "agreement_number",
     "agreement_pdf_path", "agreement_email_sent_at",
-  ].join(",");
+  ];
+  if (tableName === "brokers") selectColumns.push("cooperation_token");
   const { data: record, error: recordError } = await supabase
-    .from(tableName).select(selectColumns).eq("id", recordId).maybeSingle();
+    .from(tableName).select(selectColumns.join(",")).eq("id", recordId).maybeSingle()
+    .overrideTypes<{ id: string; agreement_status: string; agreement_number: string | null; agreement_pdf_path: string | null; agreement_email_sent_at: string | null; cooperation_token?: string } & Record<string, unknown>>();
 
   if (recordError || !record) {
     return json(req, { error: "Agreement record was not found", code: "record_lookup_failed" }, 404);
   }
-  if (normalizePhone(record[phoneColumn]) !== normalizePhone(phone)) {
+  const comparablePhone = (value: unknown) => {
+    const digits = normalizePhone(value);
+    return tableName === "brokers" && /^972[1-9]/.test(digits) ? "0" + digits.slice(3) : digits;
+  };
+  if (comparablePhone(record[phoneColumn]) !== comparablePhone(phone)) {
     return json(req, { error: "Agreement link does not match this record", code: "record_mismatch" }, 403);
+  }
+  const offerToken = safeText(details.cooperation_token, 36);
+  if (tableName === "brokers" && (record.cooperation_token || offerToken)) {
+    if (!validUuid(offerToken) || record.cooperation_token !== offerToken) {
+      return json(req, { error: "יש לפתוח את הקישור העדכני שהתקבל מ־BSD", code: "offer_mismatch" }, 409);
+    }
+    const { data: offer, error: offerError } = await supabase.rpc("get_broker_cooperation", { p_token: offerToken }).maybeSingle();
+    if (offerError || !offer || (offer as { id: string }).id !== recordId) {
+      return json(req, { error: "תוקף הקישור פג או שהקישור הוחלף", code: "offer_unavailable" }, 409);
+    }
   }
   if (!["נשלח הסכם לחתימה", "יש הסכם חתום"].includes(record.agreement_status || "")) {
     return json(req, { error: "Agreement is not awaiting signature", code: "invalid_status" }, 409);
@@ -197,7 +213,7 @@ Deno.serve(async (req: Request) => {
 
   let pdfBytes: Uint8Array;
   let pdfForEmail: string;
-  let storagePath = record.agreement_pdf_path || `agreements/${tableName}/${recordId}.pdf`;
+  let storagePath = record.agreement_pdf_path || (offerToken ? `agreements/brokers/${offerToken}/${recordId}.pdf` : `agreements/${tableName}/${recordId}.pdf`);
 
   if (pdfBase64) {
     try {
@@ -252,7 +268,12 @@ Deno.serve(async (req: Request) => {
     if (update[key] === undefined) delete update[key];
   }
 
-  const { error: updateError } = await supabase.from(tableName).update(update).eq("id", recordId);
+  let updateQuery = supabase.from(tableName).update(update).eq("id", recordId);
+  if (offerToken && tableName === "brokers") updateQuery = updateQuery.eq("cooperation_token", offerToken);
+  const { data: savedRecord, error: updateError } = await updateQuery.select("id").maybeSingle();
+  if (!updateError && !savedRecord) {
+    return json(req, { error: "כרטיס ההסכם השתנה. יש לפתוח את הקישור העדכני.", code: "offer_changed" }, 409);
+  }
   if (updateError) {
     return json(req, { error: "CRM update failed", detail: updateError.message, code: "crm_update_failed" }, 500);
   }

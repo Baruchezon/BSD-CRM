@@ -28,6 +28,13 @@ export function evaluateSaleFileAccess({ recipientType, agreementStatus, file_id
     };
   }
   const signed = recipientHasSignedAgreement(recipientType, agreementStatus);
+  if (recipientType === 'broker') {
+    const disallowed = (files || []).filter(f => Number(f.confidentiality_level) !== 1 || f.document_type !== 'anonymous_summary');
+    if (disallowed.length) return {
+      ok: false, status: 403, reason: 'confidentiality_blocked', signed, disallowed,
+      error: 'ניתן להעביר למתווך רק תקציר אנונימי. הקבצים שנחסמו: ' + disallowed.map(f => f.file_name).join(', '),
+    };
+  }
   const disallowed = (files || []).filter((f) => !signed && Number(f.confidentiality_level) === 2);
   if (disallowed.length) {
     const who = recipientType === 'broker' ? 'למתווך' : recipientType === 'owner' ? 'לבעל העסק' : 'לקונה';

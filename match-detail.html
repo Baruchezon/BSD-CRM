@@ -964,10 +964,10 @@ function openQuickCheckinModal(){
   const signed = status === 'יש הסכם חתום';
   const modal = document.getElementById('modalBox');
   modal.innerHTML = `
-    <h3>💬 עדכון מהיר לקונה</h3>
+    <h3>💬 עדכון מהיר ל${isCounterpartyBroker() ? "מתווך" : "קונה"}</h3>
     <div class="field"><label>סטטוס הסכם נוכחי</label><div>${agreementBadge(status)}</div></div>
     ${!signed ? `<div class="checkin-suggest" onclick="appendAgreementSuggestion()">➕ להוסיף להודעה: מומלץ לשלוח לו הסכם התקשרות ושמירת סודיות (לכבד את הנהלים שלנו ולתת לו חומרים מדויקים יותר) - לחץ להוספה</div>` : ''}
-    <div class="field"><label>מספר טלפון (ניתן לתקן)</label><input type="text" id="ciPhone" placeholder="05XXXXXXXX" value="${esc((BUYER?.phone||'').replace(/\\D/g,''))}"></div>
+    <div class="field"><label>מספר טלפון (ניתן לתקן)</label><input type="text" id="ciPhone" placeholder="05XXXXXXXX" value="${esc((BUYER?.phone||'').replace(/\D/g,''))}"></div>
     <div class="field"><label>תוכן ההודעה (אתה כותב, אפשר לערוך חופשי)</label><textarea id="ciText" style="min-height:120px;">${esc(defaultCheckinText())}</textarea></div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeModal()">ביטול</button>
@@ -981,7 +981,7 @@ function appendAgreementSuggestion(){
   if (!ta.value.includes(line)) ta.value = ta.value.trim() + '\\n\\n' + line;
 }
 function sendQuickCheckin(){
-  let phone = document.getElementById('ciPhone').value.replace(/\\D/g,'');
+  let phone = document.getElementById('ciPhone').value.replace(/\D/g,'');
   if (!phone){ toast('יש להזין מספר טלפון'); return; }
   if (phone.startsWith('0')) phone = '972' + phone.slice(1);
   const messageText = document.getElementById('ciText').value;
@@ -1139,8 +1139,8 @@ function renderHero(){
         <div class="info-row"><span class="lbl">תאריך פעולה הבאה</span><span class="val">${fmtDate(MATCH.next_action_at)}</span></div>
         <div class="info-row"><span class="lbl">אחראי לפעולה הבאה</span><span class="val">${esc(userName(MATCH.next_action_owner))}</span></div>
         <div class="info-row"><span class="lbl">מקור הפנייה של הקונה</span><span class="val"><select id="buyerSourceSel" onchange="saveBuyerSource(this)" style="font:inherit;padding:2px 6px;"><option value="" ${!MATCH.buyer_source?'selected':''}>— לא הוגדר —</option>${Object.entries(BUYER_SOURCE_LABELS).map(([k,v])=>`<option value="${k}" ${MATCH.buyer_source===k?'selected':''}>${v}</option>`).join('')}</select></span></div>
-        <div class="info-row"><span class="lbl">סטטוס הסכם קונה</span><span class="val">${agreementBadge(BUYER?.agreement_status)}</span></div>
-        <div class="info-row"><span class="lbl">קשר אחרון עם הקונה</span><span class="val" id="lastContactVal">טוען...</span></div>
+        <div class="info-row"><span class="lbl">סטטוס הסכם ${isCounterpartyBroker() ? "מתווך" : "קונה"}</span><span class="val">${agreementBadge(BUYER?.agreement_status)}</span></div>
+        <div class="info-row"><span class="lbl">קשר אחרון עם ${isCounterpartyBroker() ? "המתווך" : "הקונה"}</span><span class="val" id="lastContactVal">טוען...</span></div>
       </div>
     </div>
   `;
@@ -1152,9 +1152,13 @@ function renderHero(){
 async function loadMatchNav(){
   const box = document.getElementById('matchNavBar');
   if (!box) return;
+  const isBroker = isCounterpartyBroker();
+  const counterpartyId = isBroker ? MATCH.broker_id : MATCH.buyer_id;
+  const counterpartyName = isBroker ? 'המתווך' : 'הקונה';
+  const counterpartyUrl = (isBroker ? 'brokers.html?open=' : 'leads.html?open=') + encodeURIComponent(counterpartyId);
   const [{data:bizMatches}, {data:buyerMatches}] = await Promise.all([
     window.supabaseClient.from('matches').select('id,created_at').eq('business_id', MATCH.business_id).order('created_at',{ascending:true}),
-    window.supabaseClient.from('matches').select('id').eq('buyer_id', MATCH.buyer_id)
+    window.supabaseClient.from('matches').select('id').eq(isBroker ? 'broker_id' : 'buyer_id', counterpartyId)
   ]);
   const list = bizMatches || [];
   const idx = list.findIndex(m=>m.id===MATCH_ID);
@@ -1165,11 +1169,12 @@ async function loadMatchNav(){
     : `<a href="${href}" style="padding:5px 11px;border-radius:8px;background:#f1eee2;color:#0e1b34;text-decoration:none;font-weight:600;">${label}</a>`;
   box.innerHTML = [
     linkBtn('🏢 כרטיס העסק', `businesses.html?open=${MATCH.business_id}`),
-    linkBtn('🧍 כרטיס הקונה', `leads.html?open=${MATCH.buyer_id}`),
+    linkBtn('כרטיס ' + counterpartyName, counterpartyUrl),
+    ...(isBroker ? [linkBtn('שליחת תקציר אנונימי', `businesses.html?anonBroker=${encodeURIComponent(counterpartyId)}&anonBusiness=${encodeURIComponent(MATCH.business_id)}`)] : []),
     linkBtn('⬅️ ההתאמה הקודמת', prevId ? `match-detail.html?id=${prevId}` : '#', !prevId),
     linkBtn('➡️ ההתאמה הבאה', nextId ? `match-detail.html?id=${nextId}` : '#', !nextId),
     linkBtn(`📋 כל ${list.length} ההתאמות של העסק`, `businesses.html?open=${MATCH.business_id}`),
-    linkBtn(`📋 כל ${(buyerMatches||[]).length} ההתאמות של הקונה`, `leads.html?open=${MATCH.buyer_id}`)
+    linkBtn(`📋 כל ${(buyerMatches||[]).length} ההתאמות של ${counterpartyName}`, counterpartyUrl)
   ].join('');
 }
 
