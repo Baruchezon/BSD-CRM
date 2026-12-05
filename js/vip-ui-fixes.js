@@ -31,7 +31,7 @@
     let link = menu.querySelector('[data-vip-admin-link]');
     if (!link) {
       link = document.createElement('a');
-      link.href = 'vip-admin.html';
+      link.href = 'site-buyers.html';
       link.dataset.vipAdminLink = '1';
       link.style.cssText = 'display:block;color:#f1d98d;text-decoration:none;padding:11px 16px;font-size:.85rem;font-weight:800;border-top:1px solid rgba(255,255,255,.08);';
       menu.insertBefore(link, menu.firstChild);

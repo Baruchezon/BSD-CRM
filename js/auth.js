@@ -80,10 +80,30 @@ async function bsdFullLogout() {
   window.location.href = 'login.html';
 }
 
+// 05.12.2026: קיצור דרך לניהול לקוחות VIP גם בתפריט "הגדרות" - רק למנהלים.
+// מוביל למסך המלא site-buyers.html (נרשמים, יומן שליחות, מה נשלח למי).
+function renderSettingsVipLink(staff){
+  document.querySelectorAll('.bsd-forms-menu').forEach(menu => {
+    if (menu.closest('#navToolsWrap')) return;
+    const btn = menu.parentElement && menu.parentElement.querySelector('button');
+    if (!btn || !btn.textContent.includes('הגדרות')) return;
+    let link = menu.querySelector('[data-settings-vip-link]');
+    if (!staff) { if (link) link.remove(); return; }
+    if (link) return;
+    link = document.createElement('a');
+    link.href = 'site-buyers.html';
+    link.dataset.settingsVipLink = '1';
+    link.textContent = '⭐ ניהול לקוחות VIP';
+    link.style.cssText = 'display:block;color:#f1d98d;text-decoration:none;padding:11px 16px;font-size:.85rem;font-weight:800;border-bottom:1px solid rgba(255,255,255,.08);';
+    menu.insertBefore(link, menu.firstChild);
+  });
+}
+
 function renderToolsMenu(role){
+  const staff = role === 'admin' || role === 'manager';
+  try { renderSettingsVipLink(staff); } catch (e) { console.warn('[BSD VIP] settings link skipped', e); }
   const tools = document.getElementById('navToolsWrap');
   if (!tools) return;
-  const staff = role === 'admin' || role === 'manager';
   tools.style.display = staff ? 'inline-block' : 'none';
   if (!staff || tools.querySelector('a[href^="site-admin.html"]')) return;
   const menu = tools.querySelector('.bsd-forms-menu');

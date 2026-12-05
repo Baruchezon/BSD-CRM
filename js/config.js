@@ -612,7 +612,7 @@ window.BSDDataCache = (() => {
       if (!menu) return false;
       const link = document.createElement('a');
       const currentScreen = (location.pathname.split('/').pop() || 'app.html') + location.search;
-      link.href = 'vip-admin.html?return=' + encodeURIComponent(currentScreen);
+      link.href = 'site-buyers.html';
       link.dataset.vipAdminLink = '1';
       link.textContent = '⭐ ניהול לקוחות VIP';
       link.style.cssText = 'display:block;color:#f1d98d;text-decoration:none;padding:11px 16px;font-size:.85rem;font-weight:800;border-top:1px solid rgba(255,255,255,.08);';

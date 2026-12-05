@@ -13,7 +13,7 @@
 
   function vipAdminHref(returnTo){
     const fallback = (location.pathname.split('/').pop() || 'app.html') + location.search;
-    return 'vip-admin.html?return=' + encodeURIComponent(returnTo || fallback);
+    return 'site-buyers.html'; // 05.12.2026: vip-admin.html נשען על vip-api שהוצא משימוש (410)
   }
 
   function toast(message, isError){
