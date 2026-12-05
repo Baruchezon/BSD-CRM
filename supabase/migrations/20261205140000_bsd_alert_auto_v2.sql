@@ -1,0 +1,5 @@
+-- Applied live 05.12.2026 via Supabase migration "bsd_alert_auto_v2_taxonomy_and_followups":
+-- businesses.taxonomy filled for the 33 published businesses (backup: businesses_backup_taxonomy_20261205),
+-- new tables bsd_alert_auto_control (enabled=false) and bsd_alert_followups,
+-- cron job bsd-alert-auto-hourly (minute 17) calling functions/v1/bsd-alert-auto with {"dry":false}.
+-- The function sends nothing until bsd_alert_auto_control.enabled AND business_alert_match_settings.sending_enabled are true.
