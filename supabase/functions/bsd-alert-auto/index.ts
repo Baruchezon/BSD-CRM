@@ -273,7 +273,7 @@ async function run(opts: { dry: boolean; only?: string[] }) {
     }
     // batch
     const picks = matches.slice(0, size);
-    const gate = await db.rpc("business_alert_gate_send", { p_subscriber_id: s.id, p_channel: "email", p_purpose: "alert", p_business_number: picks[0].business.business_number, p_match_pct: Math.min(100, picks[0].score) });
+    const gate = await db.rpc("business_alert_gate_send", { p_subscriber_id: s.id, p_channel: "email", p_purpose: "alert", p_business_number: null, p_match_pct: null }); // no business here: the gate would log its own send row
     const g0 = Array.isArray(gate.data) ? gate.data[0] : gate.data;
     if (gate.error || !g0?.allowed) { row.done = "gate_blocked:" + (g0?.reason || gate.error?.message); report.push(row); continue; }
     const sentAt = iso(now);
