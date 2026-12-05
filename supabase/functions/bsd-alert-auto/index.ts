@@ -5,6 +5,8 @@
 // Matching uses businesses.taxonomy only (tagged 05.12.2026). Untagged businesses are skipped and reported.
 // Real sending needs bsd_alert_auto_control.enabled = true AND business_alert_match_settings.sending_enabled
 // (checked by business_alert_gate_send). {"dry":true} returns the full plan and touches nothing.
+// Each business goes with its latest anonymous-summary PDF (confidentiality level 1, VIP-approved first);
+// if none exists, the card text alone is sent (Baruch's rule).
 // Sends only Sun-Thu 09:00-19:00 and Fri 09:00-13:00 Israel time.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 const db = createClient(Deno.env.get("SUPABASE_URL") || "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "", { auth: { autoRefreshToken: false, persistSession: false } });
@@ -125,8 +127,9 @@ function batchMail(s: any, picks: any[], unsub: string, first: boolean) {
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px 0;border:1px solid #dce4ef;border-radius:12px;"><tr><td style="padding:16px 18px;text-align:right;border-top:4px solid #c89b2c;border-radius:12px 12px 0 0;">
 <p style="margin:0 0 4px 0;font-size:12px;color:#647087;">מספר עסק ${esc(b.business_number)}</p><p style="margin:0 0 8px 0;font-size:17px;font-weight:bold;color:#17365d;">${esc(b.anon_display_name)}</p>
 ${m.region ? `<p style="margin:0;font-size:14px;">אזור: ${esc(m.region)}</p>` : ""}<p style="margin:0 0 6px 0;font-size:14px;">מחיר מבוקש: <strong>${esc(price)}</strong></p>
-<p style="margin:6px 0;font-size:14px;color:#17365d;"><strong>${G(g, "למה חשבתי עליך", "למה חשבתי עלייך", "למה זה מתאים")}:</strong> ${esc(m.why)}</p><p style="margin:0;font-size:14px;color:#33415c;">${esc(m.card)}</p></td></tr></table>`; };
-  const tail = `אם ${n === 1 ? "העסק מעניין" : "אחד מהם מעניין"} ${G(g, "אותך", "אותך", "")}, ${G(g, "תשיב", "תשיבי", "אפשר להשיב")} למייל הזה או ${G(g, "תתקשר", "תתקשרי", "להתקשר")} אליי, ואשלח תקציר מלא ופרטים נוספים. אנחנו גם עוזרים במימון רכישת העסק ומלווים עד החתימה.`;
+<p style="margin:6px 0;font-size:14px;color:#17365d;"><strong>${G(g, "למה חשבתי עליך", "למה חשבתי עלייך", "למה זה מתאים")}:</strong> ${esc(m.why)}</p><p style="margin:0;font-size:14px;color:#33415c;">${esc(m.card)}</p>${m.file ? `<p style="margin:8px 0 0 0;font-size:13px;color:#647087;">📎 מצורף: תקציר אנונימי של העסק</p>` : ""}</td></tr></table>`; };
+  const anyFile = picks.some((p) => p.file);
+  const tail = (anyFile ? `${n === 1 ? "צירפתי תקציר אנונימי של העסק" : "צירפתי תקציר אנונימי של העסקים"}, כדי ${G(g, "שתוכל", "שתוכלי", "שאפשר")} להתרשם בשקט. ` : "") + `אם ${n === 1 ? "העסק מעניין" : "אחד מהם מעניין"} ${G(g, "אותך", "אותך", "")}, ${G(g, "תשיב", "תשיבי", "אפשר להשיב")} למייל הזה או ${G(g, "תתקשר", "תתקשרי", "להתקשר")} אליי, ואשלח תקציר מלא ופרטים נוספים. אנחנו גם עוזרים במימון רכישת העסק ומלווים עד החתימה.`;
   const inner = `<p style="margin:0 0 4px 0;font-size:13px;color:#c89b2c;font-weight:bold;"><img src="${LOGO}" width="38" height="38" alt="BSD" style="vertical-align:middle;border:0;margin-left:8px;">${SLOGAN}</p>
 <p style="margin:14px 0 10px 0;">היי ${esc(name)},</p><p style="margin:0 0 14px 0;">${esc(intro)}</p>${picks.map(card).join("")}
 <p style="margin:6px 0 6px 0;">${esc(tail)}</p><p style="margin:0;font-size:13.5px;color:#4d5b73;">פרטים מזהים של העסקים נמסרים לאחר חתימה על הסכם סודיות, כמקובל אצלנו. <a href="${SITE}" style="color:#185a9d;">לכל העסקים באתר</a></p>${SIGN()}${footer(unsub)}`;
@@ -157,10 +160,34 @@ function sendingWindowOpen() {
   if (day === "Fri") return hour >= 9 && hour < 13;
   return hour >= 9 && hour < 19;
 }
-async function sendMail(to: string, m: any, unsub: string, key: string) {
+async function anonFiles(ids: string[]) {
+  const out = new Map<string, any>();
+  if (!ids.length) return out;
+  const r = await db.from("business_sale_files").select("id,business_id,file_name,storage_path,confidentiality_level,vip_approved_at,created_at").in("business_id", ids).eq("document_type", "anonymous_summary").is("deleted_at", null).order("created_at", { ascending: false });
+  for (const f of r.data || []) {
+    if (String(f.confidentiality_level) !== "1" || !f.storage_path || !/\.pdf$/i.test(String(f.file_name || ""))) continue;
+    const cur = out.get(f.business_id);
+    if (!cur || (!cur.vip_approved_at && f.vip_approved_at)) out.set(f.business_id, f);
+  }
+  return out;
+}
+async function attachmentsFor(files: any[]) {
+  const atts: any[] = [];
+  for (const f of files) {
+    const dl = await db.storage.from("business-files").download(f.storage_path);
+    if (!dl.data) continue;
+    const bytes = new Uint8Array(await dl.data.arrayBuffer());
+    if (bytes.length < 5 || String.fromCharCode(...bytes.slice(0, 4)) !== "%PDF") continue;
+    let bin = ""; for (let i = 0; i < bytes.length; i += 16384) bin += String.fromCharCode(...bytes.subarray(i, i + 16384));
+    atts.push({ filename: String(f.file_name).replace(/[\\/:*?"<>|]/g, " "), content: btoa(bin), content_type: "application/pdf", business_id: f.business_id });
+  }
+  return atts;
+}
+async function sendMail(to: string, m: any, unsub: string, key: string, attachments: any[] = []) {
   const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + RESEND, "Idempotency-Key": key },
     body: JSON.stringify({ from: FROM, reply_to: REPLY_TO, to: [to], subject: m.subject, html: m.html, text: m.text,
-      headers: { "List-Unsubscribe": `<${unsub}>, <mailto:info@bsd-bbi.co.il?subject=unsubscribe>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } }) });
+      headers: { "List-Unsubscribe": `<${unsub}>, <mailto:info@bsd-bbi.co.il?subject=unsubscribe>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+      ...(attachments.length ? { attachments: attachments.map(({ filename, content, content_type }) => ({ filename, content, content_type })) } : {}) }) });
   const out = await r.json().catch(() => ({}));
   return { ok: r.ok && !!out?.id, id: out?.id || null, error: r.ok ? null : String(out?.message || r.status).slice(0, 200) };
 }
@@ -204,6 +231,8 @@ async function run(opts: { dry: boolean; only?: string[] }) {
     for (const b of tagged) { if (received.has(b.business_number)) continue; const m: any = match(s, b, cfg); if (!m.reject) matches.push(m); }
     matches.sort((a, b) => b.score - a.score || Number(a.business.asking_price || 9e15) - Number(b.business.asking_price || 9e15));
     for (const m of matches) m.card = cardText(m.business);
+    const files = await anonFiles(matches.map((m) => m.business.id));
+    for (const m of matches) m.file = files.get(m.business.id) || null;
 
     // what is due now
     let action = "none", due = now, size = 0;
@@ -224,7 +253,7 @@ async function run(opts: { dry: boolean; only?: string[] }) {
     // full plan for the report
     const plan: any[] = []; let t = due; let i = 0; let first = action === "batch" && size === 3;
     if (action === "followup" || action === "skip_followup") { plan.push({ at: iso(t), type: action === "followup" ? "followup" : "followup_skipped_contacted" }); t += NEXT_AFTER_FOLLOWUP; first = false; }
-    while (i < matches.length) { const n = first ? 3 : 2; const chunk = matches.slice(i, i + n); plan.push({ at: iso(Math.max(t, now)), type: "batch", businesses: chunk.map((m) => ({ n: m.business.business_number, title: clean(m.business.anon_display_name), score: m.score, why: m.why })) }); i += n; t = Math.max(t, now) + FOLLOWUP_AFTER; plan.push({ at: iso(t), type: "followup" }); t += NEXT_AFTER_FOLLOWUP; first = false; }
+    while (i < matches.length) { const n = first ? 3 : 2; const chunk = matches.slice(i, i + n); plan.push({ at: iso(Math.max(t, now)), type: "batch", businesses: chunk.map((m) => ({ n: m.business.business_number, title: clean(m.business.anon_display_name), score: m.score, why: m.why, pdf: m.file?.file_name || null })) }); i += n; t = Math.max(t, now) + FOLLOWUP_AFTER; plan.push({ at: iso(t), type: "followup" }); t += NEXT_AFTER_FOLLOWUP; first = false; }
     const row: any = { subscriber: name, subscriber_id: s.id, received_before: received.size, matches_waiting: matches.length, next: action, due: iso(due), plan };
     if (opts.dry || due > now || action === "none") { report.push(row); continue; }
 
@@ -248,13 +277,16 @@ async function run(opts: { dry: boolean; only?: string[] }) {
     const g0 = Array.isArray(gate.data) ? gate.data[0] : gate.data;
     if (gate.error || !g0?.allowed) { row.done = "gate_blocked:" + (g0?.reason || gate.error?.message); report.push(row); continue; }
     const sentAt = iso(now);
+    const atts = await attachmentsFor(picks.filter((p: any) => p.file).map((p: any) => p.file));
+    for (const p of picks) if (p.file && !atts.some((x: any) => x.business_id === p.business.id)) p.file = null;
     const m = batchMail(s, picks, unsub, size === 3);
     const rows = picks.map((p: any) => ({ subscriber_id: s.id, business_number: p.business.business_number, match_pct: Math.min(100, p.score), channel: "email", created_by: "auto_v2", status: "reserved", sent_at: sentAt, subject: m.subject, match_reason: p.why, recipient_email: s.email }));
     const claimed = await db.from("business_alert_sends").upsert(rows, { onConflict: "subscriber_id,business_number", ignoreDuplicates: true }).select("id");
     const ids = (claimed.data || []).map((x: any) => x.id);
     if (claimed.error || ids.length !== rows.length) { if (ids.length) await db.from("business_alert_sends").delete().in("id", ids).eq("status", "reserved"); row.done = "claim_conflict"; report.push(row); continue; }
-    const r = await sendMail(s.email, m, unsub, "bsd-auto-batch-" + s.id + "-" + sentAt);
+    const r = await sendMail(s.email, m, unsub, "bsd-auto-batch-" + s.id + "-" + sentAt, atts);
     await db.from("business_alert_sends").update({ status: r.ok ? "sent" : "failed", resend_id: r.id, provider: "resend" }).in("id", ids);
+    if (r.ok) for (const p of picks) { const f = p.file; if (f) await db.from("business_alert_sends").update({ file_id: f.id, file_name: f.file_name, content_source: "anon_file" }).eq("subscriber_id", s.id).eq("business_number", p.business.business_number); }
     row.done = r.ok ? "batch_sent:" + picks.map((p: any) => p.business.business_number).join(",") : "batch_failed:" + r.error;
     report.push(row);
   }
