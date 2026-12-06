@@ -100,10 +100,10 @@ const DIST_NOT_STARTED='ההפצה עדיין לא התחילה. ברגע שתת
 // reports, list those files here (same צפייה / הורדת PDF as the reports tab) and let the
 // media row open the newest one. Channel booleans are not derived from the files.
 function distributionHtml(d,reports){const ch=(d&&typeof d==='object'&&d.channels&&typeof d.channels==='object')?d.channels:{};
- const on=k=>ch[k]===true,started=DIST_CHANNELS.some(([k])=>on(k));
+ const on=k=>ch[k]===true,configured=k=>d?.configured?.[k]===true,started=DIST_CHANNELS.some(([k])=>on(k)||configured(k));
  const ads=(Array.isArray(reports)?reports:[]).filter(f=>f&&f.kind==='advertising'&&typeof f.id==='string'&&f.id).sort((a,b)=>String(b.period_to||'').localeCompare(String(a.period_to||''))||String(b.period_from||'').localeCompare(String(a.period_from||''))||(Date.parse(b.date)||0)-(Date.parse(a.date)||0)||String(b.id).localeCompare(String(a.id)));
  const newest=on('media')&&ads.length?ads[0]:null;
- const row=(k,label)=>{const inner=`<span class="dist-mark" aria-hidden="true">${on(k)?'✓':''}</span><span class="dist-label">${esc(label)}</span><span class="dist-state">${on(k)?'בוצע':'טרם בוצע'}</span>`;
+ const row=(k,label)=>{const inner=`<span class="dist-mark" aria-hidden="true">${on(k)?'✓':''}</span><span class="dist-label">${esc(label)}</span><span class="dist-state">${on(k)?'בוצע':configured(k)?'ערוץ מופעל, ביצוע טרם אומת':'טרם בוצע'}</span>`;
   return newest&&k==='media'?`<li class="dist-channel on has-report"><button type="button" class="dist-channel-btn" data-file="${esc(newest.id)}" data-mode="${viewable(newest)?'view':'download'}" aria-label="${esc(label)} — צפייה בדוח">${inner}</button></li>`:`<li class="dist-channel ${on(k)?'on':'off'}">${inner}</li>`;};
  return `<ul class="dist-channels">${DIST_CHANNELS.map(([k,label])=>row(k,label)).join('')}</ul>`
   +(newest?`<div class="dist-reports">${filesHtml(ads,'advertising')}</div>`:'')
