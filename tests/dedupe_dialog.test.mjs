@@ -17,4 +17,5 @@ for(const role of ['admin','manager'])for(const level of ['phone','email'])test(
  assert.equal(result.action,'override');assert.ok(result.reason.length);assert.equal(d.overlay.removed,true);
 });
 test('duplicate continuation keeps a custom note',async()=>{const d=dialog('admin');d.nodes.get('bsdDupOverrideReason').value='Pilot card';d.nodes.get('bsdDupOverrideBtn').click();assert.equal((await d.promise).reason,'Pilot card')});
-for(const role of ['agent',null])test(`unauthorized profile ${role} cannot override`,async()=>{const d=dialog(role);assert.equal(d.nodes.has('bsdDupOverrideBtn'),false);d.nodes.get('bsdDupCancelBtn').click();assert.equal((await d.promise).action,'cancel')});
+// 06.12.2026 (Baruch): the warning never blocks any role - everyone gets continue / open / ignore.
+for(const role of ['agent',null])test(`profile ${role} is not blocked: continue anyway is available`,async()=>{const d=dialog(role);assert.equal(d.nodes.has('bsdDupOverrideBtn'),true);assert.equal(d.nodes.has('bsdDupOpenFirstBtn'),true);d.nodes.get('bsdDupCancelBtn').click();assert.equal((await d.promise).action,'cancel')});

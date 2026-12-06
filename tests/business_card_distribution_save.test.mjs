@@ -60,7 +60,7 @@ function setup({ websiteResponse = {}, publishFailsOnce = false } = {}){
     ALL_BIZ: [{ ...business }], ARCHIVED_BIZ: [], BIZ_FORM_BASELINE: null,
     BIZ_GUARDED_TEXT_FIELDS: [], BIZ_EXIT_AFTER_SAVE: null, AI_EDIT_PENDING: {}, AI_EDIT_REVERTED: {},
     CURRENT_PROFILE: { id: 'admin' },
-    bsdSetButtonLoading(){}, bsdLogActivity(){}, bsdBizResetDirty(){}, bsdActivateBizTab(){},
+    bsdGuardPersonSave: async () => ({ proceed: true, override: null }), bsdLeadOpenDupCard(){}, bsdWarnCardDuplicates(){}, bsdDupCardUrl: m => m.id, bsdSetButtonLoading(){}, bsdLogActivity(){}, bsdBizResetDirty(){}, bsdActivateBizTab(){},
     bsdQueueAnonPdfSync(){}, queuePortalDistributionNotice(){}, sendBusinessDistributionNotices(){},
     normalizeWebsite: value => value, bsdAnonIdentifierLeaks: () => [], bsdAnonRuleScan: () => [],
     closeModal(){ closed = true; }, async loadBusinesses(){},

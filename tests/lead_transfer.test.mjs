@@ -82,7 +82,7 @@ function harness({category='seller', leadType='buyer', clientNumber='BSD-C-2610-
   const location={href:''};
   const window={supabaseClient:db,BSDDataCache:{remove:(...x)=>removed.push(x)},
     open(url,target){events.push('window.open');if(popupBlocked)return null;const w={closed:false,opener:{},location:{href:url||''},document:{title:'',body:{innerHTML:''}},close(){this.closed=true}};windows.push(w);return w;}};
-  const ctx={window,document,location,CURRENT_PROFILE:{id:'user-1',role},canSendAgreement:()=>canSend,loadAll:async()=>{},closeModal(){},setTimeout:f=>f(),encodeURIComponent,URLSearchParams,JSON,Object,Array,String,Error,structuredClone};
+  const ctx={bsdGuardPersonSave:async()=>({proceed:true,override:null}),bsdWarnCardDuplicates(){},bsdDupCardUrl:m=>m.id,window,document,location,CURRENT_PROFILE:{id:'user-1',role},canSendAgreement:()=>canSend,loadAll:async()=>{},closeModal(){},setTimeout:f=>f(),encodeURIComponent,URLSearchParams,JSON,Object,Array,String,Error,structuredClone};
   ctx.verifyLeadWrite=async(id,expected)=>{const row=tables.leads.find(r=>r.id===id);const mismatches=Object.entries(expected).filter(([k,v])=>(row[k]??null)!==(v??null)).map(([k])=>k);return {ok:mismatches.length===0,mismatches};};
   vm.createContext(ctx);vm.runInContext(lifecycle,ctx);ctx.BSDLeadLifecycle=ctx.window.BSDLeadLifecycle;vm.runInContext(code,ctx);
   const choiceButtons=()=>fields.wlSaveError.children.flatMap(r=>r.children||[]);
@@ -197,7 +197,7 @@ test('seller with an existing unlinked business (same phone): choice instead of 
 test('seller: existing business linked to another lead cannot be claimed; manager may create a separate card on purpose',async()=>{
  const biz={id:'biz-other',internal_name:'Other',owner_phone:'0500000000',is_archived:false,seller_id:'lead-x'};
  const agent=harness({category:'seller',role:'agent_authorized',businesses:[biz]});await agent.run();
- assert.deepEqual(agent.choiceButtons().map(b=>b.textContent),['פתח את כרטיס העסק הקיים']);
+ assert.deepEqual(agent.choiceButtons().map(b=>b.textContent),['פתח את כרטיס העסק הקיים','צור כרטיס עסק נפרד בכל זאת']); // 06.12.2026: לא חוסמים אף תפקיד
  const h=harness({category:'seller',businesses:[biz]});await h.run({sendAgreement:true});
  assert.equal(h.windows[0].closed,true);
  const sep=h.choiceButtons().find(b=>b.textContent==='צור כרטיס עסק נפרד בכל זאת');

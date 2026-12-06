@@ -323,6 +323,7 @@
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611240635"></script>
+<script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
 <script src="js/record-actions.js?v=202611260805"></script>
 <script src="js/permissions.js?v=202608251215"></script>
 <script src="js/archiveModule.js?v=20260930delete1"></script>
@@ -1544,7 +1545,13 @@ async function saveManualLead(){
     if (!name || !phone) throw new Error('יש למלא שם וטלפון');
     const side = (document.getElementById('manualType') || {}).value || '';
     if (side !== 'seller' && side !== 'buyer') throw new Error('יש לבחור אם זה מוכר עסק או קונה עסק');
+    // 06.12.2026: אזהרת כפילות (לא חוסמת): להמשיך בכל זאת / לפתוח את הכרטיס המקורי / להתעלם
+    const manualEmail = document.getElementById('manualEmail').value.trim() || null;
+    const manualGuard = await bsdGuardPersonSave({ table:'leads', id:null, kind:side,
+      fields:{ full_name:name, phone, email:manualEmail } });
+    if (!manualGuard.proceed){ btn.disabled = false; return; }
     const { data, error } = await window.supabaseClient.from('leads').insert({
+      ...(manualGuard.override ? { dedupe_override_reason: manualGuard.override } : {}),
       type:side, lead_side:side, lead_side_source:'manual_form', full_name:name, phone,
       email:document.getElementById('manualEmail').value.trim() || null,
       notes:document.getElementById('manualNotes').value.trim() || null,
@@ -1836,6 +1843,12 @@ function openWebsiteLead(id){
   if (!canEditRecord(r.created_by)){ openReadOnly(id); return; }
   enterHubCardHistory(id);
   renderWebsiteLeadConversationForm(r);
+  // 06.12.2026: כרטיס שיש לו כפיל (אותו טלפון/פרטים) - אזהרה לא חוסמת, פעם אחת בסשן לכל זוג
+  if (!r.is_archived) setTimeout(() => bsdWarnCardDuplicates({
+    table: 'leads', id: r.id, kind: r.type || r.lead_side || 'buyer',
+    fields: { full_name: r.full_name || [r.first_name, r.last_name].filter(Boolean).join(' '), phone: r.phone, phone2: r.phone2,
+              email: r.email, id_number: r.id_number, city: r.city, company: r.company || r.business_name }
+  }), 350);
 }
 
 function renderWebsiteLeadIntro(r){
@@ -2176,7 +2189,7 @@ async function businessDuplicateChoice(lead, error){
     choices.push({ label:'קשר את הליד לכרטיס הקיים והעבר', retry:{ linkBusinessId: current.id } });
   }
   if (info.id) choices.push({ label:'פתח את כרטיס העסק הקיים', href:'businesses.html?open=' + encodeURIComponent(info.id) });
-  if (leadCardIsManager()) choices.push({ label:'צור כרטיס עסק נפרד בכל זאת', retry:{ allowSeparateBusiness:true } });
+  choices.push({ label:'צור כרטיס עסק נפרד בכל זאת', retry:{ allowSeparateBusiness:true } }); // 06.12.2026: לא חוסמים אף תפקיד
   return new LeadTransferChoice('בעסקים למכירה כבר יש כרטיס עם אותם פרטים: ' + label + '. שום דבר לא נשמר עדיין. מה לעשות?', choices);
 }
 
@@ -2223,6 +2236,16 @@ async function ensureWebsiteLeadBusiness(lead, opts){
     if (wlNormPreResearch(lead.pre_research)) expected.pre_research = lead.pre_research;
     // Admin/manager explicitly chose a separate card; the server re-checks the role.
     if (opts.allowSeparateBusiness) expected.dedupe_override_reason = 'כרטיס ליד: נבחר במפורש כרטיס עסק נפרד לבעלים שכבר יש לו כרטיס';
+    // 06.12.2026: השרת כבר לא חוסם (רק מסמן) - לכן הבדיקה המוקדמת כאן, לפני כתיבה: אם כבר יש כרטיס עסק
+    // פעיל עם אותו טלפון בעלים / אותו שם+בעלים - מציעים לקשר אליו, לפתוח אותו, או ליצור כרטיס נפרד בכל זאת.
+    if (!opts.allowSeparateBusiness){
+      const pre = await db.rpc('bsd_check_business_duplicate', {
+        p_internal_name: expected.internal_name || null, p_owner_name: expected.owner_name || null,
+        p_owner_phone: expected.owner_phone || null, p_exclude_id: lead.id
+      });
+      const strong = (pre.data || []).filter(m => !m.is_archived && (m.match_level === 'phone' || m.match_level === 'name_owner'));
+      if (strong.length) throw await businessDuplicateChoice(lead, { details: JSON.stringify(strong[0]) });
+    }
     const inserted = await db.from('businesses').insert(expected).select('*').single();
     if (inserted.error){
       if (inserted.error.code === 'BSD01') throw await businessDuplicateChoice(lead, inserted.error);
@@ -2464,6 +2487,13 @@ async function saveLeadOnly(id){
     if (chosenType === 'seller' && source.data.type !== 'seller') payload.type = 'seller';
     if (chosenType === 'buyer' && source.data.type !== 'buyer' && source.data.type !== 'partner') payload.type = 'buyer';
     if ((chosenType === 'seller' || chosenType === 'buyer') && source.data.lead_side !== chosenType){ payload.lead_side = chosenType; payload.lead_side_source = 'lead_card'; }
+    {
+      const src = source.data;
+      const guard = await bsdGuardPersonSave({ table:'leads', id, kind: payload.type || src.type || src.lead_side || 'buyer',
+        fields:{ full_name: payload.full_name, phone: payload.phone, phone2: src.phone2, email: payload.email, id_number: src.id_number, city: payload.city, company: payload.business_name },
+        original:{ full_name: src.full_name, phone: src.phone, phone2: src.phone2, email: src.email, id_number: src.id_number, city: src.city, company: src.business_name || src.company } });
+      if (!guard.proceed) return;
+    }
     setLeadCardBusy(true, 'שומר...');
     const saved = await window.supabaseClient.from('leads').update(payload).eq('id', id);
     if (saved.error) throw new Error(saved.error.message);
