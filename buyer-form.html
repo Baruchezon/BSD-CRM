@@ -240,7 +240,7 @@
 <script src="js/permissions.js?v=202608251215"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/push.js?v=202610051500"></script>
-<script src="js/dedupeCheckModule.js?v=20260930dup1"></script>
+<script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
 <script>
 const BIZ_FILES_BUCKET = window.BSD_CONFIG.STORAGE_BUCKET;
 let CURRENT_PROFILE = null;
@@ -434,6 +434,12 @@ document.getElementById('intakeForm').addEventListener('submit', async function(
 
   let leadId;
   if (EXISTING_LEAD_ID){
+    {
+      const guard = await bsdGuardPersonSave({ table: 'leads', id: EXISTING_LEAD_ID, kind: 'buyer',
+        fields: { full_name: buyer_name, phone, email: payload.email, city: payload.city },
+        original: (typeof EXISTING_LEAD !== 'undefined' && EXISTING_LEAD) ? { full_name: EXISTING_LEAD.full_name, phone: EXISTING_LEAD.phone, email: EXISTING_LEAD.email, city: EXISTING_LEAD.city } : null });
+      if (!guard.proceed){ bsdSetButtonLoading(submitBtn, false); return; }
+    }
     const { error: updLeadErr } = await window.supabaseClient.from('leads').update(payload).eq('id', EXISTING_LEAD_ID);
     if (updLeadErr){
       bsdSetButtonLoading(submitBtn, false);
@@ -443,16 +449,12 @@ document.getElementById('intakeForm').addEventListener('submit', async function(
     }
     leadId = EXISTING_LEAD_ID;
   } else {
-    // בדיקת כפילות לפני שמירה - טופס שטח (טאבלט), אין כאן ממשק הקלדה חי
-    const { data: dupMatches } = await window.supabaseClient.rpc('bsd_check_lead_duplicate', {
-      p_full_name: buyer_name || null, p_phone: phone || null, p_id_number: null, p_exclude_id: null
-    });
-    const strongMatches = (dupMatches || []).filter(m => m.match_level === 'phone' || m.match_level === 'id_number');
-    if (strongMatches.length){
-      const decision = await bsdShowDupConfirmDialog({ matches: dupMatches, entityLabel: 'קונה' });
-      if (decision.action === 'cancel'){ bsdSetButtonLoading(submitBtn, false); return; }
-      if (decision.action === 'open'){ location.href = `leads.html?open=${decision.id}`; return; }
-      if (decision.action === 'override'){ payload.dedupe_override_reason = decision.reason; }
+    // 06.12.2026: אזהרת כפילות על פני כל טבלאות האנשים - לא חוסמת (להמשיך / לפתוח את המקורי / להתעלם)
+    {
+      const guard = await bsdGuardPersonSave({ table: 'leads', id: null, kind: 'buyer',
+        fields: { full_name: buyer_name, phone, email: payload.email, city: payload.city } });
+      if (!guard.proceed){ bsdSetButtonLoading(submitBtn, false); return; }
+      if (guard.override) payload.dedupe_override_reason = guard.override;
     }
     const { data: inserted, error } = await window.supabaseClient.from('leads').insert(payload).select().single();
     if (error){

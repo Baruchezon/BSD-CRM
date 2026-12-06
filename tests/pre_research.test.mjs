@@ -65,7 +65,7 @@ function hubHarness({ category = 'seller', serverResearch = null, shown = null, 
     wlSummary:{ value:'' }, wlWants:{ value:'' }, wlDetails:{ value:'' }, wlNotes:{ value:'' },
     wlPreResearch:{ value: typed ?? (shown ?? ''), dataset:{ orig: shown ?? '' } } };
   const document = { getElementById:k => fields[k], createElement:() => el(null, { addEventListener(){} }) };
-  const ctx = { window:{ supabaseClient:db, BSDDataCache:{ remove(){} }, open(){ return null; } }, document, location:{ href:'' }, CURRENT_PROFILE:{ id:'user-1', role:'admin' },
+  const ctx = { bsdGuardPersonSave: async () => ({ proceed: true, override: null }), window:{ supabaseClient:db, BSDDataCache:{ remove(){} }, open(){ return null; } }, document, location:{ href:'' }, CURRENT_PROFILE:{ id:'user-1', role:'admin' },
     canSendAgreement:() => true, loadAll:async () => {}, closeModal(){}, setTimeout:f => f(), encodeURIComponent, URLSearchParams, JSON, Object, Array, String, Error, structuredClone };
   ctx.verifyLeadWrite = async (id, expected) => { const row = tables.leads.find(r => r.id === id); const mismatches = Object.entries(expected).filter(([k,v]) => (row[k] ?? null) !== (v ?? null)).map(([k]) => k); return { ok:!mismatches.length, mismatches }; };
   vm.createContext(ctx); vm.runInContext(lifecycle, ctx); ctx.BSDLeadLifecycle = ctx.window.BSDLeadLifecycle; vm.runInContext(hubCode, ctx);
@@ -156,7 +156,7 @@ function runSaveLead({ shown = '', typed, server = null, disabled = false } = {}
       maybeSingle: async () => ({ data:{ pre_research: server }, error:null }),
       update(v){ q._u = v; updates.push(v); return q; }, then(a,b){ return Promise.resolve({ error:null }).then(a,b); } }; return q; } };
   const ctx = { document:{ getElementById:k => els[k] }, window:{ supabaseClient:db }, ALL_LEADS:[{ id:'l1' }], CURRENT_PROFILE:{ id:'u' },
-    toast:m => toasts.push(m), bsdSetButtonLoading(){}, bsdLogActivity(){}, closeModal(){}, loadLeads:async () => {}, Number, String, Promise };
+    toast:m => toasts.push(m), bsdGuardPersonSave: async () => ({ proceed: true, override: null }), bsdLeadOpenDupCard(){}, bsdWarnCardDuplicates(){}, bsdDupCardUrl: m => m.id, bsdSetButtonLoading(){}, bsdLogActivity(){}, closeModal(){}, loadLeads:async () => {}, Number, String, Promise };
   vm.createContext(ctx); vm.runInContext(fnSrc(leads, 'saveLead'), ctx);
   const e = { preventDefault(){}, target:{ dataset:{ leadId:'l1', leadType:'buyer' }, querySelector:() => ({}) } };
   return ctx.saveLead(e).then(() => ({ updates, toasts, els }));

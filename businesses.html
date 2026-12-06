@@ -721,7 +721,7 @@
 <script src="js/econAnalysisFill.js?v=202610111800"></script>
 <script src="js/notesRecording.js?v=2"></script>
 <script src="js/waSendModule.js?v=20261012-1"></script>
-<script src="js/dedupeCheckModule.js?v=20260930dup1"></script>
+<script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
 <script src="js/archiveModule.js?v=202610112100"></script>
 <script src="js/crmStage.js?v=202610221200"></script>
 <script src="js/phoneCalls.js?v=202610142200"></script>
@@ -2264,6 +2264,11 @@ function bsdTabifyBizForm(biz){
 
 function openBizForm(id){
   const biz = id ? (ALL_BIZ.find(b=>b.id===id) || ARCHIVED_BIZ.find(b=>b.id===id)) : null;
+  // 06.12.2026: כרטיס שיש לו כפיל - אזהרה לא חוסמת (פעם אחת בסשן לכל זוג)
+  if (biz && !biz.is_archived) setTimeout(() => bsdWarnCardDuplicates({
+    table: 'businesses', id: biz.id, kind: 'owner',
+    fields: { full_name: biz.owner_name, phone: biz.owner_phone, email: biz.owner_email, id_number: biz.id_number, company: biz.internal_name }
+  }, { openCard: (m) => { if (m.table === 'businesses') openBizFormFromDup(m.id); else window.location.href = bsdDupCardUrl(m); } }), 350);
   enterBusinessCardHistory(id);
   AI_TEXT_ORIGINAL = {}; // איפוס בין פתיחות טופס שונות - כל עסק מתחיל "נקי" מבחינת שחזור AI
   AI_EDIT_PENDING = {};
@@ -6567,20 +6572,21 @@ async function saveBiz(e){
     plan.skipped.forEach(f => { delete payload[f]; });
   }
 
-  // בדיקה כפולה לפני שמירה (סעיף 5 באפיון): גם אם כבר בוצעה בדיקה בזמן
-  // ההקלדה, בודקים שוב ממש לפני היצירה - רק כשמדובר בעסק חדש.
-  if (!bizId){
-    const { data: dupMatches } = await window.supabaseClient.rpc('bsd_check_business_duplicate', {
-      p_internal_name: payload.internal_name || null, p_owner_name: payload.owner_name || null,
-      p_owner_phone: payload.owner_phone || null, p_exclude_id: null
-    });
-    const strongMatches = (dupMatches || []).filter(m => m.match_level === 'phone' || m.match_level === 'name_owner');
-    if (strongMatches.length){
-      const decision = await bsdShowDupConfirmDialog({ matches: dupMatches, entityLabel: 'עסק' });
-      if (decision.action === 'cancel'){ bsdSetButtonLoading(submitBtn, false); return; }
-      if (decision.action === 'open'){ openBizFormFromDup(decision.id); return; }
-      if (decision.action === 'override'){ payload.dedupe_override_reason = decision.reason; }
-    }
+  // 06.12.2026 (הנחיית ברוך): אזהרת כפילות על פני כל טבלאות האנשים - טלפון/אימייל/ת.ז של הבעלים או
+  // שם עסק+בעלים זהים. לעולם לא חוסמת: להמשיך בכל זאת / לפתוח את הכרטיס המקורי / להתעלם.
+  // בעריכה - רק אם שונו פרטי הבעלים/שם העסק. הטריגר בשרת רק מסמן.
+  {
+    const origBiz = bizId ? (ALL_BIZ.find(b => b.id === bizId) || ARCHIVED_BIZ.find(b => b.id === bizId) || null) : null;
+    const pick = (k) => (k in payload) ? payload[k] : (origBiz ? origBiz[k] : null);
+    const guard = await bsdGuardPersonSave({
+      table: 'businesses', id: bizId || null, kind: 'owner',
+      fields: { full_name: pick('owner_name'), phone: pick('owner_phone'), email: pick('owner_email'),
+                id_number: pick('id_number'), company: pick('internal_name') },
+      original: origBiz ? { full_name: origBiz.owner_name, phone: origBiz.owner_phone, email: origBiz.owner_email,
+                            id_number: origBiz.id_number, company: origBiz.internal_name } : null
+    }, { openCard: (m) => { if (m.table === 'businesses') openBizFormFromDup(m.id); else window.location.href = bsdDupCardUrl(m); } });
+    if (!guard.proceed){ bsdSetButtonLoading(submitBtn, false); return; }
+    if (guard.override) payload.dedupe_override_reason = guard.override;
   }
 
   const allAgents = document.getElementById('bizAllAgents');

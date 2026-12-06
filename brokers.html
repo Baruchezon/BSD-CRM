@@ -198,6 +198,7 @@
 <script src="js/config.js?v=brand20261202"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611181930"></script>
+<script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
 <script src="js/whatsapp-api.js?v=202610111200"></script>
 <script src="js/whatsapp-card.js?v=202610111200"></script>
 <script src="js/permissions.js?v=202608251709"></script>
@@ -619,6 +620,10 @@ function renderTable(){
 function openBrokerForm(id, section){
   const b = id ? [...ALL_BROKERS, ...ARCHIVED_BROKERS].find(x=>x.id===id) : null;
   if (b && !isBrokerViewer()){ toast('אין לך הרשאה לצפות בכרטיס מתווך'); return; }
+  if (b && !b.is_archived) setTimeout(() => bsdWarnCardDuplicates({
+    table: 'brokers', id: b.id, kind: 'broker',
+    fields: { full_name: b.full_name || `${b.first_name} ${b.last_name}`, phone: b.phone, email: b.email, city: b.city, company: b.office_name }
+  }, { openCard: (m) => { if (m.table === 'brokers') { closeModal(); openBrokerForm(m.id); } else window.location.href = bsdDupCardUrl(m); } }), 350);
   if (!b && !canEditBroker(null)){ toast('אין לך הרשאה ליצור מתווך חדש'); return; }
   const editable = canEditBroker(b);
 
@@ -755,8 +760,21 @@ async function saveBroker(id){
 
   // אזהרת כפילות (לא חוסמת) - טלפון/אימייל זהים למתווך קיים אחר
   const email = document.getElementById('email').value.trim();
-  const dup = ALL_BROKERS.find(b => b.id!==id && ((phone && b.phone===phone) || (email && b.email && b.email===email)));
-  if (dup && !confirm(`קיים כבר מתווך עם אותו טלפון/אימייל (${dup.first_name} ${dup.last_name}). להמשיך בכל זאת?`)) return;
+  // 06.12.2026 (הנחיית ברוך): אזהרת כפילות על פני כל טבלאות האנשים, לא חוסמת: להמשיך בכל זאת /
+  // לפתוח את הכרטיס המקורי / להתעלם. בעריכה - רק אם שונו הטלפון/אימייל/שם/עיר/משרד.
+  let dupOverride = null;
+  {
+    const origB = id ? ([...ALL_BROKERS, ...ARCHIVED_BROKERS].find(b => b.id === id) || null) : null;
+    const guard = await bsdGuardPersonSave({
+      table: 'brokers', id: id || null, kind: 'broker',
+      fields: { full_name: `${first_name} ${last_name}`, phone, email: email || null,
+                city: document.getElementById('city').value.trim() || null, company: document.getElementById('office_name').value.trim() || null },
+      original: origB ? { full_name: origB.full_name || `${origB.first_name} ${origB.last_name}`, phone: origB.phone, email: origB.email,
+                          city: origB.city, company: origB.office_name } : null
+    }, { openCard: (m) => { if (m.table === 'brokers') { closeModal(); openBrokerForm(m.id); } else window.location.href = bsdDupCardUrl(m); } });
+    if (!guard.proceed) return;
+    dupOverride = guard.override; // (לא נשלח לשרת: אין עמודה כזו ב-brokers; נשאר לתיעוד בקוד בלבד)
+  }
 
   const payload = {
     first_name, last_name, full_name: `${first_name} ${last_name}`,

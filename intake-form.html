@@ -260,7 +260,7 @@
 <script src="js/permissions.js?v=202608251215"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/push.js?v=202610051500"></script>
-<script src="js/dedupeCheckModule.js?v=20260930dup1"></script>
+<script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
 <script>
 const BIZ_FILES_BUCKET = window.BSD_CONFIG.STORAGE_BUCKET;
 let CURRENT_PROFILE = null;
@@ -475,17 +475,12 @@ document.getElementById('intakeForm').addEventListener('submit', async function(
     }
     bizId = EXISTING_BUSINESS_ID;
   } else {
-    // בדיקת כפילות לפני שמירה - טופס שטח (טאבלט), אין כאן ממשק הקלדה חי
-    const { data: dupMatches } = await window.supabaseClient.rpc('bsd_check_business_duplicate', {
-      p_internal_name: payload.internal_name || null, p_owner_name: payload.owner_name || null,
-      p_owner_phone: payload.owner_phone || null, p_exclude_id: null
-    });
-    const strongMatches = (dupMatches || []).filter(m => m.match_level === 'phone' || m.match_level === 'name_owner');
-    if (strongMatches.length){
-      const decision = await bsdShowDupConfirmDialog({ matches: dupMatches, entityLabel: 'עסק' });
-      if (decision.action === 'cancel'){ bsdSetButtonLoading(submitBtn, false); return; }
-      if (decision.action === 'open'){ location.href = `businesses.html?open=${decision.id}`; return; }
-      if (decision.action === 'override'){ payload.dedupe_override_reason = decision.reason; }
+    // 06.12.2026: אזהרת כפילות על פני כל טבלאות האנשים - לא חוסמת (להמשיך / לפתוח את המקורי / להתעלם)
+    {
+      const guard = await bsdGuardPersonSave({ table: 'businesses', id: null, kind: 'owner',
+        fields: { full_name: owner_name, phone: owner_phone, email: payload.owner_email, id_number: payload.id_number, company: internal_name } });
+      if (!guard.proceed){ bsdSetButtonLoading(submitBtn, false); return; }
+      if (guard.override) payload.dedupe_override_reason = guard.override;
     }
     const { data: inserted, error } = await window.supabaseClient.from('businesses').insert(payload).select().single();
     if (error){

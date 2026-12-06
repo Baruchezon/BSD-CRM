@@ -345,7 +345,7 @@
 <script src="js/globalSearch.js?v=202612041100"></script>
 <script src="js/bsd-search.js?v=202610081400"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
-<script src="js/dedupeCheckModule.js?v=20260930dup1"></script>
+<script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
 <script src="js/waSendModule.js?v=20261012-1"></script>
 <script src="js/archiveModule.js?v=202610112100"></script>
 <script src="js/crmStage.js?v=202610221200"></script>
@@ -394,6 +394,10 @@ function toast(msg){
   el.appendChild(closeBtn);
   box.appendChild(el);
   setTimeout(()=>{ if (el.parentElement) el.remove(); }, isError ? 8000 : 3500);
+}
+function bsdLeadOpenDupCard(m){
+  if (m && m.table === 'leads') { openLeadFormFromDup(m.id); return; }
+  window.location.href = bsdDupCardUrl(m);
 }
 function openLeadFormFromDup(id){
   leadSuppressHistoryBack = true;
@@ -1305,6 +1309,12 @@ function syncLeadPreResearchView(){
 }
 function openLeadForm(id, forcedType, prefillData){
   const lead = id ? (ALL_LEADS.find(l=>l.id===id) || ARCHIVED_LEADS.find(l=>l.id===id)) : null;
+  // 06.12.2026: פותחים כרטיס שיש לו כפיל (אותו טלפון/פרטים) - אזהרה לא חוסמת, פעם אחת בסשן לכל זוג
+  if (lead && !lead.is_archived) setTimeout(() => bsdWarnCardDuplicates({
+    table: 'leads', id: lead.id, kind: lead.type,
+    fields: { full_name: lead.full_name || [lead.first_name, lead.last_name].filter(Boolean).join(' '), phone: lead.phone, phone2: lead.phone2,
+              email: lead.email, id_number: lead.id_number, city: lead.city, company: lead.company || lead.business_name }
+  }, { openCard: bsdLeadOpenDupCard }), 350);
   enterLeadCardHistory(id);
   const type = forcedType || (lead ? lead.type : 'buyer');
   const pf = prefillData || {};
@@ -1787,36 +1797,36 @@ async function saveLead(e){
     const current = ALL_LEADS.find(l => l.id === leadId);
     const inInbox = current && (current.website_intake_stage === 'new' || current.website_intake_stage === 'contacted');
     if (inInbox && (type === 'buyer' || type === 'partner')) payload.website_intake_stage = null;
+    // 06.12.2026: אזהרת כפילות (לא חוסמת) גם בעריכה - רק אם שונו טלפון/אימייל/שם/ת.ז/עיר/חברה
+    {
+      const orig = current || {};
+      const guard = await bsdGuardPersonSave({
+        table: 'leads', id: leadId, kind: type,
+        fields: { full_name: payload.full_name, phone: payload.phone, phone2: payload.phone2, email: payload.email,
+                  id_number: payload.id_number, city: payload.city, company: payload.company || payload.business_name },
+        original: { full_name: orig.full_name || [orig.first_name, orig.last_name].filter(Boolean).join(' '), phone: orig.phone, phone2: orig.phone2,
+                    email: orig.email, id_number: orig.id_number, city: orig.city, company: orig.company || orig.business_name }
+      }, { openCard: bsdLeadOpenDupCard });
+      if (!guard.proceed){ bsdSetButtonLoading(submitBtn, false); return; }
+      if (guard.override) payload.dedupe_override_reason = guard.override;
+    }
     ({ error } = await window.supabaseClient.from('leads').update(payload).eq('id', leadId));
     if (!error) bsdLogActivity('update', 'leads', leadId);
   } else {
-    // בדיקה כפולה לפני שמירה (סעיף 5 באפיון): גם אם כבר בוצעה בדיקה בזמן
-    // ההקלדה, בודקים שוב ממש לפני היצירה. בדיקת טלפון/ת.ז מרוכזת דרך
-    // bsd_check_lead_duplicate (RPC); בדיקת מייל נשארת בנוסף דרך
-    // findPossibleDuplicateLead הקיימת - שתי הבדיקות משלימות זו את זו.
-    const [dupMatchesResult, emailDup] = await Promise.all([
-      window.supabaseClient.rpc('bsd_check_lead_duplicate', {
-        p_full_name: payload.full_name || null, p_phone: payload.phone || null,
-        p_id_number: payload.id_number || null, p_exclude_id: null
-      }),
-      findPossibleDuplicateLead(null, payload.email)
-    ]);
-    const dupMatches = dupMatchesResult.data || [];
-    const strongMatches = dupMatches.filter(m => m.match_level === 'phone' || m.match_level === 'id_number');
-    if (strongMatches.length || emailDup){
-      const combined = strongMatches.length ? dupMatches : (emailDup ? [{
-        id: emailDup.id, full_name: emailDup.full_name, phone: emailDup.phone,
-        match_level: 'email'
-      }] : dupMatches);
-      const decision = await bsdShowDupConfirmDialog({ matches: combined, entityLabel: type === 'buyer' ? 'קונה' : 'ליד' });
-      if (decision.action === 'cancel'){ bsdSetButtonLoading(submitBtn, false); return; }
-      if (decision.action === 'open'){
-        leadSuppressHistoryBack = true;
-        try { hideLeadOverlay(); } finally { leadSuppressHistoryBack = false; }
-        openLeadForm(decision.id);
+    // 06.12.2026 (הנחיית ברוך): בדיקת כפילות על פני כל טבלאות האנשים (קונים/מוכרים/שותפים,
+    // בעלי עסקים ומתווכים) - טלפון/אימייל/ת.ז/שם+פרטים זהים. לעולם לא חוסמת:
+    // להמשיך בכל זאת / לפתוח את הכרטיס המקורי / להתעלם. הטריגר בשרת רק מסמן.
+    {
+      const guard = await bsdGuardPersonSave({
+        table: 'leads', id: null, kind: type,
+        fields: { full_name: payload.full_name, phone: payload.phone, phone2: payload.phone2, email: payload.email,
+                  id_number: payload.id_number, city: payload.city, company: payload.company || payload.business_name }
+      }, { openCard: bsdLeadOpenDupCard });
+      if (!guard.proceed){
+        bsdSetButtonLoading(submitBtn, false);
         return;
       }
-      if (decision.action === 'override'){ payload.dedupe_override_reason = decision.reason; }
+      if (guard.override) payload.dedupe_override_reason = guard.override;
     }
     payload.created_by = CURRENT_PROFILE ? CURRENT_PROFILE.id : null;
     const insertResult = await window.supabaseClient.from('leads').insert(payload).select('id').single();
