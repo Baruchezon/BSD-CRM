@@ -122,6 +122,10 @@ tr.row:hover{background:#f8fbff}
 .delivery-list .lead-row,.delivery-list .lead-rows-head{grid-template-columns:minmax(0,1.4fr) minmax(0,1.2fr) minmax(0,1fr) minmax(0,.65fr) minmax(0,.55fr);cursor:default}
 .delivery-list .lead-row span{overflow-wrap:anywhere}
 @media(max-width:640px){.delivery-list .lead-rows-head{display:none}.delivery-list .lead-row{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}}
+#table .lead-row,#table .lead-rows-head{grid-template-columns:minmax(0,1.4fr) minmax(85px,.8fr) auto auto minmax(0,.8fr) auto minmax(90px,.8fr) auto}
+.vip-mail-stat{font-size:.76rem;line-height:1.4;white-space:normal;color:#243044}
+.vip-send-item{padding:10px 0;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}
+@media(max-width:700px){#table .lead-row{max-height:none}#table .vip-mail-stat{order:5;flex:1 0 100%}}
 </style>
 <link rel="icon" type="image/png" sizes="192x192" href="connect360-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
@@ -327,6 +331,10 @@ const DELIVERY_PAGE_SIZE = 50;
 let deliveryOffset = 0;
 let deliveryRequest = 0;
 let deliveryHistory = null;
+let vipEmailStats = null;
+function vipDate(value, full=false){return value ? new Date(value).toLocaleString('he-IL', {timeZone:'Asia/Jerusalem',dateStyle:'short',...(full?{timeStyle:'short'}:{})}) : 'לא נשלח';}
+function vipStat(row){return vipEmailStats === null ? null : (vipEmailStats[row.id] || {emails:0,businesses:0,last_sent_at:null});}
+async function refreshVipEmailStats(){try{if(sample){vipEmailStats=Object.fromEntries(rows.map(r=>[r.id,{emails:r.send_count||0,businesses:r.send_count||0,last_sent_at:r.last_sent_at||null}]));return;}const {data,error}=await window.supabaseClient.rpc('business_alert_vip_email_stats');if(error)throw error;vipEmailStats=data||{};}catch(error){vipEmailStats=null;console.warn('VIP email stats unavailable',error);}}
 const deliveryMap = window.BSDVIPDeliveryMap.create({
   escape: UI.esc,
   onSummary: () => {
@@ -575,7 +583,7 @@ function paint(){
   }
   const sourceClass = { website: 'p-web', vip: 'p-vip', our_link: 'p-ours', manual: 'p-hand', call: 'p-phone', invited_by_baruch: 'p-vip' };
   document.getElementById('table').innerHTML = '<div class="lead-rows">' +
-    '<div class="lead-rows-head"><span>שם</span><span>טלפון</span><span>מקור</span><span>סטטוס</span><span>תחום</span><span>תאריך</span><span>פעולות</span></div>' +
+    '<div class="lead-rows-head"><span>שם</span><span>טלפון</span><span>מקור</span><span>סטטוס</span><span>תחום</span><span>תאריך הרשמה</span><span>מיילים / שליחה אחרונה</span><span>פעולות</span></div>' +
     list.map(row => {
     const name = UI.esc((((row.first_name || '') + ' ' + (row.last_name || '')).trim()) || 'נרשם');
     const open = document.getElementById('drawer') && document.getElementById('drawer').dataset.open === row.id;
@@ -593,6 +601,7 @@ function paint(){
       <span class="lr-pill ${statusKind}">${UI.esc(UI.statusLabel(row.status))}</span>
       <span class="lr-meta">${UI.esc(interest)}</span>
       <span class="lr-date">${UI.esc(when)}</span>
+      <span class="vip-mail-stat">${vipStat(row) ? `<b>${UI.esc(vipStat(row).emails)} מיילים</b> · ${UI.esc(vipStat(row).businesses)} עסקים<br>${UI.esc(vipDate(vipStat(row).last_sent_at))}` : "נתוני שליחה לא זמינים"}</span>
       <span class="lr-actions">${tools}</span>
     </div>`;
   }).join('') + '</div>';
@@ -631,10 +640,11 @@ function openRow(id){
   }).join('') || '<span class="muted">עדיין אין שיחות רשומות.</span>';
   const channels = [row.consent_email ? 'אימייל' : '', row.consent_whatsapp ? 'וואטסאפ' : ''].filter(Boolean).join(' · ') || 'אין';
   const utm = [row.utm_source, row.utm_medium, row.utm_campaign, row.utm_content].filter(Boolean).join(' · ');
-  const sends = Array.isArray(row.sends) ? row.sends : [];
+  const sends = (Array.isArray(row.sends) ? row.sends : []).filter(send => sample || (send.status === 'sent' && send.channel === 'email' && String(send.resend_id || '').trim())).sort((a,b)=>String(b.sent_at||'').localeCompare(String(a.sent_at||'')));
+  const stat = vipStat(row);
   const sendHtml = sends.length
-    ? sends.map(send => `<div><b>${UI.esc(send.business_number || '')}</b> · ${UI.esc(send.internal_name || '—')}<br><span class="muted">${UI.esc(send.channel || '')} · ${send.sent_at ? UI.esc(new Date(send.sent_at).toLocaleString('he-IL')) : ''} · התאמה ${UI.esc(send.match_pct ?? '—')} · פתיחה ${send.opened_at ? 'נפתח' : 'לא ידוע'} · תשובה ${send.replied_at ? 'השיב' : 'לא ידוע'}</span></div>`).join('')
-    : '<span class="muted">עדיין לא נשלח עדכון. כשתישלח, הוא יופיע כאן.</span>';
+    ? sends.map(send => `<div class="vip-send-item"><b>${UI.esc(send.internal_name || 'שם העסק לא זמין')}</b> · ${UI.esc(send.business_number || '')}<br><span>${UI.esc(vipDate(send.sent_at,true))} · אימייל</span><br>נושא: ${UI.esc(send.subject || 'לא תועד')}<br>חומר: ${UI.esc(send.file_name || send.content_source || 'לא תועד')}</div>`).join('')
+    : '<span class="muted">'+(row._vipHistoryFailed ? 'לא ניתן לטעון את היסטוריית השליחות' : 'אין שליחות אימייל מאומתות ביומן')+'</span>';
   document.getElementById('drawer').innerHTML = `<div class="drawer"><aside class="sheet">
     <button class="soft" id="closeDrawer" type="button">סגירה</button>
     <h2>${UI.esc(row.first_name || '')} ${UI.esc(row.last_name || '')}</h2>
@@ -667,7 +677,7 @@ function openRow(id){
     ${row.resubscribed_at ? `<b>חזר להרשמה:</b> ${UI.esc(new Date(row.resubscribed_at).toLocaleString('he-IL'))}<br>` : ''}
     <b>מקור הגעה:</b> ${UI.esc(utm || '—')}<br>
     <b>שיוך ומקור:</b> ${UI.esc(BSDOrigin.text(row))}<br><b>עמוד:</b> ${UI.esc(row.source_url || '—')}</p>
-    <div class="views"><b>מה נשלח</b><p class="muted">השם הפנימי גלוי רק כאן, לא בפנייה לנרשם.</p><div>${sendHtml}</div></div>
+    <div class="views"><b>היסטוריית מיילים</b><p>${stat ? `${UI.esc(stat.emails)} מיילים · ${UI.esc(stat.businesses)} עסקים · אחרון: ${UI.esc(vipDate(stat.last_sent_at,true))}` : "נתוני סיכום לא זמינים"}</p><p class="muted">השם הפנימי גלוי רק כאן, לא בפנייה לנרשם.</p><div>${sendHtml}</div></div>
     <div class="views"><b>עמודים שנצפו</b><div>${viewHtml}</div></div>
     <div class="views" id="matchBox"><b>עסקים שמתאימים</b><div class="muted">טוען התאמות…</div></div>
     <div class="views"><b>יומן שיחות</b>
@@ -882,6 +892,7 @@ async function load(){
   if (sample){
     rows = UI.sampleRows(new Date());
     websiteBuyerLeads = 3;
+    await refreshVipEmailStats();
     paint();
     return;
   }
@@ -899,12 +910,14 @@ async function load(){
     }
     rows = result.subscribers || [];
     websiteBuyerLeads = result.websiteBuyerLeads || 0;
+    await refreshVipEmailStats();
     paint();
     return;
   } catch (error) {
     const result = await api('list');
     rows = result.subscribers || [];
     websiteBuyerLeads = result.websiteBuyerLeads || 0;
+    await refreshVipEmailStats();
     paint();
   }
 }
@@ -923,15 +936,19 @@ async function openDetail(id){
   if (!sample){
     try {
       const detail = await api('card', { id });
+      row._vipHistoryFailed = false;
       Object.assign(row, detail.subscriber || {}, { views: detail.views || [], sends: detail.sends || [], attempts: detail.attempts || [], interactions: detail.interactions || row.interactions || [] });
     } catch (error) {
       try {
         const detail = await api('detail', { id });
         Object.assign(row, detail.subscriber || {}, { views: detail.views || [], attempts: detail.attempts || [] });
-      } catch (inner) { toast(inner.message || error.message); }
+        const history = await api('sends', { id });
+        row.sends = history.sends || [];
+        row._vipHistoryFailed = false;
+      } catch (inner) { row._vipHistoryFailed = true; toast(inner.message || error.message); }
     }
   }
-  openRow(row.id);
+  if(drawer.dataset.open === id) openRow(row.id);
 }
 
 document.getElementById('backBtn').addEventListener('click', goBack);
