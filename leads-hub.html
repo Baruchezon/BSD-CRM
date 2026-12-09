@@ -329,7 +329,7 @@
 <script src="js/archiveModule.js?v=20260930delete1"></script>
 <script src="js/leadLifecycle.js?v=202610221200"></script>
 <script src="js/crmStage.js?v=202610221200"></script>
-<script src="js/globalSearch.js?v=202612041100"></script>
+<script src="js/globalSearch.js?v=202612091035"></script>
 <script src="js/bsd-search.js?v=202610081400"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/phoneCalls.js?v=202610142200"></script>
@@ -605,7 +605,7 @@ async function loadAll(){
   const stagedOf = (stage) => [
     ...ALL_BUSINESSES.filter(b => b.crm_stage === stage && !b.is_archived).map(b => ({ ...b, __staged:'business' })),
     ...(leadData || []).filter(l => l.crm_stage === stage && !l.is_archived).map(l => ({ ...l, __staged:'buyer' }))
-  ].sort((a, b) => new Date(b.crm_stage_changed_at || b.created_at || 0) - new Date(a.crm_stage_changed_at || a.created_at || 0));
+  ].sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
   STAGED_LEADS_TAB = stagedOf('lead');
   ALL_IN_PROGRESS = stagedOf('in_progress');
 
@@ -797,6 +797,7 @@ async function renderY2026ReviewTable(){
     }
     return true;
   });
+  rows.sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
   const eeWrap = document.getElementById('y2026ExistsElsewhereWrap');
   const eeLink = document.getElementById('y2026ExistsElsewhereLink');
   if (eeWrap) eeWrap.style.display = existsElsewhereCount > 0 ? 'block' : 'none';
@@ -1285,6 +1286,7 @@ function renderTable(){
     return hay.includes(search) || (window.BSDSearch && BSDSearch.phoneMatch(search, [r.phone, r.phone2, r.owner_phone]));
   });
 
+  rows.sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
   const body = document.getElementById('leadsBody');
   if (rows.length === 0){
     body.innerHTML = `<tr class="empty-row"><td colspan="${colCount}">אין רשומות בקטגוריה זו</td></tr>`;
