@@ -291,12 +291,7 @@
     </select>
     <select id="fCreatedBy"><option value="all">כל מי שהזין</option></select>
     <select id="fSort">
-      <option value="created_desc" selected>נוצר לאחרונה</option>
-      <option value="updated_desc">עודכן לאחרונה</option>
-      <option value="name_asc">שם (א-ת)</option>
-      <option value="city_asc">עיר (א-ת)</option>
-      <option value="created_by_asc">הוזן ע"י (א-ת)</option>
-      <option value="agreement_asc">סטטוס הסכם</option>
+      <option value="created_desc" selected>מהחדש ביותר לישן ביותר</option>
     </select>
   </div>
 
@@ -342,7 +337,7 @@
 <script src="js/standaloneRecording.js?v=20261012-1"></script>
 <script src="js/notesRecording.js?v=2"></script>
 <script src="js/searchSelect.js?v=202608281530"></script>
-<script src="js/globalSearch.js?v=202612041100"></script>
+<script src="js/globalSearch.js?v=202612091035"></script>
 <script src="js/bsd-search.js?v=202610081400"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
@@ -430,7 +425,7 @@ function restoreLeadsListState(state){
   set('fSearch', state.search || '');
   set('fAgreement', state.agreement || 'all');
   set('fCreatedBy', state.createdBy || 'all');
-  set('fSort', state.sort || 'created_desc');
+  set('fSort', 'created_desc');
   if (state.view === 'archive'){
     if (typeof setLeadViewMode === 'function') setLeadViewMode('archive');
   } else {
@@ -970,7 +965,7 @@ function renderTable(){
   const type = document.getElementById('fType').value;
   const agreement = document.getElementById('fAgreement').value;
   const createdBy = document.getElementById('fCreatedBy').value;
-  const sort = document.getElementById('fSort').value;
+  document.getElementById('fSort').value = 'created_desc';
 
   let rows = ALL_LEADS.filter(l=>{
     // 22.10.2026: כרטיסים ב«לקוחות בטיפול» / שהוחזרו ללידים מוצגים במסך הלידים, לא כאן
@@ -993,14 +988,7 @@ function renderTable(){
     return true;
   });
 
-  rows.sort((a,b)=>{
-    if (sort === 'name_asc') return (a.full_name||'').localeCompare(b.full_name||'', 'he');
-    if (sort === 'city_asc') return (a.city||'').localeCompare(b.city||'', 'he');
-    if (sort === 'created_desc') return new Date(b.created_at) - new Date(a.created_at);
-    if (sort === 'created_by_asc') return userName(a.created_by).localeCompare(userName(b.created_by), 'he');
-    if (sort === 'agreement_asc') return (a.agreement_status||'').localeCompare(b.agreement_status||'', 'he');
-    return new Date(b.updated_at) - new Date(a.updated_at);
-  });
+  rows.sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
 
   const body = document.getElementById('leadsBody');
   if (rows.length === 0){
