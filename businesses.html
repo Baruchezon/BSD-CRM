@@ -635,11 +635,7 @@
     </select>
     <select id="fCreatedBy" class="biz-extra-filter"><option value="all">כל מי שהזין</option></select>
     <select id="fSort" class="biz-extra-filter">
-      <option value="created_desc" selected>נוצר לאחרונה</option>
-      <option value="updated_desc">עודכן לאחרונה</option>
-      <option value="price_desc">מחיר (גבוה לנמוך)</option>
-      <option value="name_asc">שם (א-ת)</option>
-      <option value="agreement_asc">סטטוס הסכם</option>
+      <option value="created_desc" selected>מהחדש ביותר לישן ביותר</option>
     </select>
   </div>
 
@@ -708,7 +704,7 @@
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/push.js?v=202610051500"></script>
 <script src="js/searchSelect.js?v=202612041100"></script>
-<script src="js/globalSearch.js?v=202612041100"></script>
+<script src="js/globalSearch.js?v=202612091035"></script>
 <script src="js/bsd-search.js?v=202610081400"></script>
 <script src="js/standaloneRecording.js?v=20261012-1"></script>
 <script src="js/meetingPrepContent.js?v=202611100710"></script>
@@ -1873,7 +1869,7 @@ function renderTable(){
   const agreement = document.getElementById('fAgreement').value;
   syncBizAgreementTabs();
   const createdBy = document.getElementById('fCreatedBy').value;
-  const sort = document.getElementById('fSort').value;
+  document.getElementById('fSort').value = 'created_desc';
 
   let rows = ALL_BIZ.filter(b=>{
     // 22.10.2026: כרטיסים ב«לקוחות בטיפול» / שהוחזרו ללידים מוצגים במסך הלידים, לא כאן
@@ -1892,13 +1888,7 @@ function renderTable(){
     return true;
   });
 
-  rows.sort((a,b)=>{
-    if (sort === 'price_desc') return (b.asking_price||0) - (a.asking_price||0);
-    if (sort === 'name_asc') return (a.internal_name||'').localeCompare(b.internal_name||'', 'he');
-    if (sort === 'created_desc') return new Date(b.created_at) - new Date(a.created_at);
-    if (sort === 'agreement_asc') return (a.agreement_status||'').localeCompare(b.agreement_status||'', 'he');
-    return new Date(b.updated_at) - new Date(a.updated_at);
-  });
+  rows.sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
 
   const body = document.getElementById('bizBody');
   document.getElementById('bizListCount').textContent = rows.length.toLocaleString('he-IL') + ' עסקים';
@@ -7122,7 +7112,7 @@ function renderArchiveTable(){
   const body = document.getElementById('bizArchiveStrips');
   if (!body) return;
   if (!ARCHIVED_BIZ.length){ body.innerHTML = '<div class="archive-strip-empty">אין עסקים בארכיון</div>'; return; }
-  body.innerHTML = ARCHIVED_BIZ.map(b => {
+  body.innerHTML = [...ARCHIVED_BIZ].sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id))).map(b => {
     const badge = b.listing_status === 'sold'
       ? '<span class="badge">נמכר</span>'
       : b.listing_status === 'removed'
