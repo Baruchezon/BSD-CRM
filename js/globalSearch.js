@@ -47,7 +47,7 @@
 .gs-row:hover,.gs-row.on{background:linear-gradient(90deg,#fff8e4,#f4f1ff);border-color:#efe2b5}
 .gs-kind{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:1.1rem;background:#f4f5fa;box-shadow:inset 0 -2px 0 rgba(0,0,0,.06)}
 .gs-main{flex:1;min-width:0}
-.gs-title{font-weight:700;font-size:.98rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gs-title{font-weight:700;font-size:.98rem;overflow-wrap:anywhere}.gs-location{font-size:.82em;color:#1d4ed8;font-weight:700}
 .gs-sub{font-size:.8rem;color:#646b80;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gs-badges{flex:none;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:46%}
 .gs-badge{font-size:.72rem;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap;box-shadow:inset 0 -1px 0 rgba(0,0,0,.08)}
@@ -80,6 +80,33 @@
     return `<span class="gs-badge" style="background:${bg};color:${fg}">${esc(label)}</span>`;
   }
 
+  function recordLocation(r, detail) {
+    if (r.kind === 'review') return 'לידים 2026';
+    if (r.is_archived || (detail && detail.is_archived)) return 'ארכיון ' + (r.kind === 'business' ? 'עסקים' : r.kind === 'lead' ? 'לקוחות' : '');
+    if (r.kind === 'lead' || r.kind === 'business') {
+      if (!detail) return 'מיקום לא אומת';
+      if (detail.crm_stage === 'in_progress') return 'לקוחות בטיפול';
+      if (detail.crm_stage === 'lead') return 'לידים';
+      if (r.kind === 'business') return 'רשימת העסקים';
+      if (String(r.href || '').startsWith('leads-hub.html?')) return 'לידים';
+      return r.badge === 'בעל עסק' ? 'רשימת לקוחות' : 'רשימת הקונים';
+    }
+    return ({broker:'מתווכים', subscriber:'נרשמים לעדכונים', training:'מתעניינים בהכשרה'})[r.kind] || 'מיקום לא אומת';
+  }
+
+  async function addLocations(rows) {
+    const detail = new Map();
+    await Promise.all([['lead','leads'], ['business','businesses']].map(async ([kind, table]) => {
+      const ids = rows.filter(r => r.kind === kind).map(r => r.id);
+      if (!ids.length) return;
+      try {
+        const {data, error} = await window.supabaseClient.from(table).select('id,crm_stage,is_archived').in('id', ids);
+        if (!error) (data || []).forEach(r => detail.set(kind + ':' + r.id, r));
+      } catch (_) { /* never guess the stage on lookup failure */ }
+    }));
+    return rows.map(r => ({...r, list_location: recordLocation(r, detail.get(r.kind + ':' + r.id))}));
+  }
+
   function rowHtml(r, i) {
     const badges = [badgeHtml(r.badge)];
     if (r.extra_badge) badges.push(`<span class="gs-badge extra">${esc(r.extra_badge)}</span>`);
@@ -87,7 +114,7 @@
     return `<div class="gs-row" id="gsResult${i}" role="option" aria-selected="false">
       <a class="gs-link" href="${esc(safeHref(r.href))}">
       <span class="gs-kind" aria-hidden="true">${KIND_ICON[r.kind] || '🔎'}</span>
-      <span class="gs-main"><div class="gs-title">${esc(r.title)}</div><div class="gs-sub">${esc(r.subtitle || '')}</div></span>
+      <span class="gs-main"><div class="gs-title">${esc(r.title)} <span class="gs-location">(${esc(r.list_location || "מיקום לא אומת")})</span></div><div class="gs-sub">${esc(r.subtitle || '')}</div></span>
       <span class="gs-badges">${badges.join('')}</span></a>
       <button type="button" class="gs-more" data-gs-more="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="פעולות עבור ${esc(r.title)}" title="פעולות">⋮</button></div>`;
   }
@@ -398,7 +425,9 @@
         const { data, error } = await window.supabaseClient.rpc('crm_global_search', { p_q: q });
         if (my !== seq) return;
         if (error) throw error;
-        paint(q, data || []);
+        const located = await addLocations(data || []);
+        if (my !== seq) return;
+        paint(q, located);
       } catch (e) {
         if (my !== seq) return;
         console.error('global search failed', e && e.message);
