@@ -1,9 +1,13 @@
+import { exposurePayload } from './exposure.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import {
   AlertValues, InquiryKind, alertBudget, alertHtml, alertSubject, alertText, businessUrlFromSitemap, clean,
   inquiryKind, isTestSubmission, leadTypeFor, normalizeBusinessNumber, oneLine, parseMessageContext,
   phone9, purposeGuess, safeHttpUrl, websiteLeadSide,
 } from './logic.ts';
+// 01.12.2026: index.ts + logic.ts deployed inline (internal business name in Baruch's alert).
+// The WhatsApp follow-up module stays pinned, unchanged, to GitHub commit 422b3e6 (same as website-lead v32).
+import { autosendEnabled, sendLeadFollowup, wantsWhatsApp } from 'https://raw.githubusercontent.com/Baruchezon/bsd-crm/422b3e64ab227c7a952121229cd178cba2a5f90c/supabase/functions/website-lead/whatsapp-followup.ts';
 
 export { websiteLeadSide };
 
@@ -126,6 +130,8 @@ async function resolveBusiness(businessId: string, businessNumber: string, listi
 type ExistingLead = { id: string; full_name: string | null; client_number: string | null; email: string | null; notes: string | null; type: string };
 async function findExistingLead(p9: string, isTest: boolean): Promise<ExistingLead | null> {
   if (!p9) return null;
+  // Test rows are archived to keep them out of the inbox; still deduplicate repeat QA submissions.
+  if(isTest){const {data,error}=await supabase.from('leads').select('id,full_name,client_number,email,notes,type').eq('is_test',true).or(`phone.like.%${p9},phone2.like.%${p9}`).order('created_at',{ascending:true}).limit(1);if(error)throw error;return data?.[0] as ExistingLead || null;}
   // Same normalization as bsd_enforce_lead_dedupe (last 9 digits of phone or phone2), which
   // service_role skips. Test submissions only ever attach to is_test leads and vice versa.
   const { data, error } = await supabase.rpc('website_lead_find_by_phone9', { p_phone9: p9, p_is_test: isTest });
@@ -167,6 +173,9 @@ Deno.serve(async req => {
     const guess = INTAKE_V2 ? purposeGuess(kind)
       : (isTraining ? 'מתעניין בהכשרת מתווכי עסקים' : type === 'seller' ? 'מעוניין למכור עסק' : type === 'partner' ? 'מעוניין בשותפות או השקעה' : /לקנות|buy/.test(purposes.join(' ').toLowerCase()) ? 'מחפש לקנות עסק' : 'דורש בדיקה');
     const leadSide = websiteLeadSide(purposes, isTraining);
+    // 26.11.2026: dedicated, not pre-checked consent box on the website form (never inferred from the phone).
+    const waConsent = !isTest && wantsWhatsApp(body);
+    const waAutosend = autosendEnabled(k => Deno.env.get(k));
 
     // Structured context: new payload fields first, then the lines the current form folds into «message».
     const ctx = parseMessageContext(message);
@@ -209,6 +218,8 @@ Deno.serve(async req => {
         notes: `${existing.notes ? `${existing.notes}\n\n` : ''}[פנייה חוזרת מאתר BSD ${today}]\nשם בטופס: ${fullName}\nמטרת הפנייה: ${purposes.join(', ') || 'לא נבחרה'}\nהודעה: ${ctx.original || 'לא נכתבה'}${contextLines ? `\n${contextLines}` : ''}`,
       };
       if (!existing.email) patch.email = contactEmail;
+      // consent stamp + removal-list check are done by the DB trigger (opt-out always wins)
+      if (waConsent) { patch.whatsapp_opt_in = true; patch.whatsapp_consent_source = 'website'; }
       const { error: upErr } = await supabase.from('leads').update(patch).eq('id', leadId);
       if (upErr) throw upErr;
       if (business?.id) await supabase.from('leads').update({ business_id: business.id }).eq('id', leadId).is('business_id', null);
@@ -217,7 +228,7 @@ Deno.serve(async req => {
       }
     } else {
       const payload: Record<string, unknown> = {
-        type,
+        type, is_test: isTest,
         first_name: nameParts[0] || null,
         last_name: nameParts.slice(1).join(' ') || null,
         full_name: isTest && !/is_test/i.test(fullName) ? `${fullName} (is_test)` : fullName,
@@ -236,6 +247,11 @@ Deno.serve(async req => {
         lead_side: leadSide,
         lead_side_source: leadSide ? 'website_form' : null,
       };
+      if (waConsent) {
+        payload.whatsapp_opt_in = true;
+        payload.whatsapp_consent_source = 'website';
+        if (waAutosend) payload.whatsapp_channel = 'api';
+      }
       if (isTest) { payload.is_archived = true; payload.archive_reason = 'is_test'; payload.archived_at = new Date().toISOString(); }
       if (type === 'seller') payload.business_city = city;
       else payload.requested_area = city;
@@ -253,6 +269,10 @@ Deno.serve(async req => {
       if (verifyError || !verifiedLead?.id) throw verifyError ?? new Error('lead_not_verified');
       leadId = lead.id;
     }
+
+    const exposure=exposurePayload(body);
+    const { error: exposureError }=await supabase.rpc('bsd_capture_exposure',{p_lead_id:leadId,p:exposure});
+    if(exposureError)throw exposureError;
 
     if (INTAKE_V2 && matchedNumbers.length) {
       const { data: cur } = await supabase.from('leads').select('matched_business_numbers').eq('id', leadId).maybeSingle();
@@ -295,7 +315,7 @@ Deno.serve(async req => {
       source: sourceText, page, crmUrl: CRM_LEAD_URL + leadId, repeatOf: repeatOf || undefined, isTest,
       budget: alertBudget(body), registeredAt: new Date().toISOString(),
     };
-    const emailDelivery = await sendAlert(isTest ? TEST_TO : BARUCH_TO, values);
+    const emailDelivery = isTest ? {sent:true,id:"is_test_suppressed"} : await sendAlert(BARUCH_TO, values);
     const status = emailDelivery.sent ? (isTest ? 'skipped_test' : 'sent') : 'failed';
     const at = new Date().toISOString();
     const { error: statusErr } = await supabase.from('leads').update({
@@ -308,6 +328,7 @@ Deno.serve(async req => {
 
     if (INTAKE_V2) {
       const { error: subErr } = await supabase.from('website_lead_submissions').insert({
+        awareness_source:exposure.awareness_source,awareness_other:exposure.awareness_other,traffic_attribution:exposure.attribution,
         lead_id: leadId, attached_existing: !!existing, is_test: isTest, kind, purposes,
         business_id: business?.id ?? null, business_number: businessNumber || null, listing_title: listingTitle || null,
         page: page || null, src: src || null, utm: utm || null, referrer: referrer || null, language,
@@ -317,7 +338,22 @@ Deno.serve(async req => {
       if (subErr) console.error('submission log not stored', subErr.message);
     }
 
-    return json({ ok: true, leadId, attachedExisting: !!existing, emailSent: emailDelivery.sent, emailError: emailDelivery.error ?? null }, 200, origin);
+    // Automatic WhatsApp opening message from 077 (only with consent; never blocks or fails the intake).
+    let waResult: { sent: boolean; reason: string } | null = null;
+    if (waConsent) {
+      waResult = await Promise.race([
+        sendLeadFollowup(supabase, leadId, fullName, phone, kind),
+        new Promise<{ sent: boolean; reason: string }>(r => setTimeout(() => r({ sent: false, reason: 'timeout' }), 8000)),
+      ]);
+      const { error: waLogErr } = await supabase.from('audit_log').insert({
+        table_name: 'leads', record_id: leadId, action: 'whatsapp_opening', actor_id: adminId,
+        details: { consent: true, autosend: waAutosend, sent: waResult.sent, reason: waResult.reason },
+      });
+      if (waLogErr) console.error('whatsapp audit not stored', waLogErr.message);
+    }
+
+    return json({ ok: true, leadId, attachedExisting: !!existing, emailSent: emailDelivery.sent, emailError: emailDelivery.error ?? null,
+      whatsappSent: waResult?.sent ?? false }, 200, origin);
   } catch (error) {
     console.error('website-lead failed', error);
     return json({ ok: false, error: 'save_failed' }, 500, origin);

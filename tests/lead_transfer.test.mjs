@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const html = fs.readFileSync(new URL('../leads-hub.html', import.meta.url), 'utf8');
 const lifecycle = fs.readFileSync(new URL('../js/leadLifecycle.js', import.meta.url), 'utf8');
+const exposure = fs.readFileSync(new URL('../js/exposure.js', import.meta.url), 'utf8');
 const code = html.slice(html.indexOf('function websiteLeadTransferNotes('), html.indexOf('async function rejectWebsiteLead('));
 const LEAD_ID = 'lead-1';
 
@@ -84,7 +85,7 @@ function harness({category='seller', leadType='buyer', clientNumber='BSD-C-2610-
     open(url,target){events.push('window.open');if(popupBlocked)return null;const w={closed:false,opener:{},location:{href:url||''},document:{title:'',body:{innerHTML:''}},close(){this.closed=true}};windows.push(w);return w;}};
   const ctx={bsdGuardPersonSave:async()=>({proceed:true,override:null}),bsdWarnCardDuplicates(){},bsdDupCardUrl:m=>m.id,window,document,location,CURRENT_PROFILE:{id:'user-1',role},canSendAgreement:()=>canSend,loadAll:async()=>{},closeModal(){},setTimeout:f=>f(),encodeURIComponent,URLSearchParams,JSON,Object,Array,String,Error,structuredClone};
   ctx.verifyLeadWrite=async(id,expected)=>{const row=tables.leads.find(r=>r.id===id);const mismatches=Object.entries(expected).filter(([k,v])=>(row[k]??null)!==(v??null)).map(([k])=>k);return {ok:mismatches.length===0,mismatches};};
-  vm.createContext(ctx);vm.runInContext(lifecycle,ctx);ctx.BSDLeadLifecycle=ctx.window.BSDLeadLifecycle;vm.runInContext(code,ctx);
+  vm.createContext(ctx);vm.runInContext(lifecycle,ctx);ctx.BSDLeadLifecycle=ctx.window.BSDLeadLifecycle;vm.runInContext(exposure,ctx);ctx.BSDExposure=ctx.window.BSDExposure;vm.runInContext(code,ctx);
   const choiceButtons=()=>fields.wlSaveError.children.flatMap(r=>r.children||[]);
   return {ctx,lead,tables,events,fields,removed,windows,choiceButtons,listeners,get leadWrites(){return leadWrites},
     pending:()=>Array.from(ctx.BSDLeadLifecycle.pending(tables.leads,tables.businesses),l=>l.id),

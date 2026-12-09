@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202611291845';
+    var PAGE_BUILD = '202612091630';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -325,6 +325,7 @@
 <div id="toastBox"></div>
 
 <script src="js/config.js?v=brand20261202"></script>
+<script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611240635"></script>
@@ -1343,7 +1344,7 @@ function openLeadForm(id, forcedType, prefillData){
         ${fieldRow('id_number','ת.ז / ח.פ / עוסק מורשה', lead?.id_number)}
         <div class="field"><label>סוג המספר</label><select id="entity_type">${leadEntityTypeOptions(lead?.entity_type)}</select></div>
         ${fieldRow('company','חברה', lead?.company)}
-        ${fieldRow('source','מקור הפנייה', lead?.source)}
+        ${fieldRow('source','מקור הפנייה', lead?.source)}${BSDExposure.field(lead||{},'cardExposure')}
         ${lead ? `<div class="field"><label>שיוך ומקור</label><div>${esc(BSDOrigin.text(lead))}</div></div>` : ''}
         ${fieldRow('status','סטטוס', lead?.status)}
         <div class="field"><label>סטטוס הסכם</label>
@@ -1724,7 +1725,7 @@ async function saveLead(e){
     full_name: [g('first_name'), g('last_name')].filter(Boolean).join(' '),
     phone: g('phone'), phone2: g('phone2'), email: g('email'),
     city: g('city'), address: g('address'), id_number: g('id_number'), entity_type: g('entity_type') || null, company: g('company'),
-    source: g('source'), status: g('status'), notes: g('notes'),
+    ...BSDExposure.read('cardExposure'), source: g('source'), status: g('status'), notes: g('notes'),
     handled_by: g('handled_by') || null,
     agreement_status: g('agreement_status') || 'אין הסכם'
   };
