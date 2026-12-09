@@ -1,3 +1,4 @@
+import { exposurePayload } from '../_shared/exposure.ts';
 // Business-alert signup for www.bsd-bbi.co.il.
 // Deploy as business-alert-signup on zcdlegcvfirwzitfxjcs with verify_jwt
 // enabled, after 20261113120000_business_alert_compliance.sql.
@@ -108,7 +109,7 @@ async function linkSubscriberToCrm(subscriberId: string, row: Record<string, unk
         if (!sub.owner_id || candidate?.created_by === sub.owner_id || candidate?.handled_by === sub.owner_id) leadId = hit.id;
       }
     }
-    if (!leadId && !isTest) {
+    if (!leadId) {
       const { data: admin } = await supabase.from("profiles").select("id").eq("email", "baruch@bsd-bbi.co.il").maybeSingle();
       const fullName = [row.first_name, row.last_name].filter(Boolean).join(" ").trim() || null;
       const interests = [row.categories, row.subcategories, row.regions].flat().filter(Boolean).join(", ");
@@ -116,12 +117,14 @@ async function linkSubscriberToCrm(subscriberId: string, row: Record<string, unk
         type: "buyer",
         first_name: row.first_name || null,
         last_name: row.last_name || null,
-        full_name: fullName,
+        full_name: isTest ? `${fullName || "QA"} (is_test)` : fullName,
+        is_test: isTest,
+        ...(isTest ? {is_archived:true,archive_reason:"is_test",archived_at:new Date().toISOString()} : {}),
         phone: row.phone || null,
         email: row.email || null,
-        source: "הרשמה לעדכונים באתר",
+        source: isTest ? "is_test" : "הרשמה לעדכונים באתר",
         status: "חדש",
-        website_intake_stage: "new",
+        website_intake_stage: isTest ? null : "new",
         website_purpose_guess: "נרשם לעדכונים על עסקים למכירה",
         website_inquiry_kind: "buyer",
         lead_side: "buyer",
@@ -595,6 +598,9 @@ Deno.serve(async req => {
     const test = isTestSignup(signup.row, body);
     if (test) await markTestSubscriber(String(saved.id));
     await linkSubscriberToCrm(String(saved.id), signup.row, test);
+    const {data: exposureSub}=await supabase.from(TABLE).select('crm_lead_id').eq('id',saved.id).maybeSingle();
+    if(exposureSub?.crm_lead_id){const {error}=await supabase.rpc('bsd_capture_exposure',{p_lead_id:exposureSub.crm_lead_id,p:exposurePayload(body)});if(error)throw error;}
+    if(test)return json({ok:true,emailSent:false,test:true},200,origin);
     // One thank-you and one alert to Baruch per subscriber, ever (double submit, race).
     if (!(await claimWelcome(String(saved.id)))) {
       return json({ ok: true, emailSent: false, emailError: null, duplicate: true }, 200, origin);

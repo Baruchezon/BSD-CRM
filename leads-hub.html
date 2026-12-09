@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612041100';
+    var PAGE_BUILD = '202612091630';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -289,6 +289,7 @@
 
   <div id="legacyY2026AndOtherTabsSection">
   <div class="filters">
+    <span id="exposureFilters" style="display:contents"></span>
     <input type="text" id="fSearch" oninput="renderTable()" aria-label="חיפוש ברשימת הלידים" placeholder="חיפוש לפי שם, טלפון, עיר או תחום">
     <select id="fCallStatus" aria-label="סינון לפי סטטוס שיחה" onchange="renderTable()" style="display:none;">
       <option value="">כל סטטוסי השיחה</option>
@@ -320,6 +321,7 @@
 <div id="toastBox"></div>
 
 <script src="js/config.js?v=brand20261202"></script>
+<script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611240635"></script>
@@ -1273,12 +1275,15 @@ async function setLeadCallStatus(id, value, sel){
   toast('הסטטוס עודכן');
 }
 function renderTable(){
+  const exposureFilters=document.getElementById("exposureFilters");if(exposureFilters&&!exposureFilters.children.length)exposureFilters.innerHTML=BSDExposure.filters();
+  BSDExposure.prepareFilters(currentRows());
   renderLeadsTableHead();
   const callOn = isCallStatusTab();
   const colCount = callOn ? 8 : 6;
   const callFilter = callOn ? ((document.getElementById('fCallStatus') || {}).value || '') : '';
   const search = document.getElementById('fSearch').value.trim().toLowerCase();
   let rows = currentRows().filter(r=>{
+    if(!BSDExposure.matches(r))return false;
     if (callFilter && leadCallStatusValue(r) !== callFilter) return false;
     if (!search) return true;
     const hay = [r.full_name, r.first_name, r.last_name, r.phone, r.city, r.internal_name, r.owner_name,
@@ -1330,7 +1335,7 @@ function renderTable(){
               ${menuHtml}
             </div>
           </div>
-          <div class="lead-person">${rowNameCell(r, rowClickAction)}${BSDOrigin.html(r)}</div>
+          <div class="lead-person">${rowNameCell(r, rowClickAction)}${BSDOrigin.html(r)}${BSDExposure.badge(r)}</div>
         </div>
       </td>
       <td data-column="phone" class="phone-cell${callOn ? ' c-narrow' : ''}" dir="ltr" style="text-align:right;unicode-bidi:isolate;" onclick="event.stopPropagation()">${rowPhoneCell(r)}</td>
@@ -1434,7 +1439,7 @@ function stagedRowHtml(r, callOn){
         <button type="button" class="row-menu-btn" data-record-menu onclick="BSDRecordActions.toggleMenu(event)" aria-expanded="false" aria-label="פעולות" title="פעולות">⋮</button>
         <div class="bsd-forms-menu" style="display:none;position:absolute;top:100%;right:0;margin-top:4px;background:#152645;border:1px solid rgba(255,255,255,.15);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.45);min-width:200px;z-index:70;overflow:hidden;">${menu}</div>
       </div>
-      <div class="lead-person">${leadTitleButton(label && label !== personName ? personName + ' (' + label + ')' : personName, `openStagedCard('${r.id}')`)}${BSDOrigin.html(r)}
+      <div class="lead-person">${leadTitleButton(label && label !== personName ? personName + ' (' + label + ')' : personName, `openStagedCard('${r.id}')`)}${BSDOrigin.html(r)}${BSDExposure.badge(r)}
         <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;"><span class="side-badge ${isBiz ? 'side-seller' : 'side-buyer'}">${isBiz ? 'מוכר עסק' : 'קונה עסק'}</span>${leadSourceBadge(r)}</div>
       </div>
     </div></td>
@@ -1484,7 +1489,7 @@ function openReadOnly(id){
   const r = currentRows().find(x => x.id === id);
   if (!r){ toast('רשומה לא נמצאה'); return; }
   enterHubCardHistory(id);
-  const rows = [['מקור ההגעה המקורי',BSDOrigin.text(r)]];
+  const rows = [['מקור ההגעה המקורי',BSDOrigin.text(r)],['איך שמעת עלינו?',BSDExposure.text(r)]];
   if (CURRENT_TAB === 'business'){
     rows.push(['שם עסק', r.internal_name], ['בעלים', r.owner_name], ['טלפון', r.owner_phone],
       ['עיר', r.city], ['תחום', r.field], ['הערות', r.notes], ['🔎 חקר מקדים', r.pre_research]);
@@ -1530,6 +1535,7 @@ function openAddChoice(){
       <div class="field"><label>סטטוס</label><select id="manualCallStatus">${leadCallStatusOptions(LEAD_CALL_DEFAULT)}</select></div>
       <div class="field"><label>מוכר או קונה?</label><select id="manualType" required><option value="" selected disabled>בחר: מוכר עסק או קונה עסק</option><option value="seller">מוכר עסק</option><option value="buyer">קונה עסק</option></select></div>
       <div class="field"><label>אימייל</label><input id="manualEmail" type="email" dir="ltr"></div>
+      <div class="field"><label for="manualSource">מקור הפנייה</label><select id="manualSource"><option>הזנה ידנית</option><option>שיחה טלפונית</option><option>וואטסאפ</option><option>מייל</option><option>אתר</option></select></div>${BSDExposure.field({},'manualExposure')}
       <div class="field"><label>תוכן הפנייה</label><textarea id="manualNotes" rows="4"></textarea></div>
       <div id="manualError" role="alert" style="color:#a02c1d"></div>
       <div class="modal-actions"><button type="button" class="btn btn-ghost" onclick="closeModal()">ביטול</button>
@@ -1557,7 +1563,7 @@ async function saveManualLead(){
       type:side, lead_side:side, lead_side_source:'manual_form', full_name:name, phone,
       email:document.getElementById('manualEmail').value.trim() || null,
       notes:document.getElementById('manualNotes').value.trim() || null,
-      source:'הזנה ידנית', website_intake_stage:'new', status:'חדש',
+      ...BSDExposure.read('manualExposure'), source:document.getElementById('manualSource').value, website_intake_stage:'new', status:'חדש',
       lead_call_status:(LEAD_CALL_STATUSES.some(x => x[0] === (document.getElementById('manualCallStatus') || {}).value) ? document.getElementById('manualCallStatus').value : LEAD_CALL_DEFAULT),
       created_by:CURRENT_PROFILE.id
     }).select('id,website_intake_stage').single();
@@ -1857,7 +1863,7 @@ function renderWebsiteLeadIntro(r){
   const personName = r.full_name || [r.first_name,r.last_name].filter(Boolean).join(' ') || 'שם לא זוהה';
   const modal = document.getElementById('modalBox');
   modal.innerHTML = `
-    <h3>ליד חדש</h3>${BSDOrigin.html(r)}
+    <h3>ליד חדש</h3>${BSDOrigin.html(r)}${BSDExposure.badge(r)}
     ${BSDRecordActions.contactActions([r.phone, r.phone2])}
     <div style="background:#fff3d6;border:1px solid #e8cf8a;border-radius:8px;padding:10px 12px;font-size:.8rem;color:#8a6d1f;margin-bottom:14px;">
       ${esc(r.website_purpose_guess || 'טרם דיברו עם הלקוח.')} — הסיווג להלן הוא ניחוש בלבד, לא סופי.
@@ -1918,6 +1924,7 @@ function renderWebsiteLeadConversationForm(r){
       <span>סטטוס: <b>${esc(r.status || 'חדש')}</b></span>
     </div>
 
+    ${BSDExposure.field(r,'wlExposure','he',!canEditRecord(r.created_by))}
     ${leadHandlingStatusFieldHtml(r)}
     ${leadCallStatusFieldHtml(r)}
     <div data-advisor-lead="${r.id}"></div>
@@ -2431,6 +2438,7 @@ function readLeadCardPayload(sourceRow){
   if (!fullName) throw new Error('יש למלא שם מלא');
   if (!phone) throw new Error('יש למלא טלפון');
   const payload = {
+    ...BSDExposure.read('wlExposure'),
     full_name: fullName,
     phone,
     email: document.getElementById('wlEmail').value.trim() || null,

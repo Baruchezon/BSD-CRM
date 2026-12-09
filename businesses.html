@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612041100';
+    var PAGE_BUILD = '202612091630';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -693,6 +693,7 @@
 <div id="toastBox"></div>
 
 <script src="js/config.js?v=brand20261202"></script>
+<script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181945"></script>
 <script src="js/auth.js?v=202611240635"></script>
@@ -2320,7 +2321,7 @@ function openBizForm(id){
         <div class="section-h">פרטי בעל העסק</div>
         ${fieldRow('owner_name','שם הבעלים', biz?.owner_name)}
         ${fieldRowPhone('owner_phone','טלפון הבעלים', biz?.owner_phone)}
-        ${fieldRow('owner_email','אימייל הבעלים', biz?.owner_email, 'email')}
+        ${fieldRow('owner_email','אימייל הבעלים', biz?.owner_email, 'email')}${BSDExposure.field(biz||{},'bizExposure')}
         ${biz ? `
         <div class="section-h" style="display:flex;align-items:center;justify-content:space-between;">
           <span>📲 WhatsApp</span>
@@ -6389,6 +6390,7 @@ async function saveBiz(e){
   const num = v => v === '' || v === null ? null : Number(v);
 
   const payload = {
+    ...BSDExposure.read('bizExposure'),
     internal_name: g('internal_name'),
     anonymous_name: g('anonymous_name'),
     website: normalizeWebsite(g('website')),
