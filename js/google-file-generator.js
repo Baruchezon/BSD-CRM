@@ -166,6 +166,15 @@
           result = [selectedBusiness];
         } else if (data.action === 'listRuns') {
           result = await callGenerator(origin, businessId);
+        } else if (data.action === 'listDocuments') {
+          // 10.12.2026: הקבצים האחרונים בתיק המכירה בדרייב, להצגה במסך הראשון של המחולל.
+          if (!window.BsdDriveDocs) throw new Error('רשימת הקבצים אינה זמינה');
+          const docs = await window.BsdDriveDocs.list(businessId, { force: true });
+          result = (docs.documents || []).map(({ id, label, modifiedTime, docType }) => ({ id, label, modifiedTime, docType }));
+        } else if (data.action === 'openDocument' && typeof data.payload?.id === 'string') {
+          if (!window.BsdDriveDocs) throw new Error('פתיחת הקובץ אינה זמינה');
+          void window.BsdDriveDocs.openViewer(businessId, data.payload.id);
+          result = { opened: true };
         } else if (data.action === 'enqueue' && data.payload && typeof data.payload === 'object') {
           const { requestId, types, formats, items } = data.payload;
           result = await callGenerator(origin, businessId, { method: 'POST', body: { requestId, types, formats, items } });
@@ -195,7 +204,11 @@
       channel.port1.close();
       if (!ready) channel.port2.close();
       dialog.remove();
-      button.focus();
+      // אחרי סגירת המחולל — הריבועים בכרטיס מתעדכנים בקבצים האחרונים מהדרייב, בלי לזוז מהמקום.
+      window.BsdDriveDocs?.invalidate(businessId);
+      if (typeof window.sfLoadDriveDocs === 'function') window.sfLoadDriveDocs(businessId);
+      document.querySelectorAll('[data-connected-drive-business="' + CSS.escape(businessId) + '"] [data-connected-drive-refresh]').forEach(el => el.click());
+      button.focus({ preventScroll: true });
     }, { once: true });
     const url = new URL('/report-center.html', origin);
     url.hash = new URLSearchParams({ parentOrigin: window.location.origin }).toString();

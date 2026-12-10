@@ -176,6 +176,45 @@ let SF_SEND_BUYER_ROWS = [];
 let SF_SEND_MATCH_BY_BUYER = {};
 let SF_SEND_BUYER_HL = -1;
 
+// 10.12.2026 (ברוך): בכל ריבוע מוצג גם הקובץ האחרון מאותו סוג שנמצא בתיק המכירה בגוגל דרייב
+// (למשל חקר שוק שהמחולל הפיק). הקובץ לא מועתק למערכת — לחיצה מושכת אותו מהדרייב.
+let SF_DRIVE_RESULT = null;
+let SF_DRIVE_BIZ = null;
+function sfDriveDocsFor(key){
+  return SF_DRIVE_RESULT && window.BsdDriveDocs ? window.BsdDriveDocs.forTile(SF_DRIVE_RESULT, key) : [];
+}
+function sfDriveBadgeHtml(key){
+  const docs = sfDriveDocsFor(key);
+  if (!docs.length) return '';
+  const latest = docs[0];
+  const d = new Date(latest.modifiedTime);
+  const short = Number.isFinite(d.getTime()) ? `${d.getDate()}.${d.getMonth() + 1}` : '';
+  return `<div style="margin-top:4px;font-size:.66rem;font-weight:800;color:#fff;background:#17365D;border-radius:8px;padding:2px 6px;display:inline-block;">☁️ דרייב${short ? ' · ' + short : ''}</div>`;
+}
+function sfDriveRowsHtml(bizId, key){
+  const docs = sfDriveDocsFor(key);
+  return docs.length && window.BsdDriveDocs ? window.BsdDriveDocs.rowsHtml(bizId, docs) : '';
+}
+function sfCountText(n){ return `${n} ${n === 1 ? 'קובץ' : 'קבצים'}`; }
+function sfApplyDriveDocs(bizId){
+  if (SF_DRIVE_BIZ !== bizId) return;
+  document.querySelectorAll('[data-sf-count]').forEach(el => {
+    el.textContent = sfCountText(Number(el.dataset.sfLocal || 0) + sfDriveDocsFor(el.dataset.sfCount).length);
+  });
+  document.querySelectorAll('[data-sf-drive-badge]').forEach(el => { el.innerHTML = sfDriveBadgeHtml(el.dataset.sfDriveBadge); });
+  document.querySelectorAll('[data-sf-drive-rows]').forEach(el => { el.innerHTML = sfDriveRowsHtml(bizId, el.dataset.sfDriveRows); });
+}
+function sfLoadDriveDocs(bizId){
+  if (!window.BsdDriveDocs) return;
+  if (SF_DRIVE_BIZ !== bizId) SF_DRIVE_RESULT = null;
+  SF_DRIVE_BIZ = bizId;
+  window.BsdDriveDocs.list(bizId).then(result => {
+    if (SF_DRIVE_BIZ !== bizId) return;
+    SF_DRIVE_RESULT = result;
+    sfApplyDriveDocs(bizId);
+  }).catch(() => {});
+}
+
 async function loadSaleFileModule(bizId){
   SF_CURRENT_BIZ = bizId;
   const box = document.getElementById('saleFileModuleBox');
@@ -210,6 +249,7 @@ async function loadSaleFileModule(bizId){
     (SF_FILES_BY_CATEGORY[bucket] = SF_FILES_BY_CATEGORY[bucket] || []).push(f);
   });
   renderSaleFileCards(bizId);
+  sfLoadDriveDocs(bizId);
   // Sign every file in one request while the card is open, so צפייה does not
   // wait on createSignedUrl. Bytes are prefetched only after a category click.
   if (window.bsdPrefetchPrivateFiles){
@@ -237,7 +277,8 @@ function renderSaleFileCards(bizId){
         <div class="sf-card" onclick="openSaleFileCategory('${bizId}','${cat.key}')" style="cursor:pointer;background:#fff;border:1px solid #e5e1d5;border-radius:10px;padding:10px 6px 12px;text-align:center;box-shadow:0 1px 4px rgba(14,27,52,.07);transition:transform .16s cubic-bezier(.34,1.56,.64,1),box-shadow .16s ease;min-height:70px;">
           <div style="font-size:1.15rem;margin-bottom:3px;">${cat.icon}</div>
           <div style="font-weight:700;font-size:.72rem;color:#0e1b34;line-height:1.3;">${esc(cat.label)}${ver ? ` <span class="sf-ver" style="color:#1a4d8f;">· גרסה ${ver}</span>` : ''}</div>
-          <div style="font-size:.68rem;color:#8a93ab;margin-top:3px;">${count} ${count === 1 ? 'קובץ' : 'קבצים'}</div>
+          <div data-sf-count="${cat.key}" data-sf-local="${count}" style="font-size:.68rem;color:#8a93ab;margin-top:3px;">${sfCountText(count + sfDriveDocsFor(cat.key).length)}</div>
+          <div data-sf-drive-badge="${cat.key}">${sfDriveBadgeHtml(cat.key)}</div>
         </div>`;
       }).join('')}
     </div>
@@ -330,8 +371,9 @@ function openSaleFileCategory(bizId, categoryKey){
         </label>
         <button type="button" class="btn btn-ghost" style="padding:2px 10px;font-size:.75rem;color:#b3402c;" onclick="deleteSelectedSaleFiles()">מחק נבחרים</button>
       </div>` : ''}
+      <div data-sf-drive-rows="${categoryKey}">${sfDriveRowsHtml(bizId, categoryKey)}</div>
       <div id="sfFilesList">
-        ${rows.length === 0
+        ${rows.length === 0 && sfDriveDocsFor(categoryKey).length ? '' : rows.length === 0
           ? `<div style="color:#5a6172;font-size:.85rem;margin-bottom:10px;">לא קיים עדיין קובץ ${esc(cat.label)}</div>` +
             (canUpload ? `<button type="button" class="btn btn-primary" style="font-size:.8rem;padding:6px 14px;" onclick="document.getElementById('sfUploadInput').click()">📤 העלה קובץ מהמחשב</button>` : '')
           : rows.map(r => {
