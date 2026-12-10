@@ -178,3 +178,5 @@
 .media-table td{border:0;padding:4px 0}
 .media-table td::before{content:attr(data-label);display:block;color:var(--muted);font-size:12px;font-weight:700}
 }
+
+.marketing-social-summary{cursor:pointer;font-weight:bold}

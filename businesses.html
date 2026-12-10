@@ -713,7 +713,8 @@
 <script src="js/meetingPrepSheet.js?v=202611291845"></script>
 <script src="js/meetingSummaryBox.js?v=202611291845"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
-<script src="js/saleFileModule2.js?v=202612041100"></script>
+<script src="js/saleFileModule2.js?v=202612091630"></script>
+<script src="js/connected-drive-documents.js?v=202612101000" defer></script>
 <script src="js/listReturn.js?v=202611092100"></script>
 <script src="js/econAnalysisFill.js?v=202610111800"></script>
 <script src="js/notesRecording.js?v=2"></script>
@@ -2482,6 +2483,13 @@ function openBizForm(id){
         <a href="https://bsd-sale-file-builder.onrender.com/?business_id=${encodeURIComponent(biz.id)}&business_number=${encodeURIComponent(biz.business_number||'')}&business_name=${encodeURIComponent(biz.internal_name||biz.anonymous_name||'')}" target="_blank" rel="noopener" class="btn btn-primary" style="text-decoration:none;display:inline-block;">📄 יצירת מסמכים ותיק מכירה</a>
 <a href="https://bsd-sale-file-builder.onrender.com/?engine=v2&business_id=${encodeURIComponent(biz.id)}&business_number=${encodeURIComponent(biz.business_number||'')}&business_name=${encodeURIComponent(biz.internal_name||biz.anonymous_name||'')}" target="_blank" rel="noopener" class="btn btn-primary" style="text-decoration:none;display:inline-block;background:#0b7a5a;border-color:#0b7a5a;">✨ מנוע חדש – יצירת מסמכים</a>
       </div>
+      ${window.BSD_CONFIG?.CONNECTED_DOCUMENTS_API_URL && CURRENT_PROFILE?.status === 'active' && ['admin','manager'].includes(CURRENT_PROFILE.role) ? `
+      <section data-connected-drive-business="${esc(biz.id)}" style="margin:10px 0;" aria-label="מסמכים בגוגל דרייב">
+        <div class="section-h">מסמכים בגוגל דרייב</div>
+        <button type="button" class="btn btn-ghost" data-connected-drive-refresh>רענן מסמכים מהדרייב</button>
+        <p data-connected-drive-status role="status" aria-live="polite"></p>
+        <div data-connected-drive-files></div>
+      </section>` : ''}
       <div id="saleFileModuleBox" style="margin-bottom:6px;"></div>
       ` : ``}
 

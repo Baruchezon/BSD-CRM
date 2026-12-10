@@ -62,7 +62,7 @@ test('shared page for every portal: home + reports containers, no inline styles 
   assert.ok(!/style="/.test(html.slice(html.indexOf('id="dashboard"'))), 'no inline style attributes in the dashboard');
   assert.ok(!/style="/.test(js.slice(js.indexOf('const DIST_CHANNELS='), js.indexOf('async function load(){'))));
   assert.match(html, /portal\.js\?v=\d{12}/);
-  assert.ok(html.includes('portal.css?v=202610230550'));
+  assert.match(html, /portal\.css\?v=\d{12}/);
   assert.ok(/@media\(max-width:1050px\)\{\.dist-channels\{grid-template-columns:1fr/.test(css), 'tablet/phone: one channel per row');
 });
 
