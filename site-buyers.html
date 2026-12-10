@@ -4,7 +4,7 @@
 <script>
 (function(){
   try{
-    var PAGE_BUILD = '202612100930';
+    var PAGE_BUILD = '202612101900';
     window.PAGE_BUILD = PAGE_BUILD;
     var guardKey = 'bsd_ver_reload_guard:' + (location.pathname.split('/').pop() || 'index');
     function readGuard(){ try { return localStorage.getItem(guardKey); } catch(e){ try { return sessionStorage.getItem(guardKey); } catch(e2){ return 'storage-blocked'; } } }
@@ -32,6 +32,23 @@
 <link rel="stylesheet" href="css/style.css?v=202611301930">
 <link rel="stylesheet" href="css/lead-rows.css?v=202611261305">
 <link rel="stylesheet" href="css/vip-delivery-map.css?v=202611260655">
+<link rel="stylesheet" href="css/record-actions.css?v=202612101900">
+<style>
+/* 10.12.2026: תפריט ⋮ בשורת נרשם VIP */
+.vip-row-menu{position:relative;display:inline-flex}
+.vip-row-menu .row-menu-btn{border:1px solid #aebacf;background:#fff;color:#0e1b34;border-radius:8px;min-width:32px;min-height:28px;font-size:1rem;font-weight:900;cursor:pointer;line-height:1}
+.vip-row-menu .bsd-forms-menu{display:none;position:absolute;top:100%;right:0;margin-top:4px;background:#152645;border:1px solid rgba(255,255,255,.15);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.45);min-width:210px;z-index:70;overflow:hidden}
+.bsd-forms-menu .vip-mi{display:block;width:100%;text-align:right;background:none;border:0;border-top:1px solid rgba(255,255,255,.08);color:#fff;padding:11px 16px;font:inherit;font-size:.85rem;cursor:pointer}
+.bsd-forms-menu .vip-mi:first-child{border-top:0}
+.bsd-forms-menu .vip-mi:hover,.bsd-forms-menu .vip-mi:focus{background:rgba(255,255,255,.1);outline:none}
+.bsd-forms-menu .vip-mi.danger{color:#ffb4b4}
+.vip-tag{display:inline-block;margin-inline-start:6px;padding:1px 7px;border-radius:999px;font-size:.68rem;font-weight:800;vertical-align:middle;white-space:nowrap}
+.vip-tag-buyer{background:#e5f6ec;color:#14663a}
+.vip-tag-sent{background:#fff1dc;color:#8a4b00}
+.vip-tag-signed{background:#d9f2e3;color:#0d5a2f;border:1px solid #8fd1a8}
+.vip-toast-link{color:#f1d98d;font-weight:800;margin-inline-start:6px}
+@media (max-width:700px),(pointer:coarse){.vip-row-menu .row-menu-btn{min-width:44px;min-height:44px;font-size:20px}.bsd-forms-menu .vip-mi{min-height:44px}}
+</style>
 <style>
 body{margin:0;background:linear-gradient(180deg,#f7f1e4 0,#eef3f8 220px);color:#142033;font-family:Heebo,Rubik,Arial,sans-serif}
 [hidden]{display:none !important}
@@ -318,6 +335,7 @@ tr.row:hover{background:#f8fbff}
 <script src="js/auth.js?v=202611240635"></script>
 <script src="js/bsd-search.js?v=202612100900"></script>
 <script src="js/site-buyers.js?v=202612100900"></script>
+<script src="js/record-actions.js?v=202612101900"></script>
 <script src="js/vip-delivery-map.js?v=202611260640"></script>
 <script>
 const UI = window.BSDSiteBuyers;
@@ -335,7 +353,7 @@ let deliveryHistory = null;
 let vipEmailStats = null;
 function vipDate(value, full=false){return value ? new Date(value).toLocaleString('he-IL', {timeZone:'Asia/Jerusalem',dateStyle:'short',...(full?{timeStyle:'short'}:{})}) : 'לא נשלח';}
 function vipStat(row){return vipEmailStats === null ? null : (vipEmailStats[row.id] || {emails:0,businesses:0,last_sent_at:null});}
-async function refreshVipEmailStats(){try{if(sample){vipEmailStats=Object.fromEntries(rows.map(r=>[r.id,{emails:r.send_count||0,businesses:r.send_count||0,last_sent_at:r.last_sent_at||null}]));return;}const {data,error}=await window.supabaseClient.rpc('business_alert_vip_email_stats');if(error)throw error;vipEmailStats=data||{};}catch(error){vipEmailStats=null;console.warn('VIP email stats unavailable',error);}}
+async function refreshVipEmailStats(){await refreshLeadInfo();try{if(sample){vipEmailStats=Object.fromEntries(rows.map(r=>[r.id,{emails:r.send_count||0,businesses:r.send_count||0,last_sent_at:r.last_sent_at||null}]));return;}const {data,error}=await window.supabaseClient.rpc('business_alert_vip_email_stats');if(error)throw error;vipEmailStats=data||{};}catch(error){vipEmailStats=null;console.warn('VIP email stats unavailable',error);}}
 const deliveryMap = window.BSDVIPDeliveryMap.create({
   escape: UI.esc,
   onSummary: () => {
@@ -367,6 +385,142 @@ function toast(text){
   const el = document.getElementById('toast');
   el.innerHTML = '<div class="toast">' + UI.esc(text) + '</div>';
   setTimeout(() => { el.innerHTML = ''; }, 2800);
+}
+
+// ===== 10.12.2026: תפריט ⋮ בשורה - העבר לקונים / שלח הסכם התקשרות (בקשת ברוך) =====
+let VIP_PROFILE = null;
+const LEAD_INFO = {}; // crm_lead_id -> { agreement_status }
+const AGR_SIGNED = 'יש הסכם חתום';
+const AGR_SENT = 'נשלח הסכם לחתימה';
+function vipCanSendAgreement(){
+  const p = VIP_PROFILE;
+  if (!p) return false;
+  return p.role === 'admin' || p.role === 'manager' || !!p.can_send_agreement;
+}
+function toastLink(msg, href, label){
+  const el = document.getElementById('toast');
+  el.innerHTML = '<div class="toast">' + UI.esc(msg) + (href ? ' <a class="vip-toast-link" href="' + UI.esc(href) + '">' + UI.esc(label || 'פתיחה') + '</a>' : '') + '</div>';
+  clearTimeout(toastLink._t);
+  toastLink._t = setTimeout(() => { el.innerHTML = ''; }, 6000);
+}
+async function refreshLeadInfo(){
+  if (sample) return;
+  const ids = [...new Set(rows.map(r => r.crm_lead_id).filter(Boolean))];
+  if (!ids.length) return;
+  try {
+    for (let i = 0; i < ids.length; i += 150){
+      const { data, error } = await window.supabaseClient.from('leads').select('id,agreement_status').in('id', ids.slice(i, i + 150));
+      if (error) throw error;
+      (data || []).forEach(l => { LEAD_INFO[l.id] = { agreement_status: l.agreement_status || '' }; });
+    }
+  } catch (error) { console.warn('VIP lead info unavailable', error); }
+}
+function vipTags(row){
+  if (!row.crm_lead_id) return '';
+  const st = (LEAD_INFO[row.crm_lead_id] || {}).agreement_status || '';
+  let html = '<span class="vip-tag vip-tag-buyer" title="יש כרטיס קונה">קונה ✓</span>';
+  if (st === AGR_SIGNED) html += '<span class="vip-tag vip-tag-signed">הסכם חתום</span>';
+  else if (st === AGR_SENT) html += '<span class="vip-tag vip-tag-sent">הסכם נשלח</span>';
+  return html;
+}
+function vipMenuHtml(row){
+  const id = UI.esc(row.id);
+  const items = [
+    `<button type="button" class="vip-mi" onclick="vipMenuOpen('${id}')">📋 פתח כרטיס</button>`,
+    row.crm_lead_id
+      ? `<button type="button" class="vip-mi" onclick="vipMoveToBuyers('${id}')">✅ כבר בקונים - פתח כרטיס קונה</button>`
+      : `<button type="button" class="vip-mi" onclick="vipMoveToBuyers('${id}')">✅ העבר לקונים</button>`,
+    vipCanSendAgreement() ? `<button type="button" class="vip-mi" onclick="vipSendAgreement('${id}')">📄 שלח הסכם התקשרות</button>` : '',
+    row.archived_at
+      ? `<button type="button" class="vip-mi" onclick="restoreRow('${id}')">↩️ שחזר מהארכיון</button>`
+      : `<button type="button" class="vip-mi danger" onclick="archiveRow('${id}')">📁 העבר לארכיון</button>`
+  ].join('');
+  return `<span class="vip-row-menu"><button type="button" class="row-menu-btn" data-record-menu onclick="BSDRecordActions.toggleMenu(event)" aria-expanded="false" aria-label="פעולות" title="פעולות">⋮</button><div class="bsd-forms-menu">${items}</div></span>`;
+}
+function vipMenuOpen(id){
+  const drawer = document.getElementById('drawer');
+  if (drawer.dataset.open === id && drawer.innerHTML) return; // כבר פתוח - לא לסגור
+  openDetail(id);
+}
+// העברה לקונים: אותו מנגנון קיים (convert_lead). נשארים באותו מסך ובאותו מקום.
+async function vipMoveToBuyers(id){
+  const row = rows.find(r => r.id === id);
+  if (!row) return;
+  if (sample){ toast('בנתוני הדוגמה לא נוצר קונה'); return; }
+  if (row.crm_lead_id){
+    toastLink('הנרשם כבר נמצא ברשימת הקונים.', 'leads.html?open=' + encodeURIComponent(row.crm_lead_id), 'פתח כרטיס קונה');
+    return;
+  }
+  try {
+    const result = await api('convert_lead', { id });
+    if (result.lead_id){
+      row.crm_lead_id = result.lead_id;
+      LEAD_INFO[result.lead_id] = LEAD_INFO[result.lead_id] || { agreement_status: '' };
+    }
+    vipRefreshInPlace(id);
+    toastLink(result.already ? 'הנרשם כבר נמצא ברשימת הקונים.' : 'הועבר לקונים - נוצר כרטיס קונה.', result.lead_id ? 'leads.html?open=' + encodeURIComponent(result.lead_id) : '', 'פתח כרטיס קונה');
+  } catch (error) { toast('ההעברה לקונים לא הצליחה: ' + (error.message || error)); }
+}
+// שליחת הסכם התקשרות לקונה: יוצר כרטיס קונה אם אין, מסמן "נשלח הסכם לחתימה"
+// ופותח את מסך הכנת ההסכם - בדיוק כמו sendAgreementForLead במסך הקונים.
+async function vipSendAgreement(id){
+  const row = rows.find(r => r.id === id);
+  if (!row) return;
+  if (sample){ toast('בנתוני הדוגמה לא נשלח הסכם'); return; }
+  if (!vipCanSendAgreement()){ toast('אין לך הרשאה לשלוח הסכמים'); return; }
+  // החלון נפתח מיד בלחיצה כדי שחוסם החלונות בטלפון לא יחסום אותו
+  const win = window.open('', '_blank');
+  try {
+    let leadId = row.crm_lead_id;
+    if (!leadId){
+      const result = await api('convert_lead', { id });
+      leadId = result.lead_id;
+      if (!leadId) throw new Error('לא נוצר כרטיס קונה');
+      row.crm_lead_id = leadId;
+    }
+    const { data: lead, error } = await window.supabaseClient.from('leads')
+      .select('id,full_name,first_name,last_name,phone,type,business_name,requested_field,agreement_status,whatsapp_channel')
+      .eq('id', leadId).maybeSingle();
+    if (error) throw error;
+    if (!lead) throw new Error('כרטיס הקונה לא נמצא');
+    if (lead.agreement_status !== AGR_SIGNED){
+      const { error: upErr } = await window.supabaseClient.from('leads')
+        .update({ agreement_status: AGR_SENT, agreement_sent: true }).eq('id', leadId);
+      if (upErr) throw upErr;
+      lead.agreement_status = AGR_SENT;
+    }
+    LEAD_INFO[leadId] = { agreement_status: lead.agreement_status };
+    const name = lead.full_name || [lead.first_name, lead.last_name].filter(Boolean).join(' ') || [row.first_name, row.last_name].filter(Boolean).join(' ');
+    const params = new URLSearchParams({
+      type: lead.type === 'seller' ? 'seller' : 'buyer',
+      recordId: leadId, recordTable: 'leads', leadType: lead.type || 'buyer',
+      name, phone: lead.phone || row.phone || '',
+      biz: lead.type === 'seller' ? (lead.business_name || '') : (lead.requested_field || '')
+    });
+    if (window.BSD_CONFIG && window.BSD_CONFIG.WHATSAPP_API_UI === true && lead.whatsapp_channel === 'api'){ params.set('waApi', '1'); }
+    const url = 'https://baruchezon.github.io/bsd-contracts/bsd-admin-prep.html?' + params.toString();
+    if (win && !win.closed) win.location.href = url; else window.open(url, '_blank');
+    vipRefreshInPlace(id);
+    toast(lead.agreement_status === AGR_SIGNED ? 'לקונה כבר יש הסכם חתום - נפתח מסך הכנת הסכם נוסף' : 'נפתח מסך הכנת ההסכם עבור ' + name);
+  } catch (error) {
+    if (win && !win.closed) win.close();
+    toast('שליחת ההסכם לא הצליחה: ' + (error.message || error));
+  }
+}
+// רענון בלי לזוז: אותה רשימה, אותם מסננים, אותו מקום גלילה, והכרטיס הפתוח נשאר פתוח
+function vipRefreshInPlace(id){
+  const y = window.scrollY;
+  const drawer = document.getElementById('drawer');
+  const sheet = drawer.querySelector('.sheet');
+  const sheetY = sheet ? sheet.scrollTop : 0;
+  const openId = drawer.dataset.open;
+  paint();
+  if (openId && drawer.innerHTML && openId === id){
+    openRow(id);
+    const s2 = drawer.querySelector('.sheet');
+    if (s2) s2.scrollTop = sheetY;
+  }
+  window.scrollTo(0, y);
 }
 
 function goBack(){
@@ -596,14 +750,14 @@ function paint(){
       ? `<button type="button" class="lr-act" data-restore="${id}" aria-label="שחזר" title="שחזר">שחזר</button><button type="button" class="lr-act lr-act-danger" data-purge="${id}" aria-label="מחק לצמיתות" title="מחק לצמיתות">מחק</button>`
       : `<button type="button" class="lr-act" data-archive="${id}" aria-label="העבר לארכיון" title="העבר לארכיון">ארכיון</button>`;
     return `<div class="lead-row${open ? ' on' : ''}" data-id="${id}">
-      <b class="lr-name">${name}${BSDOrigin.html(row)}</b>
+      <b class="lr-name">${name}${BSDOrigin.html(row)}${vipTags(row)}</b>
       <span class="lr-phone" dir="ltr">${UI.esc(row.phone || '—')}</span>
       <span class="lr-pill badge ${sourceClass[UI.sourceKind(row)] || 'p-web'}">${UI.esc(row.referred_by_agent_name ? 'סוכן: ' + row.referred_by_agent_name : UI.sourceBadge(row))}</span>
       <span class="lr-pill ${statusKind}">${UI.esc(UI.statusLabel(row.status))}</span>
       <span class="lr-meta">${UI.esc(interest)}</span>
       <span class="lr-date">${UI.esc(when)}</span>
       <span class="vip-mail-stat">${vipStat(row) ? `<b>${UI.esc(vipStat(row).emails)} מיילים</b> · ${UI.esc(vipStat(row).businesses)} עסקים<br>${UI.esc(vipDate(vipStat(row).last_sent_at))}` : "נתוני שליחה לא זמינים"}</span>
-      <span class="lr-actions">${tools}</span>
+      <span class="lr-actions">${vipMenuHtml(row)}${tools}</span>
     </div>`;
   }).join('') + '</div>';
   document.querySelectorAll('#table .lead-row').forEach(row => {
@@ -884,8 +1038,10 @@ async function convert(row){
   if (sample){ toast('בנתוני הדוגמה לא נוצר קונה'); return; }
   try {
     const result = await api('convert_lead', { id: row.id });
-    toast(result.already ? 'כבר יש כרטיס קונה' : 'נוצר כרטיס קונה');
-    if (result.lead_id) location.href = 'leads.html?open=' + encodeURIComponent(result.lead_id);
+    // 10.12.2026: נשארים באותו מקום (לא קופצים למסך הלידים) - הקישור לכרטיס הקונה מופיע בהודעה ובכרטיס
+    if (result.lead_id){ row.crm_lead_id = result.lead_id; LEAD_INFO[result.lead_id] = LEAD_INFO[result.lead_id] || { agreement_status: '' }; }
+    vipRefreshInPlace(row.id);
+    toastLink(result.already ? 'כבר יש כרטיס קונה' : 'הועבר לקונים - נוצר כרטיס קונה', result.lead_id ? 'leads.html?open=' + encodeURIComponent(result.lead_id) : '', 'פתח כרטיס קונה');
   } catch (error) { toast(error.message); }
 }
 
@@ -1105,6 +1261,7 @@ document.querySelectorAll('[data-goto-view]').forEach(btn => btn.addEventListene
     return;
   }
   const profile = await requireAuth();
+  VIP_PROFILE = profile || null;
   if (!profile || !['admin', 'manager', 'agent_authorized'].includes(profile.role)){
     document.body.innerHTML = '<div class="empty">אין הרשאה למסך זה</div>';
     return;
