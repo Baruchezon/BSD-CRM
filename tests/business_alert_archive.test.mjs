@@ -96,6 +96,6 @@ test("the screen, the admin actions, and the migration match the archive contrac
   assert.match(screen, /מחק לצמיתות/);
   assert.match(screen, /מחק/);
   assert.match(screen, /confirm: 'DELETE'/);
-  assert.match(screen, /site-buyers\.js\?v=202611150730/);
+  assert.match(screen, /site-buyers\.js\?v=202612100900/);
   assert.match(screen, /data-kind="\$\{kind\}"/);
 });

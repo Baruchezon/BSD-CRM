@@ -5,6 +5,8 @@
   'use strict';
   const MIN = 2;
   const DEBOUNCE_MS = 260;
+  const PAGE_LIMIT = 40;   // תוצאות ראשונות
+  const MAX_LIMIT = 300;   // «הצג את כל התוצאות»
   const BADGE_STYLE = {
     'קונה': ['#e0ecff', '#1d4ed8'],
     'בעל עסק': ['#ffe9d6', '#c2410c'],
@@ -55,7 +57,9 @@
 .gs-badge.extra{background:#fff4d6;color:#8a6410}
 .gs-empty{padding:18px;text-align:center;color:#6b7186;font-size:.9rem}
 .gs-count{padding:4px 10px 8px;font-size:.75rem;color:#8a8fa3}
-.gs-row{padding:0;gap:0}
+.gs-row{padding:0;gap:0;flex-wrap:wrap}
+.gs-row .gs-links{flex-basis:100%;min-width:0;box-sizing:border-box;padding:0 62px 10px 12px;margin-top:-4px}
+@media (max-width:640px){.gs-row .gs-links{padding:0 12px 10px 12px}}
 .gs-link{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:11px 12px;text-decoration:none;color:inherit}
 .gs-more{flex:none;width:40px;height:40px;margin-inline-start:2px;margin-inline-end:6px;border-radius:12px;border:1px solid #e3dcc4;background:#fff;color:#1b2f57;font-size:1.35rem;font-weight:800;line-height:1;cursor:pointer;box-shadow:0 2px 0 #e9e2cc}
 .gs-more:hover,.gs-more[aria-expanded="true"]{background:#1b2f57;color:#f5c84c;border-color:#1b2f57}
@@ -66,6 +70,13 @@
 .gs-menu button:hover,.gs-menu a:hover,.gs-menu button:focus-visible,.gs-menu a:focus-visible{background:rgba(245,200,76,.14);outline:0}
 .gs-menu .gs-menu-note{padding:10px 16px;color:#b9c3d8;font-size:.8rem;border-top:1px solid rgba(255,255,255,.08)}
 .gs-menu .gs-menu-ok{color:#86efac}
+.gs-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+.gs-linked{font-size:.74rem;font-weight:700;color:#7c2d12;background:#fff1e6;border:1px solid #f6d3b8;border-radius:12px;padding:3px 10px;text-decoration:none;white-space:normal;overflow-wrap:anywhere;max-width:100%;box-sizing:border-box;line-height:1.45}
+.gs-linked:hover{background:#ffe2cc}
+.gs-badge.fz{background:#fde68a;color:#78350f}
+.gs-sep{padding:10px 12px 4px;font-size:.78rem;font-weight:800;color:#92400e}
+.gs-moreall{display:block;width:calc(100% - 8px);margin:8px 4px 4px;padding:11px;border-radius:12px;border:1px dashed #c9b27a;background:#fffaf0;color:#1b2f57;font-weight:800;font-family:inherit;font-size:.9rem;cursor:pointer}
+.gs-moreall:hover{background:#fff1cc}
 .gs-toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:10000;background:#0e1b34;color:#fff;padding:12px 20px;border-radius:12px;font-size:.9rem;box-shadow:0 10px 30px rgba(0,0,0,.35);direction:rtl;max-width:calc(100vw - 32px)}
 @media (max-width:640px){.gs-input{font-size:1rem;padding:12px 0}.gs-badges{max-width:40%}.gs-icon{width:36px;height:36px}}
 `;
@@ -95,6 +106,10 @@
   }
 
   async function addLocations(rows) {
+    // 10.12.2026: השרת מחזיר מיקום מדויק (location) לפי כללי המסכים עצמם.
+    if (rows.length && rows.every(r => typeof r.location === 'string' && r.location)) {
+      return rows.map(r => ({...r, list_location: r.location}));
+    }
     const detail = new Map();
     await Promise.all([['lead','leads'], ['business','businesses']].map(async ([kind, table]) => {
       const ids = rows.filter(r => r.kind === kind).map(r => r.id);
@@ -107,16 +122,29 @@
     return rows.map(r => ({...r, list_location: recordLocation(r, detail.get(r.kind + ':' + r.id))}));
   }
 
+  // 10.12.2026: כרטיסים נוספים של אותו אדם (אותו טלפון / קישור לכרטיס העסק) - מגיעים מהשרת.
+  function linkedHtml(r) {
+    const list = Array.isArray(r.linked) ? r.linked : [];
+    if (!list.length) return '';
+    return '<div class="gs-links">' + list.map(x => {
+      const h = safeHref(x && x.href);
+      const label = 'גם: ' + (x.title || '') + ' (' + (x.where || '') + ')';
+      return h === '#' ? `<span class="gs-linked">${esc(label)}</span>`
+        : `<a class="gs-linked" data-gs-linked="1" href="${esc(h)}" title="${esc(label)}">🔗 ${esc(label)}</a>`;
+    }).join('') + '</div>';
+  }
+
   function rowHtml(r, i) {
     const badges = [badgeHtml(r.badge)];
-    if (r.extra_badge) badges.push(`<span class="gs-badge extra">${esc(r.extra_badge)}</span>`);
+    if (r.fuzzy) badges.push('<span class="gs-badge fz">אולי התכוונת</span>');
+    else if (r.extra_badge) badges.push(`<span class="gs-badge extra">${esc(r.extra_badge)}</span>`);
     if (r.is_archived) badges.push('<span class="gs-badge arch">בארכיון</span>');
     return `<div class="gs-row" id="gsResult${i}" role="option" aria-selected="false">
       <a class="gs-link" href="${esc(safeHref(r.href))}">
       <span class="gs-kind" aria-hidden="true">${KIND_ICON[r.kind] || '🔎'}</span>
       <span class="gs-main"><div class="gs-title">${esc(r.title)} <span class="gs-location">(${esc(r.list_location || "מיקום לא אומת")})</span></div><div class="gs-sub">${esc(r.subtitle || '')}</div></span>
       <span class="gs-badges">${badges.join('')}</span></a>
-      <button type="button" class="gs-more" data-gs-more="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="פעולות עבור ${esc(r.title)}" title="פעולות">⋮</button></div>`;
+      <button type="button" class="gs-more" data-gs-more="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="פעולות עבור ${esc(r.title)}" title="פעולות">⋮</button>${linkedHtml(r)}</div>`;
   }
 
   // ───── תפריט שלוש נקודות על כל תוצאה (26.11.2026, בקשת ברוך) ─────
@@ -385,12 +413,12 @@
         <button type="button" class="gs-clear" id="gsClear" title="ניקוי" aria-label="ניקוי">✕</button>
       </div></div>
       <div class="gs-panel" id="gsPanel" role="listbox"></div>
-      <div class="gs-hint">חיפוש בכל המערכת: לידים, קונים, עסקים ומתווכים · לחיצה על ⋮ ליד תוצאה = שליחת הסכם, כרטיס ביקור, וואטסאפ וחיוג</div>
+      <div class="gs-hint">חיפוש בכל המערכת: לידים, קונים, עסקים, מתווכים ועוד · כל מילה בכל סדר · ליד כל תוצאה כתוב איפה היא רשומה · לחיצה על ⋮ ליד תוצאה = שליחת הסכם, כרטיס ביקור, וואטסאפ וחיוג</div>
     </div>`;
     const wrap = host.querySelector('#gsWrap');
     const input = host.querySelector('#gsInput');
     const panel = host.querySelector('#gsPanel');
-    let timer = null, seq = 0, results = [], active = -1;
+    let timer = null, seq = 0, results = [], active = -1, limit = PAGE_LIMIT;
 
     const close = () => {
       closeMenu();
@@ -417,12 +445,21 @@
       results = rows || [];
       if (error) panel.innerHTML = `<div class="gs-empty">החיפוש לא הצליח כרגע. נסה שוב בעוד רגע.</div>`;
       else if (!results.length) panel.innerHTML = `<div class="gs-empty">לא נמצא דבר עבור «${esc(q)}»</div>`;
-      else panel.innerHTML = `<div class="gs-count">${results.length === 1 ? 'תוצאה אחת' : results.length + ' תוצאות'}</div>` + results.map(rowHtml).join('');
+      else {
+        let html = `<div class="gs-count">${results.length === 1 ? 'תוצאה אחת' : results.length + ' תוצאות'}${results.every(x => x.fuzzy) ? ' · לא נמצאה התאמה מדויקת, אלה תוצאות דומות' : ''}</div>`;
+        let sepShown = false;
+        results.forEach((r, i) => {
+          if (r.fuzzy && !sepShown && i > 0) { html += '<div class="gs-sep">אולי התכוונת:</div>'; sepShown = true; }
+          html += rowHtml(r, i);
+        });
+        if (results.length >= limit && limit < MAX_LIMIT) html += `<button type="button" class="gs-moreall" data-gs-moreall="1">הצג את כל התוצאות</button>`;
+        panel.innerHTML = html;
+      }
       setActive(-1);
     };
     async function run(q, my) {
       try {
-        const { data, error } = await window.supabaseClient.rpc('crm_global_search', { p_q: q });
+        const { data, error } = await window.supabaseClient.rpc('crm_global_search', { p_q: q, p_limit: limit });
         if (my !== seq) return;
         if (error) throw error;
         const located = await addLocations(data || []);
@@ -441,6 +478,7 @@
       const my = ++seq;
       results = [];
       setActive(-1);
+      limit = PAGE_LIMIT;
       if (q.length < MIN) { close(); panel.innerHTML = ''; return; }
       panel.innerHTML = '<div class="gs-empty" role="status">מחפש…</div>';
       openPanel();
@@ -455,6 +493,17 @@
       } else if (e.key === 'Escape') { close(); }
     });
     panel.addEventListener('click', e => {
+      const all = e.target.closest('[data-gs-moreall]');
+      if (all) {
+        e.preventDefault(); e.stopPropagation();
+        const q = input.value.trim();
+        if (q.length < MIN) return;
+        limit = MAX_LIMIT;
+        const my = ++seq;
+        all.disabled = true; all.textContent = 'טוען את כל התוצאות…';
+        run(q, my);
+        return;
+      }
       const more = e.target.closest('[data-gs-more]');
       if (!more) return;
       e.preventDefault();

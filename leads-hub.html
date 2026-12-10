@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612091630';
+    var PAGE_BUILD = '202612100900';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -331,8 +331,8 @@
 <script src="js/archiveModule.js?v=20260930delete1"></script>
 <script src="js/leadLifecycle.js?v=202610221200"></script>
 <script src="js/crmStage.js?v=202610221200"></script>
-<script src="js/globalSearch.js?v=202612091035"></script>
-<script src="js/bsd-search.js?v=202610081400"></script>
+<script src="js/globalSearch.js?v=202612100900"></script>
+<script src="js/bsd-search.js?v=202612100900"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/phoneCalls.js?v=202610142200"></script>
 <script src="js/push.js?v=202610051500"></script>
@@ -770,8 +770,9 @@ async function renderY2026ReviewTable(){
 
   let rows = Y2026_REVIEW_ROWS.filter(r => {
     if (search){
-      const hay = [r.full_name, r.phone, r.email, r.message_content, r.raw_purpose].join(' ').toLowerCase();
-      if (!hay.includes(search) && !(window.BSDSearch && BSDSearch.phoneMatch(search, [r.phone]))) return false;
+      const hay = [r.full_name, r.phone, r.email, r.message_content, r.raw_purpose, r.source, r.classification, r.review_status];
+      if (window.BSDSearch && BSDSearch.listMatch){ if (!BSDSearch.listMatch(search, hay, [r.phone])) return false; }
+      else if (!hay.join(' ').toLowerCase().includes(search)) return false;
     }
     if (fClass && normalizeClassification(r.classification) !== fClass) return false;
     if (fNeedsReview && normalizeClassification(r.classification) !== 'unclassified') return false;
@@ -1287,8 +1288,12 @@ function renderTable(){
     if (callFilter && leadCallStatusValue(r) !== callFilter) return false;
     if (!search) return true;
     const hay = [r.full_name, r.first_name, r.last_name, r.phone, r.city, r.internal_name, r.owner_name,
-      r.owner_phone, r.requested_field, r.requested_area, r.business_name, r.business_field, r.lead_business_label, r.business_city, r.notes].join(' ').toLowerCase();
-    return hay.includes(search) || (window.BSDSearch && BSDSearch.phoneMatch(search, [r.phone, r.phone2, r.owner_phone]));
+      r.owner_phone, r.requested_field, r.requested_area, r.business_name, r.business_field, r.lead_business_label, r.business_city, r.notes,
+      // 10.12.2026: גם מייל, מספר לקוח/עסק, מקור וסטטוס
+      r.email, r.owner_email, r.client_number, r.client_number ? String(r.client_number).replace(/^BSD-C-/,'') : '',
+      r.business_number, r.business_number ? String(r.business_number).replace(/^BSD-B-/,'') : '', r.source, r.status, r.company];
+    if (window.BSDSearch && BSDSearch.listMatch) return BSDSearch.listMatch(search, hay, [r.phone, r.phone2, r.owner_phone]);
+    return hay.join(' ').toLowerCase().includes(search);
   });
 
   rows.sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));

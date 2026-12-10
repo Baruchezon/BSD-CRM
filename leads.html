@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612091630';
+    var PAGE_BUILD = '202612100900';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -338,8 +338,8 @@
 <script src="js/standaloneRecording.js?v=20261012-1"></script>
 <script src="js/notesRecording.js?v=2"></script>
 <script src="js/searchSelect.js?v=202608281530"></script>
-<script src="js/globalSearch.js?v=202612091035"></script>
-<script src="js/bsd-search.js?v=202610081400"></script>
+<script src="js/globalSearch.js?v=202612100900"></script>
+<script src="js/bsd-search.js?v=202612100900"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
 <script src="js/waSendModule.js?v=20261012-1"></script>
@@ -983,8 +983,10 @@ function renderTable(){
       const hay = [l.full_name, l.first_name, l.last_name, l.phone, l.phone2, l.city, l.source, l.status, l.email,
         l.business_name, l.business_field, l.business_city, l.requested_field, l.requested_area,
         l.requested_categories, l.company, l.address, l.id_number, l.notes,
-        l.client_number, l.client_number ? l.client_number.replace(/^BSD-C-/,'') : '', clientNumDigits].join(' ').toLowerCase();
-      if (!hay.includes(search) && !(window.BSDSearch && BSDSearch.phoneMatch(search, [l.phone, l.phone2]))) return false;
+        l.client_number, l.client_number ? l.client_number.replace(/^BSD-C-/,'') : '', clientNumDigits,
+        l.buyer_type, l.job_title, l.lead_business_label, l.intake_customer_wants];
+      if (window.BSDSearch && BSDSearch.listMatch){ if (!BSDSearch.listMatch(search, hay, [l.phone, l.phone2])) return false; }
+      else if (!hay.join(' ').toLowerCase().includes(search)) return false;
     }
     return true;
   });

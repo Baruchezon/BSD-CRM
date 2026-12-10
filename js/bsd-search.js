@@ -41,9 +41,18 @@
       .replace(/[ךםןףץ]/g, ch => FINALS[ch])
       .replace(/["'`\u05F3\u05F4\u2018\u2019\u201C\u201D]/g, '')
       .replace(/[\-_.,\/\\()|#:]+/g, ' ')
+      // 10.12.2026: כמו החיפוש הכללי (crm_search_norm) - כל סימן אחר לרווח, וו/יי כפולים
+      // כאות אחת ("אייס"="איס", "תקווה"="תקוה") ו"ראשון לציון" = "ראשלצ".
+      .replace(/[^\p{L}\p{N}@\s]+/gu, ' ')
+      .replace(/וו/g, 'ו').replace(/יי/g, 'י')
       .replace(/\s+/g, ' ')
       .trim()
-      .toLowerCase();
+      .toLowerCase()
+      .replace(/ראשונ לציונ/g, 'ראשלצ');
+  }
+  // חיפוש ברשימה: כל מילה בכל סדר ובכל שדה, או טלפון בכל צורה.
+  function listMatch(query, fields, phones){
+    return textMatch(query, fields) || phoneMatch(query, phones || []);
   }
   // כל מילה בחיפוש צריכה להופיע איפשהו בשדות (בכל סדר). מספר עסק נמצא גם
   // בלי הקידומת BSD-B (למשל "1088" או "2610-1088").
@@ -58,5 +67,5 @@
     const hayDigits = hay.replace(/\s+/g, '');
     return q.split(' ').every(tok => tok && (hay.includes(tok) || (/^\d+$/.test(tok) && hayDigits.includes(tok))));
   }
-  root.BSDSearch = { phoneKey, phoneQuery, phoneMatch, normText, textMatch };
+  root.BSDSearch = { phoneKey, phoneQuery, phoneMatch, normText, textMatch, listMatch };
 })(typeof window === 'undefined' ? globalThis : window);

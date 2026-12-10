@@ -337,11 +337,17 @@
   function filterRows(rows, query) {
     const needle = String(query || "").trim().toLowerCase();
     if (!needle) return rows.slice();
-    return rows.filter(row => [
-      row.first_name, row.last_name, row.phone, row.email, row.region,
-      ...(Array.isArray(row.interests) ? row.interests : []),
-      row.manager_notes, row.status, row.source_url, row.consent_text
-    ].join(" ").toLowerCase().includes(needle));
+    // 10.12.2026: כל מילה בכל סדר + טלפון בכל צורה (js/bsd-search.js), כשהוא טעון.
+    const S = typeof window !== "undefined" ? window.BSDSearch : null;
+    return rows.filter(row => {
+      const fields = [
+        row.first_name, row.last_name, row.phone, row.email, row.region,
+        ...(Array.isArray(row.interests) ? row.interests : []),
+        row.manager_notes, row.status, row.source_url, row.consent_text
+      ];
+      if (S && S.listMatch) return S.listMatch(query, fields, [row.phone]);
+      return fields.join(" ").toLowerCase().includes(needle);
+    });
   }
 
   function sampleAllowed() {

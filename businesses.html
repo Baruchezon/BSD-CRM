@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612091630';
+    var PAGE_BUILD = '202612100900';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -705,8 +705,8 @@
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/push.js?v=202610051500"></script>
 <script src="js/searchSelect.js?v=202612041100"></script>
-<script src="js/globalSearch.js?v=202612091035"></script>
-<script src="js/bsd-search.js?v=202610081400"></script>
+<script src="js/globalSearch.js?v=202612100900"></script>
+<script src="js/bsd-search.js?v=202612100900"></script>
 <script src="js/standaloneRecording.js?v=20261012-1"></script>
 <script src="js/meetingPrepContent.js?v=202611100710"></script>
 <script src="js/meetingPrepForm.js?v=202611271230"></script>
@@ -1883,8 +1883,11 @@ function renderTable(){
       const bizNumDigits = (b.business_number||'').match(/(\d{3,4})$/)?.[1] || '';
       const hay = [b.internal_name, b.owner_name, b.owner_phone, b.city, b.field, b.category, b.subcategory, b.status, String(b.asking_price||''),
         b.short_description, b.sale_reason, b.region, b.address, b.source, b.notes, b.id_number, b.legal_name, b.entity_type, b.removal_reason, b.sold_to,
-        b.business_number, b.business_number ? b.business_number.replace(/^BSD-B-/,'') : '', bizNumDigits, BROKER_NAME_BY_ID[b.referred_by_broker_id]||''].join(' ').toLowerCase();
-      if (!hay.includes(search) && !(window.BSDSearch && BSDSearch.phoneMatch(search, [b.owner_phone]))) return false;
+        b.business_number, b.business_number ? b.business_number.replace(/^BSD-B-/,'') : '', bizNumDigits, BROKER_NAME_BY_ID[b.referred_by_broker_id]||'',
+        b.owner_email, b.anon_display_name, b.anonymous_name, b.website];
+      // 10.12.2026: כל מילה בכל סדר, עברית מנורמלת, טלפון בכל צורה (js/bsd-search.js).
+      if (window.BSDSearch && BSDSearch.listMatch){ if (!BSDSearch.listMatch(search, hay, [b.owner_phone])) return false; }
+      else if (!hay.join(' ').toLowerCase().includes(search)) return false;
     }
     return true;
   });

@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202610101234';
+    var PAGE_BUILD = '202612100900';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -232,6 +232,7 @@
 <script src="js/config.js?v=brand20261202"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611181930"></script>
+<script src="js/bsd-search.js?v=202612100900"></script>
 <script src="js/permissions.js?v=202608251215"></script>
 <script src="js/waSendModule.js?v=20261012-1"></script>
 <script>
@@ -606,8 +607,10 @@ function renderTable(){
     if (dFrom && l.created_at.slice(0,10) < dFrom) return false;
     if (dTo && l.created_at.slice(0,10) > dTo) return false;
     if (search){
-      const hay = [l.first_name, l.last_name, l.phone, l.email].join(' ').toLowerCase();
-      if (!hay.includes(search)) return false;
+      const hay = [l.first_name, l.last_name, l.phone, l.email, l.address, l.registration_number, l.status];
+      // 10.12.2026: כל מילה בכל סדר + טלפון בכל צורה (js/bsd-search.js)
+      if (window.BSDSearch && BSDSearch.listMatch){ if (!BSDSearch.listMatch(search, hay, [l.phone])) return false; }
+      else if (!hay.join(' ').toLowerCase().includes(search)) return false;
     }
     return true;
   });

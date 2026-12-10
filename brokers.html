@@ -4,7 +4,7 @@
 <script>
 (function(){
   try{
-    var PAGE_BUILD = '202611261245';
+    var PAGE_BUILD = '202612100900';
     window.PAGE_BUILD = PAGE_BUILD;
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -202,7 +202,8 @@
 <script src="js/whatsapp-api.js?v=202610111200"></script>
 <script src="js/whatsapp-card.js?v=202610111200"></script>
 <script src="js/permissions.js?v=202608251709"></script>
-<script src="js/globalSearch.js?v=202612091035"></script>
+<script src="js/bsd-search.js?v=202612100900"></script>
+<script src="js/globalSearch.js?v=202612100900"></script>
 <script>
 let ALL_BROKERS = [];
 let ARCHIVED_BROKERS = [];
@@ -571,8 +572,10 @@ function renderTable(){
     if (fActivity==='without' && docCount!==0) return false;
     if (search){
       const name = (b.full_name || [b.first_name,b.last_name].filter(Boolean).join(' ')).toLowerCase();
-      const hay = [name, b.office_name, b.phone, b.email, b.city, b.looking_for].filter(Boolean).join(' ').toLowerCase();
-      if (!hay.includes(search)) return false;
+      const hay = [name, b.first_name, b.last_name, b.office_name, b.phone, b.email, b.city, b.looking_for, b.notes, b.status];
+      // 10.12.2026: כל מילה בכל סדר + טלפון בלי תלות במקפים/972 (js/bsd-search.js)
+      if (window.BSDSearch && BSDSearch.listMatch){ if (!BSDSearch.listMatch(search, hay, [b.phone])) return false; }
+      else if (!hay.filter(Boolean).join(' ').toLowerCase().includes(search)) return false;
     }
     return true;
   });
