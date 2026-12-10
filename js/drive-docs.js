@@ -201,11 +201,27 @@
       </button>`).join('');
   }
 
+  const ICONS = { market: '📊', full: '📋', anonymous: '🕶️', economic: '💰', valuation: '💰', other: '📄' };
+  function tilesHtml(bizId, documents) {
+    if (!documents.length) return '';
+    return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;">` + documents.map(doc => {
+      const d = new Date(doc.modifiedTime);
+      const date = Number.isFinite(d.getTime()) ? `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}` : '';
+      return `
+      <button type="button" onclick="BsdDriveDocs.openViewer('${escapeHtml(bizId)}','${escapeHtml(doc.id)}')" title="${escapeHtml(doc.name)}"
+        style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:110px;padding:12px 8px;background:#fff;border:1px solid #d9e2ef;border-top:4px solid #17365D;border-radius:12px;cursor:pointer;box-shadow:0 1px 4px rgba(14,27,52,.08);text-align:center;">
+        <span style="font-size:1.6rem;line-height:1;">${ICONS[doc.docType] || '📄'}</span>
+        <span style="font-weight:800;color:#17365D;font-size:.95rem;">${escapeHtml(doc.label)}</span>
+        <span style="font-size:.75rem;color:#5a6172;">☁️ ${escapeHtml(date)}</span>
+      </button>`;
+    }).join('') + '</div>';
+  }
+
   function forTile(result, tileKey) {
     return (result?.documents || []).filter(doc => (TILE_BY_TYPE[doc.docType] || 'other') === tileKey);
   }
 
-  window.BsdDriveDocs = { list, cached, invalidate, openViewer, rowsHtml, forTile, when, TILE_BY_TYPE };
+  window.BsdDriveDocs = { list, cached, invalidate, openViewer, rowsHtml, tilesHtml, forTile, when, TILE_BY_TYPE };
 
   // ---------- מקטע «מסמכים בגוגל דרייב» בכרטיס העסק: נטען לבד ----------
   async function fillSection(section, force) {
@@ -220,7 +236,7 @@
       else if (result.status === 'missing') status.textContent = 'המחיצה «תיק מכירה» חסרה בדרייב. לחיצה על «מחולל קבצי גוגל» משלימה אותה.';
       else if (!result.documents.length) status.textContent = 'עדיין אין מסמכים בתיק המכירה בדרייב.';
       else status.textContent = '';
-      box.innerHTML = rowsHtml(bizId, result.documents || []);
+      box.innerHTML = tilesHtml(bizId, result.documents || []);
     } catch (error) {
       if (error.forbidden) { section.hidden = true; return; }
       status.textContent = error instanceof TypeError ? 'החיבור לדרייב אינו זמין כרגע' : error.message;

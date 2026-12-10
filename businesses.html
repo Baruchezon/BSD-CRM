@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612101800';
+    var PAGE_BUILD = '202612101830';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -715,7 +715,7 @@
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
 <script src="js/saleFileModule2.js?v=202612101800"></script>
 <script src="js/google-file-generator.js?v=202612101800" defer></script>
-<script src="js/drive-docs.js?v=202612101800" defer></script>
+<script src="js/drive-docs.js?v=202612101830" defer></script>
 <script src="js/listReturn.js?v=202611092100"></script>
 <script src="js/econAnalysisFill.js?v=202610111800"></script>
 <script src="js/notesRecording.js?v=2"></script>
@@ -2491,13 +2491,6 @@ function openBizForm(id){
       <button type="button" class="btn btn-primary" data-google-file-generator="${esc(biz.id)}"
         style="margin-bottom:10px;background:#0b7a5a;border-color:#0b7a5a;">מחולל קבצי גוגל</button>
       <p data-google-file-generator-status role="status" hidden></p>` : ''}
-      ${window.BSD_CONFIG?.CONNECTED_DOCUMENTS_API_URL && CURRENT_PROFILE?.status === 'active' ? `
-      <section data-connected-drive-business="${esc(biz.id)}" style="margin:10px 0;" aria-label="מסמכי תיק המכירה בגוגל דרייב">
-        <div class="section-h">📄 מסמכי תיק המכירה (גרסה אחרונה מגוגל דרייב)</div>
-        <button type="button" class="btn btn-ghost" data-connected-drive-refresh style="margin-bottom:6px;">רענן</button>
-        <p data-connected-drive-status role="status" aria-live="polite"></p>
-        <div data-connected-drive-files></div>
-      </section>` : ''}
       <div id="saleFileModuleBox" style="margin-bottom:6px;"></div>
       ` : ``}
 
@@ -2613,6 +2606,15 @@ function openBizForm(id){
       </div>
       <div class="section-h" style="margin-top:14px;">קבצים מצורפים</div>
       <div class="field full">
+        ${window.BSD_CONFIG?.CONNECTED_DOCUMENTS_API_URL && CURRENT_PROFILE?.status === 'active' ? `
+        <div data-connected-drive-business="${esc(biz.id)}" role="group" aria-label="קבצים שהופקו בגוגל דרייב" style="margin-bottom:14px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+            <div style="font-weight:800;color:#17365D;">☁️ קבצים שהופקו · גרסה אחרונה מגוגל דרייב</div>
+            <button type="button" class="btn btn-ghost" data-connected-drive-refresh style="padding:4px 12px;font-size:.8rem;">רענן</button>
+          </div>
+          <p data-connected-drive-status role="status" aria-live="polite" style="margin:0 0 6px;font-size:.85rem;color:#5a6172;"></p>
+          <div data-connected-drive-files></div>
+        </div>` : ''}
         ${isAndroidMobile() ? `
         <div style="color:#8a5a00;background:#fff8e6;border-radius:8px;padding:10px 12px;font-size:.82rem;margin-bottom:8px;">
           📱 העלאת קבצים זמינה כרגע מהמחשב בלבד
