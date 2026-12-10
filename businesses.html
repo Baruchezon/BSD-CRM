@@ -714,6 +714,7 @@
 <script src="js/meetingSummaryBox.js?v=202611291845"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
 <script src="js/saleFileModule2.js?v=202612041100"></script>
+<script src="js/google-file-generator.js?v=202612101105" defer></script>
 <script src="js/listReturn.js?v=202611092100"></script>
 <script src="js/econAnalysisFill.js?v=202610111800"></script>
 <script src="js/notesRecording.js?v=2"></script>
@@ -2485,6 +2486,10 @@ function openBizForm(id){
         <a href="https://bsd-sale-file-builder.onrender.com/?business_id=${encodeURIComponent(biz.id)}&business_number=${encodeURIComponent(biz.business_number||'')}&business_name=${encodeURIComponent(biz.internal_name||biz.anonymous_name||'')}" target="_blank" rel="noopener" class="btn btn-primary" style="text-decoration:none;display:inline-block;">📄 יצירת מסמכים ותיק מכירה</a>
 <a href="https://bsd-sale-file-builder.onrender.com/?engine=v2&business_id=${encodeURIComponent(biz.id)}&business_number=${encodeURIComponent(biz.business_number||'')}&business_name=${encodeURIComponent(biz.internal_name||biz.anonymous_name||'')}" target="_blank" rel="noopener" class="btn btn-primary" style="text-decoration:none;display:inline-block;background:#0b7a5a;border-color:#0b7a5a;">✨ מנוע חדש – יצירת מסמכים</a>
       </div>
+      ${CURRENT_PROFILE?.status === 'active' && ['admin','manager'].includes(CURRENT_PROFILE.role) ? `
+      <button type="button" class="btn btn-primary" data-google-file-generator="${esc(biz.id)}"
+        style="margin-bottom:10px;background:#0b7a5a;border-color:#0b7a5a;">מחולל קבצי גוגל</button>
+      <p data-google-file-generator-status role="status" hidden></p>` : ''}
       <div id="saleFileModuleBox" style="margin-bottom:6px;"></div>
       ` : ``}
 
