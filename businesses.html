@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612100900';
+    var PAGE_BUILD = '202612100930';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -3046,10 +3046,16 @@ function syncBizAgreementTabs(){
   document.querySelectorAll('.biz-agreement-tab').forEach(btn => btn.setAttribute('aria-pressed', String(active && btn.dataset.agreementFilter === agreement)));
 }
 function selectBizAgreement(agreement){
+  const fromArchive = BIZ_VIEW_MODE === 'archive';
   document.getElementById('fAgreement').value = agreement;
   document.getElementById('fSort').value = 'created_desc';
   switchBizTab('mine');
   setBizViewMode('active');
+  // 10.12.2026: לחיצה על לשונית מתוך הארכיון מביאה ישר לרשימה המבוקשת.
+  if (fromArchive){
+    const tabs = document.querySelector('.biz-section-tabs');
+    if (tabs && tabs.getBoundingClientRect().top < 0) tabs.scrollIntoView({ block: 'start' });
+  }
 }
 function switchBizTab(tab){
   BIZ_TAB = tab;
@@ -7049,6 +7055,14 @@ async function moveBizStage(id, stage){
     toast(stage ? 'הועבר אל «' + BSDCrmStage.label(stage,'businesses') + '» (במסך הלידים)' : 'הועבר לרשימת העסקים');
   } catch(e){ toast('שגיאה: ' + e.message); }
 }
+// שומר את מיקום הגלילה לפני פעולה ומחזיר אליו אחרי שהרשימה מצוירת מחדש.
+function bsdKeepListPosition(){
+  const x = window.scrollX, y = window.scrollY;
+  return function(){
+    const go = () => window.scrollTo(x, Math.min(y, Math.max(0, document.documentElement.scrollHeight - window.innerHeight)));
+    go(); requestAnimationFrame(go); setTimeout(go, 120);
+  };
+}
 async function archiveBiz(id){
   document.querySelectorAll('.bsd-forms-menu').forEach(m => m.style.display = 'none');
   const b = ALL_BIZ.find(x=>x.id===id) || (await window.supabaseClient.from('businesses').select('*').eq('id', id).maybeSingle()).data;
@@ -7057,10 +7071,14 @@ async function archiveBiz(id){
     const row = await updateArchiveRecord('businesses', id, true, reason);
     ALL_BIZ = ALL_BIZ.filter(item => item.id !== id);
     ARCHIVED_BIZ = [row, ...ARCHIVED_BIZ.filter(item => item.id !== id)];
+    // 10.12.2026 (בקשת ברוך): נשארים בדיוק באותו מסך, אותה לשונית (למשל «ללא הסכם»),
+    // אותם מסננים ואותו מיקום גלילה - לא קופצים למסך הארכיון.
+    const keepScroll = bsdKeepListPosition();
     closeModal();
     saveBusinessPageCache();
-    setBizViewMode('archive');
-    toast('הועבר לארכיון');
+    renderTable();
+    keepScroll();
+    toast('הועבר לארכיון. הכרטיס נמצא עכשיו בכפתור «📁 ארכיון».');
   });
 }
 async function restoreBizFromArchive(id){
@@ -7072,15 +7090,12 @@ async function restoreBizFromArchive(id){
     const row = await updateArchiveRecord('businesses', id, false);
     ARCHIVED_BIZ = ARCHIVED_BIZ.filter(item => item.id !== id);
     ALL_BIZ = [row, ...ALL_BIZ.filter(item => item.id !== id)];
+    // 10.12.2026 (בקשת ברוך): נשארים במסך שבו היינו (הארכיון), בלי לאפס מסננים ובלי קפיצה.
+    const keepScroll = bsdKeepListPosition();
     closeModal();
     saveBusinessPageCache();
-    const search = document.getElementById('fSearch');
-    if (search) search.value = '';
-    ['fStatus','fField','fAgreement','fCreatedBy'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.value = 'all';
-    });
-    setBizViewMode('active');
+    renderTable();
+    keepScroll();
     toast('שוחזר לרשימת העסקים');
   } catch (error){
     toast('שגיאה בשחזור: ' + error.message);

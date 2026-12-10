@@ -81,13 +81,18 @@ function harness({category='seller', leadType='buyer', clientNumber='BSD-C-2610-
   const listeners=[];
   const document={getElementById:k=>fields[k],createElement:tag=>{const e=el(null,{tag});e.addEventListener=(t,f)=>{listeners.push({el:e,f});};return e;}};
   const location={href:''};
+  const stay={url:'',msg:''};
   const window={supabaseClient:db,BSDDataCache:{remove:(...x)=>removed.push(x)},
     open(url,target){events.push('window.open');if(popupBlocked)return null;const w={closed:false,opener:{},location:{href:url||''},document:{title:'',body:{innerHTML:''}},close(){this.closed=true}};windows.push(w);return w;}};
-  const ctx={bsdGuardPersonSave:async()=>({proceed:true,override:null}),bsdWarnCardDuplicates(){},bsdDupCardUrl:m=>m.id,window,document,location,CURRENT_PROFILE:{id:'user-1',role},canSendAgreement:()=>canSend,loadAll:async()=>{},closeModal(){},setTimeout:f=>f(),encodeURIComponent,URLSearchParams,JSON,Object,Array,String,Error,structuredClone};
+  const ctx={bsdGuardPersonSave:async()=>({proceed:true,override:null}),bsdWarnCardDuplicates(){},bsdDupCardUrl:m=>m.id,window,document,location,CURRENT_PROFILE:{id:'user-1',role},canSendAgreement:()=>canSend,loadAll:async()=>{},closeModal(){},
+    // 10.12.2026: after a successful transfer the user stays on the leads screen; the new card is offered as a link.
+    stayOnHubAfterTransfer:async(msg,url)=>{stay.url=url;stay.msg=msg;},setTimeout:f=>f(),encodeURIComponent,URLSearchParams,JSON,Object,Array,String,Error,structuredClone};
   ctx.verifyLeadWrite=async(id,expected)=>{const row=tables.leads.find(r=>r.id===id);const mismatches=Object.entries(expected).filter(([k,v])=>(row[k]??null)!==(v??null)).map(([k])=>k);return {ok:mismatches.length===0,mismatches};};
   vm.createContext(ctx);vm.runInContext(lifecycle,ctx);ctx.BSDLeadLifecycle=ctx.window.BSDLeadLifecycle;vm.runInContext(exposure,ctx);ctx.BSDExposure=ctx.window.BSDExposure;vm.runInContext(code,ctx);
+  // 10.12.2026: after a successful transfer the user stays on the leads screen; the new card is offered as a link.
+  ctx.stayOnHubAfterTransfer=async(msg,url)=>{stay.url=url;stay.msg=msg;};
   const choiceButtons=()=>fields.wlSaveError.children.flatMap(r=>r.children||[]);
-  return {ctx,lead,tables,events,fields,removed,windows,choiceButtons,listeners,get leadWrites(){return leadWrites},
+  return {ctx,stay,lead,tables,events,fields,removed,windows,choiceButtons,listeners,get leadWrites(){return leadWrites},
     pending:()=>Array.from(ctx.BSDLeadLifecycle.pending(tables.leads,tables.businesses),l=>l.id),
     run:(opts)=>ctx.saveWebsiteLeadTransfer(lead.id,opts)};
 }
@@ -97,7 +102,7 @@ test('seller creates linked business with all available mapped data before compl
  const h=harness();await h.run();const b=h.tables.businesses[0];
  assert.equal(b.internal_name,'Test Shop');assert.equal(b.seller_id,h.lead.id);assert.equal(b.owner_phone,h.lead.phone);assert.equal(b.asking_price,0);assert.equal(b.city,'Test City');
  for(const text of ['Original inquiry','Summary','Wants','Details','Call note'])assert.ok(b.notes.includes(text));
- assert.equal(h.lead.website_intake_stage,null);assert.equal(h.lead.type,'seller');assert.match(h.ctx.location.href,/businesses.html\?open=lead-1/);assert.equal(h.removed.length,2);
+ assert.equal(h.lead.website_intake_stage,null);assert.equal(h.lead.type,'seller');assert.match(h.stay.url,/businesses.html\?open=lead-1/);assert.equal(h.removed.length,2);
  assert.ok(h.events.indexOf('businesses:insert')<h.events.indexOf('leads:update'));
  assert.deepEqual(h.pending(),[]);assert.equal(h.events.includes('window.open'),false);
 });
@@ -112,10 +117,10 @@ test('retry after lead write failure reuses business and preserves edited busine
  const h2=h;h2.tables.leads[0].website_intake_stage='contacted';
  // second attempt without the injected failure
  const ok=harness();ok.tables.businesses.push(...h.tables.businesses);await ok.run();
- assert.equal(ok.tables.businesses.length,1);assert.equal(ok.tables.businesses[0].internal_name,'Edited name');assert.equal(ok.tables.businesses[0].notes.split('Call note').length,2);assert.match(ok.ctx.location.href,/businesses/);
+ assert.equal(ok.tables.businesses.length,1);assert.equal(ok.tables.businesses[0].internal_name,'Edited name');assert.equal(ok.tables.businesses[0].notes.split('Call note').length,2);assert.match(ok.stay.url,/businesses/);
 });
 test('lost insert response recovers existing linked business',async()=>{
- const h=harness({lostInsert:true});await h.run();assert.equal(h.tables.businesses.length,1);assert.match(h.ctx.location.href,/businesses/);
+ const h=harness({lostInsert:true});await h.run();assert.equal(h.tables.businesses.length,1);assert.match(h.stay.url,/businesses/);
 });
 test('double click creates only one business',async()=>{
  const h=harness();await Promise.all([h.run(),h.run()]);assert.equal(h.tables.businesses.length,1);assert.equal(h.leadWrites,1);
@@ -124,7 +129,7 @@ test('buyer: manual lead becomes the buyer card itself, leaves the inbox, no sec
  const h=harness({category:'buyer'});await h.run();
  assert.equal(h.tables.businesses.length,0);assert.equal(h.tables.leads.length,1);assert.equal(h.lead.type,'buyer');assert.equal(h.lead.status,'הועבר לקונה');
  assert.equal(h.lead.website_intake_stage,null);assert.equal(h.lead.client_number,'BSD-C-2610-1166');assert.ok(h.lead.notes.includes('Summary'));
- assert.equal(h.lead.requested_field,'Retail');assert.match(h.ctx.location.href,/leads.html\?open=lead-1/);assert.equal(h.removed.length,2);
+ assert.equal(h.lead.requested_field,'Retail');assert.match(h.stay.url,/leads.html\?open=lead-1/);assert.equal(h.removed.length,2);
  assert.deepEqual(h.pending(),[]);assert.equal(h.lead.agreement_status,'אין הסכם');
 });
 test('buyer: seller-type website lead is blocked by the client-number CHECK without the DB fix, with a clear message and nothing changed',async()=>{
@@ -134,7 +139,7 @@ test('buyer: seller-type website lead is blocked by the client-number CHECK with
 });
 test('buyer: seller-type website lead transfers once the DB numbering fix is applied',async()=>{
  const h=harness({category:'buyer',leadType:'seller',clientNumber:null,migrated:true});await h.run();
- assert.equal(h.lead.type,'buyer');assert.match(h.lead.client_number,/^BSD-C-/);assert.equal(h.lead.website_intake_stage,null);assert.deepEqual(h.pending(),[]);assert.match(h.ctx.location.href,/leads.html\?open=lead-1/);
+ assert.equal(h.lead.type,'buyer');assert.match(h.lead.client_number,/^BSD-C-/);assert.equal(h.lead.website_intake_stage,null);assert.deepEqual(h.pending(),[]);assert.match(h.stay.url,/leads.html\?open=lead-1/);assert.equal(h.ctx.location.href,'','stays on the leads screen');
 });
 test('no destination chosen: nothing is written and the card says what to choose',async()=>{
  for(const sendAgreement of [false,true]){
@@ -151,13 +156,13 @@ test('send agreement + buyer: tab opened inside the click, buyer agreement form 
  assert.equal(u.searchParams.get('type'),'buyer');assert.equal(u.searchParams.get('recordId'),LEAD_ID);assert.equal(u.searchParams.get('name'),'Test Owner');assert.equal(u.searchParams.get('phone'),'050-0000000');
  assert.equal(h.windows[0].opener,null);
  assert.equal(h.lead.agreement_status,'נשלח הסכם לחתימה');assert.equal(h.lead.agreement_sent,true);assert.equal(h.lead.type,'buyer');assert.deepEqual(h.pending(),[]);
- assert.match(h.ctx.location.href,/leads.html\?open=lead-1/);
+ assert.match(h.stay.url,/leads.html\?open=lead-1/);
 });
 test('send agreement + seller: seller agreement form for the new business card, business status marked, lead moved',async()=>{
  const h=harness({category:'seller'});await h.run({sendAgreement:true});
  const u=prep(h.windows[0].location.href);const b=h.tables.businesses[0];
  assert.equal(u.searchParams.get('type'),'seller');assert.equal(u.searchParams.get('recordId'),b.id);assert.equal(u.searchParams.get('biz'),'Test Shop');
- assert.equal(b.agreement_status,'נשלח הסכם לחתימה');assert.equal(h.lead.type,'seller');assert.deepEqual(h.pending(),[]);assert.match(h.ctx.location.href,/businesses.html\?open=lead-1/);
+ assert.equal(b.agreement_status,'נשלח הסכם לחתימה');assert.equal(h.lead.type,'seller');assert.deepEqual(h.pending(),[]);assert.match(h.stay.url,/businesses.html\?open=lead-1/);
 });
 test('send agreement never downgrades a signed agreement',async()=>{
  const h=harness({category:'buyer',agreementStatus:'יש הסכם חתום'});await h.run({sendAgreement:true});
@@ -178,7 +183,7 @@ test('send agreement: popup blocked -> transfer done, links to the agreement for
 });
 test('send agreement: business status write failure is reported, transfer still completes',async()=>{
  const h=harness({category:'seller',failAgreementMark:true});await h.run({sendAgreement:true});
- assert.match(h.fields.wlSaveOk.textContent,/סטטוס ההסכם/);assert.match(h.ctx.location.href,/businesses/);assert.equal(h.windows[0].closed,false);
+ assert.match(h.fields.wlSaveOk.textContent,/סטטוס ההסכם/);assert.match(h.stay.url,/businesses/);assert.equal(h.windows[0].closed,false);
 });
 test('send agreement without permission: nothing happens',async()=>{
  const h=harness({category:'buyer',canSend:false});await h.run({sendAgreement:true});
@@ -193,7 +198,7 @@ test('seller with an existing unlinked business (same phone): choice instead of 
  assert.match(buttons[1].href,/businesses.html\?open=biz-old/);
  await h.listeners.find(l=>l.el===buttons[0]).f();
  assert.equal(h.tables.businesses.length,1);assert.equal(h.tables.businesses[0].seller_id,LEAD_ID);assert.ok(h.tables.businesses[0].notes.startsWith('old notes'));assert.ok(h.tables.businesses[0].notes.includes('Call note'));
- assert.equal(h.lead.website_intake_stage,null);assert.deepEqual(h.pending(),[]);assert.match(h.ctx.location.href,/businesses.html\?open=biz-old/);
+ assert.equal(h.lead.website_intake_stage,null);assert.deepEqual(h.pending(),[]);assert.match(h.stay.url,/businesses.html\?open=biz-old/);
 });
 test('seller: existing business linked to another lead cannot be claimed; manager may create a separate card on purpose',async()=>{
  const biz={id:'biz-other',internal_name:'Other',owner_phone:'0500000000',is_archived:false,seller_id:'lead-x'};
@@ -214,7 +219,7 @@ test('buyer: an existing buyer card with the same phone -> choice; "העבר ב�
  assert.equal(h.leadWrites,0);assert.match(h.fields.wlSaveError.textContent,/Old Buyer/);
  const [open,force]=h.choiceButtons();assert.match(open.href,/leads.html\?open=buyer-old/);
  await h.listeners.find(l=>l.el===force).f();
- assert.equal(h.lead.type,'buyer');assert.equal(h.lead.website_intake_stage,null);assert.match(h.ctx.location.href,/leads.html\?open=lead-1/);
+ assert.equal(h.lead.type,'buyer');assert.equal(h.lead.website_intake_stage,null);assert.match(h.stay.url,/leads.html\?open=lead-1/);
  const clean=harness({category:'buyer',otherLeads:others.slice(1)});await clean.run();assert.equal(clean.lead.website_intake_stage,null);
 });
 test('buyer duplicate check is a warning only: if it cannot run, the transfer proceeds',async()=>{
@@ -263,7 +268,7 @@ test('«שמור והעבר» seller: one business with all lead info and every 
  const copied=h.tables.record_notes.filter(n=>n.table_name==='businesses'&&n.record_id===b.id).map(n=>n.note_text);
  assert.deepEqual(copied,['[מהליד] שיחה ראשונה','[מהליד] לחזור מחר']);
  assert.deepEqual(h.pending(),[]);assert.equal(h.lead.type,'seller');assert.equal(h.lead.website_intake_stage,null);
- assert.match(h.ctx.location.href,/businesses\.html\?open=/);assert.equal(h.windows.length,0);
+ assert.match(h.stay.url,/businesses\.html\?open=/);assert.equal(h.windows.length,0);
  // retry never doubles the copied notes
  h.lead.website_intake_stage='contacted';await h.run();
  assert.equal(h.tables.businesses.length,1);assert.equal(h.tables.record_notes.filter(n=>n.table_name==='businesses').length,2);
@@ -273,7 +278,7 @@ test('«שמור והעבר» seller: if copying the note history fails the tran
  const h=harness({category:'seller',recordNotes:[{table_name:'leads',record_id:LEAD_ID,note_text:'x'}],failNotesCopy:true});
  await h.run();
  assert.deepEqual(h.pending(),[]);assert.equal(h.tables.businesses.length,1);
- assert.match(h.fields.wlSaveOk.textContent,/הערות הליד לא הועתקו/);assert.match(h.ctx.location.href,/businesses/);
+ assert.match(h.fields.wlSaveOk.textContent,/הערות הליד לא הועתקו/);assert.match(h.stay.url,/businesses/);
 });
 
 test('«שמור והעבר» buyer: same card becomes the buyer with a client number, keeps every note, leaves «לידים», no agreement',async()=>{
@@ -284,7 +289,7 @@ test('«שמור והעבר» buyer: same card becomes the buyer with a client n
  assert.equal(h.lead.type,'buyer');assert.ok(h.lead.client_number);assert.equal(h.lead.website_intake_stage,null);
  assert.equal(h.lead.intake_conversation_notes,'הערת דנה המזכירה: מחקר');assert.ok(h.lead.notes.includes('הערות שיחה: הערת דנה המזכירה: מחקר'));
  assert.equal(h.lead.agreement_status,'אין הסכם');assert.equal(h.windows.length,0);
- assert.deepEqual(h.pending(),[]);assert.match(h.ctx.location.href,/leads\.html\?open=/);
+ assert.deepEqual(h.pending(),[]);assert.match(h.stay.url,/leads\.html\?open=/);
 });
 
 test('manual «ליד חדש» form: מוכר עסק / קונה עסק must be chosen (no silent default) and is saved as type + lead_side',()=>{

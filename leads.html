@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612100900';
+    var PAGE_BUILD = '202612100930';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -2008,6 +2008,13 @@ async function moveLeadStage(id, stage){
     toast(stage ? 'הועבר אל «' + BSDCrmStage.label(stage,'leads') + '» (במסך הלידים)' : 'הועבר לרשימת הקונים');
   } catch(e){ toast('שגיאה: ' + e.message); }
 }
+function bsdKeepListPosition(){
+  const x = window.scrollX, y = window.scrollY;
+  return function(){
+    const go = () => window.scrollTo(x, Math.min(y, Math.max(0, document.documentElement.scrollHeight - window.innerHeight)));
+    go(); requestAnimationFrame(go); setTimeout(go, 120);
+  };
+}
 async function archiveLead(id){
   document.querySelectorAll('.bsd-forms-menu').forEach(m => m.style.display = 'none');
   const l = ALL_LEADS.find(x=>x.id===id);
@@ -2017,10 +2024,13 @@ async function archiveLead(id){
     const row = await updateArchiveRecord('leads', id, true, reason);
     ALL_LEADS = ALL_LEADS.filter(item => item.id !== id);
     ARCHIVED_LEADS = [row, ...ARCHIVED_LEADS.filter(item => item.id !== id)];
+    // 10.12.2026 (בקשת ברוך): נשארים באותו מסך, לשונית, מסננים ומיקום גלילה.
+    const keepScroll = bsdKeepListPosition();
     closeModal();
     saveLeadsPageCache();
-    setLeadViewMode('archive');
-    toast('הועבר לארכיון');
+    renderTable();
+    keepScroll();
+    toast('הועבר לארכיון. הכרטיס נמצא עכשיו בכפתור «📁 ארכיון».');
   });
 }
 async function restoreLeadFromArchive(id){
@@ -2032,25 +2042,12 @@ async function restoreLeadFromArchive(id){
     const row = await updateArchiveRecord('leads', id, false);
     ARCHIVED_LEADS = ARCHIVED_LEADS.filter(item => item.id !== id);
     ALL_LEADS = [row, ...ALL_LEADS.filter(item => item.id !== id)];
+    // 10.12.2026 (בקשת ברוך): נשארים במסך שבו היינו (הארכיון), בלי לאפס מסננים ובלי קפיצה.
+    const keepScroll = bsdKeepListPosition();
     closeModal();
     saveLeadsPageCache();
-    const typeSel = document.getElementById('fType');
-    if (typeSel) typeSel.value = row.type === 'partner' ? 'partner' : 'buyer';
-    const search = document.getElementById('fSearch');
-    if (search) search.value = '';
-    const agreement = document.getElementById('fAgreement');
-    if (agreement) agreement.value = 'all';
-    const createdBy = document.getElementById('fCreatedBy');
-    if (createdBy) createdBy.value = 'all';
-    const buyerBtn = document.getElementById('tabBuyerBtn');
-    const partnerBtn = document.getElementById('tabPartnerBtn');
-    if (buyerBtn && partnerBtn && typeSel){
-      buyerBtn.style.borderBottomColor = typeSel.value === 'buyer' ? 'var(--gold)' : 'transparent';
-      buyerBtn.style.color = typeSel.value === 'buyer' ? 'var(--navy)' : '#8a8578';
-      partnerBtn.style.borderBottomColor = typeSel.value === 'partner' ? 'var(--gold)' : 'transparent';
-      partnerBtn.style.color = typeSel.value === 'partner' ? 'var(--navy)' : '#8a8578';
-    }
-    setLeadViewMode('active');
+    renderTable();
+    keepScroll();
     toast(row.type === 'partner' ? 'שוחזר לרשימת המשקיעים' : 'שוחזר לרשימת הקונים');
   } catch (error){
     toast('שגיאה בשחזור: ' + error.message);

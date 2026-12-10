@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612100900';
+    var PAGE_BUILD = '202612100930';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -384,8 +384,12 @@ function toast(msg){
   if (!box){
     box = document.createElement('div');
     box.id = 'toastBox';
-    box.style.cssText = 'position:fixed;bottom:24px;left:24px;z-index:200;display:flex;flex-direction:column;gap:8px;max-width:380px;';
     document.body.appendChild(box);
+  }
+  // 10.12.2026: ה-<div id="toastBox"> הקיים בדף היה בלי עיצוב, ולכן ההודעות הופיעו בתחתית
+  // הדף ולא צפות על המסך. מעצבים אותו תמיד.
+  if (box.style.position !== 'fixed'){
+    box.style.cssText = 'position:fixed;bottom:24px;left:24px;right:auto;z-index:2000;display:flex;flex-direction:column;gap:8px;max-width:min(380px,calc(100vw - 32px));';
   }
   const isError = /שגיאה|error/i.test(msg);
   const el = document.createElement('div');
@@ -1574,11 +1578,14 @@ async function saveManualLead(){
     }).select('id,website_intake_stage').single();
     if (error) throw new Error(error.message);
     if (!data || data.website_intake_stage !== 'new') throw new Error('שמירת הליד לא אושרה');
+    // 10.12.2026 (בקשת ברוך): נשארים באותה לשונית ובאותו מקום שבו היינו.
+    const keepTab = CURRENT_TAB || 'manual';
+    const keepScroll = window.BSDListReturn ? BSDListReturn.snapshotScroll() : null;
     closeModal();
-    CURRENT_TAB = 'manual';
     await loadAll();
-    switchTab('manual');
-    toast('הליד נשמר וממתין לטיפול');
+    switchTab(keepTab);
+    if (keepScroll && window.BSDListReturn) requestAnimationFrame(() => BSDListReturn.applyScroll(keepScroll));
+    toast(keepTab === 'manual' ? 'הליד נשמר וממתין לטיפול' : 'הליד נשמר וממתין לטיפול בלשונית «לידים»');
   } catch(e) {
     document.getElementById('manualError').textContent = e.message;
   } finally { btn.disabled = false; }
@@ -2558,6 +2565,30 @@ function openAgreementTabPlaceholder(){
   } catch(e){}
   return w;
 }
+// 10.12.2026: סוגר את הכרטיס, מרענן את הרשימה ומחזיר בדיוק לאותה לשונית, מסננים וגלילה.
+async function stayOnHubAfterTransfer(message, targetUrl){
+  const st = history.state;
+  const snap = (st && st.bsdCardType === 'hub-lead' && st.list) ? st.list : captureHubListState(null);
+  closeModal();
+  await loadAll();
+  restoreHubListState(Object.assign({}, snap, { anchorId: null }));
+  const scrollBack = () => { if (window.BSDListReturn && snap.scroll) BSDListReturn.applyScroll(snap.scroll); };
+  requestAnimationFrame(scrollBack); setTimeout(scrollBack, 150);
+  toast(message);
+  const box = document.getElementById('toastBox');
+  const last = box && box.lastElementChild;
+  if (last && targetUrl){
+    const a = leadCardLink('פתח את הכרטיס החדש', targetUrl, false);
+    a.style.cssText += ';background:#fff;color:#0e1b34;white-space:nowrap;margin:0;';
+    last.insertBefore(a, last.lastElementChild);
+    // ההודעה עם הכפתור נשארת 12 שניות (toast() מסיר אחרי 3.5): מחליפים בעותק שהטיימר הקצר לא מכיר.
+    const keep = last.cloneNode(true);
+    const x = keep.querySelector('button');
+    if (x) x.onclick = () => keep.remove();
+    box.replaceChild(keep, last);
+    setTimeout(() => { if (keep.parentElement) keep.remove(); }, 12000);
+  }
+}
 function leadCardLink(text, href, newTab){
   const a = document.createElement('a');
   a.textContent = text; a.href = href;
@@ -2708,8 +2739,9 @@ async function saveWebsiteLeadTransfer(id, opts){
         return;
       }
     }
-    if (agreementNote){ setTimeout(() => { location.href = targetUrl; }, 2500); return; }
-    location.href = targetUrl;
+    // 10.12.2026 (בקשת ברוך): אחרי העברה נשארים במסך הלידים, באותה לשונית ובאותו מקום -
+    // לא קופצים לכרטיס החדש. כפתור בהודעה פותח אותו למי שרוצה.
+    await stayOnHubAfterTransfer(okBox.textContent, targetUrl);
   } catch (error){
     if (agreementWin && !agreementWin.closed){ try { agreementWin.close(); } catch(e){} }
     setLeadCardBusy(false, 'שמור והעבר');
