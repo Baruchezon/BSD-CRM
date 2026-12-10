@@ -4,7 +4,7 @@
 <script>
 (function(){
   try{
-    var PAGE_BUILD = '202612101900';
+    var PAGE_BUILD = '202612101945';
     window.PAGE_BUILD = PAGE_BUILD;
     var guardKey = 'bsd_ver_reload_guard:' + (location.pathname.split('/').pop() || 'index');
     function readGuard(){ try { return localStorage.getItem(guardKey); } catch(e){ try { return sessionStorage.getItem(guardKey); } catch(e2){ return 'storage-blocked'; } } }
@@ -428,8 +428,8 @@ function vipMenuHtml(row){
   const items = [
     `<button type="button" class="vip-mi" onclick="vipMenuOpen('${id}')">📋 פתח כרטיס</button>`,
     row.crm_lead_id
-      ? `<button type="button" class="vip-mi" onclick="vipMoveToBuyers('${id}')">✅ כבר בקונים - פתח כרטיס קונה</button>`
-      : `<button type="button" class="vip-mi" onclick="vipMoveToBuyers('${id}')">✅ העבר לקונים</button>`,
+      ? `<button type="button" class="vip-mi" onclick="vipMoveToBuyers('${id}')">👤 פתח כרטיס קונה (כבר קיים)</button>`
+      : `<button type="button" class="vip-mi" onclick="vipMoveToBuyers('${id}')">👤 צור כרטיס קונה</button>`,
     vipCanSendAgreement() ? `<button type="button" class="vip-mi" onclick="vipSendAgreement('${id}')">📄 שלח הסכם התקשרות</button>` : '',
     row.archived_at
       ? `<button type="button" class="vip-mi" onclick="restoreRow('${id}')">↩️ שחזר מהארכיון</button>`
@@ -448,7 +448,7 @@ async function vipMoveToBuyers(id){
   if (!row) return;
   if (sample){ toast('בנתוני הדוגמה לא נוצר קונה'); return; }
   if (row.crm_lead_id){
-    toastLink('הנרשם כבר נמצא ברשימת הקונים.', 'leads.html?open=' + encodeURIComponent(row.crm_lead_id), 'פתח כרטיס קונה');
+    location.href = 'leads.html?open=' + encodeURIComponent(row.crm_lead_id);
     return;
   }
   try {
@@ -458,7 +458,7 @@ async function vipMoveToBuyers(id){
       LEAD_INFO[result.lead_id] = LEAD_INFO[result.lead_id] || { agreement_status: '' };
     }
     vipRefreshInPlace(id);
-    toastLink(result.already ? 'הנרשם כבר נמצא ברשימת הקונים.' : 'הועבר לקונים - נוצר כרטיס קונה.', result.lead_id ? 'leads.html?open=' + encodeURIComponent(result.lead_id) : '', 'פתח כרטיס קונה');
+    toastLink(result.already ? 'כבר יש לו כרטיס קונה.' : 'נוצר כרטיס קונה. הלקוח נשאר גם ב-VIP וממשיך לקבל מיילים.', result.lead_id ? 'leads.html?open=' + encodeURIComponent(result.lead_id) : '', 'פתח כרטיס קונה');
   } catch (error) { toast('ההעברה לקונים לא הצליחה: ' + (error.message || error)); }
 }
 // שליחת הסכם התקשרות לקונה: יוצר כרטיס קונה אם אין, מסמן "נשלח הסכם לחתימה"
@@ -861,7 +861,8 @@ function openRow(id){
       <button class="soft" data-status="unsubscribed_all" type="button">הסרה מהכל</button>
       <button class="soft" id="reactivate" type="button">החזרה לפעיל</button>
       <button class="soft" id="handled" type="button">${row.handled_at ? 'ביטול טופל' : 'סמן כטופל'}</button>
-      <button class="soft" id="convert" type="button">הפיכה לקונה</button>
+      <button class="soft" id="convert" type="button">${row.crm_lead_id ? '👤 פתח כרטיס קונה' : '👤 צור כרטיס קונה'}</button>
+      ${vipCanSendAgreement() ? '<button class="soft" id="doAgreement" type="button">📄 שלח הסכם התקשרות</button>' : ''}
       ${row.archived_at
         ? '<button class="soft" id="doRestore" type="button">שחזר</button><button class="purge" id="doPurge" type="button">מחק לצמיתות</button>'
         : '<button class="soft" id="doArchive" type="button">העבר לארכיון</button>'}
@@ -899,7 +900,9 @@ function openRow(id){
   document.getElementById('saveNotes').onclick = () => saveHandling(row, null);
   document.getElementById('dnc').onchange = () => toggleDoNotCall(row);
   document.getElementById('handled').onclick = () => saveHandling(row, !row.handled_at);
-  document.getElementById('convert').onclick = () => convert(row);
+  document.getElementById('convert').onclick = () => row.crm_lead_id ? (location.href = 'leads.html?open=' + encodeURIComponent(row.crm_lead_id)) : convert(row);
+  const agrBtn = document.getElementById('doAgreement');
+  if (agrBtn) agrBtn.onclick = () => vipSendAgreement(row.id);
   loadMatches(row);
   document.getElementById('reactivate').onclick = () => setStatus(row, 'active', true);
   document.querySelectorAll('[data-status]').forEach(button => {
@@ -1041,7 +1044,7 @@ async function convert(row){
     // 10.12.2026: נשארים באותו מקום (לא קופצים למסך הלידים) - הקישור לכרטיס הקונה מופיע בהודעה ובכרטיס
     if (result.lead_id){ row.crm_lead_id = result.lead_id; LEAD_INFO[result.lead_id] = LEAD_INFO[result.lead_id] || { agreement_status: '' }; }
     vipRefreshInPlace(row.id);
-    toastLink(result.already ? 'כבר יש כרטיס קונה' : 'הועבר לקונים - נוצר כרטיס קונה', result.lead_id ? 'leads.html?open=' + encodeURIComponent(result.lead_id) : '', 'פתח כרטיס קונה');
+    toastLink(result.already ? 'כבר יש לו כרטיס קונה.' : 'נוצר כרטיס קונה. הלקוח נשאר גם ב-VIP וממשיך לקבל מיילים.', result.lead_id ? 'leads.html?open=' + encodeURIComponent(result.lead_id) : '', 'פתח כרטיס קונה');
   } catch (error) { toast(error.message); }
 }
 

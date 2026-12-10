@@ -314,7 +314,7 @@
     try {
       const result = await vipApi('convert_lead', { id: r.id });
       r.__leadId = result.lead_id || null;
-      toastLink(result.already ? (r.title || 'הלקוח') + ' כבר ברשימת הקונים.' : (r.title || 'הלקוח') + ' הועבר לרשימת הקונים.',
+      toastLink(result.already ? 'כבר יש ל' + (r.title || 'לקוח') + ' כרטיס קונה.' : 'נוצר כרטיס קונה ל' + (r.title || 'לקוח') + '. הוא נשאר גם ב-VIP וממשיך לקבל מיילים.',
         result.lead_id ? 'leads.html?open=' + encodeURIComponent(result.lead_id) : '', 'פתח כרטיס קונה');
     } catch (e) { toast('ההעברה לרשימת הקונים לא הצליחה: ' + ((e && e.message) || e)); }
   }
@@ -434,10 +434,10 @@
       if (menuEl !== el) return;
       r.__leadId = leadId;
       if (leadId) {
-        el.appendChild(note('✅ כבר ברשימת הקונים', 'gs-menu-ok'));
+        el.appendChild(note('✅ יש לו כבר כרטיס קונה', 'gs-menu-ok'));
         el.appendChild(item('👤 פתח כרטיס קונה', () => { location.href = 'leads.html?open=' + encodeURIComponent(leadId); }));
       } else {
-        el.appendChild(item('✅ העבר לרשימת הקונים', () => vipMoveToBuyers(r)));
+        el.appendChild(item('👤 צור כרטיס קונה', () => vipMoveToBuyers(r)));
       }
       if (canSendAgreement(profile)) el.appendChild(item('📄 שלח הסכם התקשרות', () => vipSendAgreement(r)));
       else el.appendChild(note('אין לך הרשאה לשליחת הסכמים'));
