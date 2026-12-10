@@ -38,6 +38,7 @@
           <div class="match-map-branch-actions">
             <button type="button" class="vip-map-open" data-match-graph="${index}" aria-controls="${detailsId}">תהליך והערות</button>
             <button type="button" class="vip-map-open" data-match-pivot="${index}">${view === 'business' ? 'לפי ' + other.label : 'לפי עסק'}</button>
+            ${match.extraActions || ''}
           </div>
         </div>
       </li>`;

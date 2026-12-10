@@ -4,7 +4,7 @@
 <script>
 (function(){
   try{
-    var PAGE_BUILD = '202612100930';
+    var PAGE_BUILD = '202612102300';
     window.PAGE_BUILD = PAGE_BUILD;
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -236,6 +236,16 @@
   .sdp-foot{padding:10px 14px 14px;}
   body.panel-open .page, body.panel-open .toolbar{transition:margin-inline-start .2s;}
   @media(min-width:900px){ body.panel-open .page, body.panel-open .toolbar{margin-inline-start:332px;} }
+  /* 10.12.2026: הסרת התאמות (בודדת + מסומנות) */
+  .mini-btn.btn-remove{background:#fde8e8;color:#b42318;}
+  .brn-select{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;color:#6b7280;cursor:pointer;margin-inline-end:8px;}
+  .brn-select input{width:18px;height:18px;cursor:pointer;}
+  .branch-row-new.is-selected{outline:2px solid #b42318;outline-offset:-2px;}
+  #bulkRemoveBar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:900;display:none;align-items:center;gap:10px;background:#17365D;color:#fff;padding:10px 14px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:14px;font-weight:700;max-width:calc(100vw - 24px);flex-wrap:wrap;justify-content:center;}
+  #bulkRemoveBar button{border:none;border-radius:8px;padding:9px 14px;font-family:inherit;font-weight:800;cursor:pointer;min-height:40px;}
+  #bulkRemoveBar .bulk-go{background:#d92d20;color:#fff;}
+  #bulkRemoveBar .bulk-clear{background:#fff;color:#17365D;}
+  @media (max-width:640px){ #bulkRemoveBar{bottom:10px;width:calc(100vw - 20px);} #bulkRemoveBar button{flex:1;} }
 </style>
 <link rel="icon" type="image/png" sizes="192x192" href="connect360-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
@@ -355,7 +365,7 @@
 <div id="modalRoot"></div>
 <div id="toastRoot"></div>
 
-<script src="js/matches-graph.js?v=202611231330"></script>
+<script src="js/matches-graph.js?v=202612102300"></script>
 <script>
 let CURRENT_PROFILE = null;
 let ALL_LEADS = [], ALL_BROKERS = [], ALL_BUSINESSES = {}, ALL_MATCHES = [], ALL_PROFILES = {}, ALL_TASKS = [], ALL_ACTIVITY = [], ALL_OUTREACH = [];
@@ -878,7 +888,8 @@ function graphGroup(group){
         statusColor: STATUS_COLOR[m.status] || 'gray',
         handler: userName(m.current_handler),
         openTasks: ALL_TASKS.filter(t=>t.match_id===m.id && t.status!=='הושלמה'),
-        actions: branchActionsHtml(m)
+        actions: branchActionsHtml(m),
+        extraActions: canRemoveMatches() ? selectBoxHtml(m.id) + `<button type="button" class="mini-btn btn-remove" data-remove="${esc(m.id)}">🗑️ הסר</button>` : ''
       };
     })
   };
@@ -890,9 +901,10 @@ function branchRowHtml(m, otherPartyLabel){
   const handler = userName(m.current_handler);
   const overdue = m.next_action_at && new Date(m.next_action_at) < new Date();
   const openTasks = matchOpenTaskCount(m.id);
-  return `<div class="branch-row-new" data-match="${m.id}">
+  return `<div class="branch-row-new${SELECTED_MATCHES.has(m.id)?' is-selected':''}" data-match="${m.id}">
     <div class="brn-head" data-open="${m.id}">
       <div class="brn-name-wrap">
+        ${selectBoxHtml(m.id)}
         <span class="brn-avatar">🧍</span>
         <span class="brn-name">${otherPartyLabel}</span>
         ${agreement}
@@ -918,6 +930,7 @@ function branchActionsHtml(m){
       <button class="mini-btn" data-task="${m.id}">➕ משימה</button>
       <button class="mini-btn" data-note="${m.id}">📝 הערה</button>
       <button class="mini-btn" data-call="${m.id}">☎️ תיעוד שיחה</button>
+      ${canRemoveMatches() ? `<button class="mini-btn btn-remove" data-remove="${m.id}">🗑️ הסר התאמה</button>` : ''}
     </div>`;
 }
 
@@ -937,6 +950,88 @@ function wireBranchActions(container){
   container.querySelectorAll('[data-call]').forEach(el=>el.addEventListener('click', (e)=>{ e.stopPropagation(); openQuickNoteModal(el.dataset.call, 'התקיימה שיחת טלפון'); }));
   container.querySelectorAll('[data-quicksend-match]').forEach(el=>el.addEventListener('click', (e)=>{ e.stopPropagation(); openQuickCheckinModalForMatch(el.dataset.quicksendMatch); }));
   container.querySelectorAll('[data-stepclick]').forEach(el=>el.addEventListener('click', (e)=>{ e.stopPropagation(); showSideDetailPanel(el.dataset.stepclick, el.dataset.stepname); }));
+}
+
+
+// ============================================================================
+// 10.12.2026 (בקשת ברוך): הסרת התאמות ממרכז ההתאמות - בודדת או כמה מסומנות.
+// מחיקה מותרת למנהל/אדמין בלבד (מדיניות matches_delete במסד). אחרי ההסרה
+// המסך נשאר באותו מקום: אותה תצוגה, אותם סינונים, אותם ענפים פתוחים ואותה גלילה.
+// ============================================================================
+const SELECTED_MATCHES = new Set();
+function canRemoveMatches(){
+  return !!CURRENT_PROFILE && ['admin','manager'].includes(CURRENT_PROFILE.role);
+}
+function matchRemoveLabel(id){
+  const m = ALL_MATCHES.find(x=>x.id===id);
+  if (!m) return '';
+  const { rec } = counterpartyOf(m);
+  const b = ALL_BUSINESSES[m.business_id];
+  return `${rec?.full_name || '—'} ↔ ${b?.internal_name || '—'}`;
+}
+function selectBoxHtml(id){
+  return canRemoveMatches() ? `<label class="brn-select" data-selectwrap="1" title="סמן להסרה"><input type="checkbox" data-select="${id}" ${SELECTED_MATCHES.has(id)?'checked':''}> סמן</label>` : '';
+}
+// האזנה אחת לכל המסך - עובדת גם בתצוגת הרשימה וגם בתצוגת התרשים, בלי חיווט כפול.
+document.addEventListener('click', (e)=>{
+  const rm = e.target.closest && e.target.closest('[data-remove]');
+  if (rm){ e.preventDefault(); e.stopPropagation(); removeMatches([rm.dataset.remove]); return; }
+  if (e.target.closest && e.target.closest('[data-selectwrap]')) e.stopPropagation();
+}, true);
+document.addEventListener('change', (e)=>{
+  const cb = e.target.closest && e.target.closest('[data-select]');
+  if (!cb) return;
+  const id = cb.dataset.select;
+  if (cb.checked) SELECTED_MATCHES.add(id); else SELECTED_MATCHES.delete(id);
+  document.querySelectorAll(`[data-select="${id}"]`).forEach(x=>{ x.checked = cb.checked; });
+  document.querySelectorAll(`.branch-row-new[data-match="${id}"]`).forEach(r=>r.classList.toggle('is-selected', cb.checked));
+  updateBulkRemoveBar();
+}, true);
+function updateBulkRemoveBar(){
+  let bar = document.getElementById('bulkRemoveBar');
+  if (!bar){
+    bar = document.createElement('div');
+    bar.id = 'bulkRemoveBar';
+    bar.innerHTML = '<span id="bulkRemoveCount"></span><button type="button" class="bulk-go">🗑️ הסר מסומנים</button><button type="button" class="bulk-clear">בטל סימון</button>';
+    document.body.appendChild(bar);
+    bar.querySelector('.bulk-go').addEventListener('click', ()=>removeMatches([...SELECTED_MATCHES]));
+    bar.querySelector('.bulk-clear').addEventListener('click', ()=>{
+      SELECTED_MATCHES.clear();
+      document.querySelectorAll('[data-select]').forEach(cb=>{ cb.checked=false; cb.closest('.branch-row-new')?.classList.remove('is-selected'); });
+      updateBulkRemoveBar();
+    });
+  }
+  // מנקים סימונים של התאמות שכבר לא קיימות
+  [...SELECTED_MATCHES].forEach(id=>{ if (!ALL_MATCHES.some(m=>m.id===id)) SELECTED_MATCHES.delete(id); });
+  const n = SELECTED_MATCHES.size;
+  bar.style.display = n ? 'flex' : 'none';
+  document.getElementById('bulkRemoveCount').textContent = n === 1 ? 'סומנה התאמה אחת' : `סומנו ${n} התאמות`;
+}
+async function removeMatches(ids){
+  ids = (ids || []).filter(Boolean);
+  if (!ids.length) return;
+  if (!canRemoveMatches()){ toast('הסרת התאמות מותרת למנהל או אדמין בלבד'); return; }
+  const lines = ids.slice(0, 8).map(id=>'• ' + matchRemoveLabel(id)).join('\n');
+  const more = ids.length > 8 ? `\n...ועוד ${ids.length - 8}` : '';
+  const q = ids.length === 1
+    ? `להסיר את ההתאמה?\n${lines}\n\nההיסטוריה והתיעוד של ההתאמה יימחקו. הפעולה אינה הפיכה.`
+    : `להסיר ${ids.length} התאמות?\n${lines}${more}\n\nההיסטוריה והתיעוד שלהן יימחקו. הפעולה אינה הפיכה.`;
+  if (!confirm(q)) return;
+  const scrollY = window.scrollY;
+  const { data, error } = await window.supabaseClient.from('matches').delete().in('id', ids).select('id');
+  if (error){ toast('ההסרה נכשלה: ' + error.message); return; }
+  const removed = new Set((data || []).map(r=>r.id));
+  if (!removed.size){ toast('לא הוסרה אף התאמה (אין הרשאה)'); return; }
+  ALL_MATCHES = ALL_MATCHES.filter(m=>!removed.has(m.id));
+  removed.forEach(id=>SELECTED_MATCHES.delete(id));
+  render();
+  if (typeof buildStatStrip === 'function') { try { buildStatStrip(); } catch(e){} }
+  if (typeof saveMatchesPageCache === 'function') { try { saveMatchesPageCache(); } catch(e){} }
+  updateBulkRemoveBar();
+  window.scrollTo(0, scrollY);
+  requestAnimationFrame(()=>window.scrollTo(0, scrollY));
+  toast(removed.size === 1 ? 'ההתאמה הוסרה' : `הוסרו ${removed.size} התאמות`);
+  if (removed.size < ids.length) toast(`${ids.length - removed.size} התאמות לא הוסרו (אין הרשאה)`);
 }
 
 function groupByBusiness(){

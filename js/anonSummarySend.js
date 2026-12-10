@@ -308,7 +308,7 @@
         getId: b => b.id,
         getLabel: b => buyerLabel(b) + (b.phone ? ' · ' + b.phone : ''),
         getOptionHtml: buyerOptionHtml,
-        onChange: id => { if (!S) return; S.buyer = S.buyers.find(b => b.id === id) || null; resetPrepared(); renderBuyerInfo(); renderBizList(); renderActions(); },
+        onChange: id => { if (!S) return; S.buyer = S.buyers.find(b => b.id === id) || null; resetPrepared(); renderBuyerInfo(); renderBizList(); renderActions(); checkInternalAndRender(S.buyer); },
       });
       if (selectedId){
         S.buyer = all.find(row => row.id === selectedId) || null;
@@ -317,6 +317,7 @@
           document.getElementById('anonSendBuyerSelect').value = S.buyer.id;
           renderBuyerInfo();
           renderActions();
+          checkInternalAndRender(S.buyer);
         }
       }
       input?.addEventListener('input', () => {
@@ -330,6 +331,24 @@
     } catch (e){
       if (S === session && S.recipientRequest === request && box) box.innerHTML = `<span style="color:#b3402c;">שגיאה בטעינת ${noun}: ${escHtml(e.message || e)}</span>`;
     }
+  }
+
+  // 10.12.2026 (בקשת ברוך): כרטיס פנימי = טלפון/מייל של משתמש מערכת, או כרטיס בדיקה.
+  // את התקציר אפשר לשלוח, אבל לא נפתחת/מתעדכנת התאמה ולא נרשמת הפצה.
+  // הבדיקה רצה בשרת (bsd_is_internal_lead) כדי שתהיה זהה בכל מקום.
+  async function isInternalBuyer(b){
+    if (!b || b.isBroker) return false;
+    if (typeof b._internal === 'boolean') return b._internal;
+    try {
+      const { data, error } = await sb().rpc('bsd_is_internal_lead', { p_lead_id: b.id });
+      if (error) throw error;
+      b._internal = !!data;
+    } catch (e){ console.warn('[anonSend] internal check', e); return false; }
+    return b._internal;
+  }
+  function checkInternalAndRender(b){
+    if (!b || b.isBroker) return;
+    isInternalBuyer(b).then(() => { if (S && S.buyer === b) renderBuyerInfo(); });
   }
 
   function buyerBlockReason(b){
@@ -351,7 +370,7 @@
     const chosen = signed ? S.rows.filter(row => S.selected.has(row.id)) : [];
     el.innerHTML = `<div style="background:#f7f5ef;border-radius:8px;padding:8px 12px;font-size:.85rem;line-height:1.7;">
         <b>${escHtml(buyerLabel(b))}</b>${b.isBroker ? ' <strong style="color:#642cae;">מתווך / סוכן</strong>' : ''} · <span dir="ltr">${escHtml(b.phone || 'אין טלפון')}</span> · הסכם: ${escHtml(b.agreement_status || 'אין הסכם')}
-      </div>${signed ? signedWarningHtml(chosen) : ''}${block ? `<div style="background:#fbe9e7;color:#b3402c;border-radius:8px;padding:8px 12px;font-size:.85rem;margin-top:6px;">❌ ${escHtml(block)}</div>` : ''}`;
+      </div>${b._internal ? `<div style="background:#eef4fb;color:#1d4e89;border-radius:8px;padding:8px 12px;font-size:.85rem;margin-top:6px;">ℹ️ זה כרטיס פנימי (משתמש במערכת או כרטיס בדיקה). אפשר לשלוח, אבל לא תיפתח התאמה במרכז ההתאמות.</div>` : ''}${signed ? signedWarningHtml(chosen) : ''}${block ? `<div style="background:#fbe9e7;color:#b3402c;border-radius:8px;padding:8px 12px;font-size:.85rem;margin-top:6px;">❌ ${escHtml(block)}</div>` : ''}`;
   }
 
   // Latest anonymous PDF per business + is it built from the current text.
@@ -727,6 +746,12 @@
     const buyer = S.buyer, me = profile();
     const todo = S.prepared.filter(p => !S.recorded.has(p.biz.id));
     if (!todo.length){ setStatus('✅ נשלח. ההתאמות כבר סומנו.'); return; }
+    if (!buyer.isBroker && await isInternalBuyer(buyer)){
+      if (S !== session) return;
+      todo.forEach(p => session.recorded.add(p.biz.id));
+      setStatus(`✅ ${via === 'share' ? 'נשלח' : 'הקובץ ירד ונפתח צ\'אט'}. ${escHtml(buyerLabel(buyer))} הוא כרטיס פנימי (משתמש במערכת או כרטיס בדיקה), ולכן לא נפתחה התאמה במרכז ההתאמות.`);
+      return;
+    }
     setStatus('מסמן במרכז ההתאמות...');
     let created = 0, updated = 0; const failed = [];
     for (const p of todo){
@@ -755,5 +780,5 @@
   window.openAnonSummarySendModal = open;
   window.BSDAnonSend = { scanAnonText, warnCategories, warnNote, hasAnonText, eligibleBusinesses, bizMatchesQuery, chooseSource, pdfFileName, normalizePhone,
     planMatchWrite, waGreeting, buyerLabel, buyerIsSigned, SIGNED_BUYER_WARNING, signedWarningHtml, buyerOptionHtml, hasHebrewWord, PROFIT_WORD_RE, EARLY_STATUSES, SENT_STATUS, MATERIAL_TYPE, close,
-    _recordOne: recordOne };
+    _recordOne: recordOne, _isInternalBuyer: isInternalBuyer };
 })();
