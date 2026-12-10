@@ -235,7 +235,7 @@
       return data || null;
     } catch (_) { return null; }
   }
-  async function sendAgreement(r, rec) {
+  async function sendAgreement(r, rec, preWin) {
     if (r.kind === 'broker'){
       location.href = 'brokers.html?open=' + encodeURIComponent(rec.id) + '&agreement=1';
       return;
@@ -243,7 +243,7 @@
     const table = DETAIL[r.kind][0];
     // נפתח חלון מיד בלחיצה (לפני כל המתנה לשרת), כדי שחוסם החלונות הקופצים
     // בטלפון ובדפדפן לא יחסום אותו. הכתובת נקבעת אחרי עדכון הסטטוס.
-    const win = window.open('', '_blank');
+    const win = preWin || window.open('', '_blank');
     try {
       if (rec.agreement_status !== SIGNED) {
         const patch = r.kind === 'lead' ? { agreement_status: SENT, agreement_sent: true } : { agreement_status: SENT };
@@ -270,6 +270,68 @@
       const url = AGREEMENT_URL + params.toString();
       if (win && !win.closed) win.location.href = url; else window.open(url, '_blank');
       toast('נפתח ממשק הכנת ההסכם עבור ' + (personName(rec) || rec.owner_name || r.title));
+    } catch (e) {
+      if (win && !win.closed) win.close();
+      toast('שליחת ההסכם לא הצליחה: ' + ((e && e.message) || e));
+    }
+  }
+
+  // ───── לקוח VIP (נרשם לעדכונים): העבר לרשימת הקונים + שלח הסכם התקשרות (10.12.2026, בקשת ברוך) ─────
+  // אותו מנגנון «הפיכה לקונה» שקיים במסך הקונים VIP (business-alert-admin / convert_lead).
+  async function vipApi(action, payload) {
+    const { data: { session } } = await window.supabaseClient.auth.getSession();
+    if (!session) throw new Error('אין התחברות');
+    const res = await fetch(String((window.BSD_CONFIG && window.BSD_CONFIG.SUPABASE_URL) || '') + '/functions/v1/business-alert-admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
+      body: JSON.stringify(Object.assign({ action }, payload || {}))
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || body.ok === false) throw new Error(body.message || body.error || 'שגיאה');
+    return body;
+  }
+  async function vipLeadId(subId) {
+    try {
+      const { data } = await window.supabaseClient.from('business_alert_subscribers').select('crm_lead_id').eq('id', subId).maybeSingle();
+      return (data && data.crm_lead_id) || null;
+    } catch (_) { return null; }
+  }
+  function toastLink(msg, href, label) {
+    const t = document.createElement('div');
+    t.className = 'gs-toast';
+    t.setAttribute('role', 'status');
+    t.textContent = msg + ' ';
+    if (href) {
+      const a = document.createElement('a');
+      a.href = href; a.textContent = label || 'פתיחה';
+      a.style.cssText = 'color:#f5c84c;font-weight:800;text-decoration:underline';
+      t.appendChild(a);
+    }
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 6500);
+  }
+  async function vipMoveToBuyers(r) {
+    try {
+      const result = await vipApi('convert_lead', { id: r.id });
+      r.__leadId = result.lead_id || null;
+      toastLink(result.already ? (r.title || 'הלקוח') + ' כבר ברשימת הקונים.' : (r.title || 'הלקוח') + ' הועבר לרשימת הקונים.',
+        result.lead_id ? 'leads.html?open=' + encodeURIComponent(result.lead_id) : '', 'פתח כרטיס קונה');
+    } catch (e) { toast('ההעברה לרשימת הקונים לא הצליחה: ' + ((e && e.message) || e)); }
+  }
+  async function vipSendAgreement(r) {
+    const win = window.open('', '_blank'); // נפתח מיד בלחיצה - שחוסם החלונות לא יחסום
+    try {
+      let leadId = r.__leadId || await vipLeadId(r.id);
+      if (!leadId) {
+        const result = await vipApi('convert_lead', { id: r.id });
+        leadId = result.lead_id;
+        if (!leadId) throw new Error('לא נוצר כרטיס קונה');
+      }
+      r.__leadId = leadId;
+      const { data: lead, error } = await window.supabaseClient.from('leads').select(DETAIL.lead[1]).eq('id', leadId).maybeSingle();
+      if (error) throw error;
+      if (!lead) throw new Error('כרטיס הקונה לא נמצא');
+      await sendAgreement({ kind: 'lead', title: r.title }, lead, win); // אותה שליחה בדיוק כמו לקונה רגיל
     } catch (e) {
       if (win && !win.closed) win.close();
       toast('שליחת ההסכם לא הצליחה: ' + ((e && e.message) || e));
@@ -365,6 +427,20 @@
       }
     } else if (canAgreement && !rec) {
       el.appendChild(note('לא ניתן לטעון את פרטי הרשומה'));
+    }
+
+    if (r.kind === 'subscriber') {
+      const leadId = await vipLeadId(r.id);
+      if (menuEl !== el) return;
+      r.__leadId = leadId;
+      if (leadId) {
+        el.appendChild(note('✅ כבר ברשימת הקונים', 'gs-menu-ok'));
+        el.appendChild(item('👤 פתח כרטיס קונה', () => { location.href = 'leads.html?open=' + encodeURIComponent(leadId); }));
+      } else {
+        el.appendChild(item('✅ העבר לרשימת הקונים', () => vipMoveToBuyers(r)));
+      }
+      if (canSendAgreement(profile)) el.appendChild(item('📄 שלח הסכם התקשרות', () => vipSendAgreement(r)));
+      else el.appendChild(note('אין לך הרשאה לשליחת הסכמים'));
     }
 
     const phone = rec ? (r.kind === 'business' ? rec.owner_phone : (rec.phone || rec.phone2)) : phoneFromSubtitle(r.subtitle);
