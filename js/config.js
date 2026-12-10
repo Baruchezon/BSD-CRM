@@ -7,6 +7,7 @@ window.BSD_CONFIG = {
   SUPABASE_PUBLISHABLE_KEY: "sb_publishable_baq54BVGwvtjB8c7ZiegCQ_tAXevwfN",
   STORAGE_BUCKET: "business-files",
   ORG_NAME: "BSD Business Brokers Israel",
+  CONNECTED_DOCUMENTS_API_URL: "https://bsd-sale-file-builder.onrender.com",
   VIP_API_URL: "https://zcdlegcvfirwzitfxjcs.supabase.co/functions/v1/vip-api"
 };
 // WhatsApp Cloud API (077-444-6707). false = nothing of the new WhatsApp UI is shown (inbox link, card section).
