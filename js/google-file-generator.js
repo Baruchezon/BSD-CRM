@@ -36,6 +36,112 @@
     return response.json();
   }
 
+  // 10.12.2026 (ברוך): עסק בלי מחיצה בדרייב — מציעים שם (שם העסק), אפשר לתקן,
+  // ובאנטר נפתחת מחיצה תחת «עסקים בטיפול» עם: דוחות, תיק מכירה, תמונות.
+  async function callFolder(origin, businessId, { method = 'GET', body } = {}) {
+    const { data, error } = await window.supabaseClient.auth.getSession();
+    if (error || !data?.session?.access_token) throw new Error('נדרשת התחברות מחדש');
+    const path = '/api/connect360/businesses/' + encodeURIComponent(businessId) + '/folder';
+    const response = await fetch(new URL(path, origin), {
+      method, body: body === undefined ? undefined : JSON.stringify(body),
+      headers: {
+        Authorization: 'Bearer ' + data.session.access_token,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(45000),
+    });
+    let payload = null;
+    try { payload = await response.json(); } catch { /* empty body */ }
+    if (response.status === 401) throw new Error('נדרשת התחברות מחדש');
+    if (!response.ok) throw new Error(payload?.error || 'לא ניתן לבדוק את מחיצת העסק כרגע');
+    return payload || {};
+  }
+
+  function removeFolderForm(button) {
+    button.parentElement?.querySelector('[data-google-folder-setup]')?.remove();
+  }
+
+  function showFolderForm(origin, businessId, button, suggestedName) {
+    removeFolderForm(button);
+    const status = button.nextElementSibling;
+    const box = document.createElement('div');
+    box.setAttribute('data-google-folder-setup', '');
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', 'פתיחת מחיצה לבית העסק');
+    Object.assign(box.style, {
+      border: '2px solid #e08a00', background: '#fff7e6', borderRadius: '10px',
+      padding: '12px', margin: '0 0 12px', maxWidth: '640px', boxSizing: 'border-box', width: '100%',
+    });
+    const title = document.createElement('div');
+    title.textContent = 'לא קיימת מחיצה לבית העסק בגוגל דרייב';
+    Object.assign(title.style, { fontWeight: '800', color: '#8a4b00', marginBottom: '6px', fontSize: '16px' });
+    const hint = document.createElement('div');
+    hint.textContent = 'זה השם שיינתן למחיצה. אפשר לתקן אותו, ואז ללחוץ אנטר. המחיצה תיפתח תחת «עסקים בטיפול», ובתוכה: דוחות, תיק מכירה, תמונות.';
+    Object.assign(hint.style, { fontSize: '14px', color: '#333', marginBottom: '8px', lineHeight: '1.5' });
+    const row = document.createElement('div');
+    Object.assign(row.style, { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' });
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = suggestedName || '';
+    input.setAttribute('aria-label', 'שם המחיצה');
+    input.setAttribute('enterkeyhint', 'done');
+    input.autocomplete = 'off';
+    Object.assign(input.style, {
+      flex: '1 1 260px', minWidth: '0', fontSize: '16px', padding: '10px', borderRadius: '8px',
+      border: '1px solid #c9a24a', boxSizing: 'border-box',
+    });
+    const create = document.createElement('button');
+    create.type = 'button';
+    create.className = 'btn btn-primary';
+    create.textContent = 'צור מחיצה';
+    Object.assign(create.style, { background: '#0b7a5a', borderColor: '#0b7a5a' });
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'btn btn-ghost';
+    cancel.textContent = 'ביטול';
+    const message = document.createElement('div');
+    message.setAttribute('role', 'status');
+    message.setAttribute('aria-live', 'polite');
+    Object.assign(message.style, { marginTop: '8px', fontSize: '14px', fontWeight: '700' });
+
+    let busy = false;
+    async function submit() {
+      if (busy) return;
+      const name = input.value.trim();
+      if (!name) { message.style.color = '#b00020'; message.textContent = 'יש לכתוב שם למחיצה'; input.focus(); return; }
+      busy = true;
+      input.disabled = create.disabled = cancel.disabled = true;
+      message.style.color = '#17365D';
+      message.textContent = 'פותח את המחיצה בדרייב…';
+      try {
+        await callFolder(origin, businessId, { method: 'POST', body: { name } });
+        message.style.color = '#0b7a5a';
+        message.textContent = 'המחיצה נפתחה. פותח את המחולל…';
+        document.querySelector('[data-connected-drive-business="' + CSS.escape(businessId) + '"] [data-connected-drive-refresh]')?.click();
+        const ready = await callGenerator(origin, businessId, { operation: '/status' });
+        if (!ready.ready || ready.business?.id !== businessId) throw new Error('המחיצה נפתחה, אבל המחולל עדיין לא זמין כרגע. נסה שוב בעוד דקה.');
+        box.remove();
+        showStatus(button, '');
+        openGenerator(origin, ready.business, button);
+      } catch (error) {
+        message.style.color = '#b00020';
+        message.textContent = error instanceof TypeError ? 'אין חיבור למחולל כרגע' : error.message;
+        busy = false;
+        input.disabled = create.disabled = cancel.disabled = false;
+      }
+    }
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); event.stopPropagation(); submit(); }
+    });
+    create.addEventListener('click', submit);
+    cancel.addEventListener('click', () => { box.remove(); button.focus(); });
+    row.append(input, create, cancel);
+    box.append(title, hint, row, message);
+    (status?.matches?.('[data-google-file-generator-status]') ? status : button).after(box);
+    input.focus({ preventScroll: true });
+    input.select();
+  }
+
   function openGenerator(origin, selectedBusiness, button) {
     const businessId = selectedBusiness.id;
     const dialog = document.createElement('dialog');
@@ -107,7 +213,18 @@
     try {
       const origin = safeEndpoint();
       const business = button.dataset.googleFileGenerator;
-      const status = await callGenerator(origin, business, { operation: '/status' });
+      removeFolderForm(button);
+      let status = await callGenerator(origin, business, { operation: '/status' });
+      if (!status.ready) {
+        showStatus(button, 'בודק את מחיצת העסק בדרייב');
+        const folder = await callFolder(origin, business);
+        if (folder.status === 'needs_folder') {
+          showStatus(button, '');
+          showFolderForm(origin, business, button, folder.suggestedName);
+          return;
+        }
+        status = await callGenerator(origin, business, { operation: '/status' });
+      }
       if (!status.ready || status.business?.id !== business) throw new Error('מחולל קבצי גוגל עדיין אינו זמין בכרטיס העסק');
       showStatus(button, '');
       openGenerator(origin, status.business, button);
