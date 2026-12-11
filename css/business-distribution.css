@@ -111,3 +111,10 @@
 .control-history-dialog form{float:left}
 
 #distributionPage .control-check.pending span{color:#f0d28f;border-color:#f0d28f;border-style:dashed}
+
+/* Five weekly directive controls plus the existing verified-status columns. */
+#distributionPage .control-table-scroll .control-row{grid-template-columns:minmax(175px,1.6fr) repeat(16,minmax(74px,1fr)) repeat(2,minmax(96px,1fr)) minmax(78px,1fr) minmax(98px,1fr) minmax(82px,1fr);min-width:1950px}
+.control-history-dialog.control-buyers-dialog{width:min(1050px,calc(100% - 24px))}
+.control-buyers-dialog input[type=search]{width:min(100%,320px);padding:9px;font:inherit;margin-block:8px}
+.control-buyers-dialog .control-history{background:#26354b;color:#f0d28f;border:1px solid #a68e59;border-radius:5px;min-width:36px;min-height:36px;cursor:pointer}
+.distribution-group .control-check{display:inline-flex;align-items:center;gap:6px;min-height:30px}
