@@ -5,7 +5,7 @@
 // בדיקת גרסה אוטומטית - זהה לשאר הדפים
 (function(){
   try{
-    var PAGE_BUILD = '202612111245';
+    var PAGE_BUILD = '202612111315';
     window.PAGE_BUILD = PAGE_BUILD;
     var guardKey = 'bsd_ver_reload_guard:' + (location.pathname.split('/').pop() || 'index');
     function readGuard(){ try { return localStorage.getItem(guardKey); } catch(e){ try { return sessionStorage.getItem(guardKey); } catch(e2){ return 'storage-blocked'; } } }
@@ -94,7 +94,7 @@
 <script src="js/config.js?v=brand20261202"></script>
 <script src="js/supabaseClient.js?v=202612111200"></script>
 <script src="js/auth.js?v=202611231240"></script>
-<script src="js/i18n-dict.js?v=202612111200"></script>
+<script src="js/i18n-dict.js?v=202612111315"></script>
 <script>
 (function(){var e=document.getElementById('verLabel');var b=window.PAGE_BUILD;if(e&&b){e.textContent='גרסה '+b.slice(6,8)+'.'+b.slice(4,6)+'.'+b.slice(0,4)+' '+b.slice(8,10)+':'+b.slice(10,12);}})();
 const sb = window.supabaseClient;
@@ -148,7 +148,7 @@ async function paneUsers(){
       <td><label class="chk"><input type="checkbox" data-f="i18n_beta" ${p.i18n_beta?'checked':''}>משתמש ניסיון</label></td>
       <td><button class="btn btn-p" data-act="saveUser">שמירה</button></td>
     </tr>`).join('');
-  return `<div class="note">שינוי שפה או מטבע לא משנה הרשאות. <b>מדינות מורשות</b> ו<b>נציגות</b> נשמרות כבר עכשיו, ויתחילו להגביל גישה לרשומות רק בגרסה שבה יופעל סינון ההרשאות לפי מדינה (לאחר אישורך). בגרסה זו כפתור השפה מוצג רק למי שמסומן <b>משתמש ניסיון</b>.</div>
+  return `<div class="note">שינוי שפה או מטבע לא משנה הרשאות. <b>מדינות מורשות</b> ו<b>נציגות</b> נשמרות כבר עכשיו, ויתחילו להגביל גישה לרשומות רק בגרסה שבה יופעל סינון ההרשאות לפי מדינה (לאחר אישורך). השפה והמטבע שנקבעו למשתמש נכנסים לתוקף מיד אצלו. סימון <b>משתמש ניסיון</b> מציג את כפתור השפה גם למי שעובד בעברית ובשקלים.</div>
   <div class="card"><h3>הגדרות משתמשים</h3><div class="tbl"><table>
     <thead><tr><th>משתמש</th><th>מדינה</th><th>שפת ממשק</th><th>מטבע תצוגה</th><th>נציגות / סניף</th><th>מדינות מורשות</th><th>ניסיון</th><th></th></tr></thead>
     <tbody>${rows}</tbody></table></div></div>`;

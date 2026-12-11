@@ -220,10 +220,25 @@
     updateButton();
   }
 
+  // 11.12.2026 (ברוך): all user handling sits together under ⚙️ הגדרות:
+  // 💾 גיבוי נתונים → 👥 משתמשים → 🌍 ניהול שפות ומדינות. Same visibility as before (staff only).
+  function moveUsersLink() {
+    if (state.role !== 'admin' && state.role !== 'manager') return;
+    var backup = document.querySelector('.bsd-forms-menu a[href="backup.html"]');
+    if (!backup) return; // page without a settings menu: leave everything where it is
+    var settings = backup.parentNode;
+    if (settings.querySelector('a[href="users.html"]')) return;
+    var users = document.querySelector('.bsd-forms-menu a[href="users.html"]');
+    if (!users) return;
+    users.style.borderTop = '1px solid rgba(255,255,255,.08)';
+    settings.insertBefore(users, backup.nextSibling);
+  }
+
   function addAdminLink() {
     if (state.role !== 'admin' || document.querySelector('a[href="i18n-admin.html"]')) return;
-    // under ⚙️ הגדרות (the menu that holds "גיבוי נתונים"); tools menu only on a page that has no settings menu
-    var anchor = document.querySelector('.bsd-forms-menu a[href="backup.html"]') ||
+    // under ⚙️ הגדרות, right after 👥 משתמשים (or after גיבוי נתונים); tools menu only on a page that has no settings menu
+    var backup = document.querySelector('.bsd-forms-menu a[href="backup.html"]');
+    var anchor = (backup && backup.parentNode.querySelector('a[href="users.html"]')) || backup ||
                  document.querySelector('.bsd-forms-menu a[href="users.html"]');
     if (!anchor) return;
     var a = document.createElement('a');
@@ -258,8 +273,12 @@
       state.languages = res[1].data || []; state.currencies = res[2].data || [];
       state.currency = p.display_currency || 'ILS';
       lsSet(LS_CUR, state.currency);
+      try { moveUsersLink(); } catch (e) {}
       addAdminLink();
-      if (!state.beta) { lsSet(LS_LANG, 'he'); return; } // version 1: interface languages only for test users
+      // the language/currency the admin set for the user takes effect directly.
+      // Hebrew + shekel users (everyone except those changed) see no change at all, unless marked as test users.
+      var personalised = (p.ui_language && p.ui_language !== 'he') || (p.display_currency && p.display_currency !== 'ILS');
+      if (!state.beta && !personalised) { lsSet(LS_LANG, 'he'); return; }
       lsSet(LS_LANG, p.ui_language || 'he');
       buildSwitcher();
       applyLanguage(p.ui_language || 'he');
@@ -287,7 +306,7 @@
   if (window.BSD_I18N_DICT) start();
   else {
     var ds = document.createElement('script');
-    ds.src = (window.BSD_I18N_BASE || 'js/') + 'i18n-dict.js?v=202612111200';
+    ds.src = (window.BSD_I18N_BASE || 'js/') + 'i18n-dict.js?v=202612111315';
     ds.onload = start; ds.onerror = start;
     (document.head || document.documentElement).appendChild(ds);
   }

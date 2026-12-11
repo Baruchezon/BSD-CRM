@@ -49,6 +49,8 @@ window.BSD_I18N_DICT = {
   'אישור': { en: 'OK', el: 'ΟΚ' },
   'בוצע עדכון גרסה': { en: 'System updated', el: 'Το σύστημα ενημερώθηκε' },
   'ללוח הבקרה': { en: 'To dashboard', el: 'Στον πίνακα ελέγχου' },
+  'הגדרות התראות קופצות': { en: 'Pop-up notification settings', el: 'Ρυθμίσεις αναδυόμενων ειδοποιήσεων' },
+  'כרטיס ביקור דיגיטלי': { en: 'Digital business card', el: 'Ψηφιακή επαγγελματική κάρτα' },
   'ניהול שפות ומדינות': { en: 'Languages & countries', el: 'Γλώσσες & χώρες' },
 
   // --- dashboard ---

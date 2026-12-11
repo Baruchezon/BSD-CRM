@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612111245';
+    var PAGE_BUILD = '202612111315';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -259,8 +259,8 @@ function localeFieldsHtml(prefix, u){
       <div style="margin-top:6px;font-size:.85rem;"><b>מדינות מורשות:</b>
         ${I18N_REFS.countries.map(c=>`<label style="display:inline-flex;align-items:center;gap:5px;font-weight:400;margin-inline-end:14px;"><input type="checkbox" class="${prefix}allowed_cc" value="${c.code}" style="width:auto;" ${allowed.includes(c.code)?'checked':''}> ${c.flag_emoji} ${esc(c.name_he)}</label>`).join('')}
       </div>
-      <label style="display:inline-flex;align-items:center;gap:6px;font-weight:400;margin-top:6px;"><input type="checkbox" id="${prefix}i18n_beta" style="width:auto;" ${u.i18n_beta?'checked':''}> משתמש ניסיון (רואה את כפתור השפה בשלב הניסיון)</label>
-      <div style="font-size:.75rem;color:#6b7385;margin-top:4px;">בחירת מדינה ממלאת אוטומטית את השפה והמטבע. אפשר לשנות ידנית. שינוי שפה או מטבע לא משנה הרשאות.</div>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-weight:400;margin-top:6px;"><input type="checkbox" id="${prefix}i18n_beta" style="width:auto;" ${u.i18n_beta?'checked':''}> הצג כפתור שפה גם כשהמשתמש עובד בעברית ובשקלים (משתמש ניסיון)</label>
+      <div style="font-size:.75rem;color:#6b7385;margin-top:4px;">בחירת מדינה ממלאת אוטומטית את השפה והמטבע. אפשר לשנות ידנית. השינוי נכנס לתוקף אצל המשתמש בפתיחת המסך הבא או ברענון העמוד. שינוי שפה או מטבע לא משנה הרשאות.</div>
     </div>`;
 }
 function applyCountryDefaults(prefix){

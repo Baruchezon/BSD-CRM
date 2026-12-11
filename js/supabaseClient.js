@@ -29,7 +29,7 @@ function handleSupabaseError(error, contextMsg) {
     var s = document.createElement('script');
     s.id = 'bsd-i18n-loader';
     s.async = true;
-    s.src = base + 'i18n.js?v=202612111200';
+    s.src = base + 'i18n.js?v=202612111315';
     (document.head || document.documentElement).appendChild(s);
   } catch (e) {}
 })();
