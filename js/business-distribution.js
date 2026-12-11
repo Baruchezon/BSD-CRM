@@ -194,17 +194,42 @@
     return '<article role="row" data-compact data-id="'+esc(id)+'" class="control-row'+(dirty(row)?' dirty':'')+'"'+(row.error?' title="'+esc(row.error)+'"':'')+'>'+cells+'</article>';
   }
   function renderCenterRow(row){return compact?renderCompactRow(row):renderRow(row);}
+  async function loadOriginalAdvertisingReports(businessId){
+    const base=new URL(window.BSD_CONFIG?.CONNECTED_DOCUMENTS_API_URL||'');
+    if(base.protocol!=='https:'||base.username||base.password||base.search||base.hash)throw Error('החיבור לדרייב אינו תקין');
+    const {data,error}=await db().auth.getSession();
+    if(error||!data?.session?.access_token)throw Error('נדרשת התחברות מחדש');
+    const response=await fetch(new URL('/api/connect360/businesses/'+encodeURIComponent(businessId)+'/advertising-reports',base.origin),{
+      method:'GET',headers:{Authorization:'Bearer '+data.session.access_token},cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(30000)
+    });
+    if(!response.ok)throw Error('לא ניתן לאמת את מחיצת דוחות הפרסום');
+    const result=await response.json();
+    if(!['linked','unlinked','missing','ambiguous'].includes(result?.status)||!Array.isArray(result.documents))throw Error('תשובת דרייב לא תקינה');
+    return result;
+  }
+  function originalReportRows(result){
+    if(result.status!=='linked')return '<p>מחיצת דוחות הפרסום '+(result.status==='ambiguous'?'אינה חד משמעית':'לא נמצאה')+'.</p>';
+    const documents=result.documents.filter(d=>typeof d.id==='string'&&/^[a-z\\d_-]{10,128}$/i.test(d.id))
+      .sort((a,b)=>String(b.modifiedTime||'').localeCompare(String(a.modifiedTime||'')));
+    if(!documents.length)return '<p>אין דוחות במחיצה.</p>';
+    return '<table><thead><tr><th>דוח מקורי</th><th>עודכן בדרייב</th><th>מייל נשלח</th></tr></thead><tbody>'+
+      documents.map(d=>'<tr><td><a href="https://drive.google.com/open?id='+encodeURIComponent(d.id)+'" target="_blank" rel="noopener noreferrer">'+esc(d.name||'דוח פרסום')+'</a></td><td>'+controlDate(d.modifiedTime)+'</td><td>'+controlMark(null,'שליחה לא אומתה')+'</td></tr>').join('')+'</tbody></table>';
+  }
   function openControlHistory(row){
     const dialog=document.createElement('dialog');
     dialog.className='control-history-dialog';
     const records=reportHistory(row.b.id);
-    dialog.innerHTML='<form method="dialog"><button class="btn btn-ghost" aria-label="סגור">×</button></form><h3>היסטוריה | '+esc(row.b.internal_name||'')+'</h3>'+
+    dialog.innerHTML='<form method="dialog"><button class="btn btn-ghost" aria-label="סגור">×</button></form><h3>היסטוריה | '+esc(row.b.internal_name||'')+'</h3><div data-control-originals role="status">טוען דוחות מקוריים מהדרייב…</div><details><summary>אימות העלאה לפורטל</summary>'+
       (!controlFacts.reports?'<p>היסטוריית הדוחות לא זמינה.</p>':!records.length?'<p>אין דוחות מאומתים ברשומות הזמינות.</p>':
       '<table><thead><tr><th>תקופה עד</th><th>דוח נשמר</th><th>פורטל</th><th>מייל</th></tr></thead><tbody>'+
       records.map(r=>'<tr><td>'+controlDate(r.period_to)+'</td><td>'+controlMark(r.pdf_status==='stored'?true:null,'דוח נשמר')+'</td><td>'+controlMark(r.portal_status==='uploaded_verified'?true:null,'העלאה לפורטל')+'</td><td>'+controlMark(null,'שליחה לא אומתה')+'</td></tr>').join('')+'</tbody></table>')+
-      '<p><a href="ad-reports.html" target="_blank" rel="noopener">מסך דוחות הפרסום הקיים</a></p>';
+      '</details>';
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     document.body.append(dialog);dialog.showModal();
+    const originals=dialog.querySelector('[data-control-originals]');
+    loadOriginalAdvertisingReports(row.b.id).then(result=>{
+      if(dialog.open)originals.innerHTML=originalReportRows(result);
+    }).catch(()=>{if(dialog.open)originals.textContent='לא ניתן לקרוא את דוחות הפרסום מהדרייב כרגע.';});
   }
   function installCompactView(){
     compact=true;
