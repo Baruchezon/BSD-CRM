@@ -1,0 +1,34 @@
+/* Isolated control center; does not modify existing CRM screens. */
+body.cc-page{background:#101827;color:#f1f5f9;font-family:Arial,sans-serif;font-size:16px;margin:0}
+.cc-page *{box-sizing:border-box}
+.cc-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 18px;background:#0e1b34;border-bottom:2px solid #c9a24b}
+.cc-header nav{display:flex;flex-wrap:wrap;gap:3px}
+.cc-header a,.cc-page .cc-button{color:#efdbad;text-decoration:none;padding:8px 12px;border-radius:8px;font-size:14px;white-space:nowrap}
+.cc-header [aria-current=page]{background:#39455a;color:white;font-weight:700}
+.cc-brand{font-weight:800;font-size:20px!important}.cc-brand small{display:block;font-size:10px;color:#c9a24b}
+.cc-main{max-width:1600px;margin:auto;padding:16px}
+.cc-panel{background:#172235;border:1px solid #3d4b61;border-radius:12px;padding:14px;margin-bottom:14px}
+.cc-heading,.cc-tools,.cc-examples,.cc-dialog-head{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-bottom:12px}
+.cc-heading h1,.cc-heading h2,.cc-dialog-head h2{font-size:21px;margin:0;color:#f0d28f;flex:1}
+.cc-version{font-size:13px;color:#f0d28f}
+.cc-page button,.cc-page input,.cc-page select,.cc-page textarea,.cc-page .cc-button{font:inherit;border:1px solid #71839d;border-radius:7px;background:#202e42;color:#fff;padding:9px;min-height:40px}
+.cc-page button,.cc-page .cc-button{cursor:pointer}.cc-page button:disabled{opacity:.55;cursor:not-allowed}
+.cc-page button:focus-visible,.cc-page a:focus-visible,.cc-page input:focus-visible{outline:3px solid #ffdf8f}
+.cc-page .cc-primary{background:#e1bd70;color:#101827;font-weight:bold}
+.cc-tools label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.cc-page textarea{display:block;width:100%;margin:8px 0;resize:vertical}
+.cc-table-scroll{overflow:auto;max-height:49vh;border:1px solid #45536a;border-radius:8px}
+.cc-table{width:100%;border-collapse:separate;border-spacing:0;min-width:1200px}
+.cc-table th,.cc-table td{padding:9px 7px;text-align:center;border-bottom:1px solid #3d4b61;white-space:nowrap;font-size:15px}
+.cc-table th{position:sticky;top:0;background:#2c3b51;color:#f0d28f;z-index:2}
+.cc-table th:first-child,.cc-table td:first-child{position:sticky;right:0;background:#202e42;text-align:right;z-index:1}
+.cc-table th:first-child{z-index:3}
+.cc-page a,.cc-dialog a{color:#f0d28f}.cc-yes{color:#6de1aa;font-weight:bold}.cc-no{color:#ff9e9e;font-weight:bold}.cc-unknown{color:#c5cedb}
+.cc-dialog{background:#172235;color:#fff;border:1px solid #c9a24b;border-radius:12px;width:90vw;max-width:95vw;height:86vh;max-height:95vh;padding:18px;overflow:auto;direction:rtl}
+.cc-dialog::backdrop{background:rgba(0,0,0,.7)}
+.cc-dialog-head{position:sticky;top:0;background:#172235;z-index:4;padding-bottom:10px;border-bottom:1px solid #71839d}
+.cc-result{font-size:19px;line-height:1.6;border:1px solid #566880;border-radius:8px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+.cc-result h3{font-size:21px;margin:0 0 6px}.cc-result p{margin:3px 0}
+.cc-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.cc-actions a{padding:6px;border:1px solid #b9a16d;border-radius:6px}
+.cc-page [hidden]{display:none!important}
+@media(max-width:650px){.cc-main{padding:7px}.cc-panel{padding:9px}.cc-dialog{width:96vw;height:90vh;padding:10px}.cc-header{padding:8px}.cc-header nav a{padding:6px;font-size:13px}.cc-tools input,.cc-tools select{max-width:100%}}
+@media print{ @page{size:A4;margin:12mm} body.cc-page{background:#fff;color:#000} .cc-page .cc-header,.cc-page .cc-main,.cc-dialog-head button,.cc-actions{display:none!important} .cc-dialog[open]{position:static;display:block;width:100%;height:auto;max-height:none;max-width:none;overflow:visible;border:0;background:#fff;color:#000;padding:0;margin:0} .cc-dialog-head{position:static;background:#fff;color:#000} .cc-dialog-head h2,.cc-dialog a,.cc-result h3{color:#000} .cc-dialog::backdrop{display:none} .cc-result,.cc-result p,.cc-result a{font-size:14pt!important;line-height:1.5} .cc-result{break-inside:avoid;border:1px solid #888} .cc-dialog-head h2,.cc-result h3{font-size:16pt!important} #ccDialogBody{font-size:14pt} }
