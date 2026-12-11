@@ -18,7 +18,9 @@
   let needsRefresh = false;
   let lastLoaded = 0;
   let compact = false;
-  let controlFacts = { portals:null, stats:null, reports:null };
+  let controlFacts = { portals:null, stats:null, reports:null, policies:null, runs:null };
+  const individualPolicies = new Map();
+  const operationLabels = {automation_enabled:'אוטומציה',portal_update:'עדכון שבועי',report_generate:'הפקת דוח',report_publish:'דוח לפורטל',report_email:'דוח במייל'};
   let controlHeader = null;
 
   const db = () => window.supabaseClient;
@@ -26,7 +28,7 @@
     'id', 'internal_name', 'business_number', 'field', 'city', 'region', 'asking_price', 'status', 'agreement_status',
     'is_archived', 'listing_status', 'crm_stage', 'distribution_status', 'anon_card_active', 'anon_summary',
     'anon_display_name', 'anonymous_name', 'owner_name', 'owner_phone', 'owner_email', 'website', 'address',
-    'public_listing_active', 'public_listing_use_generic_copy', 'updated_at'
+    'public_listing_active', 'public_listing_use_generic_copy', 'updated_at', 'created_at', 'is_test'
   ].join(',');
   const labels = {
     agents: 'הפצה אנונימית לסוכנים מורשים', public: 'הפצה ציבורית באתר', anon: 'כרטיס אנונימי',
@@ -126,7 +128,7 @@
     ['name','שם העסק'],['agreement','הסכם חתום'],['facebook','פייסבוק'],['instagram','אינסטגרם'],
     ['public','אתר'],['vip','VIP'],['agents','כל הסוכנים'],['selective','גישה אישית'],
     ['anon','אנונימי'],['email_alerts','דיוור'],['whatsapp','וואטסאפ'],
-    ['portal','פורטל פעיל'],['portalUpdated','עדכון אחרון'],['report','דוח אחרון'],
+    ['portal','פורטל פעיל'],...Object.entries(operationLabels),['portalUpdated','עדכון אחרון'],['report','דוח אחרון'],
     ['mail','מייל נשלח'],['sentDate','שליחה אחרונה'],['history','היסטוריה']
   ];
   function controlMark(value, label){
@@ -144,10 +146,12 @@
       try { return await allPages(() => db().from(table).select(fields).order(order)); }
       catch (_) { return null; }
     };
-    const [portals,stats,reports] = await Promise.all([
+    const [portals,stats,reports,policies,runs] = await Promise.all([
       read('seller_portal_accounts','business_id,status','business_id'),
       read('seller_portal_weekly_stats','business_id,computed_at,window_start,window_end','business_id'),
-      read('marketing_report_runs','id,business_id,period_from,period_to,pdf_status,portal_status,created_at,last_verified_at','id')
+      read('marketing_report_runs','id,business_id,period_from,period_to,pdf_status,portal_status,created_at,last_verified_at','id'),
+      read('bsd_business_operation_policy','business_id,automation_enabled,portal_update,report_generate,report_publish,report_email,updated_at','business_id'),
+      read('bsd_business_operation_runs','business_id,period,action,state,drive_file_id,receipt_id,completed_at','business_id')
     ]);
     const group = list => {
       if (!list) return null;
@@ -158,7 +162,47 @@
       }
       return result;
     };
-    controlFacts = {portals:group(portals),stats:group(stats),reports:group(reports)};
+    controlFacts = {portals:group(portals),stats:group(stats),reports:group(reports),policies:group(policies),runs:group(runs)};
+    individualPolicies.clear();
+  }
+  function policyOf(id){
+    if(individualPolicies.has(id))return individualPolicies.get(id);
+    return controlFacts.policies ? controlFacts.policies.get(id)?.[0]||{} : null;
+  }
+  async function readIndividualPolicy(id){
+    if(!['admin','manager'].includes(CURRENT_PROFILE.role))return;
+    try{
+      const result=await db().from('bsd_business_operation_policy').select('business_id,automation_enabled,portal_update,report_generate,report_publish,report_email,updated_at').eq('business_id',id).maybeSingle();
+      individualPolicies.set(id,unwrap(result)||{});
+    }catch(_){individualPolicies.set(id,null);}
+  }
+  function operationCheckbox(row,key,label){
+    const p=policyOf(row.b.id);
+    if(p===null||!['admin','manager'].includes(CURRENT_PROFILE.role))return controlMark(null,label+' לא זמין');
+    const checked=p[key]===true;
+    const disabled=row.b.is_archived||row.b.is_test!==false||busy;
+    return '<label class="control-check" title="'+esc(label)+'"><input type="checkbox" aria-label="'+esc(label)+'" data-operation="'+key+'" '+(checked?'checked ':'')+(disabled?'disabled ':'')+'><span aria-hidden="true">'+(checked?'✓':'×')+'</span></label>';
+  }
+  async function saveOperation(row,key,enabled){
+    if(busy||!Object.hasOwn(operationLabels,key)||row.b.is_archived||row.b.is_test!==false||policyOf(row.b.id)===null||!['admin','manager'].includes(CURRENT_PROFILE.role)){render(row);return;}
+    busy=true;rowsElement.inert=true;row.error='';
+    try{
+      const result=await db().rpc('bsd_set_business_operation_policy',{p_business_id:row.b.id,p_action:key,p_enabled:enabled});
+      const returned=unwrap(result);
+      const saved=Array.isArray(returned)?returned[0]:returned;
+      if(saved?.business_id!==row.b.id||saved[key]!==enabled)throw Error('לא התקבל אישור שמירה');
+      individualPolicies.set(row.b.id,saved);
+      status.textContent='ההנחיה נשמרה';
+      notify(row.b.id);
+    }catch(error){row.error=error.message||'ההנחיה לא נשמרה';status.textContent='שמירת ההנחיה נכשלה';}
+    finally{busy=false;rowsElement.inert=false;render(row);}
+  }
+  function sentReceipts(id,fileId){
+    return (controlFacts.runs?.get(id)||[]).filter(r=>r.action==='report_email'&&['accepted','verified'].includes(r.state)&&r.receipt_id&&r.completed_at&&(!fileId||r.drive_file_id===fileId))
+      .sort((a,b)=>String(b.completed_at).localeCompare(String(a.completed_at)));
+  }
+  function receiptMark(receipt){
+    return receipt?controlMark(true,receipt.state==='verified'?'שליחה אומתה':'התקבל אצל ספק השליחה'):controlMark(null,'שליחה לא אומתה');
   }
   function reportHistory(id){
     return [...(controlFacts.reports?.get(id) || [])].sort((a,b)=>String(b.period_to||'').localeCompare(String(a.period_to||'')) || String(b.created_at||'').localeCompare(String(a.created_at||'')));
@@ -178,6 +222,7 @@
     const active=portal?.some(p=>p.status==='active') ? true : portal?.length ? false : null;
     const stat=(controlFacts.stats?.get(id)||[]).sort((a,b)=>String(b.computed_at||'').localeCompare(String(a.computed_at||'')))[0];
     const report=reportHistory(id).find(r=>r.pdf_status==='stored');
+    const sent=sentReceipts(id)[0];
     const cells=controlColumns.map(([key,label])=>{
       let contents;
       if(key==='name') contents='<a href="'+cardLink(row)+'" target="_blank" rel="noopener">'+esc(b.internal_name||'עסק ללא שם')+'</a>'+(b.is_archived?' <small>ארכיון</small>':'');
@@ -186,7 +231,9 @@
       else if(key==='portal') contents=controlMark(active,label);
       else if(key==='portalUpdated') contents=active===true?controlDate(stat?.computed_at):controlMark(null,'עדכון פורטל לא אומת');
       else if(key==='report') contents=controlDate(report?.period_to);
-      else if(key==='mail'||key==='sentDate') contents=controlMark(null,'שליחה לא אומתה');
+      else if(Object.hasOwn(operationLabels,key)) contents=operationCheckbox(row,key,label);
+      else if(key==='mail') contents=receiptMark(sent);
+      else if(key==='sentDate') contents=sent?controlDate(sent.completed_at):controlMark(null,'שליחה לא אומתה');
       else if(key==='history') contents='<button type="button" class="control-history" data-control-history aria-label="היסטוריה '+esc(b.internal_name||'')+'">↶</button>';
       else contents=compactCheck(row,key,label);
       return '<div role="cell" class="control-cell">'+contents+'</div>';
@@ -207,13 +254,13 @@
     if(!['linked','unlinked','missing','ambiguous'].includes(result?.status)||!Array.isArray(result.documents))throw Error('תשובת דרייב לא תקינה');
     return result;
   }
-  function originalReportRows(result){
+  function originalReportRows(result,businessId){
     if(result.status!=='linked')return '<p>מחיצת דוחות הפרסום '+(result.status==='ambiguous'?'אינה חד משמעית':'לא נמצאה')+'.</p>';
     const documents=result.documents.filter(d=>typeof d.id==='string'&&/^[a-z\\d_-]{10,128}$/i.test(d.id))
       .sort((a,b)=>String(b.modifiedTime||'').localeCompare(String(a.modifiedTime||'')));
     if(!documents.length)return '<p>אין דוחות במחיצה.</p>';
     return '<table><thead><tr><th>דוח מקורי</th><th>עודכן בדרייב</th><th>מייל נשלח</th></tr></thead><tbody>'+
-      documents.map(d=>'<tr><td><a href="https://drive.google.com/open?id='+encodeURIComponent(d.id)+'" target="_blank" rel="noopener noreferrer">'+esc(d.name||'דוח פרסום')+'</a></td><td>'+controlDate(d.modifiedTime)+'</td><td>'+controlMark(null,'שליחה לא אומתה')+'</td></tr>').join('')+'</tbody></table>';
+      documents.map(d=>'<tr><td><a href="https://drive.google.com/open?id='+encodeURIComponent(d.id)+'" target="_blank" rel="noopener noreferrer">'+esc(d.name||'דוח פרסום')+'</a></td><td>'+controlDate(d.modifiedTime)+'</td><td>'+receiptMark(sentReceipts(businessId,d.id)[0])+' '+(sentReceipts(businessId,d.id)[0]?controlDate(sentReceipts(businessId,d.id)[0].completed_at):'')+'</td></tr>').join('')+'</tbody></table>';
   }
   function openControlHistory(row){
     const dialog=document.createElement('dialog');
@@ -228,7 +275,7 @@
     document.body.append(dialog);dialog.showModal();
     const originals=dialog.querySelector('[data-control-originals]');
     loadOriginalAdvertisingReports(row.b.id).then(result=>{
-      if(dialog.open)originals.innerHTML=originalReportRows(result);
+      if(dialog.open)originals.innerHTML=originalReportRows(result,row.b.id);
     }).catch(()=>{if(dialog.open)originals.textContent='לא ניתן לקרוא את דוחות הפרסום מהדרייב כרגע.';});
   }
   async function openControlBuyers(){
@@ -345,6 +392,7 @@
               <button class="btn btn-ghost distribution-portal" type="button" data-open-portal>פורטל בעלי עסקים</button>
             </div>
           </section>
+          <section class="distribution-group" aria-label="הנחיות שבועיות"><h4>הנחיות שבועיות</h4><div class="distribution-options">${Object.entries(operationLabels).map(([key,label])=>'<div>'+esc(label)+' '+operationCheckbox(row,key,label)+'</div>').join('')}</div></section>
         </div>
         ${row.flags.public === true ? `<p>הפרסום ישתמש במלל האנונימי השמור. אפשר להוסיף תמונה ב<a href="${cardLink(row)}" target="_blank" rel="noopener">כרטיס העסק</a>.</p>` : ''}
         ${!row.channels ? '<p class="distribution-error">טעינת ערוצי ההפצה נכשלה. אפשר לנסות שוב בלחיצה על רענן.</p>' : ''}
@@ -412,7 +460,7 @@
         grantsByBusiness.get(grant.business_id).push(grant);
       });
       const requested = new Set(requests.map(task => task.related_id));
-      businesses.sort((a, b) => Number(Boolean(a.is_archived)) - Number(Boolean(b.is_archived)) || (a.internal_name || '').localeCompare(b.internal_name || '', 'he'));
+      businesses.sort((a, b) => Number(Boolean(a.is_archived)) - Number(Boolean(b.is_archived)) || String(b.created_at||'').localeCompare(String(a.created_at||'')) || String(a.id).localeCompare(String(b.id)));
       const channels = new Map();
       for (let i = 0; i < businesses.length; i += 12){
         await Promise.all(businesses.slice(i, i + 12).map(async b => {
@@ -583,6 +631,7 @@
     const input = event.target;
     const row = rowFor(input);
     if (!row || busy) return;
+    if(input.dataset.operation){void saveOperation(row,input.dataset.operation,input.checked);return;}
     const key = input.dataset.flag;
     if (compact && input.closest('[data-compact]') && dirty(row)) { render(row); return; }
     if (key){
@@ -688,6 +737,7 @@
         freshBusiness(id), freshGrants(id), loadChannels(id),
         CURRENT_PROFILE.role === 'admin' ? facebookRequestsQuery().eq('related_id', id).limit(1).then(unwrap) : []
       ]);
+      await readIndividualPolicy(id);
       if (refreshVersions.get(id) !== version) return;
       if (busy || rows.get(id) !== previous){
         needsRefresh = true;
@@ -771,6 +821,7 @@
       };
       try {
         const [b,grants,channels,staff,requests]=await Promise.all([freshBusiness(id),freshGrants(id),loadChannels(id),db().rpc('get_active_users_basic').then(unwrap),CURRENT_PROFILE.role==='admin'?facebookRequestsQuery().eq('related_id',id).limit(1).then(unwrap):[]]);
+        await readIndividualPolicy(id);
         if(!host.isConnected || embedded.get(id)!==host)return;
         users=staff||[];
         const candidates=users.filter(user=>/^(אדם|adam)(?:\s|$)/i.test((user.full_name||'').trim()));
