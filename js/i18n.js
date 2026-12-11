@@ -222,14 +222,15 @@
 
   function addAdminLink() {
     if (state.role !== 'admin' || document.querySelector('a[href="i18n-admin.html"]')) return;
-    var users = document.querySelectorAll('.bsd-forms-menu a[href="users.html"]');
-    for (var i = 0; i < users.length; i++) {
-      var a = document.createElement('a');
-      a.href = 'i18n-admin.html';
-      a.setAttribute('style', users[i].getAttribute('style') || 'display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;');
-      a.textContent = '🌍 ניהול שפות ומדינות';
-      users[i].parentNode.insertBefore(a, users[i].nextSibling);
-    }
+    // under ⚙️ הגדרות (the menu that holds "גיבוי נתונים"); tools menu only on a page that has no settings menu
+    var anchor = document.querySelector('.bsd-forms-menu a[href="backup.html"]') ||
+                 document.querySelector('.bsd-forms-menu a[href="users.html"]');
+    if (!anchor) return;
+    var a = document.createElement('a');
+    a.href = 'i18n-admin.html';
+    a.setAttribute('style', 'display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);');
+    a.textContent = '🌍 ניהול שפות ומדינות';
+    anchor.parentNode.insertBefore(a, anchor.nextSibling);
   }
 
   async function init() {
