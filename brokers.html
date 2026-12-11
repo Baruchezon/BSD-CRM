@@ -4,7 +4,7 @@
 <script>
 (function(){
   try{
-    var PAGE_BUILD = '202612101945';
+    var PAGE_BUILD = '202612111430';
     window.PAGE_BUILD = PAGE_BUILD;
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -120,6 +120,16 @@
     .section-h{margin:6px 0 -2px;}
     .modal-actions{position:fixed;bottom:0;right:0;left:0;background:#fff;padding:12px 16px;box-shadow:0 -4px 16px rgba(0,0,0,.12);margin-top:0;z-index:5;}
   }
+
+  /* 11.12.2026: הודעת תנאים מסוכמים בהסכם מתווך */
+  .broker-terms-box{background:#fffdf5;border:1px solid #e6d9a8;border-right:4px solid #C89B2C;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:.92rem;line-height:1.6;}
+  .broker-terms-box .bt-row{border:1px solid #e5e7eb;border-radius:8px;padding:7px 10px;margin-top:7px;background:#fff;}
+  .broker-terms-box .bt-found{border-color:#86efac;background:#f0fdf4;}
+  .broker-terms-box .bt-missing{border-color:#fdba74;background:#fff7ed;}
+  .broker-terms-box .bt-src{font-size:.8rem;color:#6b7280;margin-top:3px;}
+  .broker-terms-box .bt-other{display:flex;gap:8px;align-items:flex-start;margin-top:5px;cursor:pointer;font-weight:400;}
+  .broker-terms-box .bt-other input{width:18px;height:18px;margin-top:4px;flex:none;}
+  .broker-terms-box .bt-ok{display:block;width:100%;margin-top:10px;font-size:1rem;}
 </style>
 <link rel="icon" type="image/png" sizes="192x192" href="connect360-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
@@ -399,6 +409,7 @@ function sendAgreementForBroker(id){
   modal.innerHTML = `
     <h3>הכנת הסכם שיתוף פעולה</h3>
     <form id="brokerAgreementForm">
+      ${broker ? '<div id="brokerTermsBox" class="broker-terms-box" role="status">⏳ קורא את סיכומי השיחות וההערות של המתווך…</div>' : ''}
       <div class="form-grid">
         <div class="field"><label for="brokerAgreementName">שם מלא</label>
           <input id="brokerAgreementName" name="name" value="${esc(broker?.full_name || [broker?.first_name, broker?.last_name].filter(Boolean).join(' '))}" maxlength="100" required></div>
@@ -458,6 +469,8 @@ function sendAgreementForBroker(id){
       const message = `שלום ${name.split(/\s+/)[0]}, שמח על שיתוף הפעולה. הנה הסכם המתווך לעיון ולחתימה: ${shortLink}`;
       tab.location.href = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(message);
       closeModal();
+      window.supabaseClient.from('record_notes').insert({ table_name: 'brokers', record_id: id, author_id: CURRENT_PROFILE.id,
+        note_text: '📄 נוצר קישור להסכם מתווך. תנאים: ' + pct + '% מהעמלה שנגבתה' + (terms ? ' | תנאים מיוחדים: ' + terms : '') }).then(() => {}, () => {});
       await loadBrokers();
       toast('ההסכם ממתין לחתימה. יש ללחוץ על שליחה בוואטסאפ.');
     } catch (error){
@@ -467,6 +480,54 @@ function sendAgreementForBroker(id){
     }
   });
   document.getElementById(broker ? 'brokerPct' : 'brokerAgreementName').focus();
+  if (broker) loadBrokerAgreedTerms(broker);
+}
+
+// 11.12.2026 (Baruch): בפתיחת הסכם מתווך — קריאת הסיכומים וההערות של המתווך והצגת מה שסוכם איתו
+// (אחוז מהעמלה + תנאים נוספים). אם האחוז בסיכום שונה מהכרטיס — הערך מהסיכום מוכנס ומוצג לידיעתך.
+async function loadBrokerAgreedTerms(broker){
+  const box = () => document.getElementById('brokerTermsBox');
+  const tEsc = v => esc(v == null ? '' : String(v));
+  const src = t => `<div class="bt-src">מקור: ${tEsc(t.source_label || 'סיכום')}${t.source_date ? ' מ-' + tEsc(t.source_date) : ''} — "${tEsc(t.quote)}"</div>`;
+  let res = null;
+  try {
+    const { data, error } = await window.supabaseClient.functions.invoke('extract-agreement-terms', { body: { record_id: broker.id, record_table: 'brokers' } });
+    if (error || !data || !data.ok) throw error || new Error('failed');
+    res = data;
+  } catch (e) {
+    if (box()) box().innerHTML = `<b>📄 לא ניתן היה לקרוא את הסיכומים כרגע.</b> ההסכם נפתח עם הנתונים מהכרטיס כרגיל.<button type="button" class="btn btn-ghost bt-ok" onclick="document.getElementById('brokerTermsBox').remove()">אישור</button>`;
+    return;
+  }
+  const b = box(); if (!b) return; // the window was closed meanwhile
+  const t = res.terms || {};
+  const others = Array.isArray(t.other_terms) ? t.other_terms : [];
+  const pctInput = document.getElementById('brokerPct');
+  const cardPct = broker.cooperation_pct ?? 70;
+  const rows = [];
+  if (t.commission_pct){
+    const found = Number(t.commission_pct.value);
+    if (pctInput) pctInput.value = found;
+    rows.push(Number(cardPct) === found
+      ? `<div class="bt-row bt-found">✅ <b>אחוז למתווך: ${found}%</b> — תואם לכרטיס ולסיכום${src(t.commission_pct)}</div>`
+      : `<div class="bt-row bt-found">✅ <b>אחוז למתווך: ${found}%</b> — בכרטיס רשום ${tEsc(cardPct)}%, בסיכום סוכם ${found}%, ולכן הוכנס ${found}%. אפשר לשנות בשדה.${src(t.commission_pct)}</div>`);
+  } else rows.push(`<div class="bt-row bt-missing">⚠️ <b>אחוז למתווך:</b> לא נמצא בסיכומים — נשאר הערך מהכרטיס (${tEsc(cardPct)}%)</div>`);
+  if (others.length) rows.push(`<div class="bt-row bt-found"><b>📝 תנאים נוספים שנמצאו</b> (המסומנים ייכנסו ל"תנאים מיוחדים"):` +
+    others.map((o, i) => `<label class="bt-other"><input type="checkbox" class="bt-other-cb" data-i="${i}" checked><span>${tEsc(o.text)}${src(o)}</span></label>`).join('') + `</div>`);
+  const nothing = !t.commission_pct && !others.length;
+  b.innerHTML = (nothing
+    ? `<b>📄 לא נמצאו נתונים לתנאי העמלה בסיכומי המתווך.</b> נקראו ${res.source_count || 0} סיכומים/הערות. ההסכם נפתח עם הנתונים מהכרטיס כרגיל.`
+    : `<b>📋 לידיעתך — התנאים מולאו לפי הסיכומים</b>` + rows.join('')) +
+    `<button type="button" class="btn btn-primary bt-ok" id="brokerTermsOk">אישור</button>`;
+  document.getElementById('brokerTermsOk').onclick = () => {
+    const terms = document.getElementById('brokerAgreementTerms');
+    const picked = [...document.querySelectorAll('.bt-other-cb')].filter(cb => cb.checked).map(cb => others[+cb.dataset.i]?.text).filter(Boolean);
+    if (terms && picked.length){
+      const cur = terms.value.trim();
+      const add = picked.filter(x => !cur.includes(x));
+      if (add.length) terms.value = ((cur ? cur + '\n' : '') + add.join('\n')).slice(0, 700);
+    }
+    box()?.remove();
+  };
 }
 
 async function logBrokerAudit(brokerId, actionType, oldValue, newValue, details){
