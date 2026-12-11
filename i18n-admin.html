@@ -5,7 +5,7 @@
 // בדיקת גרסה אוטומטית - זהה לשאר הדפים
 (function(){
   try{
-    var PAGE_BUILD = '202612111315';
+    var PAGE_BUILD = '202612111330';
     window.PAGE_BUILD = PAGE_BUILD;
     var guardKey = 'bsd_ver_reload_guard:' + (location.pathname.split('/').pop() || 'index');
     function readGuard(){ try { return localStorage.getItem(guardKey); } catch(e){ try { return sessionStorage.getItem(guardKey); } catch(e2){ return 'storage-blocked'; } } }
@@ -77,7 +77,7 @@
   <h2 class="pg">🌍 ניהול שפות ומדינות</h2>
   <div class="sub">Connect360 International · שפה, מדינה ומטבע מנוהלים בנפרד לכל משתמש</div>
   <div class="tabs" id="tabs">
-    <button data-tab="users">שיוך משתמשים</button>
+    <button data-tab="users">משתמשים לפי שפה</button>
     <button data-tab="languages">שפות</button>
     <button data-tab="countries">מדינות</button>
     <button data-tab="currencies">מטבעות ושערים</button>
@@ -132,39 +132,21 @@ async function render(){
     units:paneUnits, dictionary:paneDictionary, costs:paneCosts, history:paneHistory}[TAB])();
 }
 
-// ---------------- users ----------------
+// ---------------- users (read-only summary; editing is done ONLY in the Users screen) ----------------
 async function paneUsers(){
-  const activeLangs = D.languages.map(l=>({...l,_disabled:!l.is_active}));
-  const activeCur = D.currencies.filter(c=>c.is_active);
-  const activeCountries = D.countries.filter(c=>c.is_active);
-  const rows = D.profiles.map(p=>`
-    <tr data-id="${p.id}">
-      <td><b>${esc(p.full_name||p.email)}</b><div class="muted">${esc(p.role)} · ${p.status==='active'?'פעיל':'חסום'}</div></td>
-      <td><select data-f="country_code">${opts(activeCountries,p.country_code,countryLabel,'code','<option value="">—</option>')}</select></td>
-      <td><select data-f="ui_language">${opts(activeLangs,p.ui_language,langLabel)}</select></td>
-      <td><select data-f="display_currency">${opts(activeCur,p.display_currency,c=>c.symbol+' '+c.code+' · '+c.name_he)}</select></td>
-      <td><select data-f="org_unit_id">${opts(D.units.filter(u=>u.is_active),p.org_unit_id,u=>u.name+' · '+(TYPES[u.unit_type]||''),'id','<option value="">—</option>')}</select></td>
-      <td>${activeCountries.map(c=>`<label class="chk"><input type="checkbox" data-ac="${c.code}" ${(p.allowed_country_codes||[]).includes(c.code)?'checked':''}>${c.flag_emoji} ${esc(c.name_he)}</label>`).join('')}</td>
-      <td><label class="chk"><input type="checkbox" data-f="i18n_beta" ${p.i18n_beta?'checked':''}>משתמש ניסיון</label></td>
-      <td><button class="btn btn-p" data-act="saveUser">שמירה</button></td>
-    </tr>`).join('');
-  return `<div class="note">שינוי שפה או מטבע לא משנה הרשאות. <b>מדינות מורשות</b> ו<b>נציגות</b> נשמרות כבר עכשיו, ויתחילו להגביל גישה לרשומות רק בגרסה שבה יופעל סינון ההרשאות לפי מדינה (לאחר אישורך). השפה והמטבע שנקבעו למשתמש נכנסים לתוקף מיד אצלו. סימון <b>משתמש ניסיון</b> מציג את כפתור השפה גם למי שעובד בעברית ובשקלים.</div>
-  <div class="card"><h3>הגדרות משתמשים</h3><div class="tbl"><table>
-    <thead><tr><th>משתמש</th><th>מדינה</th><th>שפת ממשק</th><th>מטבע תצוגה</th><th>נציגות / סניף</th><th>מדינות מורשות</th><th>ניסיון</th><th></th></tr></thead>
+  const L=c=>D.languages.find(l=>l.code===c), C=c=>D.countries.find(x=>x.code===c), U=id=>D.units.find(u=>u.id===id);
+  const rows = D.profiles.map(p=>{
+    const l=L(p.ui_language), c=C(p.country_code), u=U(p.org_unit_id), cur=D.currencies.find(x=>x.code===p.display_currency);
+    const allowed=(p.allowed_country_codes||[]).map(k=>(C(k)||{flag_emoji:k}).flag_emoji).join(' ');
+    return `<tr><td><b>${esc(p.full_name||p.email)}</b><div class="muted">${esc(p.role)} · ${p.status==='active'?'פעיל':'חסום'}</div></td>
+      <td>${c?countryLabel(c):'—'}</td><td>${l?esc(langLabel(l)):esc(p.ui_language)}</td><td>${cur?esc(cur.symbol+' '+cur.code):esc(p.display_currency)}</td>
+      <td>${u?esc(u.name):'—'}</td><td>${allowed||'—'}</td><td>${p.i18n_beta?'<span class="pill info">ניסיון</span>':''}</td></tr>`;}).join('');
+  return `<div class="note">כאן מוצג סיכום בלבד. <b>שפה, מדינה, מטבע ונציגות של משתמש נקבעים במקום אחד: מסך משתמשים</b> (✏️ עריכה או פתיחת משתמש חדש). השפה והמטבע נכנסים לתוקף אצל המשתמש בפתיחת המסך הבא או ברענון העמוד.</div>
+  <div class="card"><div class="row-form" style="justify-content:space-between"><h3>משתמשים לפי שפה, מדינה ומטבע</h3><a class="btn btn-p" href="users.html" style="text-decoration:none">👥 לעריכה במסך משתמשים</a></div>
+  <div class="tbl"><table>
+    <thead><tr><th>משתמש</th><th>מדינה</th><th>שפת ממשק</th><th>מטבע תצוגה</th><th>נציגות / סניף</th><th>מדינות מורשות</th><th></th></tr></thead>
     <tbody>${rows}</tbody></table></div></div>`;
 }
-async function saveUser(tr){
-  const id=tr.dataset.id; const upd={};
-  tr.querySelectorAll('select[data-f]').forEach(s=>upd[s.dataset.f]=s.value||null);
-  upd.i18n_beta = tr.querySelector('input[data-f=i18n_beta]').checked;
-  upd.allowed_country_codes = [...tr.querySelectorAll('input[data-ac]:checked')].map(x=>x.dataset.ac);
-  if (!upd.ui_language || !upd.display_currency){ toast('יש לבחור שפה ומטבע'); return; }
-  const { error } = await sb.from('profiles').update(upd).eq('id', id);
-  if (error){ toast('השמירה נכשלה: '+error.message); return; }
-  Object.assign(D.profiles.find(p=>p.id===id), upd);
-  toast('נשמר');
-}
-
 // ---------------- languages ----------------
 async function paneLanguages(){
   const rows=D.languages.map(l=>`<tr data-code="${l.code}">
@@ -288,8 +270,7 @@ document.getElementById('pane').addEventListener('click', async e=>{
   const tr=b.closest('tr'); const act=b.dataset.act;
   b.disabled=true;
   try{
-    if (act==='saveUser') await saveUser(tr);
-    else if (act==='langOn') await langUpdate(tr.dataset.code,{is_active:true});
+    if (act==='langOn') await langUpdate(tr.dataset.code,{is_active:true});
     else if (act==='langOff'){ if(confirm('להשבית את השפה? משתמשים שעובדים בה יחזרו לעברית.')) await langUpdate(tr.dataset.code,{is_active:false}); }
     else if (act==='langTested'){ if(confirm('לאשר שהשפה עברה את כל הבדיקות (תרגומי ממשק, תוכן וכיוון תצוגה)?')) await langUpdate(tr.dataset.code,{tested_at:new Date().toISOString()}); }
     else if (act==='countryToggle'){ const c=D.countries.find(x=>x.code===tr.dataset.code);
