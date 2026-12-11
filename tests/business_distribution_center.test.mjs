@@ -26,7 +26,7 @@ function center(){
   };
   vm.createContext(context);
   vm.runInContext(html.slice(html.indexOf('function distributionGrantChanges(state){'), html.indexOf('async function saveBusinessGrantChanges')),context);
-  vm.runInContext(source.replace('  window.BSDBusinessDistribution = {', '  window.testCenter = {makeRow, renderRow, renderCompactRow, controlMark, originalReportRows, reportHistory, setControlFacts:value=>controlFacts=value, setFlag, saveRow, rows, filter, onChange, mergeFreshRow, setUsers:list=>users=list};\n  window.BSDBusinessDistribution = {'), context);
+  vm.runInContext(source.replace('  window.BSDBusinessDistribution = {', '  window.testCenter = {makeRow, renderRow, renderCompactRow, controlMark, originalReportRows, sentReceipts, reportHistory, setControlFacts:value=>controlFacts=value, setFlag, saveRow, rows, filter, onChange, mergeFreshRow, setUsers:list=>users=list};\n  window.BSDBusinessDistribution = {'), context);
   return {...context.window.testCenter,elements,business,calls,windowListeners,context};
 }
 
@@ -224,7 +224,7 @@ test('compact center does not mistake channel authorization for email delivery',
   assert.match(markup,/data-flag="email_alerts" checked/);
   assert.match(markup,/שליחה לא אומתה/);
   assert.match(markup,/data-control-history/);
-  assert.equal((markup.match(/role="cell"/g)||[]).length,17);
+  assert.equal((markup.match(/role="cell"/g)||[]).length,22);
 });
 test('compact center separates personal access and all agents',()=>{
   const c=center();
@@ -253,4 +253,25 @@ test('original report links use validated Drive IDs, escape names and never inve
   assert.doesNotMatch(markup,/bad\.example|onclick|bad record/);
   assert.match(markup,/שליחה לא אומתה/);
   assert.match(c.originalReportRows({status:'missing',documents:[]}),/לא נמצאה/);
+});
+
+test('verified receipt matches business and exact original file, not another file or uncertain status',()=>{
+  const c=center();
+  c.setControlFacts({portals:null,stats:null,reports:null,policies:null,runs:new Map([
+    ['biz-1',[{action:'report_email',state:'accepted',drive_file_id:'report_file_0001',receipt_id:'provider-1',completed_at:'2026-12-11T10:00:00Z'},
+      {action:'report_email',state:'unknown',drive_file_id:'report_file_0002',receipt_id:'provider-2',completed_at:'2026-12-11T10:00:00Z'}]],
+    ['biz-2',[{action:'report_email',state:'verified',drive_file_id:'report_file_0002',receipt_id:'provider-3',completed_at:'2026-12-11T10:00:00Z'}]]
+  ])});
+  assert.equal(c.sentReceipts('biz-1','report_file_0001').length,1);
+  assert.equal(c.sentReceipts('biz-1','report_file_0002').length,0);
+  assert.equal(c.sentReceipts('biz-2','report_file_0002').length,1);
+  const html=c.originalReportRows({status:'linked',documents:[{id:'report_file_0001',name:'דוח.pdf'}]},'biz-1');
+  assert.match(html,/התקבל אצל ספק השליחה/);
+});
+test('new directive controls never pretend to be available before their schema is installed',()=>{
+  const c=center();
+  const row=c.makeRow({...c.business,is_test:false},[],{},false);
+  const markup=c.renderCompactRow(row);
+  assert.match(markup,/הפקת דוח לא זמין/);
+  assert.doesNotMatch(markup,/data-operation="report_generate"/);
 });
