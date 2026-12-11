@@ -17,3 +17,19 @@ function handleSupabaseError(error, contextMsg) {
   }
   return false;
 }
+
+// 11.12.2026 Connect360 International: interface language / direction / display currency.
+// Loaded async and isolated: if it fails, nothing else on the page is affected. Hebrew users see no change.
+(function () {
+  try {
+    if (window.BSDI18N || document.getElementById('bsd-i18n-loader')) return;
+    var me = document.currentScript && document.currentScript.src;
+    var base = me ? me.replace(/supabaseClient\.js.*$/, '') : 'js/';
+    window.BSD_I18N_BASE = base;
+    var s = document.createElement('script');
+    s.id = 'bsd-i18n-loader';
+    s.async = true;
+    s.src = base + 'i18n.js?v=202612111200';
+    (document.head || document.documentElement).appendChild(s);
+  } catch (e) {}
+})();

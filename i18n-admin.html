@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<script>
+// בדיקת גרסה אוטומטית - זהה לשאר הדפים
+(function(){
+  try{
+    var PAGE_BUILD = '202612111215';
+    window.PAGE_BUILD = PAGE_BUILD;
+    var guardKey = 'bsd_ver_reload_guard:' + (location.pathname.split('/').pop() || 'index');
+    function readGuard(){ try { return localStorage.getItem(guardKey); } catch(e){ try { return sessionStorage.getItem(guardKey); } catch(e2){ return 'storage-blocked'; } } }
+    function writeGuard(v){ try { localStorage.setItem(guardKey, v); return true; } catch(e){ try { sessionStorage.setItem(guardKey, v); return true; } catch(e2){ return false; } } }
+    var loopGuard = readGuard();
+    fetch('version.json?t=' + Date.now(), {cache:'no-store'})
+      .then(function(r){ return r.json(); })
+      .then(function(v){
+        var serverBuild = (v.version || '').replace(/\D/g,'');
+        if (serverBuild && serverBuild !== PAGE_BUILD && loopGuard !== serverBuild){
+          if (!writeGuard(serverBuild)) return;
+          var url = new URL(location.href);
+          url.searchParams.set('_cb', Date.now());
+          location.replace(url.toString());
+        }
+      })
+      .catch(function(){});
+  } catch(e){}
+})();
+</script>
+<meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>Connect360 - ניהול שפות ומדינות</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="css/style.css?v=brand20261202">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
+<style>
+  .wrap{padding:22px 26px 60px;max-width:1250px;margin:0 auto;}
+  .ver{font-size:.68rem;color:#8a93ab;margin-top:2px}
+  h2.pg{margin:0 0 4px;color:var(--navy);font-size:1.3rem}
+  .sub{color:#6b7385;font-size:.85rem;margin-bottom:16px}
+  .tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+  .tabs button{height:40px;padding:0 14px;border-radius:9px;border:1px solid #d8d3c4;background:#fff;color:var(--navy);font-family:inherit;font-size:.84rem;font-weight:700;cursor:pointer;white-space:nowrap}
+  .tabs button.on{background:var(--navy);color:#fff;border-color:var(--navy);box-shadow:inset 0 -3px 0 var(--gold)}
+  .card{background:#fff;border-radius:12px;box-shadow:0 8px 20px rgba(14,27,52,.10);padding:16px;margin-bottom:16px}
+  .card h3{margin:0 0 10px;color:var(--navy);font-size:1rem}
+  .tbl{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  table{width:100%;border-collapse:collapse;font-size:.84rem}
+  th{background:var(--navy);color:#fff;padding:10px 12px;text-align:start;white-space:nowrap;font-size:.78rem}
+  td{padding:9px 12px;border-bottom:1px solid #f0ede4;vertical-align:middle}
+  select,input[type=text],input[type=number]{font-family:inherit;font-size:.84rem;padding:6px 8px;border:1px solid #d8d3c4;border-radius:7px;background:#fff;max-width:100%}
+  .btn{border:none;border-radius:8px;padding:8px 14px;font-family:inherit;font-size:.82rem;cursor:pointer;font-weight:700;white-space:nowrap}
+  .btn-p{background:var(--navy);color:#fff}
+  .btn-g{background:#fff;border:1px solid #d8d3c4;color:var(--navy)}
+  .btn-gold{background:var(--gold);color:var(--navy)}
+  .pill{display:inline-block;padding:2px 9px;border-radius:11px;font-size:.72rem;font-weight:700}
+  .ok{background:#e3f4e8;color:#1d7a3c}.warn{background:#fff1dc;color:#a35c00}.bad{background:#fde5e1;color:#b3402c}.info{background:#e6efff;color:#2457a6}
+  .note{background:#f7f3e6;border-inline-start:4px solid var(--gold);padding:10px 12px;border-radius:8px;font-size:.82rem;color:#4a4f5c;margin-bottom:12px;line-height:1.55}
+  .chk{display:inline-flex;align-items:center;gap:4px;margin-inline-end:8px;font-size:.8rem;white-space:nowrap}
+  .row-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .muted{color:#8a93ab;font-size:.78rem}
+  .ltr{direction:ltr;unicode-bidi:isolate;display:inline-block}
+  .denied{max-width:520px;margin:60px auto;text-align:center;color:var(--navy)}
+  #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 18px;border-radius:10px;font-size:.85rem;display:none;z-index:9999;box-shadow:0 8px 20px rgba(0,0,0,.3)}
+  @media (max-width:700px){.wrap{padding:14px 10px 50px}.tabs button{height:36px;padding:0 10px;font-size:.78rem}td,th{padding:7px 8px}.card{padding:12px}}
+</style>
+</head>
+<body>
+<div class="bsd-header">
+  <a href="app.html" style="text-decoration:none;color:inherit;"><div class="brand">Connect360<div class="ver" id="verLabel"></div></div></a>
+  <div class="nav-rows"><div class="nav">
+    <a href="app.html" style="color:#cfd6e6;text-decoration:none;padding:8px 14px;border-radius:8px;font-size:.85rem;">🔙 ללוח הבקרה</a>
+    <a href="users.html" style="color:#cfd6e6;text-decoration:none;padding:8px 14px;border-radius:8px;font-size:.85rem;">👥 משתמשים</a>
+    <button class="btn btn-g" onclick="bsdLogout()" style="color:#fff;border-color:rgba(255,255,255,.5);background:transparent;">יציאה</button>
+  </div></div>
+</div>
+
+<div class="wrap" id="app" style="display:none">
+  <h2 class="pg">🌍 ניהול שפות ומדינות</h2>
+  <div class="sub">Connect360 International · שפה, מדינה ומטבע מנוהלים בנפרד לכל משתמש</div>
+  <div class="tabs" id="tabs">
+    <button data-tab="users">שיוך משתמשים</button>
+    <button data-tab="languages">שפות</button>
+    <button data-tab="countries">מדינות</button>
+    <button data-tab="currencies">מטבעות ושערים</button>
+    <button data-tab="units">נציגויות וסניפים</button>
+    <button data-tab="dictionary">מילון מונחים ותיקוני תרגום</button>
+    <button data-tab="costs">מנוע תרגום ובקרת עלויות</button>
+    <button data-tab="history">היסטוריית שינויים</button>
+  </div>
+  <div id="pane"></div>
+</div>
+<div class="denied" id="denied" style="display:none"><h2>אין הרשאה</h2><p>המסך זמין למנהל מערכת בלבד.</p><a href="app.html">חזרה ללוח הבקרה</a></div>
+<div id="toast"></div>
+
+<script src="js/config.js?v=brand20261202"></script>
+<script src="js/supabaseClient.js?v=202612111200"></script>
+<script src="js/auth.js?v=202611231240"></script>
+<script src="js/i18n-dict.js?v=202612111200"></script>
+<script>
+(function(){var e=document.getElementById('verLabel');var b=window.PAGE_BUILD;if(e&&b){e.textContent='גרסה '+b.slice(6,8)+'.'+b.slice(4,6)+'.'+b.slice(0,4)+' '+b.slice(8,10)+':'+b.slice(10,12);}})();
+const sb = window.supabaseClient;
+const D = { languages:[], countries:[], currencies:[], units:[], profiles:[] };
+const TYPES = { hq:'מטה', representation:'נציגות', branch:'סניף', franchise:'זכיין' };
+let TAB = 'users';
+
+function esc(s){ return s==null?'':String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',3200); }
+function fmtDT(iso){ if(!iso) return '—'; try{ return new Date(iso).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'});}catch(e){return iso;} }
+function fmtD(d){ if(!d) return '—'; try{ return new Date(d+'T12:00:00').toLocaleDateString('he-IL'); }catch(e){ return d; } }
+function langLabel(l){ return l.name_native + ' (' + l.name_he + ')'; }
+function countryLabel(c){ return c.flag_emoji + ' ' + c.name_he; }
+function opts(list, val, labelFn, valKey, extra){ return (extra||'') + list.map(x=>`<option value="${esc(x[valKey||'code'])}" ${x[valKey||'code']===val?'selected':''} ${x._disabled?'disabled':''}>${esc(labelFn(x))}</option>`).join(''); }
+
+async function loadRefs(){
+  const [l,c,cu,u,p] = await Promise.all([
+    sb.from('i18n_languages').select('*').order('sort_order'),
+    sb.from('countries').select('*').order('sort_order'),
+    sb.from('currencies').select('*').order('sort_order'),
+    sb.from('org_units').select('*').order('created_at'),
+    sb.from('profiles').select('id,full_name,email,role,status,country_code,ui_language,display_currency,org_unit_id,allowed_country_codes,i18n_beta').order('full_name')
+  ]);
+  for (const r of [l,c,cu,u,p]) if (r.error) throw r.error;
+  D.languages=l.data; D.countries=c.data; D.currencies=cu.data; D.units=u.data; D.profiles=p.data;
+}
+
+// keep the screen exactly where it was after any action
+async function rerender(){ const y=window.scrollY; await render(); window.scrollTo(0,y); }
+
+async function render(){
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.tab===TAB));
+  const pane=document.getElementById('pane');
+  pane.innerHTML = await ({users:paneUsers, languages:paneLanguages, countries:paneCountries, currencies:paneCurrencies,
+    units:paneUnits, dictionary:paneDictionary, costs:paneCosts, history:paneHistory}[TAB])();
+}
+
+// ---------------- users ----------------
+async function paneUsers(){
+  const activeLangs = D.languages.map(l=>({...l,_disabled:!l.is_active}));
+  const activeCur = D.currencies.filter(c=>c.is_active);
+  const activeCountries = D.countries.filter(c=>c.is_active);
+  const rows = D.profiles.map(p=>`
+    <tr data-id="${p.id}">
+      <td><b>${esc(p.full_name||p.email)}</b><div class="muted">${esc(p.role)} · ${p.status==='active'?'פעיל':'חסום'}</div></td>
+      <td><select data-f="country_code">${opts(activeCountries,p.country_code,countryLabel,'code','<option value="">—</option>')}</select></td>
+      <td><select data-f="ui_language">${opts(activeLangs,p.ui_language,langLabel)}</select></td>
+      <td><select data-f="display_currency">${opts(activeCur,p.display_currency,c=>c.symbol+' '+c.code+' · '+c.name_he)}</select></td>
+      <td><select data-f="org_unit_id">${opts(D.units.filter(u=>u.is_active),p.org_unit_id,u=>u.name+' · '+(TYPES[u.unit_type]||''),'id','<option value="">—</option>')}</select></td>
+      <td>${activeCountries.map(c=>`<label class="chk"><input type="checkbox" data-ac="${c.code}" ${(p.allowed_country_codes||[]).includes(c.code)?'checked':''}>${c.flag_emoji} ${esc(c.name_he)}</label>`).join('')}</td>
+      <td><label class="chk"><input type="checkbox" data-f="i18n_beta" ${p.i18n_beta?'checked':''}>משתמש ניסיון</label></td>
+      <td><button class="btn btn-p" data-act="saveUser">שמירה</button></td>
+    </tr>`).join('');
+  return `<div class="note">שינוי שפה או מטבע לא משנה הרשאות. <b>מדינות מורשות</b> ו<b>נציגות</b> נשמרות כבר עכשיו, ויתחילו להגביל גישה לרשומות רק בגרסה שבה יופעל סינון ההרשאות לפי מדינה (לאחר אישורך). בגרסה זו כפתור השפה מוצג רק למי שמסומן <b>משתמש ניסיון</b>.</div>
+  <div class="card"><h3>הגדרות משתמשים</h3><div class="tbl"><table>
+    <thead><tr><th>משתמש</th><th>מדינה</th><th>שפת ממשק</th><th>מטבע תצוגה</th><th>נציגות / סניף</th><th>מדינות מורשות</th><th>ניסיון</th><th></th></tr></thead>
+    <tbody>${rows}</tbody></table></div></div>`;
+}
+async function saveUser(tr){
+  const id=tr.dataset.id; const upd={};
+  tr.querySelectorAll('select[data-f]').forEach(s=>upd[s.dataset.f]=s.value||null);
+  upd.i18n_beta = tr.querySelector('input[data-f=i18n_beta]').checked;
+  upd.allowed_country_codes = [...tr.querySelectorAll('input[data-ac]:checked')].map(x=>x.dataset.ac);
+  if (!upd.ui_language || !upd.display_currency){ toast('יש לבחור שפה ומטבע'); return; }
+  const { error } = await sb.from('profiles').update(upd).eq('id', id);
+  if (error){ toast('השמירה נכשלה: '+error.message); return; }
+  Object.assign(D.profiles.find(p=>p.id===id), upd);
+  toast('נשמר');
+}
+
+// ---------------- languages ----------------
+async function paneLanguages(){
+  const rows=D.languages.map(l=>`<tr data-code="${l.code}">
+    <td><b>${esc(langLabel(l))}</b></td><td class="ltr">${l.code}</td><td>${l.dir==='rtl'?'ימין לשמאל':'שמאל לימין'}</td>
+    <td>${l.is_active?'<span class="pill ok">פעילה</span>':'<span class="pill info">לא פעילה</span>'}${l.is_default?' <span class="pill warn">ברירת מחדל</span>':''}</td>
+    <td>${l.tested_at?fmtDT(l.tested_at):(['he','en','el'].includes(l.code)?'<span class="muted">שלב ראשון (אושר)</span>':'<span class="muted">לא נבדקה</span>')}</td>
+    <td>${l.is_default?'':(l.is_active?`<button class="btn btn-g" data-act="langOff">השבתה</button>`:
+      (l.tested_at?`<button class="btn btn-gold" data-act="langOn">הפעלה</button>`:`<button class="btn btn-g" data-act="langTested">סימון "עברה בדיקות"</button>`))}</td></tr>`).join('');
+  return `<div class="note">הפעלת שפה חדשה היא תהליך מבוקר: הכנת תרגומי ממשק → בדיקת תוכן → בדיקת כיוון תצוגה → סימון "עברה בדיקות" → הפעלה. שפה שלא סומנה כנבדקה לא ניתנת להפעלה.</div>
+  <div class="card"><h3>שפות</h3><div class="tbl"><table><thead><tr><th>שפה</th><th>קוד</th><th>כיוון</th><th>מצב</th><th>בדיקות</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+async function langUpdate(code, upd){
+  const { error } = await sb.from('i18n_languages').update({...upd, updated_at:new Date().toISOString()}).eq('code',code);
+  if (error){ toast('נכשל: '+error.message); return; }
+  Object.assign(D.languages.find(l=>l.code===code), upd); toast('עודכן'); await rerender();
+}
+
+// ---------------- countries ----------------
+async function paneCountries(){
+  const rows=D.countries.map(c=>`<tr data-code="${c.code}"><td style="font-size:1.3rem">${c.flag_emoji}</td><td><b>${esc(c.name_he)}</b><div class="muted">${esc(c.name_en)} · ${esc(c.name_native)}</div></td>
+    <td class="ltr">${c.code}</td><td>${esc((D.languages.find(l=>l.code===c.default_language)||{}).name_native||'')}</td><td>${esc(c.default_currency||'')}</td>
+    <td>${c.is_active?'<span class="pill ok">פעילה</span>':'<span class="pill info">לא פעילה</span>'}</td>
+    <td><button class="btn btn-g" data-act="countryToggle">${c.is_active?'השבתה':'הפעלה'}</button></td></tr>`).join('');
+  const biz = await sb.from('businesses').select('country_code', {count:'exact', head:false}).eq('is_archived', false);
+  const byC = {}; let unknown=0; (biz.data||[]).forEach(b=>{ if(!b.country_code) unknown++; else byC[b.country_code]=(byC[b.country_code]||0)+1; });
+  return `<div class="card"><h3>מדינות</h3><div class="tbl"><table><thead><tr><th></th><th>מדינה</th><th>קוד</th><th>שפה מקומית</th><th>מטבע מקומי</th><th>מצב</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>
+  <div class="card"><h3>שיוך עסקים פעילים למדינה</h3>
+    <div class="row-form">${Object.keys(byC).map(k=>`<span class="pill ok">${(D.countries.find(c=>c.code===k)||{}).flag_emoji||''} ${k}: ${byC[k]}</span>`).join(' ')}
+    <span class="pill warn">מדינה לא ידועה: ${unknown}</span></div>
+    <div class="muted" style="margin-top:8px">לפי ההנחיה, עסקים קיימים לא שויכו לישראל אוטומטית. השיוך יתבצע רק אחרי אימות, בשלב הדגלים והסינונים.</div></div>`;
+}
+
+// ---------------- currencies & rates ----------------
+async function paneCurrencies(){
+  const [latest, log] = await Promise.all([
+    sb.from('fx_latest').select('*'),
+    sb.from('fx_sync_log').select('*').order('id',{ascending:false}).limit(10)
+  ]);
+  const rows=(latest.data||[]).map(r=>`<tr><td><b>${esc(r.symbol)} ${esc(r.currency_code)}</b><div class="muted">${esc(r.name_he)}</div></td>
+    <td class="ltr">${r.currency_code==='ILS'?'1':(r.rate_to_ils!=null?Number(r.rate_to_ils).toFixed(4)+' ₪':'—')}</td>
+    <td>${r.currency_code==='ILS'?'—':fmtD(r.rate_date)}</td><td>${r.currency_code==='ILS'?'—':fmtDT(r.fetched_at)}</td>
+    <td>${r.currency_code==='ILS'?'<span class="pill ok">מטבע בסיס</span>':(r.is_stale?'<span class="pill bad">לא עדכני</span>':'<span class="pill ok">עדכני</span>')}</td></tr>`).join('');
+  const logRows=(log.data||[]).map(l=>`<tr><td>${fmtDT(l.ran_at)}</td><td>${l.ok?'<span class="pill ok">הצליח</span>':'<span class="pill bad">נכשל</span>'}</td><td>${l.rates_saved}</td><td class="muted">${esc(l.triggered_by==='cron'?'אוטומטי':'ידני')}</td><td class="ltr" style="font-size:.76rem">${esc(l.message||'')}</td></tr>`).join('');
+  const curRows=D.currencies.map(c=>`<tr data-code="${c.code}"><td>${esc(c.symbol)} ${c.code}</td><td>${esc(c.name_he)}</td><td>${c.is_active?'<span class="pill ok">פעיל</span>':'<span class="pill info">לא פעיל</span>'}</td>
+    <td>${c.code==='ILS'?'':`<button class="btn btn-g" data-act="curToggle">${c.is_active?'השבתה':'הפעלה'}</button>`}</td></tr>`).join('');
+  return `<div class="note">מקור השערים: השער היציג של בנק ישראל (שירות ציבורי חינמי). עדכון אוטומטי פעמיים ביום. סכום מקורי לעולם לא משתנה. ההמרה מוצגת בנפרד, עם השער ותאריכו. שער שלא עודכן מעל 4 ימים מסומן "לא עדכני".</div>
+  <div class="card"><div class="row-form" style="justify-content:space-between"><h3>שערים אחרונים</h3><button class="btn btn-gold" data-act="fxNow">עדכן שערים עכשיו</button></div>
+    <div class="tbl"><table><thead><tr><th>מטבע</th><th>שווי בשקלים</th><th>תאריך השער</th><th>נמשך בתאריך</th><th>מצב</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+  <div class="card"><h3>מטבעות במערכת</h3><div class="tbl"><table><thead><tr><th>מטבע</th><th>שם</th><th>מצב</th><th></th></tr></thead><tbody>${curRows}</tbody></table></div></div>
+  <div class="card"><h3>יומן עדכוני שערים</h3><div class="tbl"><table><thead><tr><th>מועד</th><th>תוצאה</th><th>שערים</th><th>הופעל</th><th>פירוט</th></tr></thead><tbody>${logRows||'<tr><td colspan="5" class="muted">אין רישומים</td></tr>'}</tbody></table></div></div>`;
+}
+
+// ---------------- org units ----------------
+async function paneUnits(){
+  const counts={}; D.profiles.forEach(p=>{ if(p.org_unit_id) counts[p.org_unit_id]=(counts[p.org_unit_id]||0)+1; });
+  const rows=D.units.map(u=>`<tr data-id="${u.id}"><td><b>${esc(u.name)}</b></td><td>${TYPES[u.unit_type]||u.unit_type}</td>
+    <td>${countryLabel(D.countries.find(c=>c.code===u.country_code)||{flag_emoji:'',name_he:u.country_code})}</td>
+    <td>${esc((D.units.find(x=>x.id===u.parent_id)||{}).name||'—')}</td><td>${counts[u.id]||0}</td>
+    <td>${u.is_active?'<span class="pill ok">פעילה</span>':'<span class="pill info">לא פעילה</span>'}</td>
+    <td>${u.unit_type==='hq'?'':`<button class="btn btn-g" data-act="unitToggle">${u.is_active?'השבתה':'הפעלה'}</button>`}</td></tr>`).join('');
+  return `<div class="card"><h3>נציגויות, סניפים וזכיינים</h3><div class="tbl"><table><thead><tr><th>שם</th><th>סוג</th><th>מדינה</th><th>כפופה ל</th><th>משתמשים</th><th>מצב</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>
+  <div class="card"><h3>הוספת יחידה</h3><div class="row-form">
+    <input type="text" id="nuName" placeholder="שם (לדוגמה: BSD יוון)">
+    <select id="nuType">${Object.keys(TYPES).filter(k=>k!=='hq').map(k=>`<option value="${k}">${TYPES[k]}</option>`).join('')}</select>
+    <select id="nuCountry">${opts(D.countries.filter(c=>c.is_active),'GR',countryLabel)}</select>
+    <select id="nuParent">${opts(D.units,(D.units.find(u=>u.unit_type==='hq')||{}).id,u=>u.name,'id')}</select>
+    <button class="btn btn-p" data-act="unitAdd">הוספה</button></div></div>`;
+}
+
+// ---------------- dictionary ----------------
+async function paneDictionary(){
+  const d=window.BSD_I18N_DICT||{}; const keys=Object.keys(d);
+  const tr=await sb.from('content_translations').select('id',{count:'exact',head:true});
+  const rows=keys.map(k=>`<tr><td>${esc(k)}</td><td class="ltr">${esc(d[k].en||'')}</td><td class="ltr">${esc(d[k].el||'')}</td></tr>`).join('');
+  return `<div class="note">מילון הממשק נשמר כחלק מקוד המערכת. אין קריאה למנוע תרגום בכל פתיחת מסך. בגרסה זו המילון כולל ${keys.length} מונחים: הסרגל הראשי, מסך הכניסה, לוח הבקרה, פעולות נפוצות ומילון המונחים המקצועי של BSD. תרגום מלא של שאר המסכים מתבצע בשלב הבא.</div>
+  <div class="card"><h3>תיקוני תרגום של תוכן עסקי</h3><div class="muted">נשמרו ${tr.count||0} תרגומי תוכן. מנוע התרגום של התוכן העסקי יופעל בגרסה הבאה. תיקון ידני יישמר בנפרד ולא ישנה את הטקסט המקורי.</div></div>
+  <div class="card"><div class="row-form" style="justify-content:space-between"><h3>מילון הממשק והמונחים</h3><input type="text" id="dictQ" placeholder="חיפוש במילון"></div>
+  <div class="tbl"><table id="dictT"><thead><tr><th>עברית</th><th>English</th><th>Ελληνικά</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+
+// ---------------- costs ----------------
+async function paneCosts(){
+  const s=(await sb.from('i18n_settings').select('*').single()).data||{};
+  const start=new Date(); start.setDate(1); start.setHours(0,0,0,0);
+  const u=await sb.from('content_translations').select('target_lang,tokens_in,tokens_out,engine').gte('translated_at', start.toISOString());
+  const list=u.data||[]; const tin=list.reduce((a,x)=>a+(x.tokens_in||0),0), tout=list.reduce((a,x)=>a+(x.tokens_out||0),0);
+  return `<div class="card"><h3>מצב מנוע התרגום</h3>
+    <div>${s.translation_enabled?'<span class="pill ok">פעיל</span>':'<span class="pill warn">כבוי</span>'} <span class="muted">מנוע: Claude (המפתח הקיים במערכת). לא נפתח שירות תרגום חדש בתשלום.</span></div></div>
+  <div class="card"><h3>שימוש בפועל החודש</h3>
+    <div class="row-form"><span class="pill info">פעולות תרגום: ${list.length}</span><span class="pill info">טוקנים נכנסים: ${tin.toLocaleString()}</span><span class="pill info">טוקנים יוצאים: ${tout.toLocaleString()}</span></div>
+    <div class="muted" style="margin-top:8px">${list.length?'':'אין עדיין שימוש. המנוע טרם הופעל, ולכן לא מוצגים נתוני עלות.'}</div></div>
+  <div class="card"><h3>תקרת תקציב חודשית</h3><div class="row-form">
+    <label>תקרה (דולר) <input type="number" id="budget" min="0" step="1" value="${s.monthly_budget_usd??20}" style="width:110px"></label>
+    <label>התרעה באחוז <input type="number" id="alertPct" min="1" max="100" value="${s.budget_alert_pct??80}" style="width:80px"></label>
+    <button class="btn btn-p" data-act="saveBudget">שמירה</button></div>
+    <div class="muted" style="margin-top:8px">בכשל תרגום או בחריגה מהתקציב, המידע המקורי נשמר והעבודה הרגילה במערכת נמשכת.</div></div>`;
+}
+
+// ---------------- history ----------------
+async function paneHistory(){
+  const r=await sb.from('i18n_change_log').select('*').order('id',{ascending:false}).limit(150);
+  const names={}; D.profiles.forEach(p=>names[p.id]=p.full_name||p.email);
+  const ent={profiles:'משתמש',i18n_languages:'שפה',countries:'מדינה',currencies:'מטבע',org_units:'נציגות',i18n_settings:'הגדרות תרגום'};
+  const diff=(o,n)=>{ if(!o||!n) return ''; return Object.keys(n).filter(k=>JSON.stringify(o[k])!==JSON.stringify(n[k])&&!['updated_at'].includes(k)).map(k=>`${k}: ${esc(JSON.stringify(o[k]))} → ${esc(JSON.stringify(n[k]))}`).join('<br>'); };
+  const rows=(r.data||[]).map(x=>`<tr><td>${fmtDT(x.occurred_at)}</td><td>${esc(names[x.actor_id]||(x.actor_id?'משתמש':'מערכת'))}</td><td>${ent[x.entity]||x.entity}</td>
+    <td>${esc(x.entity==='profiles'?(names[x.entity_key]||x.entity_key):x.entity_key)}</td><td>${{insert:'נוסף',update:'עודכן',delete:'נמחק'}[x.action]||x.action}</td><td class="ltr" style="font-size:.74rem">${diff(x.old_values,x.new_values)}</td></tr>`).join('');
+  return `<div class="card"><h3>היסטוריית שינויים</h3><div class="tbl"><table><thead><tr><th>מועד</th><th>בוצע ע"י</th><th>סוג</th><th>רשומה</th><th>פעולה</th><th>שינוי</th></tr></thead><tbody>${rows||'<tr><td colspan="6" class="muted">אין עדיין שינויים</td></tr>'}</tbody></table></div></div>`;
+}
+
+// ---------------- actions ----------------
+document.getElementById('tabs').addEventListener('click', async e=>{
+  const b=e.target.closest('button[data-tab]'); if(!b) return;
+  TAB=b.dataset.tab; history.replaceState(null,'','#'+TAB); await render();
+});
+document.getElementById('pane').addEventListener('input', e=>{
+  if (e.target.id==='dictQ'){ const q=e.target.value.trim().toLowerCase();
+    document.querySelectorAll('#dictT tbody tr').forEach(tr=>tr.style.display=!q||tr.textContent.toLowerCase().includes(q)?'':'none'); }
+});
+document.getElementById('pane').addEventListener('click', async e=>{
+  const b=e.target.closest('button[data-act]'); if(!b) return;
+  const tr=b.closest('tr'); const act=b.dataset.act;
+  b.disabled=true;
+  try{
+    if (act==='saveUser') await saveUser(tr);
+    else if (act==='langOn') await langUpdate(tr.dataset.code,{is_active:true});
+    else if (act==='langOff'){ if(confirm('להשבית את השפה? משתמשים שעובדים בה יחזרו לעברית.')) await langUpdate(tr.dataset.code,{is_active:false}); }
+    else if (act==='langTested'){ if(confirm('לאשר שהשפה עברה את כל הבדיקות (תרגומי ממשק, תוכן וכיוון תצוגה)?')) await langUpdate(tr.dataset.code,{tested_at:new Date().toISOString()}); }
+    else if (act==='countryToggle'){ const c=D.countries.find(x=>x.code===tr.dataset.code);
+      const {error}=await sb.from('countries').update({is_active:!c.is_active}).eq('code',c.code); if(error) toast('נכשל: '+error.message); else { c.is_active=!c.is_active; toast('עודכן'); await rerender(); } }
+    else if (act==='curToggle'){ const c=D.currencies.find(x=>x.code===tr.dataset.code);
+      const {error}=await sb.from('currencies').update({is_active:!c.is_active}).eq('code',c.code); if(error) toast('נכשל: '+error.message); else { c.is_active=!c.is_active; toast('עודכן'); await rerender(); } }
+    else if (act==='fxNow'){ toast('מעדכן שערים מבנק ישראל...');
+      const {data,error}=await sb.functions.invoke('fx-rates-sync',{body:{}});
+      if (error||!data||!data.ok) toast('העדכון נכשל. השערים האחרונים נשמרו.'); else toast('עודכנו '+data.saved+' שערים'); await rerender(); }
+    else if (act==='unitToggle'){ const u=D.units.find(x=>x.id===tr.dataset.id);
+      const {error}=await sb.from('org_units').update({is_active:!u.is_active}).eq('id',u.id); if(error) toast('נכשל: '+error.message); else { u.is_active=!u.is_active; toast('עודכן'); await rerender(); } }
+    else if (act==='unitAdd'){ const name=document.getElementById('nuName').value.trim(); if(!name){ toast('יש להזין שם'); return; }
+      const row={name, unit_type:document.getElementById('nuType').value, country_code:document.getElementById('nuCountry').value, parent_id:document.getElementById('nuParent').value||null};
+      const {data,error}=await sb.from('org_units').insert(row).select().single(); if(error) toast('נכשל: '+error.message); else { D.units.push(data); toast('נוספה'); await rerender(); } }
+    else if (act==='saveBudget'){ const upd={monthly_budget_usd:Number(document.getElementById('budget').value)||0, budget_alert_pct:Number(document.getElementById('alertPct').value)||80, updated_at:new Date().toISOString()};
+      const {error}=await sb.from('i18n_settings').update(upd).eq('id',true); toast(error?'נכשל: '+error.message:'נשמר'); }
+  } catch(err){ toast('שגיאה: '+(err.message||err)); }
+  finally{ b.disabled=false; }
+});
+
+(async function(){
+  const profile = await requireAuth();
+  if (!profile) return;
+  if (profile.role !== 'admin'){ document.getElementById('denied').style.display='block'; return; }
+  try { await loadRefs(); } catch(e){ toast('טעינה נכשלה: '+e.message); return; }
+  const h=(location.hash||'').slice(1); if (['users','languages','countries','currencies','units','dictionary','costs','history'].includes(h)) TAB=h;
+  document.getElementById('app').style.display='block';
+  await render();
+})();
+</script>
+</body>
+</html>
