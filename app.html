@@ -156,6 +156,7 @@
     <a href="leads-hub.html" style="color:#cfd6e6;text-decoration:none;padding:8px 14px;border-radius:8px;font-size:.85rem;">לידים</a>
     <a href="businesses.html" style="color:#cfd6e6;text-decoration:none;padding:8px 14px;border-radius:8px;font-size:.85rem;">עסקים למכירה</a>
     <a href="leads.html" style="color:#cfd6e6;text-decoration:none;padding:8px 14px;border-radius:8px;font-size:.85rem;">קונים ומשקיעים</a>
+    <a id="ccTopNav" href="control-center.html" style="color:#cfd6e6;text-decoration:none;padding:8px 14px;border-radius:8px;font-size:.85rem;white-space:nowrap;" hidden>מרכז בקרה ודוחות</a>
     <a href="brokers.html?from=app" style="color:#cfd6e6;text-decoration:none;padding:8px 14px;border-radius:8px;font-size:.85rem;">🧑‍💼 מתווכים / סוכנים</a>
     <div style="position:relative;display:inline-block;">
     <button type="button" onclick="toggleFormsMenu(event)" style="background:none;border:none;color:#cfd6e6;cursor:pointer;padding:8px 14px;border-radius:8px;font-size:.85rem;font-family:inherit;">⚙️ הגדרות ▾</button>
@@ -1281,6 +1282,7 @@ window.bsdOnLeadPush = function(){ if (CURRENT_PROFILE) checkNewLeadPopup(CURREN
 
 (async function init(){
   const profile = await requireAuth();
+  document.getElementById("ccTopNav").hidden = !(profile?.status === "active" && ["admin","manager"].includes(profile?.role));
   if (!profile) return;
   CURRENT_PROFILE = profile;
   document.getElementById('businessDistributionBtn').hidden = !bsdIsAdminOrManager(profile);
