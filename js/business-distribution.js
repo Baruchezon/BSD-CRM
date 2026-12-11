@@ -231,6 +231,44 @@
       if(dialog.open)originals.innerHTML=originalReportRows(result);
     }).catch(()=>{if(dialog.open)originals.textContent='לא ניתן לקרוא את דוחות הפרסום מהדרייב כרגע.';});
   }
+  async function openControlBuyers(){
+    if(!['admin','manager'].includes(CURRENT_PROFILE.role))return;
+    const dialog=document.createElement('dialog');
+    dialog.className='control-history-dialog control-buyers-dialog';
+    dialog.setAttribute('aria-label','מרכז שליטה לקונים');
+    dialog.innerHTML='<form method="dialog"><button class="btn btn-ghost" aria-label="סגור">×</button></form><h3>מרכז שליטה לקונים</h3><input type="search" data-buyer-search placeholder="חיפוש קונה" aria-label="חיפוש קונה"><div data-buyer-content role="status">טוען…</div>';
+    document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+    const host=dialog.querySelector('[data-buyer-content]');
+    try {
+      const buyers=await allPages(()=>db().from('leads').select('id,full_name,first_name,last_name,agreement_status,agreement_signed,created_at').eq('type','buyer').eq('is_archived',false).eq('is_test',false).order('created_at',{ascending:false}).order('id'));
+      const matches=[];
+      for(let i=0;i<buyers.length;i+=75){
+        const ids=buyers.slice(i,i+75).map(b=>b.id);
+        const records=await allPages(()=>db().from('matches').select('id,buyer_id,business_id,counterparty_type,material_type,material_sent_at,vip_email_sent_at').eq('counterparty_type','buyer').in('buyer_id',ids).order('id'));
+        matches.push(...records);
+      }
+      if(!dialog.open)return;
+      const data=buyers.map(b=>window.BSDControlBuyerSummary.summarizeBuyer(b,matches));
+      const byId=new Map(data.map(b=>[b.id,b]));
+      function draw(){
+        const query=dialog.querySelector('[data-buyer-search]').value.trim().toLowerCase();
+        host.innerHTML='<table><thead><tr><th>שם הקונה</th><th>הסכם חתום</th><th>VIP תועד</th><th>חומר תועד</th><th>שליחה אחרונה</th><th>היסטוריה</th></tr></thead><tbody>'+
+        data.filter(b=>b.name.toLowerCase().includes(query)).map(b=>'<tr><td><a href="leads.html?open='+encodeURIComponent(b.id)+'" target="_blank" rel="noopener">'+esc(b.name)+'</a></td><td>'+controlMark(b.agreement,'הסכם חתום')+'</td><td>'+controlMark(b.vip?true:null,'תיעוד VIP')+'</td><td>'+controlMark(b.material?true:null,'תיעוד חומר')+'</td><td>'+controlDate(b.last)+'</td><td><button type="button" class="control-history" data-buyer-history="'+esc(b.id)+'" aria-label="היסטוריה '+esc(b.name)+'">↶</button></td></tr>').join('')+'</tbody></table>';
+      }
+      dialog.querySelector('[data-buyer-search]').addEventListener('input',draw);
+      host.addEventListener('click',e=>{
+        const button=e.target.closest('[data-buyer-history]');
+        const buyer=button&&byId.get(button.dataset.buyerHistory);
+        if(!buyer)return;
+        const history=document.createElement('dialog');
+        history.className='control-history-dialog';
+        history.innerHTML='<form method="dialog"><button class="btn btn-ghost">סגור</button></form><h3>היסטוריה | '+esc(buyer.name)+'</h3>'+
+        (buyer.history.length?'<table><thead><tr><th>פעולה</th><th>עסק</th><th>תאריך</th></tr></thead><tbody>'+buyer.history.map(item=>'<tr><td>'+esc(item.kind)+'</td><td><a href="businesses.html?open='+encodeURIComponent(item.businessId||'')+'" target="_blank" rel="noopener">'+esc(rows.get(item.businessId)?.b.internal_name||'כרטיס עסק')+'</a></td><td>'+controlDate(item.date)+'</td></tr>').join('')+'</tbody></table>':'<p>אין תיעוד זמין של שליחות.</p>');
+        history.addEventListener('close',()=>history.remove(),{once:true});document.body.append(history);history.showModal();
+      });
+      draw();
+    }catch(error){if(dialog.open)host.textContent='לא ניתן לקרוא את נתוני הקונים כרגע.';}
+  }
   function installCompactView(){
     compact=true;
     const wrapper=document.createElement('div');
@@ -261,6 +299,12 @@
       render();
     });
     page.querySelector('.distribution-actions').append(button);
+    if(['admin','manager'].includes(CURRENT_PROFILE.role)){
+      const buyersButton=document.createElement('button');
+      buyersButton.type='button';buyersButton.className='btn btn-ghost';buyersButton.textContent='קונים';
+      buyersButton.addEventListener('click',()=>void openControlBuyers());
+      page.querySelector('.distribution-actions').append(buyersButton);
+    }
   }
 
   function renderRow(row){
