@@ -26,7 +26,7 @@ function center(){
   };
   vm.createContext(context);
   vm.runInContext(html.slice(html.indexOf('function distributionGrantChanges(state){'), html.indexOf('async function saveBusinessGrantChanges')),context);
-  vm.runInContext(source.replace('  window.BSDBusinessDistribution = {', '  window.testCenter = {makeRow, renderRow, setFlag, saveRow, rows, filter, onChange, mergeFreshRow, setUsers:list=>users=list};\n  window.BSDBusinessDistribution = {'), context);
+  vm.runInContext(source.replace('  window.BSDBusinessDistribution = {', '  window.testCenter = {makeRow, renderRow, renderCompactRow, controlMark, reportHistory, setControlFacts:value=>controlFacts=value, setFlag, saveRow, rows, filter, onChange, mergeFreshRow, setUsers:list=>users=list};\n  window.BSDBusinessDistribution = {'), context);
   return {...context.window.testCenter,elements,business,calls,windowListeners,context};
 }
 
@@ -214,4 +214,30 @@ test('an open business card refreshes its distribution block when the tab regain
   c.context.document.querySelector=()=>null;
   c.windowListeners.focus();
   assert.equal(opened,'biz-9');
+});
+
+test('compact center does not mistake channel authorization for email delivery',()=>{
+  const c=center();
+  const row=c.makeRow(c.business,[],{facebook:true,instagram:false,vip:true,email_alerts:true,whatsapp:false},false);
+  const markup=c.renderCompactRow(row);
+  assert.match(markup,/עסק &lt;אחד&gt;/);
+  assert.match(markup,/data-flag="email_alerts" checked/);
+  assert.match(markup,/שליחה לא אומתה/);
+  assert.match(markup,/data-control-history/);
+  assert.equal((markup.match(/role="cell"/g)||[]).length,17);
+});
+test('compact center separates personal access and all agents',()=>{
+  const c=center();
+  const row=c.makeRow({...c.business,distribution_status:'selective'},[{id:'g1',granted_to:'agent1',access_level:'full'}],{},false);
+  const markup=c.renderCompactRow(row);
+  assert.doesNotMatch(markup,/data-flag="agents" checked/);
+  assert.match(markup,/ניהול הרשאות אישיות בכרטיס העסק/);
+  assert.match(markup,/גישה אישית: כן/);
+});
+test('report history sorts newest reporting period first and is isolated by business',()=>{
+  const c=center();
+  c.setControlFacts({portals:null,stats:null,reports:new Map([['biz-1',[{period_to:'2026-11-27'},{period_to:'2026-12-04'}]],['biz-2',[{period_to:'2026-12-11'}]]])});
+  assert.equal(c.reportHistory('biz-1')[0].period_to,'2026-12-04');
+  assert.equal(c.reportHistory('biz-1').length,2);
+  assert.equal(c.reportHistory('missing').length,0);
 });
