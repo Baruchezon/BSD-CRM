@@ -5,7 +5,7 @@
 // בדיקת גרסה אוטומטית - זהה לשאר הדפים
 (function(){
   try{
-    var PAGE_BUILD = '202612111215';
+    var PAGE_BUILD = '202612111245';
     window.PAGE_BUILD = PAGE_BUILD;
     var guardKey = 'bsd_ver_reload_guard:' + (location.pathname.split('/').pop() || 'index');
     function readGuard(){ try { return localStorage.getItem(guardKey); } catch(e){ try { return sessionStorage.getItem(guardKey); } catch(e2){ return 'storage-blocked'; } } }

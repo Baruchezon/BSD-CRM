@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202610101234';
+    var PAGE_BUILD = '202612111245';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -202,7 +202,7 @@
 <div id="toastBox"></div>
 
 <script src="js/config.js?v=brand20261202"></script>
-<script src="js/supabaseClient.js?v=202611181930"></script>
+<script src="js/supabaseClient.js?v=202612111245"></script>
 <script src="js/auth.js?v=202611231240"></script>
 <script src="js/permissions.js?v=202611231240"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
@@ -210,6 +210,82 @@
 <script>
 let ALL_USERS = [];
 const ROLE_LABELS = {admin:'Admin', manager:'מנהל', agent_authorized:'סוכן מורשה', agent:'סוכן'};
+
+// ============================================================
+// 11.12.2026 Connect360 International: שפה, מדינה ומטבע לכל משתמש.
+// המדינה ממלאת אוטומטית שפה ומטבע (לפי הגדרת המדינה) - האדמין יכול לשנות ידנית.
+// שינוי שפה/מטבע לא משנה הרשאות. מדינות מורשות ונציגות נשמרות לשלב סינון ההרשאות.
+// ============================================================
+let I18N_REFS = { countries:[], languages:[], currencies:[], units:[], loaded:false };
+async function loadI18nRefs(){
+  try{
+    const db = window.supabaseClient;
+    const [c,l,cu,u] = await Promise.all([
+      db.from('countries').select('code,name_he,flag_emoji,default_language,default_currency').eq('is_active',true).order('sort_order'),
+      db.from('i18n_languages').select('code,name_native,name_he').eq('is_active',true).order('sort_order'),
+      db.from('currencies').select('code,symbol,name_he').eq('is_active',true).order('sort_order'),
+      db.from('org_units').select('id,name,unit_type').eq('is_active',true).order('created_at')
+    ]);
+    if (c.error || l.error || cu.error || u.error) return;
+    I18N_REFS = { countries:c.data||[], languages:l.data||[], currencies:cu.data||[], units:u.data||[], loaded:true };
+  }catch(e){ console.warn('[i18n] refs skipped', e); }
+}
+const UNIT_TYPE_LABELS = { hq:'מטה', representation:'נציגות', branch:'סניף', franchise:'זכיין' };
+function localeBadge(u){
+  if (!I18N_REFS.loaded || !u) return '';
+  const c = I18N_REFS.countries.find(x=>x.code===u.country_code);
+  const cur = I18N_REFS.currencies.find(x=>x.code===u.display_currency);
+  return `<div style="font-size:.72rem;color:#8a93ab;margin-top:2px;">${c?c.flag_emoji+' ':''}${esc((u.ui_language||'he').toUpperCase())} · ${esc(cur?cur.symbol:(u.display_currency||''))}${u.i18n_beta?' · ניסיון':''}</div>`;
+}
+function localeFieldsHtml(prefix, u){
+  if (!I18N_REFS.loaded) return '';
+  u = u || {};
+  const hq = I18N_REFS.units.find(x=>x.unit_type==='hq');
+  const country = u.country_code || 'IL';
+  const lang = u.ui_language || 'he';
+  const cur = u.display_currency || 'ILS';
+  const unit = u.org_unit_id || (hq && hq.id) || '';
+  const allowed = u.allowed_country_codes || [country];
+  const sel = (id, items, val, label, key) => `<select id="${prefix}${id}">${items.map(x=>`<option value="${esc(x[key||'code'])}" ${x[key||'code']===val?'selected':''}>${esc(label(x))}</option>`).join('')}</select>`;
+  return `
+    <div class="field full" style="background:#f4f7fc;border:1px solid #d6e0f0;border-radius:8px;padding:10px 12px;">
+      <label style="font-weight:700;color:var(--navy);">🌍 שפה, מדינה ומטבע</label>
+      <div class="form-grid" style="margin-top:6px;">
+        <div class="field"><label>מדינה</label><select id="${prefix}country_code" data-prev="${esc(country)}" onchange="applyCountryDefaults('${prefix}')">${I18N_REFS.countries.map(c=>`<option value="${c.code}" ${c.code===country?'selected':''}>${c.flag_emoji} ${esc(c.name_he)}</option>`).join('')}</select></div>
+        <div class="field"><label>שפת ממשק</label>${sel('ui_language', I18N_REFS.languages, lang, l=>l.name_native+' ('+l.name_he+')')}</div>
+        <div class="field"><label>מטבע תצוגה</label>${sel('display_currency', I18N_REFS.currencies, cur, c=>c.symbol+' '+c.code+' · '+c.name_he)}</div>
+        <div class="field"><label>נציגות / סניף / זכיין</label>${sel('org_unit_id', I18N_REFS.units, unit, x=>x.name+' · '+(UNIT_TYPE_LABELS[x.unit_type]||''), 'id')}</div>
+      </div>
+      <div style="margin-top:6px;font-size:.85rem;"><b>מדינות מורשות:</b>
+        ${I18N_REFS.countries.map(c=>`<label style="display:inline-flex;align-items:center;gap:5px;font-weight:400;margin-inline-end:14px;"><input type="checkbox" class="${prefix}allowed_cc" value="${c.code}" style="width:auto;" ${allowed.includes(c.code)?'checked':''}> ${c.flag_emoji} ${esc(c.name_he)}</label>`).join('')}
+      </div>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-weight:400;margin-top:6px;"><input type="checkbox" id="${prefix}i18n_beta" style="width:auto;" ${u.i18n_beta?'checked':''}> משתמש ניסיון (רואה את כפתור השפה בשלב הניסיון)</label>
+      <div style="font-size:.75rem;color:#6b7385;margin-top:4px;">בחירת מדינה ממלאת אוטומטית את השפה והמטבע. אפשר לשנות ידנית. שינוי שפה או מטבע לא משנה הרשאות.</div>
+    </div>`;
+}
+function applyCountryDefaults(prefix){
+  const code = document.getElementById(prefix+'country_code').value;
+  const c = I18N_REFS.countries.find(x=>x.code===code); if (!c) return;
+  const l = document.getElementById(prefix+'ui_language'); if (l && c.default_language && [...l.options].some(o=>o.value===c.default_language)) l.value = c.default_language;
+  const cu = document.getElementById(prefix+'display_currency'); if (cu && c.default_currency && [...cu.options].some(o=>o.value===c.default_currency)) cu.value = c.default_currency;
+  // the previous country is replaced (not added): a user abroad never gets Israel automatically. The admin can re-check manually.
+  const sel = document.getElementById(prefix+'country_code');
+  const prev = sel.dataset.prev || '';
+  document.querySelectorAll('.'+prefix+'allowed_cc').forEach(cb=>{
+    if (cb.value===code) cb.checked = true;
+    else if (prev && cb.value===prev) cb.checked = false;
+  });
+  sel.dataset.prev = code;
+}
+function readLocaleFields(prefix){
+  if (!I18N_REFS.loaded || !document.getElementById(prefix+'country_code')) return null;
+  const v = k => document.getElementById(prefix+k).value || null;
+  return {
+    country_code: v('country_code'), ui_language: v('ui_language'), display_currency: v('display_currency'), org_unit_id: v('org_unit_id'),
+    allowed_country_codes: [...document.querySelectorAll('.'+prefix+'allowed_cc:checked')].map(x=>x.value),
+    i18n_beta: document.getElementById(prefix+'i18n_beta').checked
+  };
+}
 
 function esc(s){ if(s===undefined||s===null) return ''; return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmtDateTime(iso){ if(!iso) return 'מעולם לא'; try{ return new Date(iso).toLocaleString('he-IL'); }catch(e){ return iso; } }
@@ -374,7 +450,7 @@ function renderTable(){
               ${u.role !== 'admin' ? `<a href="javascript:void(0)" onclick="deleteUser('${u.id}','${esc(name)}')" style="display:block;color:#ffb4b4;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">🗑️ מחיקת משתמש</a>` : ''}
             </div>
           </div>
-          <div>${esc(name)}</div>
+          <div>${esc(name)}${localeBadge(u)}</div>
         </div>
       </td>
       <td data-label="אימייל">${esc(u.email)}</td>
@@ -423,6 +499,7 @@ function openEditForm(id){
           <label style="display:inline-flex;align-items:center;gap:6px;font-weight:400;margin-right:18px;"><input type="checkbox" id="can_edit_buyer_rating" style="width:auto;" ${u.can_edit_buyer_rating?'checked':''}> אפשר שינוי דירוג רצינות קונים (ללא סימון - admin/manager תמיד מורשים)</label>
           <label style="display:inline-flex;align-items:center;gap:6px;font-weight:400;margin-right:18px;"><input type="checkbox" id="can_quick_add_task" style="width:auto;" ${u.can_quick_add_task?'checked':''}> הוספת משימה מהירה (מסך הקלטה/כתיבה מהאייקון בטלפון - ללא סימון, admin תמיד מורשה)</label>
         </div>
+        ${localeFieldsHtml('loc_', u)}
         <div class="field full"><label>הערות</label><textarea id="notes">${esc(u.notes)}</textarea></div>
         <div class="field full" style="background:#fff8e6;border:1px solid #e8d18a;border-radius:8px;padding:10px 12px;">
           <label style="font-weight:700;color:#8a5a00;">🔐 עסקים שהופצו למשתמש זה במפורש</label>
@@ -555,6 +632,8 @@ async function saveEdit(e){
     can_edit_buyer_rating: document.getElementById('can_edit_buyer_rating').checked,
     can_quick_add_task: document.getElementById('can_quick_add_task').checked
   };
+  const loc = readLocaleFields('loc_');
+  if (loc) Object.assign(payload, loc);
   const { error } = await window.supabaseClient.from('profiles').update(payload).eq('id', id);
   if (error){ toast('שגיאה בשמירה: ' + error.message); return; }
   toast('נשמר בהצלחה');
@@ -683,6 +762,7 @@ function openCreateForm(){
           <label style="display:inline-flex;align-items:center;gap:6px;font-weight:400;margin-right:18px;"><input type="checkbox" id="new_can_edit_buyer_rating" style="width:auto;"> אפשר שינוי דירוג רצינות קונים (ללא סימון - admin/manager תמיד מורשים)</label>
           <label style="display:inline-flex;align-items:center;gap:6px;font-weight:400;margin-right:18px;"><input type="checkbox" id="new_can_quick_add_task" style="width:auto;"> הוספת משימה מהירה (מסך הקלטה/כתיבה מהאייקון בטלפון - ללא סימון, admin תמיד מורשה)</label>
         </div>
+        ${localeFieldsHtml('newloc_', null)}
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" onclick="closeModal()">ביטול</button>
@@ -762,6 +842,16 @@ async function createUser(e){
     });
     const result = await resp.json();
     if (!resp.ok){ toast('שגיאה: ' + (result.error || 'לא ידועה')); return; }
+    const loc = readLocaleFields('newloc_');
+    if (loc){
+      const email = g('new_email').trim();
+      const found = await window.supabaseClient.from('profiles').select('id').ilike('email', email).maybeSingle();
+      const newId = (result && (result.user_id || (result.user && result.user.id) || result.id)) || (found.data && found.data.id);
+      if (newId){
+        const up = await window.supabaseClient.from('profiles').update(loc).eq('id', newId);
+        if (up.error) toast('המשתמש נוצר, אך הגדרות השפה והמדינה לא נשמרו: ' + up.error.message);
+      }
+    }
     toast('המשתמש נוצר בהצלחה');
     closeModal();
     await loadUsers();
@@ -788,6 +878,7 @@ async function createUser(e){
     const usersSection = document.getElementById('usersManagementSection');
     if (usersSection) usersSection.style.display = 'none';
   }
+  if (isAdmin) await loadI18nRefs();
   await loadUsers();
   populateActivityUserFilter();
   resetActivityFilter();
