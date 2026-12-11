@@ -170,7 +170,7 @@
       (key==='public' && !current(row,'public') && (b.listing_status!=='active' || Boolean(b.crm_stage))) ||
       (key==='anon' && (value(row,'public') || value(row,'agents')));
     if (DISTRIBUTION_CHANNELS.some(c=>c.key===key) && !row.channels) return controlMark(null,label);
-    return '<label class="control-check" title="'+esc(label+(key==='agents'?' (כל הסוכנים; גישה אישית מנוהלת בנפרד)':''))+'"><input type="checkbox" aria-label="'+esc(label)+'" data-flag="'+key+'" '+(value(row,key)?'checked ':'')+(disabled?'disabled ':'')+'><span aria-hidden="true">'+(value(row,key)?'✓':'×')+'</span></label>';
+    return '<label class="control-check'+(key in row.flags?' pending':'')+'" title="'+esc((key in row.flags?'טרם נשמר: ':'')+label+(key==='agents'?' (כל הסוכנים; גישה אישית מנוהלת בנפרד)':''))+'"><input type="checkbox" aria-label="'+esc(label)+'" data-flag="'+key+'" '+(value(row,key)?'checked ':'')+(disabled?'disabled ':'')+'><span aria-hidden="true">'+(value(row,key)?'✓':'×')+'</span></label>';
   }
   function renderCompactRow(row){
     const b=row.b, id=b.id;
@@ -479,8 +479,8 @@
 
   }
 
-  async function save(){
-    const selected = [...rows.values()].filter(dirty);
+  async function save(onlyRows){
+    const selected = (Array.isArray(onlyRows) ? onlyRows : [...rows.values()]).filter(dirty);
     if (busy || !selected.length) return;
     busy = true;
     rowsElement.inert = true;
@@ -515,6 +515,7 @@
     const row = rowFor(input);
     if (!row || busy) return;
     const key = input.dataset.flag;
+    if (compact && input.closest('[data-compact]') && dirty(row)) { render(row); return; }
     if (key){
       if (key === 'selective'){
         row.editor = input.checked;
@@ -524,7 +525,7 @@
       if (input.checked && (key === 'public' || key === 'agents')) delete row.flags.anon;
       row.error = '';
       render(row);
-      if (compact && input.closest('[data-compact]')) { void save(); return; }
+      if (compact && input.closest('[data-compact]')) { void save([row]); return; }
       if (key === 'selective' && input.checked) focusGrants(row);
       else rowsElement.querySelector('[data-id="' + CSS.escape(row.b.id) + '"] [data-flag="' + key + '"]')?.focus({ preventScroll: true });
     } else if (input.dataset.grantUser){
