@@ -256,7 +256,7 @@
   }
   function originalReportRows(result,businessId){
     if(result.status!=='linked')return '<p>מחיצת דוחות הפרסום '+(result.status==='ambiguous'?'אינה חד משמעית':'לא נמצאה')+'.</p>';
-    const documents=result.documents.filter(d=>typeof d.id==='string'&&/^[a-z\\d_-]{10,128}$/i.test(d.id))
+    const documents=result.documents.filter(d=>typeof d.id==='string'&&/^[a-zA-Z0-9_-]{10,128}$/.test(d.id))
       .sort((a,b)=>String(b.modifiedTime||'').localeCompare(String(a.modifiedTime||'')));
     if(!documents.length)return '<p>אין דוחות במחיצה.</p>';
     return '<table><thead><tr><th>דוח מקורי</th><th>עודכן בדרייב</th><th>מייל נשלח</th></tr></thead><tbody>'+
