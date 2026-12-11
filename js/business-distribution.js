@@ -151,7 +151,7 @@
       read('seller_portal_weekly_stats','business_id,computed_at,window_start,window_end','business_id'),
       read('marketing_report_runs','id,business_id,period_from,period_to,pdf_status,portal_status,created_at,last_verified_at','id'),
       read('bsd_business_operation_policy','business_id,automation_enabled,portal_update,report_generate,report_publish,report_email,updated_at','business_id'),
-      read('bsd_business_operation_runs','business_id,period,action,state,drive_file_id,receipt_id,completed_at','business_id')
+      allPages(()=>db().from('bsd_business_operation_runs').select('business_id,period,action,state,drive_file_id,receipt_id,completed_at').order('business_id').order('period').order('action')).catch(()=>null)
     ]);
     const group = list => {
       if (!list) return null;
@@ -180,7 +180,7 @@
     const p=policyOf(row.b.id);
     if(p===null||!['admin','manager'].includes(CURRENT_PROFILE.role))return controlMark(null,label+' לא זמין');
     const checked=p[key]===true;
-    const disabled=row.b.is_archived||row.b.is_test!==false||busy;
+    const disabled=row.b.is_archived||row.b.is_test!==false;
     return '<label class="control-check" title="'+esc(label)+'"><input type="checkbox" aria-label="'+esc(label)+'" data-operation="'+key+'" '+(checked?'checked ':'')+(disabled?'disabled ':'')+'><span aria-hidden="true">'+(checked?'✓':'×')+'</span></label>';
   }
   async function saveOperation(row,key,enabled){
