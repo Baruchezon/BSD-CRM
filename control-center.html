@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>מרכז בקרה ודוחות | Connect360</title>
+<link rel="stylesheet" href="css/style.css?v=brand20261202">
+<link rel="stylesheet" href="css/control-center-preview.css?v=20261211">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
+</head><body class="cc-page">
+<header class="cc-header"><a href="app.html" class="cc-brand">Connect360 <small>POWERED BY BSD</small></a><nav aria-label="ניווט ראשי"><a href="app.html">לוח בקרה</a><a href="leads-hub.html">לידים</a><a href="businesses.html">עסקים למכירה</a><a href="leads.html">קונים ומשקיעים</a><a href="control-center.html" aria-current="page">מרכז בקרה ודוחות</a></nav></header>
+<main class="cc-main"><div id="ccAuth" role="status">בודק הרשאות…</div>
+<div id="ccContent" hidden>
+<section class="cc-panel" aria-label="מרכז בקרה"><div class="cc-heading"><h1>מרכז בקרה ודוחות</h1><span class="cc-version">גרסה ראשונית</span><button id="ccReload" type="button">רענן</button><a class="cc-button" href="businesses.html?view=distribution">ניהול הפצה קיים</a></div>
+<div class="cc-tools"><label>חיפוש עסק <input id="ccSearch" type="search" placeholder="שם העסק"></label><span id="ccLoadStatus" role="status"></span></div>
+<div class="cc-table-scroll"><table class="cc-table"><thead><tr><th>שם העסק</th><th>הסכם</th><th>פייסבוק</th><th>אינסטגרם</th><th>אתר</th><th>סוכנים</th><th>VIP</th><th>דיוור</th><th>פורטל</th><th>עדכון אחרון</th><th>דוח אחרון</th><th>מייל נשלח</th><th>שליחה אחרונה</th><th>היסטוריה</th></tr></thead><tbody id="ccRows"></tbody></table></div></section>
+<section class="cc-panel" aria-labelledby="ccReportsTitle"><div class="cc-heading"><h2 id="ccReportsTitle">מחולל דוחות</h2><button id="ccHistory" type="button">היסטוריית דוחות</button></div>
+<form id="ccReportForm"><div class="cc-tools"><label>מתאריך <input type="date" id="ccFrom" required></label><label>עד תאריך <input type="date" id="ccTo" required></label><label>עסק מסוים (לפי הצורך) <select id="ccBusiness"><option value="">כל העסקים</option></select></label></div><label for="ccRequest">איזה דוח להפיק?</label><textarea id="ccRequest" required maxlength="500" rows="3" placeholder="לדוגמה: כל ההתאמות שנוצרו בתקופה"></textarea><div class="cc-examples"><button type="button" data-prompt="כל ההתאמות שנוצרו בתקופה">התאמות</button><button type="button" data-prompt="כל העסקים שנכנסו בתקופה">עסקים חדשים</button><button type="button" data-prompt="כל הקונים שנכנסו בתקופה">קונים חדשים</button></div><div class="cc-tools"><button class="cc-primary" id="ccGenerate" type="submit">הפק דוח</button><span id="ccReportStatus" role="status">הגרסה הראשונית תומכת בשלושת סוגי הדוחות המוצגים.</span></div></form></section>
+</div></main>
+<dialog id="ccDialog" class="cc-dialog" aria-labelledby="ccDialogTitle"><div class="cc-dialog-head"><h2 id="ccDialogTitle"></h2><button type="button" id="ccPrint">הדפסה / שמירה ל PDF</button><button type="button" id="ccClose">סגור</button></div><div id="ccDialogBody"></div></dialog>
+<script src="js/config.js?v=brand20261202"></script><script src="js/supabaseClient.js?v=202611181930"></script><script src="js/auth.js?v=202611240635"></script><script src="js/control-center-preview.js?v=20261211"></script>
+</body></html>
