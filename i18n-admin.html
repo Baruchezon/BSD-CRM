@@ -5,7 +5,7 @@
 // בדיקת גרסה אוטומטית - זהה לשאר הדפים
 (function(){
   try{
-    var PAGE_BUILD = '202612111330';
+    var PAGE_BUILD = '202612111345';
     window.PAGE_BUILD = PAGE_BUILD;
     var guardKey = 'bsd_ver_reload_guard:' + (location.pathname.split('/').pop() || 'index');
     function readGuard(){ try { return localStorage.getItem(guardKey); } catch(e){ try { return sessionStorage.getItem(guardKey); } catch(e2){ return 'storage-blocked'; } } }
@@ -75,9 +75,8 @@
 
 <div class="wrap" id="app" style="display:none">
   <h2 class="pg">🌍 ניהול שפות ומדינות</h2>
-  <div class="sub">Connect360 International · שפה, מדינה ומטבע מנוהלים בנפרד לכל משתמש</div>
+  <div class="sub">Connect360 International · הגדרות כלליות של המערכת. שפה, מדינה ומטבע של כל משתמש נקבעים במסך <a href="users.html">👥 משתמשים</a> בלבד.</div>
   <div class="tabs" id="tabs">
-    <button data-tab="users">משתמשים לפי שפה</button>
     <button data-tab="languages">שפות</button>
     <button data-tab="countries">מדינות</button>
     <button data-tab="currencies">מטבעות ושערים</button>
@@ -100,7 +99,7 @@
 const sb = window.supabaseClient;
 const D = { languages:[], countries:[], currencies:[], units:[], profiles:[] };
 const TYPES = { hq:'מטה', representation:'נציגות', branch:'סניף', franchise:'זכיין' };
-let TAB = 'users';
+let TAB = 'languages';
 
 function esc(s){ return s==null?'':String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',3200); }
@@ -128,25 +127,10 @@ async function rerender(){ const y=window.scrollY; await render(); window.scroll
 async function render(){
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.tab===TAB));
   const pane=document.getElementById('pane');
-  pane.innerHTML = await ({users:paneUsers, languages:paneLanguages, countries:paneCountries, currencies:paneCurrencies,
+  pane.innerHTML = await ({languages:paneLanguages, countries:paneCountries, currencies:paneCurrencies,
     units:paneUnits, dictionary:paneDictionary, costs:paneCosts, history:paneHistory}[TAB])();
 }
 
-// ---------------- users (read-only summary; editing is done ONLY in the Users screen) ----------------
-async function paneUsers(){
-  const L=c=>D.languages.find(l=>l.code===c), C=c=>D.countries.find(x=>x.code===c), U=id=>D.units.find(u=>u.id===id);
-  const rows = D.profiles.map(p=>{
-    const l=L(p.ui_language), c=C(p.country_code), u=U(p.org_unit_id), cur=D.currencies.find(x=>x.code===p.display_currency);
-    const allowed=(p.allowed_country_codes||[]).map(k=>(C(k)||{flag_emoji:k}).flag_emoji).join(' ');
-    return `<tr><td><b>${esc(p.full_name||p.email)}</b><div class="muted">${esc(p.role)} · ${p.status==='active'?'פעיל':'חסום'}</div></td>
-      <td>${c?countryLabel(c):'—'}</td><td>${l?esc(langLabel(l)):esc(p.ui_language)}</td><td>${cur?esc(cur.symbol+' '+cur.code):esc(p.display_currency)}</td>
-      <td>${u?esc(u.name):'—'}</td><td>${allowed||'—'}</td><td>${p.i18n_beta?'<span class="pill info">ניסיון</span>':''}</td></tr>`;}).join('');
-  return `<div class="note">כאן מוצג סיכום בלבד. <b>שפה, מדינה, מטבע ונציגות של משתמש נקבעים במקום אחד: מסך משתמשים</b> (✏️ עריכה או פתיחת משתמש חדש). השפה והמטבע נכנסים לתוקף אצל המשתמש בפתיחת המסך הבא או ברענון העמוד.</div>
-  <div class="card"><div class="row-form" style="justify-content:space-between"><h3>משתמשים לפי שפה, מדינה ומטבע</h3><a class="btn btn-p" href="users.html" style="text-decoration:none">👥 לעריכה במסך משתמשים</a></div>
-  <div class="tbl"><table>
-    <thead><tr><th>משתמש</th><th>מדינה</th><th>שפת ממשק</th><th>מטבע תצוגה</th><th>נציגות / סניף</th><th>מדינות מורשות</th><th></th></tr></thead>
-    <tbody>${rows}</tbody></table></div></div>`;
-}
 // ---------------- languages ----------------
 async function paneLanguages(){
   const rows=D.languages.map(l=>`<tr data-code="${l.code}">
@@ -296,7 +280,7 @@ document.getElementById('pane').addEventListener('click', async e=>{
   if (!profile) return;
   if (profile.role !== 'admin'){ document.getElementById('denied').style.display='block'; return; }
   try { await loadRefs(); } catch(e){ toast('טעינה נכשלה: '+e.message); return; }
-  const h=(location.hash||'').slice(1); if (['users','languages','countries','currencies','units','dictionary','costs','history'].includes(h)) TAB=h;
+  const h=(location.hash||'').slice(1); if (['languages','countries','currencies','units','dictionary','costs','history'].includes(h)) TAB=h;
   document.getElementById('app').style.display='block';
   await render();
 })();
