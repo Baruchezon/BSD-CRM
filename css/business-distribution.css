@@ -80,3 +80,32 @@
 .distribution-check{font-size:18px;min-height:44px;border:1px solid #a5afbf;background:#fff;}
 .distribution-check span{line-height:1.5;color:#152645;}
 .distribution-check input{width:22px;height:22px;flex-shrink:0;}
+
+/* Compact central view. Embedded business card keeps its original layout. */
+#distributionPage .control-table-scroll{overflow:auto;max-height:72vh;border:1px solid #344155;border-radius:10px;background:#101827;color:#f1f5f9;direction:rtl;isolation:isolate}
+#distributionPage .control-table-scroll .control-row{display:grid;grid-template-columns:minmax(175px,1.6fr) repeat(11,minmax(74px,1fr)) repeat(2,minmax(96px,1fr)) minmax(78px,1fr) minmax(98px,1fr) minmax(82px,1fr);min-width:1550px;align-items:stretch;background:#172235}
+#distributionPage .control-row[hidden]{display:none}
+#distributionPage .control-head{position:sticky;top:0;z-index:3;background:#26354b!important;color:#e9ca83;font-weight:700}
+#distributionPage .control-cell{min-width:0;display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:6px 4px;border-bottom:1px solid #344155;font-size:14px;line-height:1.25;overflow-wrap:anywhere}
+#distributionPage .control-cell:first-child{position:sticky;right:0;z-index:1;background:#202e42;justify-content:flex-start;text-align:right;padding-inline:10px;font-weight:700}
+#distributionPage .control-head .control-cell:first-child{background:#26354b}
+#distributionPage .control-cell a{color:#f0d28f}
+#distributionPage .control-row.dirty .control-cell{border-bottom-color:#e9ca83}
+#distributionPage .control-mark{display:inline-flex;align-items:center;justify-content:center;min-width:22px;font-size:19px;font-weight:800;line-height:1}
+#distributionPage .control-mark.yes,.control-history-dialog .control-mark.yes{color:#64d9a0}
+#distributionPage .control-mark.no,.control-history-dialog .control-mark.no{color:#ff9292}
+#distributionPage .control-mark.unknown,.control-history-dialog .control-mark.unknown{color:#b0bdcd}
+#distributionPage .control-check{position:relative;display:grid;place-items:center;width:36px;height:36px;cursor:pointer}
+#distributionPage .control-check input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+#distributionPage .control-check span{pointer-events:none;width:24px;height:24px;border:1px solid #ff9292;border-radius:4px;color:#ff9292;display:grid;place-items:center;font-weight:800;font-size:19px}
+#distributionPage .control-check input:checked+span{color:#64d9a0;border-color:#64d9a0}
+#distributionPage .control-check input:focus-visible+span{outline:2px solid #f0d28f;outline-offset:3px}
+#distributionPage .control-check:has(input:disabled){opacity:.45;cursor:not-allowed}
+#distributionPage .control-history{border:1px solid #a68e59;border-radius:7px;background:#26354b;color:#f0d28f;min-width:36px;min-height:36px;font-size:24px;cursor:pointer}
+#distributionPage .control-history:focus-visible{outline:2px solid #f0d28f}
+.control-history-dialog{width:min(680px,calc(100% - 24px));max-height:85vh;overflow:auto;background:#172235;color:#f1f5f9;border:1px solid #a68e59;border-radius:12px;padding:18px;direction:rtl}
+.control-history-dialog::backdrop{background:rgba(0,0,0,.65)}
+.control-history-dialog table{width:100%;border-collapse:collapse}
+.control-history-dialog th,.control-history-dialog td{border-bottom:1px solid #344155;padding:10px;text-align:center}
+.control-history-dialog a{color:#f0d28f}
+.control-history-dialog form{float:left}
