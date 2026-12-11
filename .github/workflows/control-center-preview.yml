@@ -1,0 +1,22 @@
+name: Control center preview checks
+on:
+  push:
+    branches: [feature/control-center-screen-release-20261211]
+  pull_request:
+    branches: [main]
+    paths: [control-center.html, js/control-center-preview.js, css/control-center-preview.css, tests/control_center_preview.test.mjs]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check js/control-center-preview.js
+      - run: node --test tests/control_center_preview.test.mjs
