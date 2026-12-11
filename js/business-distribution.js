@@ -184,7 +184,7 @@
       else if(key==='agreement') contents=controlMark(b.agreement_status==null?null:b.agreement_status==='יש הסכם חתום',label);
       else if(key==='selective') contents='<a class="control-link" href="'+cardLink(row)+'" target="_blank" rel="noopener" title="ניהול הרשאות אישיות בכרטיס העסק">'+controlMark(current(row,key),label)+'</a>';
       else if(key==='portal') contents=controlMark(active,label);
-      else if(key==='portalUpdated') contents=controlDate(stat?.computed_at);
+      else if(key==='portalUpdated') contents=active===true?controlDate(stat?.computed_at):controlMark(null,'עדכון פורטל לא אומת');
       else if(key==='report') contents=controlDate(report?.period_to);
       else if(key==='mail'||key==='sentDate') contents=controlMark(null,'שליחה לא אומתה');
       else if(key==='history') contents='<button type="button" class="control-history" data-control-history aria-label="היסטוריה '+esc(b.internal_name||'')+'">↶</button>';
@@ -350,7 +350,7 @@
           channels.set(b.id, await loadChannels(b.id).catch(() => null));
         }));
       }
-      if (compact) await readControlFacts();
+      await readControlFacts();
       rows.clear();
       lastLoaded = Date.now();
       businesses.forEach(b => rows.set(b.id, makeRow(b, grantsByBusiness.get(b.id) || [], channels.get(b.id), requested.has(b.id))));
@@ -524,7 +524,7 @@
       if (input.checked && (key === 'public' || key === 'agents')) delete row.flags.anon;
       row.error = '';
       render(row);
-      if (input.closest('[data-compact]')) { void save(); return; }
+      if (compact && input.closest('[data-compact]')) { void save(); return; }
       if (key === 'selective' && input.checked) focusGrants(row);
       else rowsElement.querySelector('[data-id="' + CSS.escape(row.b.id) + '"] [data-flag="' + key + '"]')?.focus({ preventScroll: true });
     } else if (input.dataset.grantUser){
