@@ -109,3 +109,5 @@
 .control-history-dialog th,.control-history-dialog td{border-bottom:1px solid #344155;padding:10px;text-align:center}
 .control-history-dialog a{color:#f0d28f}
 .control-history-dialog form{float:left}
+
+#distributionPage .control-check.pending span{color:#f0d28f;border-color:#f0d28f;border-style:dashed}
