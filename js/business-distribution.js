@@ -17,6 +17,9 @@
   let busy = false;
   let needsRefresh = false;
   let lastLoaded = 0;
+  let compact = false;
+  let controlFacts = { portals:null, stats:null, reports:null };
+  let controlHeader = null;
 
   const db = () => window.supabaseClient;
   const recordFields = [
@@ -117,6 +120,124 @@
       </div></div>`;
   }
 
+  // Central control center: reuse the existing card's mutation paths.
+  // A configured channel is NOT evidence of publication or email delivery.
+  const controlColumns = [
+    ['name','שם העסק'],['agreement','הסכם חתום'],['facebook','פייסבוק'],['instagram','אינסטגרם'],
+    ['public','אתר'],['vip','VIP'],['agents','כל הסוכנים'],['selective','גישה אישית'],
+    ['anon','אנונימי'],['email_alerts','דיוור'],['whatsapp','וואטסאפ'],
+    ['portal','פורטל פעיל'],['portalUpdated','עדכון אחרון'],['report','דוח אחרון'],
+    ['mail','מייל נשלח'],['sentDate','שליחה אחרונה'],['history','היסטוריה']
+  ];
+  function controlMark(value, label){
+    const kind = value === true ? 'yes' : value === false ? 'no' : 'unknown';
+    const title = label + ': ' + (value === true ? 'כן' : value === false ? 'לא' : 'לא אומת');
+    return '<span class="control-mark '+kind+'" title="'+esc(title)+'" aria-label="'+esc(title)+'">'+(value === true ? '✓' : value === false ? '×' : '?')+'</span>';
+  }
+  function controlDate(value){
+    if (!value) return '<span class="control-mark unknown" title="לא אומת">?</span>';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? controlMark(null,'תאריך') : esc(d.toLocaleDateString('he-IL',{timeZone:'Asia/Jerusalem',day:'2-digit',month:'2-digit',year:'2-digit'}));
+  }
+  async function readControlFacts(){
+    const read = async (table, fields, order) => {
+      try { return await allPages(() => db().from(table).select(fields).order(order)); }
+      catch (_) { return null; }
+    };
+    const [portals,stats,reports] = await Promise.all([
+      read('seller_portal_accounts','business_id,status','business_id'),
+      read('seller_portal_weekly_stats','business_id,computed_at,window_start,window_end','business_id'),
+      read('marketing_report_runs','id,business_id,period_from,period_to,pdf_status,portal_status,created_at,last_verified_at','id')
+    ]);
+    const group = list => {
+      if (!list) return null;
+      const result = new Map();
+      for (const item of list) {
+        if (!result.has(item.business_id)) result.set(item.business_id,[]);
+        result.get(item.business_id).push(item);
+      }
+      return result;
+    };
+    controlFacts = {portals:group(portals),stats:group(stats),reports:group(reports)};
+  }
+  function reportHistory(id){
+    return [...(controlFacts.reports?.get(id) || [])].sort((a,b)=>String(b.period_to||'').localeCompare(String(a.period_to||'')) || String(b.created_at||'').localeCompare(String(a.created_at||'')));
+  }
+  function compactCheck(row,key,label){
+    const b = row.b;
+    const disabled = b.is_archived || !['admin','manager'].includes(CURRENT_PROFILE.role) ||
+      (DISTRIBUTION_CHANNELS.some(c=>c.key===key) && !row.channels) ||
+      (key==='public' && !current(row,'public') && (b.listing_status!=='active' || Boolean(b.crm_stage))) ||
+      (key==='anon' && (value(row,'public') || value(row,'agents')));
+    if (DISTRIBUTION_CHANNELS.some(c=>c.key===key) && !row.channels) return controlMark(null,label);
+    return '<label class="control-check" title="'+esc(label+(key==='agents'?' (כל הסוכנים; גישה אישית מנוהלת בנפרד)':''))+'"><input type="checkbox" aria-label="'+esc(label)+'" data-flag="'+key+'" '+(value(row,key)?'checked ':'')+(disabled?'disabled ':'')+'><span aria-hidden="true">'+(value(row,key)?'✓':'×')+'</span></label>';
+  }
+  function renderCompactRow(row){
+    const b=row.b, id=b.id;
+    const portal=controlFacts.portals?.get(id);
+    const active=portal?.some(p=>p.status==='active') ? true : portal?.length ? false : null;
+    const stat=(controlFacts.stats?.get(id)||[]).sort((a,b)=>String(b.computed_at||'').localeCompare(String(a.computed_at||'')))[0];
+    const report=reportHistory(id).find(r=>r.pdf_status==='stored');
+    const cells=controlColumns.map(([key,label])=>{
+      let contents;
+      if(key==='name') contents='<a href="'+cardLink(row)+'" target="_blank" rel="noopener">'+esc(b.internal_name||'עסק ללא שם')+'</a>'+(b.is_archived?' <small>ארכיון</small>':'');
+      else if(key==='agreement') contents=controlMark(b.agreement_status==null?null:b.agreement_status==='יש הסכם חתום',label);
+      else if(key==='selective') contents='<a class="control-link" href="'+cardLink(row)+'" target="_blank" rel="noopener" title="ניהול הרשאות אישיות בכרטיס העסק">'+controlMark(current(row,key),label)+'</a>';
+      else if(key==='portal') contents=controlMark(active,label);
+      else if(key==='portalUpdated') contents=controlDate(stat?.computed_at);
+      else if(key==='report') contents=controlDate(report?.period_to);
+      else if(key==='mail'||key==='sentDate') contents=controlMark(null,'שליחה לא אומתה');
+      else if(key==='history') contents='<button type="button" class="control-history" data-control-history aria-label="היסטוריה '+esc(b.internal_name||'')+'">↶</button>';
+      else contents=compactCheck(row,key,label);
+      return '<div role="cell" class="control-cell">'+contents+'</div>';
+    }).join('');
+    return '<article role="row" data-compact data-id="'+esc(id)+'" class="control-row'+(dirty(row)?' dirty':'')+'"'+(row.error?' title="'+esc(row.error)+'"':'')+'>'+cells+'</article>';
+  }
+  function renderCenterRow(row){return compact?renderCompactRow(row):renderRow(row);}
+  function openControlHistory(row){
+    const dialog=document.createElement('dialog');
+    dialog.className='control-history-dialog';
+    const records=reportHistory(row.b.id);
+    dialog.innerHTML='<form method="dialog"><button class="btn btn-ghost" aria-label="סגור">×</button></form><h3>היסטוריה | '+esc(row.b.internal_name||'')+'</h3>'+
+      (!controlFacts.reports?'<p>היסטוריית הדוחות לא זמינה.</p>':!records.length?'<p>אין דוחות מאומתים ברשומות הזמינות.</p>':
+      '<table><thead><tr><th>תקופה עד</th><th>דוח נשמר</th><th>פורטל</th><th>מייל</th></tr></thead><tbody>'+
+      records.map(r=>'<tr><td>'+controlDate(r.period_to)+'</td><td>'+controlMark(r.pdf_status==='stored'?true:null,'דוח נשמר')+'</td><td>'+controlMark(r.portal_status==='uploaded_verified'?true:null,'העלאה לפורטל')+'</td><td>'+controlMark(null,'שליחה לא אומתה')+'</td></tr>').join('')+'</tbody></table>')+
+      '<p><a href="ad-reports.html" target="_blank" rel="noopener">מסך דוחות הפרסום הקיים</a></p>';
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    document.body.append(dialog);dialog.showModal();
+  }
+  function installCompactView(){
+    compact=true;
+    const wrapper=document.createElement('div');
+    wrapper.className='control-table-scroll';
+    wrapper.setAttribute('role','table');
+    wrapper.setAttribute('aria-label','מרכז שליטה והפצה');
+    controlHeader=document.createElement('div');
+    controlHeader.className='control-row control-head';
+    controlHeader.setAttribute('role','row');
+    controlHeader.innerHTML=controlColumns.map(([,label])=>'<div role="columnheader" class="control-cell">'+esc(label)+'</div>').join('');
+    rowsElement.parentNode.insertBefore(wrapper,rowsElement);
+    wrapper.append(controlHeader,rowsElement);
+    rowsElement.setAttribute('role','rowgroup');
+    const button=document.createElement('button');
+    button.type='button';button.className='btn btn-ghost';button.textContent='תצוגה מפורטת';
+    const help=page.querySelector('.distribution-help');
+    if(help)help.hidden=true;
+    page.querySelector('.distribution-title h2').textContent='מרכז שליטה ובקרה';
+    button.addEventListener('click',()=>{
+      if(busy)return;
+      compact=!compact;
+      controlHeader.hidden=!compact;
+      wrapper.classList.toggle('control-table-scroll',compact);
+      wrapper.setAttribute('role',compact?'table':'presentation');
+      rowsElement.setAttribute('role',compact?'rowgroup':'presentation');
+      if(help)help.hidden=compact;
+      button.textContent=compact?'תצוגה מפורטת':'טבלה מרכזית';
+      render();
+    });
+    page.querySelector('.distribution-actions').append(button);
+  }
+
   function renderRow(row){
     const { b } = row;
     const readOnly = b.is_archived;
@@ -186,9 +307,9 @@
   function render(row){
     if (row){
       const element = rowsElement.querySelector('[data-id="' + CSS.escape(row.b.id) + '"]');
-      if (element) element.outerHTML = renderRow(row);
+      if (element) element.outerHTML = renderCenterRow(row);
     } else {
-      rowsElement.innerHTML = [...rows.values()].map(renderRow).join('');
+      rowsElement.innerHTML = [...rows.values()].map(renderCenterRow).join('');
     }
     for (const [id, host] of embedded) {
       if (!host.isConnected) { embedded.delete(id); continue; }
@@ -229,6 +350,7 @@
           channels.set(b.id, await loadChannels(b.id).catch(() => null));
         }));
       }
+      if (compact) await readControlFacts();
       rows.clear();
       lastLoaded = Date.now();
       businesses.forEach(b => rows.set(b.id, makeRow(b, grantsByBusiness.get(b.id) || [], channels.get(b.id), requested.has(b.id))));
@@ -402,6 +524,7 @@
       if (input.checked && (key === 'public' || key === 'agents')) delete row.flags.anon;
       row.error = '';
       render(row);
+      if (input.closest('[data-compact]')) { void save(); return; }
       if (key === 'selective' && input.checked) focusGrants(row);
       else rowsElement.querySelector('[data-id="' + CSS.escape(row.b.id) + '"] [data-flag="' + key + '"]')?.focus({ preventScroll: true });
     } else if (input.dataset.grantUser){
@@ -435,6 +558,7 @@
     const button = event.target.closest('button');
     const row = button && rowFor(button);
     if (!row || busy) return;
+    if (button.hasAttribute('data-control-history')) { openControlHistory(row); return; }
     if (button.hasAttribute('data-open-portal')){ openPortal(row); return; }
     if (button.hasAttribute('data-edit-grants')) row.editor = !row.editor;
     else if (button.hasAttribute('data-clear-grants')) row.draft.clear();
@@ -587,7 +711,8 @@
     open(){
       document.getElementById('businessListPage').hidden = true;
       page.hidden = false;
-      document.title = 'הפצה | BSD CRM';
+      document.title = 'מרכז שליטה ובקרה | BSD CRM';
+      if (!controlHeader) installCompactView();
       rowsElement.addEventListener('change', onChange);
       rowsElement.addEventListener('click', onAction);
       search.addEventListener('input', filter);
