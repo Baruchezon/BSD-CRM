@@ -277,9 +277,9 @@
         }));
       }
       channels=next;
-      const selected=$('ccBusiness').value;$('ccBusiness').replaceChildren(el('option','כל העסקים'));$('ccBusiness').firstChild.value='';
+if($('ccBusiness')){const selected=$('ccBusiness').value;$('ccBusiness').replaceChildren(el('option','כל העסקים'));$('ccBusiness').firstChild.value='';
       for(const b of businessRows){const o=el('option',textValue(b.internal_name));o.value=b.id;$('ccBusiness').append(o);}
-      if(businessRows.some(b=>b.id===selected))$('ccBusiness').value=selected;
+      if(businessRows.some(b=>b.id===selected))$('ccBusiness').value=selected;}
       const y=root.scrollY;
       draw();
       if(!restored){restored=true;const place=readPlace();if(place&&Number.isFinite(place.y))root.scrollTo(0,place.y);}
@@ -393,14 +393,13 @@
   for(const r of data){const card=el('article',undefined,'cc-result'),h=el('h3');if(kind==='matches'){const b=buyers.get(r.buyer_id),biz=businesses.get(r.business_id);h.append(cardLink(b?.full_name,'leads.html',r.buyer_id),d.createTextNode(' | '),cardLink(biz?.internal_name,'businesses.html',r.business_id));card.append(h);buyerDetail(card,b);addLine(card,'איש קשר בעסק',biz?.owner_name);addLine(card,'טלפון העסק',biz?.owner_phone);const n=phone(biz?.owner_phone);if(n){const a=el('div',undefined,'cc-actions');a.append(link('חיוג לעסק','tel:+'+n),link('וואטסאפ לעסק','https://wa.me/'+n));card.append(a);}addLine(card,'נוצרה',when(r.created_at));addLine(card,'סטטוס',r.status);addLine(card,'מקור התאמה',r.match_source);addLine(card,'חומר שנשלח',r.material_sent_at?(textValue(r.material_type)+' | '+when(r.material_sent_at)):null);addLine(card,'דיוור VIP מתועד',r.vip_email_sent_at?when(r.vip_email_sent_at):null);addLine(card,'פעולה אחרונה',r.last_action);addLine(card,'תאריך פעולה אחרונה',r.last_action_at?when(r.last_action_at):null);addLine(card,'סיכום פגישה בהתאמה',r.meeting_summary);addLine(card,'הערות מתועדות',r.notes);addLine(card,'פעולה הבאה',r.next_action);card.append(link('פתח במרכז ההתאמות','matches-workspace.html'));}else if(kind==='businesses'){h.append(cardLink(r.internal_name,'businesses.html',r.id));card.append(h);businessDetail(card,r);addLine(card,'נכנס למערכת',when(r.created_at));}else{h.append(cardLink(r.full_name,'leads.html',r.id));card.append(h);buyerDetail(card,r);addLine(card,'נכנס למערכת',when(r.created_at));}host.append(card);}history.unshift({request,kind,from,to,bid,at:new Date().toISOString()});history=history.slice(0,30);$('ccReportStatus').textContent='הדוח הופק.';}catch(e){$('ccReportStatus').textContent=e.message||'הפקת הדוח נכשלה';}finally{$('ccGenerate').disabled=false;}}
   function showHistory(){const host=modal('היסטוריית דוחות');host.append(el('p','היסטוריה לחלון הנוכחי בלבד.'));if(!history.length)host.append(el('p','אין דוחות בחלון זה.'));for(const r of history){const p=el('div',undefined,'cc-result');p.append(el('p',r.request+' | '+r.from+' עד '+r.to),button('טען להפקה מחדש',()=>{$('ccRequest').value=r.request;$('ccFrom').value=r.from;$('ccTo').value=r.to;$('ccBusiness').value=r.bid;$('ccDialog').close();$('ccRequest').focus();}));host.append(p);}}
 
+  async function loadSmartSaved(openSmart){const box=$('ccSaved');try{const {data,error}=await db().from('smart_report_saved').select('id,title,request').order('last_run_at',{ascending:false,nullsFirst:false}).order('created_at',{ascending:false}).limit(20);if(error)throw error;box.replaceChildren();if(!data||!data.length){box.append(el('p','עדיין אין דוחות שמורים. אחרי שמפיקים דוח לוחצים "שמור דוח", והוא יופיע כאן להפקה בלחיצה אחת.'));return;}for(const r of data){const b=el('button',textValue(r.title||r.request),'cc-saved-item');b.type='button';b.title=textValue(r.request);b.addEventListener('click',()=>openSmart(r.request));box.append(b);}}catch(_){box.replaceChildren(el('p','לא הצלחתי לטעון את הדוחות השמורים. אפשר ללחוץ "רענן".'));}}
   async function init(){
     try{
       await staff();$('ccAuth').hidden=true;$('ccContent').hidden=false;
       const place=readPlace();if(place?.q)$('ccSearch').value=place.q;
-      const today=dayString(new Date());$('ccTo').value=today;$('ccFrom').value=shiftDay(today,-2);
-      $('ccSearch').addEventListener('input',()=>{draw();savePlace();});
-      $('ccReload').addEventListener('click',()=>void refresh());
-      $('ccReportForm').addEventListener('submit',e=>{e.preventDefault();void generate();});
+            $('ccSearch').addEventListener('input',()=>{draw();savePlace();});
+      $('ccReload').addEventListener('click',()=>{void refresh();void loadSmartSaved(openSmart);});
       $('ccClose').addEventListener('click',()=>$('ccDialog').close());
       $('ccPortalClose').addEventListener('click',()=>$('ccPortalDialog').close());
       $('ccPortalDialog').addEventListener('close',closePortalPanel);
@@ -412,9 +411,13 @@
       // חזרה למסך בכפתור "חזרה" (גם כשהדפדפן משחזר את הדף מהזיכרון): מרעננים בשקט ונשארים באותו מקום.
       root.addEventListener('pageshow',e=>{if(e.persisted&&!busy.size)void refresh(true);});
       $('ccPrint').addEventListener('click',()=>{if(currentPrintable)root.print();});
-      $('ccHistory').addEventListener('click',showHistory);
       $('ccToast').addEventListener('click',()=>{clearTimeout(undoTimer);$('ccToast').hidden=true;});
-      d.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>{$('ccRequest').value=b.dataset.prompt;}));
+      // דוחות חכמים: הבקשה נפתחת במחולל הדוחות החכם, ו"חזרה" מחזירה בדיוק לכאן.
+      const openSmart=q=>{q=String(q||'').trim();if(!q){$('ccSmartRequest').focus();return;}savePlace();root.location.href='smart-reports.html?from=cc&q='+encodeURIComponent(q);};
+      $('ccSmartForm').addEventListener('submit',e=>{e.preventDefault();openSmart($('ccSmartRequest').value);});
+      $('ccSmartRequest').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();openSmart($('ccSmartRequest').value);}});
+      d.querySelectorAll('[data-smart]').forEach(b=>b.addEventListener('click',()=>openSmart(b.dataset.smart)));
+      void loadSmartSaved(openSmart);
       let scrollT=null;root.addEventListener('scroll',()=>{clearTimeout(scrollT);scrollT=setTimeout(savePlace,200);},{passive:true});
       root.addEventListener('pagehide',savePlace);
       // סנכרון עם כרטיס העסק ומסך ההפצה (אותו דפדפן מיד; מכשיר אחר בחזרה ללשונית).

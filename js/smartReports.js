@@ -348,7 +348,24 @@
     $('srAuth').hidden = true;
     $('srContent').hidden = false;
     bind();
-    restoreState();
+    // הגעה ממרכז הבקרה: "חזרה" מחזירה בדיוק לאותו מקום שם, והבקשה שנכתבה שם מופקת מיד.
+    const params = new URLSearchParams(location.search);
+    if (params.get('from') === 'cc') {
+      document.querySelectorAll('.sr-back, .sr-brand').forEach(a => {
+        a.href = 'control-center.html';
+        if (a.classList.contains('sr-back')) a.textContent = 'חזרה למרכז הבקרה';
+        a.addEventListener('click', (e) => { if (/control-center\.html/.test(document.referrer) && history.length > 1) { e.preventDefault(); saveState(); history.back(); } });
+      });
+    }
+    const q = (params.get('q') || '').trim();
+    if (q) {
+      params.delete('q');
+      try { history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : '')); } catch(_) {}
+      $('srRequest').value = q;
+      runReport(q);
+    } else {
+      restoreState();
+    }
     loadSaved();
   });
 })();

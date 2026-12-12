@@ -4,7 +4,7 @@
 <script>
 (function(){
   try {
-    var PAGE_BUILD = '202612122049';
+    var PAGE_BUILD = '202612122115';
     window.PAGE_BUILD = PAGE_BUILD;
     var guardKey = 'bsd_ver_reload_guard:' + (location.pathname.split('/').pop() || 'index');
     function readGuard(){ try { return localStorage.getItem(guardKey); } catch(e){ try { return sessionStorage.getItem(guardKey); } catch(e2){ return 'storage-blocked'; } } }
@@ -33,7 +33,7 @@
 <link rel="apple-touch-icon" href="connect360-apple.png">
 <link rel="manifest" href="manifest-connect360.json?v=brand20261202">
 <link rel="stylesheet" href="css/style.css?v=brand20261202">
-<link rel="stylesheet" href="css/smart-reports.css?v=202612122049">
+<link rel="stylesheet" href="css/smart-reports.css?v=202612122115">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
 </head>
 <body class="sr-page">
@@ -43,7 +43,7 @@
   </a>
   <div class="sr-head-text">
     <h1>דוחות חכמים</h1>
-    <span class="sr-version">גרסה 1.0 · עודכן 12.12.2026 20:49</span>
+    <span class="sr-version">גרסה 2.0 · עודכן 12.12.2026 21:15</span>
   </div>
   <a href="app.html" class="sr-back">חזרה ללוח הבקרה</a>
 </header>
@@ -103,6 +103,6 @@
 <script src="js/config.js?v=brand20261202"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611181930"></script>
-<script src="js/smartReports.js?v=202612122049"></script>
+<script src="js/smartReports.js?v=202612122115"></script>
 </body>
 </html>
