@@ -341,13 +341,6 @@
   }
 
   document.addEventListener('DOMContentLoaded', async () => {
-    try {
-      const profile = await requireAuth();
-      if (!profile) return;
-    } catch (_) { return; }
-    $('srAuth').hidden = true;
-    $('srContent').hidden = false;
-    bind();
     // הגעה ממרכז הבקרה: "חזרה" מחזירה בדיוק לאותו מקום שם, והבקשה שנכתבה שם מופקת מיד.
     const params = new URLSearchParams(location.search);
     if (params.get('from') === 'cc') {
@@ -357,6 +350,13 @@
         a.addEventListener('click', (e) => { if (/control-center\.html/.test(document.referrer) && history.length > 1) { e.preventDefault(); saveState(); history.back(); } });
       });
     }
+    try {
+      const profile = await requireAuth();
+      if (!profile) return;
+    } catch (_) { return; }
+    $('srAuth').hidden = true;
+    $('srContent').hidden = false;
+    bind();
     const q = (params.get('q') || '').trim();
     if (q) {
       params.delete('q');
