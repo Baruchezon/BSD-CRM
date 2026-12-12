@@ -8,6 +8,7 @@
 // Each business goes with its latest anonymous-summary PDF (confidentiality level 1, VIP-approved first);
 // if none exists, the card text alone is sent (Baruch's rule).
 // Sends only Sun-Thu 09:00-19:00 and Fri 09:00-13:00 Israel time.
+// 12.12.2026: businesses whose VIP channel is switched off (business_distribution_channels.enabled=false) are skipped.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 const db = createClient(Deno.env.get("SUPABASE_URL") || "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "", { auth: { autoRefreshToken: false, persistSession: false } });
 const RESEND = String(Deno.env.get("RESEND_API_KEY") || "");
@@ -206,7 +207,12 @@ async function run(opts: { dry: boolean; only?: string[] }) {
   if (biz.error) throw biz.error;
   const pub = await db.from("public_business_listings").select("business_number").limit(5000);
   const visible = new Set((pub.data || []).map((x: any) => x.business_number));
-  const eligible = (biz.data || []).filter(approved).filter((b: any) => visible.has(b.business_number));
+  // 12.12.2026 (ברוך, מרכז הבקרה): עסק שכפתור ה-VIP שלו כובה במפורש לא נשלח ללקוחות VIP.
+  // עסק בלי שורת VIP ממשיך כמו קודם (אין שינוי התנהגות עד שמכבים).
+  const vipOff = await db.from("business_distribution_channels").select("business_id").eq("channel", "vip").eq("enabled", false).limit(5000);
+  if (vipOff.error) throw vipOff.error;
+  const vipBlocked = new Set((vipOff.data || []).map((x: any) => x.business_id));
+  const eligible = (biz.data || []).filter(approved).filter((b: any) => visible.has(b.business_number) && !vipBlocked.has(b.id));
   const untagged = eligible.filter((b: any) => !list(b.taxonomy?.categories).length).map((b: any) => b.business_number);
   const tagged = eligible.filter((b: any) => list(b.taxonomy?.categories).length);
   const titleOf = new Map((biz.data || []).map((b: any) => [b.business_number, clean(b.anon_display_name)]));

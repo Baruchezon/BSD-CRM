@@ -25,6 +25,29 @@ async function findAvailablePhoto(path: unknown, businessId: string): Promise<st
   }
 }
 
+// The website is static. Dispatch an immediate safe rebuild if the secret is configured.
+// Never expose this token in the browser. Otherwise next scheduled refresh applies.
+async function dispatchWebsiteRefresh(): Promise<string> {
+  const token = (Deno.env.get('BSD_WEBSITE_GITHUB_WORKFLOW_TOKEN') || '').trim();
+  if (!token) return 'next_scheduled_refresh';
+  try {
+    const response = await fetch('https://api.github.com/repos/Baruchezon/bsd-bbi-website/actions/workflows/daily-public-listings.yml/dispatches', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + token,
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ref: 'main' }),
+      signal: AbortSignal.timeout(10000),
+    });
+    return response.ok ? 'workflow_queued' : 'next_scheduled_refresh';
+  } catch (_e) {
+    return 'next_scheduled_refresh';
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers });
   if (req.method !== 'POST') return reply({ error: 'Only POST is supported' }, 405);
@@ -47,7 +70,7 @@ Deno.serve(async (req: Request) => {
       return reply({ error: 'מספר עסק לא תקין' }, 400);
     }
     const action = body.action || 'save';
-    if (!['save', 'reset', 'publish', 'activate'].includes(action)) return reply({ error: 'פעולה לא מוכרת' }, 400);
+    if (!['save', 'reset', 'publish', 'activate', 'deactivate'].includes(action)) return reply({ error: 'פעולה לא מוכרת' }, 400);
 
     const { data: business, error: readError } = await supabase.from('businesses').select('*').eq('id', businessId).maybeSingle();
     if (readError || !business) return reply({ error: 'העסק לא נמצא' }, 404);
@@ -64,6 +87,24 @@ Deno.serve(async (req: Request) => {
       if (issues.length) {
         return reply({ error: 'זוהו פרטים שעלולים לחשוף את העסק. יש לערוך את המלל.', issues }, 422);
       }
+    }
+
+    // 12.12.2026 (ברוך, מרכז הבקרה): הורדה מהאתר בלחיצה. מכבה את הפרסום באתר
+    // ומפעיל מיד בנייה מחדש של האתר, כדי שהעסק ירד בלי לחכות לעדכון היומי.
+    if (action === 'deactivate') {
+      // The control center first turns the flag off under the user's own sign-in (so the
+      // history shows who did it), then asks here only for the immediate rebuild.
+      if (business.public_listing_active !== true) {
+        return reply({ ok: true, published: false, deactivated: true, refresh: await dispatchWebsiteRefresh() });
+      }
+      let removal = supabase.from('businesses').update({ public_listing_active: false }).eq('id', businessId);
+      const removedAt = business.updated_at;
+      removal = removedAt === null ? removal.is('updated_at', null) : removal.eq('updated_at', removedAt);
+      const { data: removed, error: removeError } = await removal.select('public_listing_active').maybeSingle();
+      if (removeError) return reply({ error: 'ההורדה מהאתר נכשלה. אפשר לנסות שוב.' }, 500);
+      if (!removed) return reply({ error: 'כרטיס העסק השתנה בזמן ההורדה. יש לנסות שוב.' }, 409);
+      const refresh = await dispatchWebsiteRefresh();
+      return reply({ ok: true, published: false, deactivated: true, refresh });
     }
 
     if (action === 'publish' || action === 'activate') {
@@ -117,26 +158,7 @@ Deno.serve(async (req: Request) => {
 
       // The website is static. Dispatch an immediate safe rebuild if the secret is configured.
       // Never expose this token in the browser. Otherwise next scheduled refresh applies.
-      let refresh = 'next_scheduled_refresh';
-      const token = (Deno.env.get('BSD_WEBSITE_GITHUB_WORKFLOW_TOKEN') || '').trim();
-      if (token) {
-        try {
-          const response = await fetch('https://api.github.com/repos/Baruchezon/bsd-bbi-website/actions/workflows/daily-public-listings.yml/dispatches', {
-            method: 'POST',
-            headers: {
-              'Authorization': 'Bearer ' + token,
-              'Accept': 'application/vnd.github+json',
-              'X-GitHub-Api-Version': '2022-11-28',
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ ref: 'main' }),
-            signal: AbortSignal.timeout(10000),
-          });
-          refresh = response.ok ? 'workflow_queued' : 'next_scheduled_refresh';
-        } catch (_e) {
-          refresh = 'next_scheduled_refresh';
-        }
-      }
+      const refresh = await dispatchWebsiteRefresh();
       return reply({ ok: true, published: true, refresh, published_at: published.public_listing_published_at,
         anon_card_active: published.anon_card_active, generic_copy: genericCopy, photo_unavailable: photoUnavailable });
     }

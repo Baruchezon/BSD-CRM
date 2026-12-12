@@ -1,34 +1,88 @@
-/* Isolated control center; does not modify existing CRM screens. */
-body.cc-page{background:#101827;color:#f1f5f9;font-family:Arial,sans-serif;font-size:16px;margin:0}
+/* Connect360 מרכז בקרה ודוחות - גרסה 2.0 (12.12.2026): רשימה עם כפתורים גדולים וברורים. */
+body.cc-page{background:#f3f5f9;color:#17365d;font-family:Arial,"Segoe UI",sans-serif;font-size:17px;margin:0}
 .cc-page *{box-sizing:border-box}
-.cc-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 18px;background:#0e1b34;border-bottom:2px solid #c9a24b}
-.cc-header nav{display:flex;flex-wrap:wrap;gap:3px}
-.cc-header a,.cc-page .cc-button{color:#efdbad;text-decoration:none;padding:8px 12px;border-radius:8px;font-size:14px;white-space:nowrap}
-.cc-header [aria-current=page]{background:#39455a;color:white;font-weight:700}
-.cc-brand{font-weight:800;font-size:20px!important}.cc-brand small{display:block;font-size:10px;color:#c9a24b}
-.cc-main{max-width:1600px;margin:auto;padding:16px}
-.cc-panel{background:#172235;border:1px solid #3d4b61;border-radius:12px;padding:14px;margin-bottom:14px}
-.cc-heading,.cc-tools,.cc-examples,.cc-dialog-head{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-bottom:12px}
-.cc-heading h1,.cc-heading h2,.cc-dialog-head h2{font-size:21px;margin:0;color:#f0d28f;flex:1}
-.cc-version{font-size:13px;color:#f0d28f}
-.cc-page button,.cc-page input,.cc-page select,.cc-page textarea,.cc-page .cc-button{font:inherit;border:1px solid #71839d;border-radius:7px;background:#202e42;color:#fff;padding:9px;min-height:40px}
-.cc-page button,.cc-page .cc-button{cursor:pointer}.cc-page button:disabled{opacity:.55;cursor:not-allowed}
-.cc-page button:focus-visible,.cc-page a:focus-visible,.cc-page input:focus-visible{outline:3px solid #ffdf8f}
-.cc-page .cc-primary{background:#e1bd70;color:#101827;font-weight:bold}
-.cc-tools label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.cc-page textarea{display:block;width:100%;margin:8px 0;resize:vertical}
-.cc-table-scroll{overflow:auto;max-height:49vh;border:1px solid #45536a;border-radius:8px}
-.cc-table{width:100%;border-collapse:separate;border-spacing:0;min-width:1200px}
-.cc-table th,.cc-table td{padding:9px 7px;text-align:center;border-bottom:1px solid #3d4b61;white-space:nowrap;font-size:15px}
-.cc-table th{position:sticky;top:0;background:#2c3b51;color:#f0d28f;z-index:2}
-.cc-table th:first-child,.cc-table td:first-child{position:sticky;right:0;background:#202e42;text-align:right;z-index:1}
-.cc-table th:first-child{z-index:3}
-.cc-page a,.cc-dialog a{color:#f0d28f}.cc-yes{color:#6de1aa;font-weight:bold}.cc-no{color:#ff9e9e;font-weight:bold}.cc-unknown{color:#c5cedb}
-.cc-dialog{background:#172235;color:#fff;border:1px solid #c9a24b;border-radius:12px;width:90vw;max-width:95vw;height:86vh;max-height:95vh;padding:18px;overflow:auto;direction:rtl}
-.cc-dialog::backdrop{background:rgba(0,0,0,.7)}
-.cc-dialog-head{position:sticky;top:0;background:#172235;z-index:4;padding-bottom:10px;border-bottom:1px solid #71839d}
-.cc-result{font-size:19px;line-height:1.6;border:1px solid #566880;border-radius:8px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
-.cc-result h3{font-size:21px;margin:0 0 6px}.cc-result p{margin:3px 0}
-.cc-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.cc-actions a{padding:6px;border:1px solid #b9a16d;border-radius:6px}
+.cc-header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 18px;background:#17365d;border-bottom:3px solid #c89b2c}
+.cc-header nav{display:flex;flex-wrap:wrap;gap:4px}
+.cc-header a{color:#f3e3b8;text-decoration:none;padding:9px 12px;border-radius:9px;font-size:15px;white-space:nowrap}
+.cc-header nav a:hover{background:#244a78}
+.cc-header [aria-current=page]{background:#c89b2c;color:#17365d;font-weight:700}
+.cc-brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:21px!important;color:#fff!important;padding:4px 6px!important}
+.cc-logo{width:44px;height:44px;border-radius:10px;display:block}
+.cc-brand small{display:block;font-size:10px;color:#c89b2c;letter-spacing:.5px}
+.cc-main{max-width:1500px;margin:auto;padding:18px}
+.cc-panel{background:#fff;border:1px solid #dde3ec;border-radius:16px;padding:18px;margin-bottom:18px;box-shadow:0 2px 10px rgba(23,54,93,.06)}
+.cc-heading,.cc-tools,.cc-examples,.cc-dialog-head{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.cc-heading h1,.cc-heading h2,.cc-dialog-head h2{font-size:24px;margin:0;color:#17365d;flex:1}
+.cc-version{font-size:14px;color:#8a6a18;background:#fbf3df;border:1px solid #ecd9a6;border-radius:20px;padding:5px 12px}
+.cc-page button,.cc-page input,.cc-page select,.cc-page textarea{font:inherit;border:1px solid #b9c3d1;border-radius:10px;background:#fff;color:#17365d;padding:10px 12px;min-height:46px}
+.cc-page button{cursor:pointer}.cc-page button:disabled{opacity:.55;cursor:wait}
+.cc-page button:focus-visible,.cc-page a:focus-visible,.cc-page input:focus-visible,.cc-page select:focus-visible,.cc-page textarea:focus-visible{outline:3px solid #c89b2c;outline-offset:2px}
+.cc-page .cc-primary{background:#17365d;color:#fff;font-weight:700;border-color:#17365d}
+.cc-tools label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cc-search{flex:1;min-width:240px}.cc-search input{flex:1;min-width:200px}
+.cc-page textarea{display:block;width:100%;margin:8px 0;resize:vertical}
+.cc-legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px;font-size:15px}
+.cc-key{padding:5px 12px;border-radius:20px;border:2px solid;font-weight:700}
+.cc-legend-text{color:#55657c}
+/* --- רשימת העסקים --- */
+.cc-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.cc-row{border:1px solid #dde3ec;border-radius:14px;padding:14px;background:#fbfcfe}
+.cc-row-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px}
+.cc-name{font-size:20px;font-weight:800;color:#17365d!important;text-decoration:none;margin-left:auto}
+.cc-name:hover{text-decoration:underline}
+.cc-badge{font-size:14px;font-weight:700;padding:5px 12px;border-radius:20px;border:2px solid}
+.cc-count{font-size:15px;color:#55657c}
+.cc-page .cc-history{min-height:44px;padding:8px 16px;font-size:15px;background:#f3f5f9}
+.cc-buttons{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
+.cc-page .cc-toggle{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:64px;padding:8px 6px;border-radius:12px;border:2px solid;text-align:center;text-decoration:none;font-size:17px;line-height:1.25;transition:transform .08s,box-shadow .15s}
+.cc-page .cc-toggle:hover:not(:disabled){box-shadow:0 3px 10px rgba(23,54,93,.18)}
+.cc-page .cc-toggle:active:not(:disabled){transform:scale(.97)}
+.cc-toggle-label{font-weight:800}
+.cc-toggle-state{font-size:14px;font-weight:600}
+/* פעיל = ירוק מלא, ממתין = צהוב, כבוי = אפור עמום */
+.cc-page .cc-on{background:#1f8a4c;border-color:#1f8a4c;color:#fff}
+.cc-page .cc-wait,.cc-page .cc-partial{background:#fff1d6;border-color:#e0a100;color:#6b4e00}
+.cc-page .cc-off{background:#eef1f5;border-color:#c5ccd6;color:#5f6b7a}
+.cc-page .cc-off .cc-toggle-label{font-weight:700}
+.cc-page .cc-portal{border-style:dashed}
+.cc-page .cc-portal.cc-on{background:#e7f5ec;color:#1f6b3e;border-color:#1f8a4c}
+.cc-notes{margin-top:10px;font-size:15px;color:#6b4e00;background:#fff8e8;border-radius:10px;padding:8px 12px}
+.cc-notes p{margin:3px 0}
+.cc-row-error{color:#b42318;font-size:15px;margin:8px 0 0}
+.cc-empty{padding:20px;text-align:center;color:#55657c}
+/* --- אישור, הודעה עם "בטל" --- */
+.cc-confirm{border:0;border-radius:16px;padding:22px;max-width:440px;width:92vw;direction:rtl;color:#17365d;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.cc-confirm::backdrop{background:rgba(10,20,40,.55)}
+.cc-confirm h2{margin:0 0 8px;font-size:21px}.cc-confirm p{margin:0 0 18px;line-height:1.55}
+.cc-confirm-actions{display:flex;gap:10px;flex-wrap:wrap}
+.cc-confirm-actions button{flex:1;min-height:52px;font-weight:700}
+.cc-page .cc-danger{background:#b42318;border-color:#b42318;color:#fff}
+.cc-toast{position:fixed;bottom:18px;right:50%;transform:translateX(50%);z-index:50;display:flex;align-items:center;gap:14px;max-width:94vw;background:#17365d;color:#fff;border:2px solid #c89b2c;border-radius:14px;padding:12px 16px;font-size:16px;box-shadow:0 8px 28px rgba(0,0,0,.3)}
+.cc-page .cc-toast button{background:#c89b2c;border-color:#c89b2c;color:#17365d;font-weight:800;min-height:44px;padding:8px 18px}
+/* --- חלון דוחות והיסטוריה --- */
+.cc-page a,.cc-dialog a{color:#185a9d}
+.cc-dialog{background:#fff;color:#17365d;border:1px solid #c89b2c;border-radius:16px;width:90vw;max-width:1000px;height:86vh;max-height:95vh;padding:18px;overflow:auto;direction:rtl}
+.cc-dialog::backdrop{background:rgba(10,20,40,.55)}
+.cc-dialog-head{position:sticky;top:0;background:#fff;z-index:4;padding-bottom:10px;border-bottom:1px solid #dde3ec}
+.cc-dialog h3{font-size:19px;margin:16px 0 6px}
+.cc-event{margin:0;padding:8px 0;border-bottom:1px solid #eef1f5;font-size:16px}
+.cc-result{font-size:18px;line-height:1.6;border:1px solid #dde3ec;border-radius:10px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+.cc-result h3{font-size:20px;margin:0 0 6px}.cc-result p{margin:3px 0}
+.cc-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.cc-actions a{padding:6px 10px;border:1px solid #c89b2c;border-radius:8px}
 .cc-page [hidden]{display:none!important}
-@media(max-width:650px){.cc-main{padding:7px}.cc-panel{padding:9px}.cc-dialog{width:96vw;height:90vh;padding:10px}.cc-header{padding:8px}.cc-header nav a{padding:6px;font-size:13px}.cc-tools input,.cc-tools select{max-width:100%}}
-@media print{ @page{size:A4;margin:12mm} body.cc-page{background:#fff;color:#000} .cc-page .cc-header,.cc-page .cc-main,.cc-dialog-head button,.cc-actions{display:none!important} .cc-dialog[open]{position:static;display:block;width:100%;height:auto;max-height:none;max-width:none;overflow:visible;border:0;background:#fff;color:#000;padding:0;margin:0} .cc-dialog-head{position:static;background:#fff;color:#000} .cc-dialog-head h2,.cc-dialog a,.cc-result h3{color:#000} .cc-dialog::backdrop{display:none} .cc-result,.cc-result p,.cc-result a{font-size:14pt!important;line-height:1.5} .cc-result{break-inside:avoid;border:1px solid #888} .cc-dialog-head h2,.cc-result h3{font-size:16pt!important} #ccDialogBody{font-size:14pt} }
+/* טאבלט: 4 כפתורים בשורה */
+@media(max-width:1100px){.cc-buttons{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* נייד: 2 כפתורים בשורה, גדולים לאצבע */
+@media(max-width:600px){
+  body.cc-page{font-size:16px}
+  .cc-main{padding:8px}.cc-panel{padding:12px;border-radius:12px}
+  .cc-header{padding:8px}.cc-header nav a{padding:7px 8px;font-size:13px}
+  .cc-heading h1{font-size:21px}
+  .cc-row{padding:12px}
+  .cc-name{width:100%;margin-left:0;font-size:19px}
+  .cc-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cc-page .cc-toggle{min-height:60px}
+  .cc-dialog{width:96vw;height:90vh;padding:12px}
+  .cc-tools input,.cc-tools select{max-width:100%}
+}
+@media print{ @page{size:A4;margin:12mm} body.cc-page{background:#fff;color:#000} .cc-page .cc-header,.cc-page .cc-main,.cc-dialog-head button,.cc-actions,.cc-toast{display:none!important} .cc-dialog[open]{position:static;display:block;width:100%;height:auto;max-height:none;max-width:none;overflow:visible;border:0;background:#fff;color:#000;padding:0;margin:0} .cc-dialog-head{position:static;background:#fff;color:#000} .cc-dialog-head h2,.cc-dialog a,.cc-result h3{color:#000} .cc-dialog::backdrop{display:none} .cc-result,.cc-result p,.cc-result a{font-size:14pt!important;line-height:1.5} .cc-result{break-inside:avoid;border:1px solid #888} .cc-dialog-head h2,.cc-result h3{font-size:16pt!important} #ccDialogBody{font-size:14pt} }
