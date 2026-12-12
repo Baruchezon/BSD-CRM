@@ -2,7 +2,7 @@
 // Connect360 מרכז בקרה ודוחות - גרסה 2.0 (12.12.2026, ברוך: "תבני אותו").
 // רשימה, שורה לכל עסק, כפתורי הדלקה/כיבוי גדולים לכל ערוץ הפצה. כל לחיצה נשמרת מיד
 // באותם מקומות שכרטיס העסק שומר בהם, ומסונכרנת אליו (BroadcastChannel 'bsd-business-distribution').
-// הורדה מהאתר והורדה מהסוכנים: עם אישור לפני וכפתור "בטל" אחרי.
+// גרסה 3.0: לחיצה מבצעת מיד, בלי חלון אישור. גרסה 4.0: מצב פורטל אמיתי ופתיחת פורטל מהמסך.
 (function(root){
   const missing='חסר נתונים';
   const dayPattern=/^\d{4}-\d{2}-\d{2}$/;
@@ -67,10 +67,13 @@
     return {state:'on',text:'פעיל'};
   }
   function isOn(key,b,row){return buttonState(key,b,row).state!=='off';}
-  function portalState(account){
-    if(!account)return {state:'off',text:'אין פורטל'};
-    if(account.status==='active')return {state:'on',text:'פעיל'};
-    return {state:'off',text:account.status==='blocked'?'חסום':'לא פעיל'};
+  // 12.12.2026 (ברוך): מצב הפורטל נקרא מאותו מקור שכרטיס העסק ומסך ניהול הפורטל קוראים (seller-portal-api).
+  // אם הרשימה לא נטענה מוצג "לא נטען" ולא "אין פורטל", כדי לא להציג מידע שגוי.
+  function portalState(account,known=true){
+    if(!known)return {state:'off',text:'לא נטען'};
+    if(!account||account.status==='deleted')return {state:'off',text:'אין פורטל'};
+    if(account.status==='active')return account.pending?{state:'wait',text:'ממתין לסיסמה'}:{state:'on',text:'פעיל'};
+    return {state:'off',text:account.status==='archived'?'חסום (ארכיון)':'חסום'};
   }
   function activeCount(b,rows){return BUTTONS.filter(x=>isOn(x.key,b,rows?.[x.key])).length;}
   function eventText(e){
@@ -132,13 +135,43 @@
     return btn;
   }
   function portalChip(b){
-    const s=portalState(portals?.find(x=>x.business_id===b.id));
-    const a=el('a',undefined,'cc-toggle cc-portal cc-'+s.state);
-    a.href='businesses.html?open='+encodeURIComponent(b.id);
-    a.append(el('span','פורטל','cc-toggle-label'),el('span',(s.state==='on'?'✓ ':'')+s.text,'cc-toggle-state'));
-    a.title='פורטל בעל העסק: '+s.text+'. מנוהל בכרטיס העסק';
-    a.addEventListener('click',savePlace);
-    return a;
+    const account=portals?.find(x=>x.business_id===b.id)||null;
+    const s=portalState(account,portals!==null);
+    const canOpen=portals!==null&&(!account||account.status==='deleted'||(account.status==='active'&&account.pending));
+    if(!canOpen){
+      const a=el('a',undefined,'cc-toggle cc-portal cc-'+s.state);
+      a.href='businesses.html?open='+encodeURIComponent(b.id);a.dataset.key='portal';
+      a.append(el('span','פורטל','cc-toggle-label'),el('span',(s.state==='on'?'✓ ':'')+s.text,'cc-toggle-state'));
+      a.title='פורטל בעל העסק: '+s.text+'. מנוהל בכרטיס העסק';
+      a.addEventListener('click',savePlace);
+      return a;
+    }
+    const btn=el('button',undefined,'cc-toggle cc-portal cc-'+s.state);btn.type='button';btn.dataset.key='portal';
+    btn.disabled=busy.has(b.id);
+    btn.append(el('span','פורטל','cc-toggle-label'),el('span',s.text+' · לפתיחה','cc-toggle-state'));
+    btn.title='פתיחת חשבון בפורטל לבעל העסק, כמו בכרטיס העסק';
+    btn.addEventListener('click',()=>void openPortal(b.id));
+    return btn;
+  }
+  // לחיצה על "אין פורטל" = אותה פתיחה כמו סימון "פתח חשבון בפורטל" בכרטיס העסק:
+  // בחירת וואטסאפ/מייל, תצוגת המייל לאישור, ואז פתיחת החשבון. שום דבר לא נשלח לפני "פתח ושלח".
+  async function openPortal(id){
+    if(busy.has(id))return;
+    const b=businessRows.find(x=>x.id===id);if(!b)return;
+    if(b.is_archived||b.agreement_status!=='יש הסכם חתום'){toast('פתיחת פורטל אפשרית רק לעסק עם הסכם חתום.');return;}
+    const sp=root.BSDSellerPortal;if(!sp||typeof sp.afterSave!=='function'){toast('שירות הפורטל לא נטען. אפשר לרענן את המסך.');return;}
+    busy.add(id);redrawOne(id,'portal');
+    try{await sp.afterSave(id,true);}
+    catch(e){toast(e.message||'פתיחת הפורטל לא הושלמה');}
+    finally{busy.delete(id);await loadPortals();redrawOne(id,'portal');notify(id);}
+  }
+  async function loadPortals(){
+    const sp=root.BSDSellerPortal;
+    try{
+      if(!sp||typeof sp.api!=='function')throw Error('no portal api');
+      const r=await sp.api('admin_overview');
+      portals=(r.accounts||[]).filter(a=>a&&a.business_id).map(a=>({business_id:a.business_id,status:a.status,pending:!!a.pending}));
+    }catch(_){portals=null;}
   }
   function notes(b){
     const out=[];const rows=channels.get(b.id)||{};
@@ -200,7 +233,7 @@
       await staff();
       const a=await Promise.all([
         readAll(()=>db().from('businesses').select(listFields).eq('is_archived',false).eq('is_test',false).order('internal_name').order('id')),
-        optional(()=>db().from('seller_portal_accounts').select('business_id,status').order('business_id')),
+        loadPortals().then(()=>portals),
         optional(()=>db().from('marketing_report_runs').select('id,business_id,period_to,pdf_status,portal_status,last_verified_at').order('id'))
       ]);
       [businessRows,portals,reports]=a;
