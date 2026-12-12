@@ -86,7 +86,7 @@
   const d=root.document,$=id=>d.getElementById(id),db=()=>root.supabaseClient;
   const STATE_KEY='cc-control-center-place';
   const broadcast=typeof BroadcastChannel==='function'?new BroadcastChannel('bsd-business-distribution'):null;
-  let businessRows=[],channels=new Map(),portals=null,reports=null,history=[],currentPrintable=false,loading=false,actor='',busy=new Set(),restored=false,undoTimer=null,undoAction=null;
+  let businessRows=[],channels=new Map(),portals=null,reports=null,history=[],currentPrintable=false,loading=false,actor='',busy=new Set(),restored=false,undoTimer=null;
   function el(tag,value,cls){const x=d.createElement(tag);if(value!==undefined)x.textContent=String(value);if(cls)x.className=cls;return x;}
   function link(label,href){const a=el('a',label);a.href=href;return a;}
   function button(label,handler){const b=el('button',label);b.type='button';b.addEventListener('click',handler);return b;}
@@ -224,19 +224,12 @@
     finally{loading=false;$('ccReload').disabled=false;}
   }
 
-  // ---------- אישור לפני / ביטול אחרי ----------
-  function confirmBox(title,text,yes){
-    return new Promise(resolve=>{
-      const dlg=$('ccConfirm');$('ccConfirmTitle').textContent=title;$('ccConfirmText').textContent=text;$('ccConfirmYes').textContent=yes;
-      const done=v=>{dlg.close();$('ccConfirmYes').onclick=null;$('ccConfirmNo').onclick=null;dlg.oncancel=null;resolve(v);};
-      $('ccConfirmYes').onclick=()=>done(true);$('ccConfirmNo').onclick=()=>done(false);dlg.oncancel=e=>{e.preventDefault();done(false);};
-      dlg.showModal();$('ccConfirmNo').focus();
-    });
-  }
-  function toast(text,undo){
-    clearTimeout(undoTimer);undoAction=undo||null;
-    $('ccToastText').textContent=text;$('ccUndo').hidden=!undo;$('ccToast').hidden=false;
-    undoTimer=setTimeout(()=>{$('ccToast').hidden=true;undoAction=null;},undo?12000:6000);
+  // 12.12.2026 (ברוך): בלי חלון אישור ובלי הודעת "בטל". לחיצה מבצעת מיד, וההיסטוריה שומרת כל שינוי.
+  // הודעה קצרה מופיעה רק אם השמירה נכשלה, ונעלמת לבד או בנגיעה.
+  function toast(text){
+    clearTimeout(undoTimer);
+    $('ccToastText').textContent=text;$('ccToast').hidden=false;
+    undoTimer=setTimeout(()=>{$('ccToast').hidden=true;},5000);
   }
   function notify(id){
     if(broadcast)broadcast.postMessage(id);
@@ -295,40 +288,12 @@
   async function toggle(id,key){
     if(busy.has(id))return;
     const b=businessRows.find(x=>x.id===id);if(!b)return;
-    const name=textValue(b.internal_name);
     const on=isOn(key,b,channels.get(id)?.[key]);
     try{
-      if(key==='website'){
-        if(on){
-          if(!await confirmBox('להוריד את '+name+' מהאתר?','העסק יוסר מאתר BSD. אפשר להחזיר אותו מיד בכפתור "בטל" או בלחיצה נוספת.','כן, להוריד מהאתר'))return;
-          const msg=await run(id,key,()=>setWebsite(id,false));
-          toast(name+' הורד מהאתר. '+msg,()=>run(id,key,()=>setWebsite(id,true)).then(m=>toast(name+' חזר לאתר. '+m)).catch(()=>{}));
-        }else{
-          if(!await confirmBox('לפרסם את '+name+' באתר?','העסק יפורסם באתר BSD עם הכרטיס האנונימי שלו.','כן, לפרסם באתר'))return;
-          const msg=await run(id,key,()=>setWebsite(id,true));
-          toast(name+' פורסם באתר. '+msg,()=>run(id,key,()=>setWebsite(id,false)).then(m=>toast(name+' הורד מהאתר. '+m)).catch(()=>{}));
-        }
-        return;
-      }
-      if(key==='agents'){
-        const before=b.distribution_status||'not_distributed';
-        if(on){
-          if(!await confirmBox('להוריד את '+name+' מהסוכנים?','הסוכנים המורשים לא יראו יותר את העסק. אפשר להחזיר בכפתור "בטל".','כן, להוריד מהסוכנים'))return;
-          await run(id,key,()=>setAgents(id,'not_distributed'));
-          toast(name+' הורד מהסוכנים.',()=>run(id,key,()=>setAgents(id,before)).then(()=>toast(name+' חזר לסוכנים.')).catch(()=>{}));
-        }else{
-          if(!await confirmBox('להפיץ את '+name+' לכל הסוכנים המורשים?','הסוכנים יראו את הכרטיס האנונימי של העסק.','כן, להפיץ לסוכנים'))return;
-          await run(id,key,()=>setAgents(id,'all_authorized'));
-          toast(name+' הופץ לכל הסוכנים.',()=>run(id,key,()=>setAgents(id,before)).then(()=>toast(name+' הורד מהסוכנים.')).catch(()=>{}));
-        }
-        return;
-      }
-      if(CHANNEL_KEYS.includes(key)){
-        const want=!on;
-        await run(id,key,()=>setChannel(id,key,want));
-        toast(LABELS[key]+' '+(want?'הודלק':'כובה')+' עבור '+name+'.',()=>run(id,key,()=>setChannel(id,key,!want)).then(()=>toast(LABELS[key]+' חזר כמו שהיה.')).catch(()=>{}));
-      }
-    }catch(_){/* ההודעה כבר הוצגה */}
+      if(key==='website'){await run(id,key,()=>setWebsite(id,!on));return;}
+      if(key==='agents'){await run(id,key,()=>setAgents(id,on?'not_distributed':'all_authorized'));return;}
+      if(CHANNEL_KEYS.includes(key))await run(id,key,()=>setChannel(id,key,!on));
+    }catch(_){/* הודעת השגיאה כבר הוצגה */}
   }
 
   // ---------- היסטוריה לכל עסק: דוחות + כל הדלקה וכיבוי, עם תאריך ומי ----------
@@ -374,7 +339,7 @@
       $('ccClose').addEventListener('click',()=>$('ccDialog').close());
       $('ccPrint').addEventListener('click',()=>{if(currentPrintable)root.print();});
       $('ccHistory').addEventListener('click',showHistory);
-      $('ccUndo').addEventListener('click',()=>{const u=undoAction;undoAction=null;clearTimeout(undoTimer);$('ccToast').hidden=true;if(u)u();});
+      $('ccToast').addEventListener('click',()=>{clearTimeout(undoTimer);$('ccToast').hidden=true;});
       d.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>{$('ccRequest').value=b.dataset.prompt;}));
       let scrollT=null;root.addEventListener('scroll',()=>{clearTimeout(scrollT);scrollT=setTimeout(savePlace,200);},{passive:true});
       root.addEventListener('pagehide',savePlace);
