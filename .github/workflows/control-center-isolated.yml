@@ -1,0 +1,33 @@
+name: Control center isolated checks
+on:
+  push:
+    branches:
+      - feature/control-center-20261211
+  pull_request:
+    branches:
+      - main
+    paths:
+      - js/business-distribution.js
+      - js/control-buyer-summary.js
+      - automation/control-weekly-operations.cjs
+      - tests/control_weekly_operations.test.mjs
+      - tests/business_distribution_center.test.mjs
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax and unit tests (no production access)
+        run: |
+          node --check js/business-distribution.js
+          node --check js/control-buyer-summary.js
+          node --check automation/control-weekly-operations.cjs
+          node --test tests/business_distribution_center.test.mjs tests/control_weekly_operations.test.mjs
