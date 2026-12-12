@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<script>
+(function(){
+  try {
+    var PAGE_BUILD = '202612122049';
+    window.PAGE_BUILD = PAGE_BUILD;
+    var guardKey = 'bsd_ver_reload_guard:' + (location.pathname.split('/').pop() || 'index');
+    function readGuard(){ try { return localStorage.getItem(guardKey); } catch(e){ try { return sessionStorage.getItem(guardKey); } catch(e2){ return 'storage-blocked'; } } }
+    function writeGuard(v){ try { localStorage.setItem(guardKey, v); return true; } catch(e){ try { sessionStorage.setItem(guardKey, v); return true; } catch(e2){ return false; } } }
+    var loopGuard = readGuard();
+    fetch('version.json?t=' + Date.now(), {cache:'no-store'})
+      .then(function(r){ return r.json(); })
+      .then(function(v){
+        var serverBuild = (v.version || '').replace(/\D/g,'');
+        if (serverBuild && serverBuild !== PAGE_BUILD && loopGuard !== serverBuild){
+          if (!writeGuard(serverBuild)) return;
+          var url = new URL(location.href);
+          url.searchParams.set('_cb', Date.now());
+          location.replace(url.toString());
+        }
+      })
+      .catch(function(){});
+  } catch(e){}
+})();
+</script>
+<meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>דוחות חכמים | Connect360</title>
+<link rel="icon" href="connect360-192.png">
+<link rel="apple-touch-icon" href="connect360-apple.png">
+<link rel="manifest" href="manifest-connect360.json?v=brand20261202">
+<link rel="stylesheet" href="css/style.css?v=brand20261202">
+<link rel="stylesheet" href="css/smart-reports.css?v=202612122049">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
+</head>
+<body class="sr-page">
+<header class="sr-header">
+  <a href="app.html" class="sr-brand" aria-label="Connect360, חזרה ללוח הבקרה">
+    <img src="connect360-brand.svg?v=brand20261202" alt="Connect360" width="116" height="60">
+  </a>
+  <div class="sr-head-text">
+    <h1>דוחות חכמים</h1>
+    <span class="sr-version">גרסה 1.0 · עודכן 12.12.2026 20:49</span>
+  </div>
+  <a href="app.html" class="sr-back">חזרה ללוח הבקרה</a>
+</header>
+
+<main class="sr-main">
+  <div id="srAuth" class="sr-auth" role="status">בודק הרשאות…</div>
+  <div id="srContent" hidden>
+    <section class="sr-ask" aria-labelledby="srAskTitle">
+      <h2 id="srAskTitle">איזה דוח להכין לך?</h2>
+      <form id="srForm" autocomplete="off">
+        <textarea id="srRequest" rows="2" maxlength="1000" required
+          placeholder="כתוב במילים שלך, למשל: כמה אנשים שלחתי להם הסכם בשלושת הימים האחרונים ולא חתמו"></textarea>
+        <div class="sr-ask-row">
+          <button type="submit" id="srGo" class="sr-primary">הפק דוח</button>
+          <span id="srStatus" class="sr-status" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+      <div class="sr-examples" aria-label="דוגמאות">
+        <span class="sr-examples-label">דוגמאות:</span>
+        <button type="button" data-q="כמה אנשים שלחתי להם הסכם בשלושת הימים האחרונים ולא חתמו">הסכמים שלא נחתמו, 3 ימים</button>
+        <button type="button" data-q="כמה עסקים יש שאיש הקשר שלהם בשם אבי">עסקים עם איש קשר אבי</button>
+        <button type="button" data-q="משימות פתוחות שעבר להן התאריך">משימות באיחור</button>
+        <button type="button" data-q="כל הקונים שנכנסו החודש">קונים חדשים החודש</button>
+        <button type="button" data-q="התאמות שנקבעה בהן פגישה">התאמות עם פגישה</button>
+      </div>
+      <div id="srSavedWrap" class="sr-saved" hidden>
+        <span class="sr-examples-label">הדוחות השמורים שלי:</span>
+        <div id="srSaved"></div>
+      </div>
+    </section>
+
+    <section id="srResult" class="sr-result" hidden aria-live="polite">
+      <div class="sr-result-head">
+        <div>
+          <h2 id="srTitle"></h2>
+          <div id="srUnderstood" class="sr-understood"></div>
+        </div>
+        <div class="sr-actions">
+          <button type="button" id="srPdf">PDF</button>
+          <button type="button" id="srPrint">הדפסה</button>
+          <button type="button" id="srWa" class="sr-wa">וואטסאפ</button>
+          <button type="button" id="srSave">שמור דוח</button>
+        </div>
+      </div>
+      <div id="srSummary" class="sr-summary"></div>
+      <div id="srGroups" class="sr-groups" hidden></div>
+      <div id="srTableWrap" class="sr-table-wrap"></div>
+      <div id="srCards" class="sr-cards"></div>
+      <p id="srChecked" class="sr-checked"></p>
+    </section>
+  </div>
+</main>
+
+<div id="srPrintArea" class="sr-print-area" aria-hidden="true"></div>
+<div id="srToast" class="sr-toast" role="status" aria-live="polite" hidden></div>
+
+<script src="js/config.js?v=brand20261202"></script>
+<script src="js/supabaseClient.js?v=202611181930"></script>
+<script src="js/auth.js?v=202611181930"></script>
+<script src="js/smartReports.js?v=202612122049"></script>
+</body>
+</html>
