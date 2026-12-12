@@ -137,40 +137,72 @@
   function portalChip(b){
     const account=portals?.find(x=>x.business_id===b.id)||null;
     const s=portalState(account,portals!==null);
-    const canOpen=portals!==null&&(!account||account.status==='deleted'||(account.status==='active'&&account.pending));
-    if(!canOpen){
-      const a=el('a',undefined,'cc-toggle cc-portal cc-'+s.state);
-      a.href='businesses.html?open='+encodeURIComponent(b.id);a.dataset.key='portal';
-      a.append(el('span','פורטל','cc-toggle-label'),el('span',(s.state==='on'?'✓ ':'')+s.text,'cc-toggle-state'));
-      a.title='פורטל בעל העסק: '+s.text+'. מנוהל בכרטיס העסק';
-      a.addEventListener('click',savePlace);
-      return a;
-    }
     const btn=el('button',undefined,'cc-toggle cc-portal cc-'+s.state);btn.type='button';btn.dataset.key='portal';
     btn.disabled=busy.has(b.id);
-    btn.append(el('span','פורטל','cc-toggle-label'),el('span',s.text+' · לפתיחה','cc-toggle-state'));
-    btn.title='פתיחת חשבון בפורטל לבעל העסק, כמו בכרטיס העסק';
-    btn.addEventListener('click',()=>void openPortal(b.id));
+    btn.append(el('span','פורטל','cc-toggle-label'),el('span',(s.state==='on'?'✓ ':s.state==='wait'?'⏳ ':'')+s.text,'cc-toggle-state'));
+    btn.title='פורטל בעל העסק: '+s.text+'. לחיצה פותחת את ניהול הפורטל כאן במסך';
+    btn.setAttribute('aria-label',btn.title);
+    btn.addEventListener('click',()=>void openPortalPanel(b.id));
     return btn;
   }
-  // לחיצה על "אין פורטל" = אותה פתיחה כמו סימון "פתח חשבון בפורטל" בכרטיס העסק:
-  // בחירת וואטסאפ/מייל, תצוגת המייל לאישור, ואז פתיחת החשבון. שום דבר לא נשלח לפני "פתח ושלח".
-  async function openPortal(id){
-    if(busy.has(id))return;
+  // 5.0: לחיצה על פורטל פותחת חלון ניהול בתוך מרכז הבקרה, בלי לעזוב את המסך.
+  // החלון מציג נתוני כניסה ושימוש, ומתחתיו אותו רכיב פורטל של כרטיס העסק (BSDSellerPortal.mount):
+  // צפייה כבעל העסק, איפוס סיסמה ושליחה, שליחה במייל, חסימה/הפעלה, מחיקה ופתיחת חשבון.
+  // שום דבר לא נשלח בלי לחיצה מפורשת של המשתמש על כפתור שליחה ברכיב.
+  let portalPanelId=null,closingByBack=false;
+  function statLine(host,label,value){const r=el('div',undefined,'cc-stat');r.append(el('span',label,'cc-stat-label'),el('strong',value,'cc-stat-value'));host.append(r);}
+  function drawPortalStats(id){
+    const host=$('ccPortalStats');if(!host||portalPanelId!==id)return;
+    host.replaceChildren();
+    if(portals===null){host.append(el('p','נתוני השימוש לא נטענו. אפשר ללחוץ "רענן" במסך הראשי.'));return;}
+    const a=portals.find(x=>x.business_id===id&&x.status!=='deleted');
+    if(!a){host.append(el('p','אין לעסק חשבון פורטל. אפשר לפתוח חשבון בסימון "פתח חשבון בפורטל" למטה.','cc-stat-empty'));return;}
+    const grid=el('div',undefined,'cc-stats');
+    statLine(grid,'מצב',portalState(a).text);
+    statLine(grid,'שם משתמש',a.username||missing);
+    statLine(grid,'נפתח',when(a.created_at));
+    statLine(grid,'כניסות',String(a.login_count||0));
+    statLine(grid,'כניסה אחרונה',a.last_login_at?when(a.last_login_at):'טרם נכנס');
+    statLine(grid,'צפיות בקבצים',String(a.view_count||0));
+    statLine(grid,'הורדות',String(a.download_count||0));
+    host.append(grid);
+    if(a.logins?.length){const box=el('details',undefined,'cc-stat-more');box.append(el('summary','כניסות אחרונות ('+Math.min(a.logins.length,10)+')'));const ul=el('ul');for(const t of a.logins.slice(0,10))ul.append(el('li',when(t)));box.append(ul);host.append(box);}
+    if(a.files?.length){const box=el('details',undefined,'cc-stat-more');box.append(el('summary','קבצים שנפתחו לאחרונה ('+Math.min(a.files.length,10)+')'));const ul=el('ul');for(const f of a.files.slice(0,10))ul.append(el('li',textValue(f.name)+' · '+(f.mode==='download'?'הורדה':'צפייה')+' · '+when(f.at)));box.append(ul);host.append(box);}
+  }
+  async function openPortalPanel(id){
     const b=businessRows.find(x=>x.id===id);if(!b)return;
-    if(b.is_archived||b.agreement_status!=='יש הסכם חתום'){toast('פתיחת פורטל אפשרית רק לעסק עם הסכם חתום.');return;}
-    const sp=root.BSDSellerPortal;if(!sp||typeof sp.afterSave!=='function'){toast('שירות הפורטל לא נטען. אפשר לרענן את המסך.');return;}
-    busy.add(id);redrawOne(id,'portal');
-    try{await sp.afterSave(id,true);}
-    catch(e){toast(e.message||'פתיחת הפורטל לא הושלמה');}
-    finally{busy.delete(id);await loadPortals();redrawOne(id,'portal');notify(id);}
+    const sp=root.BSDSellerPortal;if(!sp||typeof sp.mount!=='function'){toast('שירות הפורטל לא נטען. אפשר לרענן את המסך.');return;}
+    const dlg=$('ccPortalDialog');
+    // רק רכיב פורטל אחד יכול להתקיים במסך (הרכיב מחפש לפי id קבוע).
+    d.querySelectorAll('#sellerPortalCard').forEach(x=>x.remove());
+    portalPanelId=id;
+    $('ccPortalTitle').textContent='פורטל · '+textValue(b.internal_name);
+    const body=$('ccPortalBody');body.replaceChildren();
+    const stats=el('section',undefined,'cc-portal-stats');stats.id='ccPortalStats';stats.setAttribute('aria-label','נתוני שימוש בפורטל');
+    const holder=el('div',undefined,'cc-portal-card');
+    body.append(stats,holder);
+    drawPortalStats(id);
+    if(!dlg.open){dlg.showModal();try{root.history.pushState({ccPortal:id},'');}catch(_){}}
+    let biz={id:b.id,internal_name:b.internal_name,agreement_status:b.agreement_status,is_archived:b.is_archived};
+    try{const r=await db().from('businesses').select('id,internal_name,agreement_status,is_archived,owner_email,owner_name,owner_phone').eq('id',id).maybeSingle();if(r.data)biz=r.data;}catch(_){}
+    if(portalPanelId!==id)return;
+    holder.innerHTML=sp.markup(biz);
+    try{await sp.mount(biz);}catch(e){toast(e.message||'טעינת הפורטל נכשלה');}
+  }
+  async function afterPortalChange(id){await loadPortals();if(portals!==null){drawPortalStats(id);redrawOne(id,null);notify(id);}}
+  function closePortalPanel(){
+    const id=portalPanelId;portalPanelId=null;
+    d.querySelectorAll('#sellerPortalCard').forEach(x=>x.remove());
+    if(!closingByBack&&root.history.state&&root.history.state.ccPortal){try{root.history.back();}catch(_){}}
+    closingByBack=false;
+    if(id)void afterPortalChange(id).then(()=>{const btn=$('ccList').querySelector('[data-id="'+id+'"] [data-key="portal"]');btn?.focus({preventScroll:true});});
   }
   async function loadPortals(){
     const sp=root.BSDSellerPortal;
     try{
       if(!sp||typeof sp.api!=='function')throw Error('no portal api');
       const r=await sp.api('admin_overview');
-      portals=(r.accounts||[]).filter(a=>a&&a.business_id).map(a=>({business_id:a.business_id,status:a.status,pending:!!a.pending}));
+      portals=(r.accounts||[]).filter(a=>a&&a.business_id).map(a=>({business_id:a.business_id,status:a.status,pending:!!a.pending,username:a.username,created_at:a.created_at,login_count:a.login_count||0,last_login_at:a.last_login_at||null,logins:a.logins||[],view_count:a.view_count||0,download_count:a.download_count||0,files:a.files||[]}));
     }catch(_){portals=null;}
   }
   function notes(b){
@@ -370,6 +402,15 @@
       $('ccReload').addEventListener('click',()=>void refresh());
       $('ccReportForm').addEventListener('submit',e=>{e.preventDefault();void generate();});
       $('ccClose').addEventListener('click',()=>$('ccDialog').close());
+      $('ccPortalClose').addEventListener('click',()=>$('ccPortalDialog').close());
+      $('ccPortalDialog').addEventListener('close',closePortalPanel);
+      // כפתור "חזרה" של הדפדפן/הטלפון כשחלון הפורטל פתוח: סוגר את החלון ונשאר באותו מקום ברשימה.
+      root.addEventListener('popstate',()=>{if($('ccPortalDialog').open){closingByBack=true;$('ccPortalDialog').close();}});
+      if(root.history.state&&root.history.state.ccPortal){try{root.history.replaceState(null,'');}catch(_){}}
+      // שינוי בחשבון מתוך רכיב הפורטל: מעדכנים את הנתונים בחלון ואת הכפתור בשורה.
+      root.addEventListener('bsd:seller-portal-changed',e=>{const id=e.detail?.businessId;if(!id||id!==portalPanelId)return;const a=portals?.find(x=>x.business_id===id&&x.status!=='deleted');const active=!!a&&a.status==='active'&&!a.pending;if(active!==!!e.detail.active)void afterPortalChange(id);});
+      // חזרה למסך בכפתור "חזרה" (גם כשהדפדפן משחזר את הדף מהזיכרון): מרעננים בשקט ונשארים באותו מקום.
+      root.addEventListener('pageshow',e=>{if(e.persisted&&!busy.size)void refresh(true);});
       $('ccPrint').addEventListener('click',()=>{if(currentPrintable)root.print();});
       $('ccHistory').addEventListener('click',showHistory);
       $('ccToast').addEventListener('click',()=>{clearTimeout(undoTimer);$('ccToast').hidden=true;});
