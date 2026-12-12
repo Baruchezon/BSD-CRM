@@ -42,9 +42,13 @@
     if (CODES[key] && CODES[key][v]) return CODES[key][v];
     return String(v);
   }
+  // תאריכים ושעות נשארים בסדר הנכון גם בתוך טקסט עברי
+  function ltrDates(html){ return String(html).replace(/\d{1,2}\.\d{1,2}\.\d{4}(?: \d{1,2}:\d{2})?/g, m => `<span class="sr-ltr">${m}</span>`); }
   function cellHtml(key, v){
     const t = esc(fmt(key, v));
-    return (PHONE_KEYS.has(key) || LTR_KEYS.has(key)) && t ? `<span class="sr-ltr">${t}</span>` : t;
+    if (!t) return t;
+    if (PHONE_KEYS.has(key) || LTR_KEYS.has(key) || DATE_TIME_KEYS.has(key) || DATE_ONLY_KEYS.has(key)) return `<span class="sr-ltr">${t}</span>`;
+    return ltrDates(t);
   }
   function nowStamp(){ return fmtDateTime(new Date().toISOString()); }
 
@@ -130,7 +134,7 @@
     const d = current; if (!d) return;
     $('srResult').hidden = false;
     $('srTitle').textContent = d.title || 'דוח';
-    const und = (d.interpretation || []).map(x => `<span class="sr-chip">${esc(x)}</span>`).join('');
+    const und = (d.interpretation || []).map(x => `<span class="sr-chip">${ltrDates(esc(x))}</span>`).join('');
     $('srUnderstood').innerHTML = und ? `<span class="sr-u-label">כך הבנתי:</span>${und}` : '';
 
     const parts = summaryParts(d);
@@ -164,7 +168,7 @@
         return `<div class="sr-rcard" data-i="${ri}" tabindex="0" role="link"><h3><span>${first ? cellHtml(first.key, r[first.key]) || '—' : ''}</span><small>${ri+1}</small></h3><dl>${dl}</dl></div>`;
       }).join('');
     }
-    $('srChecked').textContent = 'נבדק מול המערכת: ' + fmtDateTime(d.checked_at || new Date().toISOString()) + '. לחיצה על שורה פותחת את הכרטיס המלא.';
+    $('srChecked').innerHTML = 'נבדק מול המערכת: ' + ltrDates(esc(fmtDateTime(d.checked_at || new Date().toISOString()))) + '. לחיצה על שורה פותחת את הכרטיס המלא.';
   }
 
   // ---------- PDF והדפסה: אותם עמודים בדיוק ----------
@@ -192,7 +196,7 @@
     const parts = summaryParts(d);
     body.innerHTML = `<h1>${esc(d.title || 'דוח')}</h1>` +
       `<p class="sr-sh-req">הבקשה: ${esc(d.request || '')}</p>` +
-      ((d.interpretation || []).length ? `<p class="sr-sh-und">כך הבנתי: ${esc(d.interpretation.join(' · '))}</p>` : '') +
+      ((d.interpretation || []).length ? `<p class="sr-sh-und">כך הבנתי: ${ltrDates(esc(d.interpretation.join(' · ')))}</p>` : '') +
       `<div class="sr-sh-sum">${parts.map(p => `<div>${esc(p.label)}<b>${esc(p.n)}</b></div>`).join('')}${d.archived_excluded > 0 ? `<div>בארכיון, לא נכללו<b>${esc(d.archived_excluded)}</b></div>` : ''}</div>`;
     if (!d.rows.length) { body.insertAdjacentHTML('beforeend', '<p>לא נמצאו רשומות שמתאימות לבקשה.</p>'); }
     else {

@@ -101,6 +101,15 @@ window.__MOCK = function(req){
 
 window.BSD_CONFIG={};window.supabaseClient=window.supabase.createClient();window.requireAuth=async()=>({id:"u"});
 </script>
-<script src="js/smartReports.js?v=check1"></script>
+<script src="js/smartReports.js?v=check2"></script>
+<script>
+/* מצב בדיקה: הצגת דפי ה-PDF על המסך */
+if (/sheets=1/.test(location.search)) {
+  window.print = function(){};
+  const dbg = document.createElement('div'); dbg.id='dbgSheets'; dbg.style.cssText='background:#888;padding:20px;display:flex;flex-direction:column;align-items:center;gap:20px';
+  document.body.appendChild(dbg);
+  new MutationObserver(()=>{ const a=document.getElementById('srPrintArea'); if (a.children.length) { dbg.innerHTML=a.innerHTML; } }).observe(document.getElementById('srPrintArea'),{childList:true,subtree:true,characterData:true});
+}
+</script>
 </body>
 </html>
