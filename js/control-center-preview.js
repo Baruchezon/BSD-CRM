@@ -21,7 +21,7 @@
   // ---------- מצב כל כפתור (פונקציות טהורות, נבדקות ב-tests/control_center_preview.test.mjs) ----------
   const BUTTONS=[
     {key:'website',label:'אתר'},
-    {key:'agents',label:'סוכנים'},
+    {key:'agents',label:'סוכנים מורשים'},
     {key:'vip',label:'VIP'},
     {key:'facebook',label:'פייסבוק'},
     {key:'instagram',label:'אינסטגרם'},
@@ -30,8 +30,7 @@
   ];
   const CHANNEL_KEYS=['vip','facebook','instagram','whatsapp','email_alerts'];
   // ערוצים שמישהו צריך לבצע ידנית (אדם / בוט). בלי אישור ביצוע הם "ממתין", לא "בוצע".
-  const MANUAL_CHANNELS=['facebook','instagram','whatsapp'];
-  const LABELS={website:'אתר',agents:'סוכנים',vip:'VIP',facebook:'פייסבוק',instagram:'אינסטגרם',whatsapp:'וואטסאפ',email_alerts:'דיוור לבעל העסק',portal:'פורטל'};
+  const LABELS={website:'אתר',agents:'סוכנים מורשים',vip:'VIP',facebook:'פייסבוק',instagram:'אינסטגרם',whatsapp:'וואטסאפ',email_alerts:'דיוור לבעל העסק',portal:'פורטל'};
 
   function agreementState(status){
     if(status==='יש הסכם חתום')return {cls:'on',text:'הסכם חתום'};
@@ -54,17 +53,17 @@
       return why.length?{state:'wait',text:'מסומן, לא מוצג',why:why.join(', ')}:{state:'on',text:'באתר'};
     }
     if(key==='agents'){
-      if(b.distribution_status==='all_authorized')return {state:'on',text:'כל הסוכנים'};
-      if(b.distribution_status==='selective')return {state:'partial',text:'חלק מהסוכנים'};
+      // 6.0: "כל הסוכנים" היה שגוי. all_authorized = כל הסוכנים המורשים (תפקיד agent_authorized) רואים אנונימי;
+      // הרשאה אישית לסוכן גוברת עליה (ללא גישה / אנונימי / מלאה), לפי get_business_access_level.
+      const n=Number(row?.grants||0);
+      if(b.distribution_status==='all_authorized')return {state:'on',text:n?'כל המורשים +'+n:'כל המורשים'};
+      if(b.distribution_status==='selective'||n>0)return {state:'partial',text:'נבחרים: '+n};
       return {state:'off',text:'כבוי'};
     }
-    if(!row){
-      // VIP בלי שורה: הדיוור האוטומטי ל-VIP כן שולח את העסק (כמו לפני), ולכן מוצג כפעיל.
-      return key==='vip'?{state:'on',text:'פעיל'}:{state:'off',text:'כבוי'};
-    }
-    if(row.enabled!==true)return {state:'off',text:'כבוי'};
-    if(MANUAL_CHANNELS.includes(key))return row.handled_at?{state:'on',text:'בוצע'}:{state:'wait',text:'ממתין לאישור'};
-    return {state:'on',text:'פעיל'};
+    // 12.12.2026 (ברוך): שיקוף מלא של ההפצה בכרטיס העסק. מסומן וי בכרטיס = פעיל כאן, לא מסומן = כבוי.
+    // אותו תנאי בדיוק כמו בכרטיס (distributionChannelCheckbox: enabled===true), לכל ערוץ כולל VIP ופייסבוק.
+    if(row?.enabled===true)return {state:'on',text:'פעיל'};
+    return {state:'off',text:'כבוי'};
   }
   function isOn(key,b,row){return buttonState(key,b,row).state!=='off';}
   // 12.12.2026 (ברוך): מצב הפורטל נקרא מאותו מקור שכרטיס העסק ומסך ניהול הפורטל קוראים (seller-portal-api).
@@ -78,7 +77,7 @@
   function activeCount(b,rows){return BUTTONS.filter(x=>isOn(x.key,b,rows?.[x.key])).length;}
   function eventText(e){
     const label=LABELS[e.channel]||e.channel;
-    if(e.channel==='agents'&&e.mode==='selective')return label+': חלק מהסוכנים';
+    if(e.channel==='agents'&&e.mode==='selective')return label+': סוכנים נבחרים';
     return label+': '+(e.enabled?'הופעל':'כובה');
   }
   const core={dayString,shiftDay,bounds,classify,phone,permission,textValue,receipt,agreementState,websiteBlockers,buttonState,portalState,activeCount,eventText,BUTTONS};
@@ -89,7 +88,7 @@
   const d=root.document,$=id=>d.getElementById(id),db=()=>root.supabaseClient;
   const STATE_KEY='cc-control-center-place';
   const broadcast=typeof BroadcastChannel==='function'?new BroadcastChannel('bsd-business-distribution'):null;
-  let businessRows=[],channels=new Map(),portals=null,reports=null,history=[],currentPrintable=false,loading=false,actor='',busy=new Set(),restored=false,undoTimer=null;
+  let businessRows=[],channels=new Map(),grantCounts=new Map(),actorId=null,portals=null,reports=null,history=[],currentPrintable=false,loading=false,actor='',busy=new Set(),restored=false,undoTimer=null;
   function el(tag,value,cls){const x=d.createElement(tag);if(value!==undefined)x.textContent=String(value);if(cls)x.className=cls;return x;}
   function link(label,href){const a=el('a',label);a.href=href;return a;}
   function button(label,handler){const b=el('button',label);b.type='button';b.addEventListener('click',handler);return b;}
@@ -102,7 +101,7 @@
     if(error||!data?.user?.id)throw Error('נדרשת התחברות מחדש');
     const p=await db().from('profiles').select('role,status,full_name,email').eq('id',data.user.id).single();
     if(p.error||!permission(p.data))throw Error('אין הרשאת מנהל');
-    actor=(p.data.full_name||p.data.email||'').trim();
+    actor=(p.data.full_name||p.data.email||'').trim();actorId=data.user.id;
   }
   const listFields='id,internal_name,agreement_status,public_listing_active,anon_card_active,public_listing_use_generic_copy,listing_status,crm_stage,distribution_status,anon_display_name,anon_summary,is_archived,updated_at,created_at';
   const businessFields='id,internal_name,owner_name,owner_phone,field,city,created_at,agreement_status,public_listing_active,distribution_status,is_archived,is_test';
@@ -114,7 +113,7 @@
 
   // ---------- ציור ----------
   function stateButton(b,def){
-    const row=channels.get(b.id)?.[def.key];
+    const row=def.key==='agents'?{grants:grantCounts.get(b.id)||0}:channels.get(b.id)?.[def.key];
     const s=buttonState(def.key,b,row);
     const on=s.state!=='off';
     const btn=el('button',undefined,'cc-toggle cc-'+s.state);
@@ -126,11 +125,11 @@
     btn.title=def.label+': '+s.text+(s.why?' ('+s.why+')':'')+(on?'. לחיצה תכבה':'. לחיצה תדליק');
     btn.setAttribute('aria-label',btn.title);
     if(busy.has(b.id))btn.disabled=true;
-    if(def.key==='agents'&&s.state==='partial'){
-      // הרשאות אישיות לסוכנים מנוהלות רק בכרטיס העסק.
-      btn.title=def.label+': חלק מהסוכנים. ניהול ההרשאות בכרטיס העסק';
+    if(def.key==='agents'){
+      // 6.0: לחיצה פותחת בחירת סוכנים בתוך המסך (אותה פונקציה של כרטיס העסק), לא מדליקה/מכבה ישר.
+      btn.title=def.label+': '+s.text+'. לחיצה פותחת בחירה של מי מהסוכנים רואה את העסק';
       btn.setAttribute('aria-label',btn.title);
-      btn.addEventListener('click',()=>{savePlace();root.location.href='businesses.html?open='+encodeURIComponent(b.id);});
+      btn.addEventListener('click',()=>void openAgentsPanel(b.id));
     }else btn.addEventListener('click',()=>void toggle(b.id,def.key));
     return btn;
   }
@@ -175,7 +174,7 @@
     const dlg=$('ccPortalDialog');
     // רק רכיב פורטל אחד יכול להתקיים במסך (הרכיב מחפש לפי id קבוע).
     d.querySelectorAll('#sellerPortalCard').forEach(x=>x.remove());
-    portalPanelId=id;
+    agentsPanelId=null;agentsState=null;portalPanelId=id;
     $('ccPortalTitle').textContent='פורטל · '+textValue(b.internal_name);
     const body=$('ccPortalBody');body.replaceChildren();
     const stats=el('section',undefined,'cc-portal-stats');stats.id='ccPortalStats';stats.setAttribute('aria-label','נתוני שימוש בפורטל');
@@ -191,12 +190,112 @@
   }
   async function afterPortalChange(id){await loadPortals();if(portals!==null){drawPortalStats(id);redrawOne(id,null);notify(id);}}
   function closePortalPanel(){
+    const agentsId=agentsPanelId;agentsPanelId=null;agentsState=null;
+    if(agentsId){if(!closingByBack&&root.history.state&&root.history.state.ccPortal){try{root.history.back();}catch(_){}}closingByBack=false;void reloadOne(agentsId,null).catch(()=>{}).then(()=>{$('ccList').querySelector('[data-id="'+agentsId+'"] [data-key="agents"]')?.focus({preventScroll:true});});return;}
     const id=portalPanelId;portalPanelId=null;
     d.querySelectorAll('#sellerPortalCard').forEach(x=>x.remove());
     if(!closingByBack&&root.history.state&&root.history.state.ccPortal){try{root.history.back();}catch(_){}}
     closingByBack=false;
     if(id)void afterPortalChange(id).then(()=>{const btn=$('ccList').querySelector('[data-id="'+id+'"] [data-key="portal"]');btn?.focus({preventScroll:true});});
   }
+
+  // ---------- 6.0: סוכנים מורשים בתוך המסך ----------
+  // אותו מודל של כרטיס העסק: distribution_status (כל המורשים / נבחרים / לא מופץ)
+  // + הרשאות אישיות ב-business_access_grants (ללא גישה / אנונימי בלבד / גישה מלאה). שום הודעה לא נשלחת לסוכנים.
+  const ACCESS_LEVELS={'':'לפי ההגדרה הכללית',anonymous:'אנונימי בלבד',full:'גישה מלאה (גלוי)',none:'ללא גישה'};
+  const ROLE_TEXT={agent_authorized:'סוכן מורשה',agent:'סוכן',viewer:'צופה',user:'משתמש'};
+  let agentsPanelId=null,agentsState=null;
+  async function loadGrantCounts(){
+    try{const rows=await readAll(()=>db().from('business_access_grants').select('id,business_id').eq('active',true).order('id'));const m=new Map();for(const r of rows)m.set(r.business_id,(m.get(r.business_id)||0)+1);grantCounts=m;}
+    catch(_){}
+  }
+  async function loadGrantsOf(id){
+    const r=await db().from('business_access_grants').select('id,granted_to,access_level').eq('business_id',id).eq('active',true);
+    if(r.error)throw Error('לא ניתן לקרוא את הרשאות הסוכנים של העסק');
+    return r.data||[];
+  }
+  function agentsModeText(mode){return mode==='all_authorized'?'כל הסוכנים המורשים רואים את העסק באופן אנונימי':mode==='selective'?'רק הסוכנים שבחרת למטה':'העסק לא מופץ לסוכנים (רק מי שקיבל הרשאה אישית)';}
+  async function openAgentsPanel(id){
+    const b=businessRows.find(x=>x.id===id);if(!b)return;
+    const dlg=$('ccPortalDialog');
+    d.querySelectorAll('#sellerPortalCard').forEach(x=>x.remove());
+    portalPanelId=null;agentsPanelId=id;
+    $('ccPortalTitle').textContent='סוכנים מורשים · '+textValue(b.internal_name);
+    const body=$('ccPortalBody');body.replaceChildren(el('p','טוען סוכנים והרשאות…'));
+    if(!dlg.open){dlg.showModal();try{root.history.pushState({ccPortal:id},'');}catch(_){}}
+    try{
+      const [fresh,grants,users]=await Promise.all([freshBusiness(id),loadGrantsOf(id),db().rpc('get_active_users_basic').then(r=>{if(r.error)throw Error('לא ניתן לקרוא את רשימת הסוכנים');return r.data||[];})]);
+      if(agentsPanelId!==id)return;
+      const original=new Map(grants.map(g=>[g.granted_to,g]));
+      // מנהלים רואים הכול ממילא, לכן לא מוצגים. משתמשים עם הרשאה קיימת מוצגים תמיד.
+      const people=users.filter(u=>!['admin','manager'].includes(u.role)||original.has(u.id))
+        .sort((x,y)=>(x.role==='agent_authorized'?0:1)-(y.role==='agent_authorized'?0:1)||String(x.full_name||x.email).localeCompare(String(y.full_name||y.email),'he'));
+      agentsState={id,fresh,original,people,mode:fresh.distribution_status||'not_distributed'};
+      drawAgentsPanel();
+    }catch(e){if(agentsPanelId===id)body.replaceChildren(el('p',e.message||'הטעינה נכשלה','cc-row-error'));}
+  }
+  function drawAgentsPanel(){
+    const st=agentsState,body=$('ccPortalBody');if(!st||agentsPanelId!==st.id)return;
+    body.replaceChildren();
+    body.append(el('p','סוכן מורשה רואה עסק שהופץ "לכל הסוכנים המורשים" באופן אנונימי. סוכן רגיל רואה רק עסק שקיבל עליו הרשאה אישית. הרשאה אישית גוברת על ההגדרה הכללית. שום הודעה לא נשלחת לסוכנים.','cc-agents-help'));
+    const modes=el('fieldset',undefined,'cc-agents-modes');modes.append(el('legend','הגדרה כללית לעסק'));
+    for(const [value,label] of [['all_authorized','כל הסוכנים המורשים'],['selective','רק סוכנים נבחרים'],['not_distributed','לא מופץ לסוכנים']]){
+      const lab=el('label',undefined,'cc-agents-mode'+(st.mode===value?' cc-on':''));const r=el('input');r.type='radio';r.name='ccAgentsMode';r.value=value;r.checked=st.mode===value;
+      r.addEventListener('change',()=>{st.mode=value;drawAgentsPanel();});
+      lab.append(r,el('span',label));modes.append(lab);
+    }
+    modes.append(el('p',agentsModeText(st.mode),'cc-agents-mode-text'));
+    body.append(modes);
+    const list=el('div',undefined,'cc-agents-list');list.append(el('h3','הרשאה אישית לכל סוכן'));
+    if(!st.people.length)list.append(el('p','אין סוכנים פעילים במערכת.'));
+    for(const u of st.people){
+      const row=el('div',undefined,'cc-agent');
+      const who=el('div',undefined,'cc-agent-who');who.append(el('strong',textValue(u.full_name||u.email)),el('span',ROLE_TEXT[u.role]||u.role||'','cc-agent-role'));
+      const sel=el('select');sel.setAttribute('aria-label','רמת גישה של '+textValue(u.full_name||u.email));sel.dataset.user=u.id;
+      for(const [v,t] of Object.entries(ACCESS_LEVELS)){const o=el('option',t);o.value=v;sel.append(o);}
+      sel.value=st.original.get(u.id)?.access_level||'';
+      const eff=el('span',undefined,'cc-agent-effect');
+      const effect=()=>{const lvl=sel.value;eff.textContent='בפועל: '+(lvl==='full'?'רואה הכול, כולל שם ופרטים':lvl==='anonymous'?'רואה כרטיס אנונימי':lvl==='none'?'לא רואה את העסק':(st.mode==='all_authorized'&&u.role==='agent_authorized')?'רואה כרטיס אנונימי':'לא רואה את העסק');row.classList.toggle('cc-agent-changed',(st.original.get(u.id)?.access_level||'')!==lvl);};
+      sel.addEventListener('change',effect);effect();
+      row.append(who,sel,eff);list.append(row);
+    }
+    body.append(list);
+    const bar=el('div',undefined,'cc-agents-bar');
+    const save=button('שמור הרשאות סוכנים',()=>void saveAgents());save.className='cc-primary';save.id='ccAgentsSave';
+    const status=el('span','',undefined);status.id='ccAgentsStatus';status.setAttribute('role','status');
+    bar.append(save,status);body.append(bar);
+  }
+  async function saveAgents(){
+    const st=agentsState;if(!st)return;const id=st.id;
+    const btn=$('ccAgentsSave'),status=$('ccAgentsStatus');btn.disabled=true;status.textContent='שומר…';
+    busy.add(id);redrawOne(id,null);
+    try{
+      const draft=new Map([...$('ccPortalBody').querySelectorAll('select[data-user]')].map(s=>[s.dataset.user,s.value]));
+      const changes=[...draft].filter(([u,lvl])=>(st.original.get(u)?.access_level||'')!==lvl);
+      // בדיקה מול השמור עכשיו, כמו בכרטיס: אם מישהו שינה בינתיים, עוצרים.
+      const saved=new Map((await loadGrantsOf(id)).map(g=>[g.granted_to,g]));
+      for(const [u] of changes){const was=st.original.get(u),now=saved.get(u);if(was?.id!==now?.id||was?.access_level!==now?.access_level)throw Error('הרשאה של אחד הסוכנים השתנתה בכרטיס העסק בזמן הזה. סוגרים ופותחים שוב.');}
+      for(const [u,lvl] of changes){
+        const prev=st.original.get(u);
+        const fields=lvl?{access_level:lvl,granted_by:actorId}:{revoked_at:new Date().toISOString(),revoked_by:actorId};
+        const r=prev?await db().from('business_access_grants').update(fields).eq('id',prev.id).eq('business_id',id).eq('active',true).eq('access_level',prev.access_level).select('id').single()
+                    :await db().from('business_access_grants').insert({...fields,business_id:id,granted_to:u}).select('id').single();
+        if(r.error)throw Error('שמירת הרשאה נכשלה: '+r.error.message);
+        if(lvl)st.original.set(u,{id:r.data.id,access_level:lvl});else st.original.delete(u);
+        try{await db().from('audit_log').insert({table_name:'businesses',record_id:id,action:lvl?'set_access_level':'revoke_access',actor_id:actorId,details:{user:u,level:lvl||null,source:'control_center'}});}catch(_){}
+      }
+      const fresh=await freshBusiness(id);
+      if(fresh.distribution_status!==st.mode){
+        await setAgents(id,st.mode);
+        try{await db().from('audit_log').insert({table_name:'businesses',record_id:id,action:'set_distribution_mode',actor_id:actorId,details:{mode:st.mode,source:'control_center'}});}catch(_){}
+      }
+      grantCounts.set(id,st.original.size);
+      status.textContent=changes.length||fresh.distribution_status!==st.mode?'נשמר. הכרטיס של העסק מעודכן.':'לא היה מה לשמור.';
+      notify(id);
+    }catch(e){status.textContent=e.message||'השמירה נכשלה';}
+    finally{busy.delete(id);btn.disabled=false;try{await reloadOne(id,null);}catch(_){redrawOne(id,null);}drawAgentsAfterSave(id);}
+  }
+  function drawAgentsAfterSave(id){if(agentsPanelId!==id||!agentsState)return;const msg=$('ccAgentsStatus')?.textContent||'';drawAgentsPanel();if($('ccAgentsStatus'))$('ccAgentsStatus').textContent=msg;}
   async function loadPortals(){
     const sp=root.BSDSellerPortal;
     try{
@@ -209,8 +308,6 @@
     const out=[];const rows=channels.get(b.id)||{};
     const web=buttonState('website',b,null);
     if(web.state==='wait')out.push('אתר: מסומן לפרסום אבל לא מוצג באתר, כי '+web.why+'.');
-    const waiting=MANUAL_CHANNELS.filter(k=>k!=='whatsapp'&&buttonState(k,b,rows[k]).state==='wait').map(k=>LABELS[k]);
-    if(waiting.length)out.push(waiting.join(' ו')+': סומן לפרסום, עוד אין אישור שהפרסום בוצע.');
     if(rows.whatsapp?.enabled===true)out.push('וואטסאפ: הסימון נשמר, שליחת וואטסאפ עסקי עוד לא מחוברת במערכת.');
     return out;
   }
@@ -266,9 +363,10 @@
       const a=await Promise.all([
         readAll(()=>db().from('businesses').select(listFields).eq('is_archived',false).eq('is_test',false).order('internal_name').order('id')),
         loadPortals().then(()=>portals),
+        loadGrantCounts(),
         optional(()=>db().from('marketing_report_runs').select('id,business_id,period_to,pdf_status,portal_status,last_verified_at').order('id'))
       ]);
-      [businessRows,portals,reports]=a;
+      [businessRows,portals,,reports]=a;
       const next=new Map();
       for(let i=0;i<businessRows.length;i+=8){
         await Promise.all(businessRows.slice(i,i+8).map(async b=>{

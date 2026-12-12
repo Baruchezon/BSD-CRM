@@ -114,3 +114,23 @@ body.cc-page{background:#f3f5f9;color:#17365d;font-family:Arial,"Segoe UI",sans-
 .cc-saved-title{font-size:18px;margin:16px 0 8px}.cc-saved{display:flex;flex-wrap:wrap;gap:8px}.cc-saved p{margin:0;color:#5a6478}.cc-page .cc-saved-item{max-width:100%;overflow-wrap:anywhere;text-align:right}
 #ccSmartRequest{width:100%;box-sizing:border-box;font:inherit;font-size:17px;padding:10px;border:1px solid #c9d2e0;border-radius:10px;margin:6px 0 10px}
 @media (max-width:700px){.cc-page .cc-examples button,.cc-page .cc-saved-item{flex:1 1 100%}}
+
+/* 7.0: חלון סוכנים מורשים (אותה פונקציה של כרטיס העסק) */
+.cc-agents-modes{border:1px solid #d8d3c4;border-radius:12px;padding:12px;margin:12px 0;display:flex;flex-wrap:wrap;gap:8px}
+.cc-agents-modes legend{font-weight:700;color:#17365D;padding:0 6px}
+.cc-agents-mode{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border:2px solid #d8d3c4;border-radius:10px;cursor:pointer;background:#fff;flex:1 1 180px}
+.cc-agents-mode.cc-on{border-color:#1f8a4c;background:#eef8f1}
+.cc-agents-mode input{width:20px;height:20px;accent-color:#17365D}
+.cc-agents-mode-text{flex:1 1 100%;margin:4px 0 0;color:#44506a}
+.cc-agents-list h3{color:#17365D;margin:8px 0}
+.cc-agent{display:grid;grid-template-columns:minmax(140px,1fr) 220px minmax(160px,1fr);gap:10px;align-items:center;padding:10px;border-bottom:1px solid #eee}
+.cc-agent-who{display:flex;flex-direction:column}
+.cc-agent-role{font-size:13px;color:#6b7280}
+.cc-agent select{min-height:44px;font-size:16px;border-radius:8px;border:1px solid #c8c2b0;padding:4px 8px}
+.cc-agent.cc-agent-changed{background:#fffaf0}
+.cc-agent.cc-agent-changed select{border:2px solid #C89B2C;background:#fffaf0}
+.cc-agent-effect{font-size:14px;color:#44506a}
+.cc-agents-bar{position:sticky;bottom:0;background:#fff;display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 0;border-top:1px solid #eee}
+.cc-agents-bar .cc-primary{min-height:44px;padding:8px 18px;border-radius:10px;border:0;background:#17365D;color:#fff;font-size:16px;cursor:pointer}
+.cc-agents-bar .cc-primary:disabled{opacity:.6}
+@media (max-width:760px){.cc-agent{grid-template-columns:1fr}.cc-agents-mode{flex-basis:100%}}
