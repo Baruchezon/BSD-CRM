@@ -227,8 +227,10 @@
   function loadScript(src){ return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s); }); }
   function loadPdfLibs(){
     if (!libsPromise) libsPromise = (async () => {
-      if (typeof window.html2canvas !== 'function') await loadScript('https://cdn.jsdelivr.net/npm/html2canvas-pro@1.5.8/dist/html2canvas-pro.min.js');
-      if (!window.jspdf || typeof window.jspdf.jsPDF !== 'function') await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+      // עותק מקומי קודם, וגיבוי מהרשת אם הוא לא נטען
+      const firstOf = async (srcs, ok) => { for (const src of srcs) { try { await loadScript(src); if (ok()) return; } catch (_) {} } throw new Error('pdf libs'); };
+      if (typeof window.html2canvas !== 'function') await firstOf(['js/vendor/html2canvas-pro-1.5.8.min.js', 'https://cdn.jsdelivr.net/npm/html2canvas-pro@1.5.8/dist/html2canvas-pro.min.js'], () => typeof window.html2canvas === 'function');
+      if (!window.jspdf || typeof window.jspdf.jsPDF !== 'function') await firstOf(['js/vendor/jspdf-2.5.1.umd.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'], () => !!(window.jspdf && typeof window.jspdf.jsPDF === 'function'));
     })().catch(e => { libsPromise = null; throw e; });
     return libsPromise;
   }
