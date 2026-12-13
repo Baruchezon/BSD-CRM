@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612102300';
+    var PAGE_BUILD = '202612131200';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -331,8 +331,8 @@
 <script src="js/archiveModule.js?v=20260930delete1"></script>
 <script src="js/leadLifecycle.js?v=202610221200"></script>
 <script src="js/crmStage.js?v=202610221200"></script>
-<script src="js/globalSearch.js?v=202612101935"></script>
-<script src="js/bsd-search.js?v=202612100900"></script>
+<script src="js/globalSearch.js?v=202612131200"></script>
+<script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/phoneCalls.js?v=202610142200"></script>
 <script src="js/push.js?v=202610051500"></script>
@@ -1279,6 +1279,14 @@ async function setLeadCallStatus(id, value, sel){
   renderTable();
   toast('הסטטוס עודכן');
 }
+// 13.12.2026 (בקשת ברוך): חיפוש בלי תוצאות ברשימה - הודעה ברורה + איפה במערכת זה כן נמצא.
+function bsdListElsewhere(body, emptyText){
+  const q = (document.getElementById('fSearch') || {}).value || '';
+  const td = body && body.querySelector('tr.empty-row td');
+  if (!td || !q.trim()) return;
+  td.textContent = emptyText + ' עבור «' + q.trim() + '»';
+  if (window.BSDGlobalSearch && BSDGlobalSearch.elsewhere) BSDGlobalSearch.elsewhere(q, td);
+}
 function renderTable(){
   const exposureFilters=document.getElementById("exposureFilters");if(exposureFilters&&!exposureFilters.children.length)exposureFilters.innerHTML=BSDExposure.filters();
   BSDExposure.prepareFilters(currentRows());
@@ -1304,6 +1312,7 @@ function renderTable(){
   const body = document.getElementById('leadsBody');
   if (rows.length === 0){
     body.innerHTML = `<tr class="empty-row"><td colspan="${colCount}">אין רשומות בקטגוריה זו</td></tr>`;
+    bsdListElsewhere(body, 'לא נמצאו רשומות בלשונית הזו');
     finishHubRestore();
     return;
   }

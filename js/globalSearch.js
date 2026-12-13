@@ -77,6 +77,15 @@
 .gs-sep{padding:10px 12px 4px;font-size:.78rem;font-weight:800;color:#92400e}
 .gs-moreall{display:block;width:calc(100% - 8px);margin:8px 4px 4px;padding:11px;border-radius:12px;border:1px dashed #c9b27a;background:#fffaf0;color:#1b2f57;font-weight:800;font-family:inherit;font-size:.9rem;cursor:pointer}
 .gs-moreall:hover{background:#fff1cc}
+.bsd-hl{background:#fde68a;color:inherit;border-radius:3px;padding:0 1px}
+.gs-where{display:inline-block;font-size:.72rem;font-weight:700;color:#0f766e;background:#e6f6f1;border-radius:8px;padding:1px 8px;margin-inline-end:6px;vertical-align:1px}
+.gs-nomatch{padding:12px 12px 4px;font-weight:800;color:#92400e;font-size:.92rem}
+.gs-else{margin:10px auto 0;max-width:720px;text-align:right;direction:rtl;background:#fffaf0;border:1px dashed #d9c48a;border-radius:12px;padding:10px 12px;color:#4b5470;font-size:.88rem}
+.gs-else-h{font-weight:800;color:#1b2f57;margin-bottom:6px}
+.gs-else a{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:7px 4px;border-top:1px solid #efe6cc;color:#1b2f57;text-decoration:none}
+.gs-else a:hover{background:#fff1cc}
+.gs-else-t{font-weight:700}.gs-else-l{font-size:.78rem;color:#1d4ed8;font-weight:700}
+.gs-else-more{padding-top:6px;font-size:.8rem;color:#7a8095}
 .gs-toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:10000;background:#0e1b34;color:#fff;padding:12px 20px;border-radius:12px;font-size:.9rem;box-shadow:0 10px 30px rgba(0,0,0,.35);direction:rtl;max-width:calc(100vw - 32px)}
 @media (max-width:640px){.gs-input{font-size:1rem;padding:12px 0}.gs-badges{max-width:40%}.gs-icon{width:36px;height:36px}}
 `;
@@ -134,7 +143,13 @@
     }).join('') + '</div>';
   }
 
-  function rowHtml(r, i) {
+  function hl(text, q) {
+    return (q && window.BSDSearch && BSDSearch.highlight) ? BSDSearch.highlight(text, q) : esc(text);
+  }
+  function whereHtml(r) {
+    return r.matched_in && !r.fuzzy ? `<span class="gs-where">נמצא ${esc(r.matched_in)}</span>` : '';
+  }
+  function rowHtml(r, i, q) {
     const badges = [badgeHtml(r.badge)];
     if (r.fuzzy) badges.push('<span class="gs-badge fz">אולי התכוונת</span>');
     else if (r.extra_badge) badges.push(`<span class="gs-badge extra">${esc(r.extra_badge)}</span>`);
@@ -142,7 +157,7 @@
     return `<div class="gs-row" id="gsResult${i}" role="option" aria-selected="false">
       <a class="gs-link" href="${esc(safeHref(r.href))}">
       <span class="gs-kind" aria-hidden="true">${KIND_ICON[r.kind] || '🔎'}</span>
-      <span class="gs-main"><div class="gs-title">${esc(r.title)} <span class="gs-location">(${esc(r.list_location || "מיקום לא אומת")})</span></div><div class="gs-sub">${esc(r.subtitle || '')}</div></span>
+      <span class="gs-main"><div class="gs-title">${hl(r.title, q)} <span class="gs-location">(${esc(r.list_location || "מיקום לא אומת")})</span></div><div class="gs-sub">${whereHtml(r)}${hl(r.subtitle || '', q)}</div></span>
       <span class="gs-badges">${badges.join('')}</span></a>
       <button type="button" class="gs-more" data-gs-more="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="פעולות עבור ${esc(r.title)}" title="פעולות">⋮</button>${linkedHtml(r)}</div>`;
   }
@@ -489,7 +504,7 @@
         <button type="button" class="gs-clear" id="gsClear" title="ניקוי" aria-label="ניקוי">✕</button>
       </div></div>
       <div class="gs-panel" id="gsPanel" role="listbox"></div>
-      <div class="gs-hint">חיפוש בכל המערכת: לידים, קונים, עסקים, מתווכים ועוד · כל מילה בכל סדר · ליד כל תוצאה כתוב איפה היא רשומה · לחיצה על ⋮ ליד תוצאה = שליחת הסכם, כרטיס ביקור, וואטסאפ וחיוג</div>
+      <div class="gs-hint">חיפוש בכל המערכת: לידים, קונים, עסקים, מתווכים ועוד · כל מילה בכל סדר · ביטוי מדויק במירכאות, למשל "איזון תעשיות" · ליד כל תוצאה כתוב איפה היא רשומה · לחיצה על ⋮ ליד תוצאה = שליחת הסכם, כרטיס ביקור, וואטסאפ וחיוג</div>
     </div>`;
     const wrap = host.querySelector('#gsWrap');
     const input = host.querySelector('#gsInput');
@@ -522,11 +537,14 @@
       if (error) panel.innerHTML = `<div class="gs-empty">החיפוש לא הצליח כרגע. נסה שוב בעוד רגע.</div>`;
       else if (!results.length) panel.innerHTML = `<div class="gs-empty">לא נמצא דבר עבור «${esc(q)}»</div>`;
       else {
-        let html = `<div class="gs-count">${results.length === 1 ? 'תוצאה אחת' : results.length + ' תוצאות'}${results.every(x => x.fuzzy) ? ' · לא נמצאה התאמה מדויקת, אלה תוצאות דומות' : ''}</div>`;
-        let sepShown = false;
+        const allFuzzy = results.every(x => x.fuzzy);
+        let html = allFuzzy
+          ? `<div class="gs-nomatch">לא נמצאה התאמה מדויקת ל«${esc(q)}»</div><div class="gs-sep">אולי התכוונת:</div>`
+          : `<div class="gs-count">${results.length === 1 ? 'תוצאה אחת' : results.length + ' תוצאות'}</div>`;
+        let sepShown = allFuzzy;
         results.forEach((r, i) => {
           if (r.fuzzy && !sepShown && i > 0) { html += '<div class="gs-sep">אולי התכוונת:</div>'; sepShown = true; }
-          html += rowHtml(r, i);
+          html += rowHtml(r, i, q);
         });
         if (results.length >= limit && limit < MAX_LIMIT) html += `<button type="button" class="gs-moreall" data-gs-moreall="1">הצג את כל התוצאות</button>`;
         panel.innerHTML = html;
@@ -596,7 +614,47 @@
     document.addEventListener('click', e => { if (!wrap.contains(e.target) && !(menuEl && menuEl.contains(e.target))) close(); });
   }
 
-  window.BSDGlobalSearch = { mount };
+  // ───── «לא נמצא במסך הזה» (13.12.2026, בקשת ברוך) ─────
+  // כשהחיפוש ברשימה (עסקים / קונים / לידים) מחזיר 0 שורות, מציגים מתחת להודעה
+  // איפה במערכת כן נמצאו התאמות (ארכיון, לקוחות בטיפול, מסך אחר) עם קישור ישיר.
+  // אותו מנוע ואותן הרשאות כמו החיפוש הכללי. קריאה בלבד.
+  let elseTimer = null, elseSeq = 0;
+  function elsewhere(q, host) {
+    clearTimeout(elseTimer);
+    const my = ++elseSeq;
+    q = String(q || '').trim();
+    if (!host || q.length < MIN || !window.supabaseClient) return;
+    injectStyle();
+    const box = document.createElement('div');
+    box.className = 'gs-else';
+    box.setAttribute('role', 'status');
+    box.textContent = 'בודק אם יש התאמות במקומות אחרים במערכת…';
+    host.appendChild(box);
+    elseTimer = setTimeout(async () => {
+      try {
+        const { data, error } = await window.supabaseClient.rpc('crm_global_search', { p_q: q, p_limit: 40 });
+        if (my !== elseSeq || !box.isConnected) return;
+        if (error) throw error;
+        const rows = (data || []).filter(r => !r.fuzzy);
+        const fuzzy = (data || []).filter(r => r.fuzzy);
+        const list = rows.length ? rows : fuzzy;
+        if (!list.length) { box.innerHTML = `<div class="gs-else-h">גם בשאר המערכת לא נמצא דבר עבור «${esc(q)}»</div>`; return; }
+        const head = rows.length
+          ? `אין תוצאה במסך הזה · ${rows.length === 1 ? 'נמצאה תוצאה אחת' : 'נמצאו ' + (rows.length >= 40 ? '40+' : rows.length) + ' תוצאות'} במקומות אחרים במערכת:`
+          : `לא נמצאה התאמה מדויקת ל«${esc(q)}» · אולי התכוונת:`;
+        box.innerHTML = `<div class="gs-else-h">${head}</div>` + list.slice(0, 8).map(r => {
+          const h = safeHref(r.href);
+          return `<a href="${esc(h)}"><span class="gs-else-t">${hl(r.title, q)}</span>`
+            + `<span class="gs-else-l">(${esc(r.location || '')})</span>${whereHtml(r)}</a>`;
+        }).join('') + (list.length > 8 ? `<div class="gs-else-more">ועוד ${list.length - 8} - לכל התוצאות השתמש בחיפוש הכללי בראש המסך</div>` : '');
+      } catch (e) {
+        if (my !== elseSeq || !box.isConnected) return;
+        box.textContent = 'לא ניתן לבדוק כרגע אם יש התאמות במקומות אחרים במערכת.';
+      }
+    }, 350);
+  }
+
+  window.BSDGlobalSearch = { mount, elsewhere };
   function auto() { const host = document.getElementById('globalSearch'); if (host) mount(host); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', auto); else auto();
 })();

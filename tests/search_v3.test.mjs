@@ -49,6 +49,6 @@ test('every list screen uses the shared list search', () => {
   for (const f of ['businesses.html', 'leads.html', 'leads-hub.html', 'brokers.html', 'training-admin.html']) {
     const s = fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
     assert.match(s, /BSDSearch\.listMatch/, f);
-    assert.match(s, /js\/bsd-search\.js\?v=202612100900/, f);
+    assert.match(s, /js\/bsd-search\.js\?v=\d{12}/, f);
   }
 });

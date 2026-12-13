@@ -340,8 +340,8 @@
 <script src="js/standaloneRecording.js?v=20261012-1"></script>
 <script src="js/notesRecording.js?v=2"></script>
 <script src="js/searchSelect.js?v=202608281530"></script>
-<script src="js/globalSearch.js?v=202612101935"></script>
-<script src="js/bsd-search.js?v=202612100900"></script>
+<script src="js/globalSearch.js?v=202612131200"></script>
+<script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
 <script src="js/waSendModule.js?v=20261012-1"></script>
@@ -960,6 +960,14 @@ function openBuyerMatches(id){
   openLeadForm(id);
   requestAnimationFrame(()=>{const box=document.getElementById('leadMatchesModuleBox');if(box)box.scrollIntoView({block:'start',behavior:'smooth'});});
 }
+// 13.12.2026 (בקשת ברוך): חיפוש בלי תוצאות ברשימה - הודעה ברורה + איפה במערכת זה כן נמצא.
+function bsdListElsewhere(body, emptyText){
+  const q = (document.getElementById('fSearch') || {}).value || '';
+  const td = body && body.querySelector('tr.empty-row td');
+  if (!td || !q.trim()) return;
+  td.textContent = emptyText + ' עבור «' + q.trim() + '»';
+  if (window.BSDGlobalSearch && BSDGlobalSearch.elsewhere) BSDGlobalSearch.elsewhere(q, td);
+}
 function renderTable(){
   if (typeof LEAD_VIEW_MODE !== 'undefined' && LEAD_VIEW_MODE === 'archive'){ renderArchiveLeadsTable(); return; }
   syncLeadArchiveChrome();
@@ -998,6 +1006,7 @@ function renderTable(){
   const body = document.getElementById('leadsBody');
   if (rows.length === 0){
     body.innerHTML = '<tr class="empty-row"><td colspan="11">לא נמצאו רשומות</td></tr>';
+    bsdListElsewhere(body, 'לא נמצאו קונים או משקיעים במסך הזה');
     return;
   }
   body.innerHTML = rows.map(l=>{

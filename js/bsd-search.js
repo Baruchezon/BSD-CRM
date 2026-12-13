@@ -54,18 +54,62 @@
   function listMatch(query, fields, phones){
     return textMatch(query, fields) || phoneMatch(query, phones || []);
   }
-  // כל מילה בחיפוש צריכה להופיע איפשהו בשדות (בכל סדר). מספר עסק נמצא גם
-  // בלי הקידומת BSD-B (למשל "1088" או "2610-1088").
+  // 13.12.2026 (בקשת ברוך): חיפוש מדויק. ביטוי במירכאות ("אחים איזון") = המילים צמודות
+  // ובסדר הזה. מחוץ למירכאות: כל מילה בכל סדר ובכל שדה. ״ לבד (בע״מ) אינו מירכאות.
+  const PHRASE_RE = /["\u201C\u201D]([^"\u201C\u201D]+)["\u201C\u201D]/g;
+  function parseQuery(query){
+    const raw = String(query == null ? '' : query);
+    const phrases = [];
+    raw.replace(PHRASE_RE, (m, inner) => { const n = normText(inner); if (n) phrases.push(n); return ' '; });
+    const words = normText(raw.replace(PHRASE_RE, ' ')).split(' ').filter(Boolean);
+    return { words, phrases };
+  }
+  // כל מילה בחיפוש צריכה להופיע איפשהו בשדות (בכל סדר), וכל ביטוי במירכאות - צמוד.
+  // מספר עסק נמצא גם בלי הקידומת BSD-B (למשל "1088" או "2610-1088").
   function textMatch(query, fields){
     const raw = String(query == null ? '' : query).trim();
     if (!raw) return true;
-    const q = normText(query);
+    const { words, phrases } = parseQuery(raw);
     // "---" / גרשיים בלבד מתנרמלים למחרוזת ריקה. בלי הבדיקה הזו כל העסקים
     // והקונים היו נחשבים לתוצאה, כי חיפוש ריק = "בלי סינון".
-    if (!q) return false;
+    if (!words.length && !phrases.length) return false;
     const hay = normText((fields || []).filter(f => f != null && f !== '').join(' | '));
     const hayDigits = hay.replace(/\s+/g, '');
-    return q.split(' ').every(tok => tok && (hay.includes(tok) || (/^\d+$/.test(tok) && hayDigits.includes(tok))));
+    return words.every(tok => hay.includes(tok) || (/^\d+$/.test(tok) && hayDigits.includes(tok)))
+      && phrases.every(ph => hay.includes(ph));
   }
-  root.BSDSearch = { phoneKey, phoneQuery, phoneMatch, normText, textMatch, listMatch };
+  // הדגשת המילים/הביטוי שחיפשו בתוך טקסט (מוחזר HTML בטוח). אותיות סופיות,
+  // ניקוד וגרשיים לא משנים את ההתאמה, בדיוק כמו בחיפוש עצמו.
+  function escHtml(v){
+    return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function highlight(text, query){
+    const src = String(text == null ? '' : text);
+    const { words, phrases } = parseQuery(query);
+    const terms = phrases.concat(words).filter(t => t && t.length >= 2);
+    if (!src || !terms.length) return escHtml(src);
+    let norm = ''; const map = [];
+    for (let i = 0; i < src.length; i++){
+      let c = normText(src[i]);
+      if (!c) { if (/\s|[-_.,\/\\()|#:]/.test(src[i])) c = ' '; else continue; }
+      if (c === ' ' && norm.endsWith(' ')) continue;
+      for (const ch of c){ norm += ch; map.push(i); }
+    }
+    const mark = new Array(src.length).fill(false);
+    terms.forEach(t => {
+      let from = 0, at;
+      while ((at = norm.indexOf(t, from)) !== -1){
+        for (let k = map[at]; k <= map[at + t.length - 1]; k++) mark[k] = true;
+        from = at + 1;
+      }
+    });
+    let out = '', open = false;
+    for (let i = 0; i < src.length; i++){
+      if (mark[i] && !open){ out += '<mark class="bsd-hl">'; open = true; }
+      if (!mark[i] && open){ out += '</mark>'; open = false; }
+      out += escHtml(src[i]);
+    }
+    return out + (open ? '</mark>' : '');
+  }
+  root.BSDSearch = { phoneKey, phoneQuery, phoneMatch, normText, textMatch, listMatch, parseQuery, highlight };
 })(typeof window === 'undefined' ? globalThis : window);

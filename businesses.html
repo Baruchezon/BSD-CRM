@@ -706,8 +706,8 @@
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/push.js?v=202610051500"></script>
 <script src="js/searchSelect.js?v=202612102300"></script>
-<script src="js/globalSearch.js?v=202612101935"></script>
-<script src="js/bsd-search.js?v=202612100900"></script>
+<script src="js/globalSearch.js?v=202612131200"></script>
+<script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/standaloneRecording.js?v=20261012-1"></script>
 <script src="js/meetingPrepContent.js?v=202611100710"></script>
 <script src="js/meetingPrepForm.js?v=202611271230"></script>
@@ -1879,6 +1879,14 @@ function compactBusinessRow(b, rowCls){
   </tr>`;
 }
 
+// 13.12.2026 (בקשת ברוך): חיפוש בלי תוצאות ברשימה - הודעה ברורה + איפה במערכת זה כן נמצא.
+function bsdListElsewhere(body, emptyText){
+  const q = (document.getElementById('fSearch') || {}).value || '';
+  const td = body && body.querySelector('tr.empty-row td');
+  if (!td || !q.trim()) return;
+  td.textContent = emptyText + ' עבור «' + q.trim() + '»';
+  if (window.BSDGlobalSearch && BSDGlobalSearch.elsewhere) BSDGlobalSearch.elsewhere(q, td);
+}
 function renderTable(){
   applyBusinessListLayout();
   if (typeof BIZ_VIEW_MODE !== 'undefined' && BIZ_VIEW_MODE === 'archive'){ renderArchiveTable(); return; }
@@ -1917,6 +1925,7 @@ function renderTable(){
   document.getElementById('bizListCount').textContent = rows.length.toLocaleString('he-IL') + ' עסקים';
   if (rows.length === 0){
     body.innerHTML = '<tr class="empty-row"><td colspan="13">לא נמצאו עסקים</td></tr>';
+    bsdListElsewhere(body, 'לא נמצאו עסקים במסך הזה');
     return;
   }
   body.innerHTML = rows.map(b=>{
