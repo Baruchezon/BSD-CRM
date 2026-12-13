@@ -275,6 +275,7 @@ Deno.serve(async (req: Request) => {
     "agreement_pdf_path", "agreement_email_sent_at",
   ];
   if (tableName === "brokers") selectColumns.push("cooperation_token", "cooperation_completed_token");
+  else selectColumns.push("agreement_resend_at");
   const { data: record, error: recordError } = await supabase
     .from(tableName).select(selectColumns.join(",")).eq("id", recordId).maybeSingle()
     .overrideTypes<{ id: string; agreement_status: string; agreement_number: string | null; agreement_pdf_path: string | null; agreement_email_sent_at: string | null; cooperation_token?: string; cooperation_completed_token?: string } & Record<string, unknown>>();
@@ -310,9 +311,26 @@ Deno.serve(async (req: Request) => {
   if (!["נשלח הסכם לחתימה", "יש הסכם חתום"].includes(record.agreement_status || "")) {
     return json(req, { error: "Agreement is not awaiting signature", code: "invalid_status" }, 409);
   }
-  if (record.agreement_pdf_path && record.agreement_number &&
-      record.agreement_number !== agreementNumber) {
+  // 13.12.2026 (Baruch): «שלח שוב הסכם» — a new agreement number is accepted only after the CRM
+  // asked for a resend (agreement_resend_at). The previous signed PDF is kept as an earlier version.
+  const isNewVersion = Boolean(record.agreement_pdf_path && record.agreement_number &&
+      record.agreement_number !== agreementNumber);
+  if (isNewVersion && !(tableName !== "brokers" && record.agreement_resend_at)) {
     return json(req, { error: "A different signed agreement already exists", code: "agreement_conflict" }, 409);
+  }
+  const versionPath = (num: string) =>
+    `agreements/${tableName}/${recordId}/v-${String(num).replace(/[^A-Za-z0-9_-]/g, "_")}.pdf`;
+  if (isNewVersion && !pdfBase64) {
+    return json(req, { error: "Missing PDF data", code: "missing_pdf" }, 400);
+  }
+  if (isNewVersion) {
+    const oldPath = versionPath(record.agreement_number!);
+    const { error: copyError } = await supabase.storage.from(BUCKET).copy(record.agreement_pdf_path!, oldPath);
+    if (copyError && !/exist/i.test(copyError.message || "")) {
+      return json(req, { error: "Previous agreement could not be archived", detail: copyError.message, code: "archive_failed" }, 500);
+    }
+    await supabase.from("signed_agreements").update({ storage_path: oldPath })
+      .eq("table_name", tableName).eq("record_id", recordId).eq("storage_path", record.agreement_pdf_path!);
   }
 
   let pdfBytes: Uint8Array;
@@ -362,6 +380,7 @@ Deno.serve(async (req: Request) => {
     agreement_email_last_error: null,
     ...mapped.update,
   };
+  if (tableName !== "brokers") update.agreement_resend_at = null;
 
   if (tableName === "leads") {
     update.agreement_sent = true;
@@ -381,7 +400,24 @@ Deno.serve(async (req: Request) => {
     return json(req, { error: "CRM update failed", detail: updateError.message, code: "crm_update_failed" }, 500);
   }
 
-  let emailSent = Boolean(record.agreement_email_sent_at);
+  // Every signed version is kept in signed_agreements (current one also stays at storagePath).
+  if (tableName !== "brokers" && pdfBase64) {
+    try {
+      const vPath = versionPath(agreementNumber);
+      const { error: vErr } = await supabase.storage.from(BUCKET).upload(vPath, pdfBytes, {
+        upsert: true, contentType: "application/pdf", cacheControl: "no-cache",
+      });
+      if (!vErr) {
+        await supabase.from("signed_agreements").upsert({
+          table_name: tableName, record_id: recordId, lead_type: leadType, agreement_number: agreementNumber,
+          storage_path: vPath, file_size: pdfBytes.length, signer_name: signerName || null,
+          phone_at_signing: phone, signed_at: now,
+        }, { onConflict: "table_name,record_id,agreement_number" });
+      }
+    } catch (_e) { /* versions list is best-effort; the signed agreement itself is already saved */ }
+  }
+
+  let emailSent = Boolean(record.agreement_email_sent_at) && !isNewVersion;
   let emailWarning: string | null = null;
   if (!emailSent) {
     const typeLabel = tableName === "businesses"
@@ -407,7 +443,7 @@ Deno.serve(async (req: Request) => {
     lines.push("", SIGNATURE_TEXT);
     try {
       await sendMail({
-        subject: `הסכם חתום (${typeLabel}) – ${signerName}`,
+        subject: `${isNewVersion ? "הסכם חתום מחודש" : "הסכם חתום"} (${typeLabel}) – ${signerName}`,
         bodyText: lines.join("\n"),
         filename,
         pdfBase64: pdfForEmail,

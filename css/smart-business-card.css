@@ -125,3 +125,8 @@
  .modal.smart-business-card>#bizForm>.biz-tabpanes{padding:10px;}
 }
 
+/* 13.12.2026 (Baruch): agreement row stays visible at the top of the business card */
+.smart-business-card .biz-sticky-top>.smart-agreement{grid-column:1/-1;margin:4px 0 2px;padding:4px 10px;font-size:15px;}
+.smart-business-card .biz-sticky-top>.smart-agreement>summary{display:none;}
+.smart-business-card .biz-sticky-top>.smart-agreement>.agr-note{padding:2px 0;font-size:15px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;}
+.smart-business-card .biz-sticky-top>.smart-agreement .btn{padding:5px 12px;font-size:14px;min-height:0;}

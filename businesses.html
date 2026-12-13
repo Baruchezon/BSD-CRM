@@ -545,7 +545,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
 <link rel="manifest" href="manifest-connect360.json?v=brand20261202">
 <meta name="apple-mobile-web-app-title" content="Connect360">
-<link rel="stylesheet" href="css/smart-business-card.css?v=202612020733">
+<link rel="stylesheet" href="css/smart-business-card.css?v=202612131200">
 </head>
 <body>
 
@@ -730,7 +730,8 @@
 <script src="js/outreachModule.js?v=202610181800"></script>
 <script src="js/anonAgreementMark.js?v=202610061550"></script>
 <script src="js/anonSummarySend.js?v=202612102300"></script>
-<script src="js/smart-business-card.js?v=202612020733"></script>
+<script src="js/agreement-actions.js?v=202612131200"></script>
+<script src="js/smart-business-card.js?v=202612131200"></script>
 <script>
 let ALL_BIZ = [];
 let ARCHIVED_BIZ = [];
@@ -1665,6 +1666,17 @@ function agreementBanner(status, agreementNumber, tableName, recordId, pdfPath, 
   const numPart = (s === 'יש הסכם חתום' && agreementNumber) ? ` &nbsp;·&nbsp; מס' הסכם: ${esc(agreementNumber)}` : '';
   const statusLine = `<div class="agr-note">${icon} סטטוס הסכם נוכחי: ${esc(agreementShortLabel(s))}${numPart}</div>`;
   if (!tableName || !recordId) return statusLine;
+  // 13.12.2026 (Baruch): one actions row at the top of the card — view/print/download, send / send again, upload, versions
+  if (window.BSDAgreements){
+    const canSend = typeof canSendAgreement === 'function' && canSendAgreement();
+    const signedDate = (s === 'יש הסכם חתום' && pdfUploadedAt) ? ` &nbsp;·&nbsp; נחתם/הועלה ${fmtDate(pdfUploadedAt)}` : '';
+    const noPdf = (!pdfPath && s === 'יש הסכם חתום') ? `<div class="agr-note" style="margin-top:6px;color:#8a6d1f;">⚠️ מסומן כחתום, אך קובץ ה-PDF החתום עדיין לא נשמר במערכת</div>` : '';
+    const waSlot2 = window.BSDWhatsAppCard ? window.BSDWhatsAppCard.slot(tableName, recordId) : '';
+    setTimeout(() => window.BSDAgreements.loadVersions(tableName, recordId), 0);
+    return window.BSDAgreements.actionsRow(tableName, recordId, s, pdfPath, canSend)
+      + statusLine.replace('</div>', signedDate + '</div>') + noPdf
+      + window.BSDAgreements.versionsBox(tableName, recordId) + waSlot2;
+  }
   const uploadWidget = manualAgreementUploadWidget(tableName, recordId);
   const uploadedByPart = pdfUploadedBy ? ` &nbsp;·&nbsp; הועלה ע"י ${esc(userName(pdfUploadedBy))}` : '';
   const pdfLine = pdfPath
@@ -1743,6 +1755,8 @@ async function handleManualAgreementFile(event, tableName, recordId){
   }
   if (statusEl) statusEl.textContent = 'מעלה...';
   const path = `agreements/${tableName}/${recordId}.pdf`;
+  // 13.12.2026: the agreement already on the card is kept as an earlier version before it is replaced
+  try { await window.BSDAgreements?.archiveCurrentBeforeManualUpload(tableName, recordId); } catch (e) { console.warn('agreement archive', e); }
   const { error: upErr } = await bsdUploadFile(window.BSD_CONFIG.STORAGE_BUCKET, path, file, {
     contentType: 'application/pdf',
     upsert: true,
@@ -1766,6 +1780,7 @@ async function handleManualAgreementFile(event, tableName, recordId){
     input.value = '';
     return;
   }
+  try { await window.BSDAgreements?.recordManualVersion(tableName, recordId, file); } catch (e) { console.warn('agreement version', e); }
   toast('ההסכם החתום נשמר ושויך לכרטיס');
   input.value = '';
   await manualAgreementRefreshAfterUpload(tableName, recordId);
@@ -1808,7 +1823,7 @@ function businessRowMenu(b, showAgreement = true){
               <a href="javascript:void(0)" onclick="openNotesPanel('businesses','${b.id}','${esc((b.internal_name||'רשומה').replace(/'/g,''))}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📝 ${esc(notesTooltip(b.id))}${notesIconStyle(b.id) ? ' 🔵' : ''}</a>
               <a href="javascript:void(0)" onclick="openAddBuyerToMatchModal('${b.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">➕ הוסף קונה להתאמה</a>
               <a href="javascript:void(0)" onclick="openActivityReportModal('${b.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📊 הפק דוח פעילות לעסק</a>
-              ${(showAgreement && canSendAgreement() && b.agreement_status !== 'יש הסכם חתום') ? `<a href="javascript:void(0)" onclick="sendAgreementForBiz('${b.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📄 שלח הסכם</a>` : ''}
+              ${(showAgreement && canSendAgreement()) ? `<a href="javascript:void(0)" onclick="sendAgreementForBiz('${b.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📄 ${b.agreement_status === 'יש הסכם חתום' ? 'שלח שוב הסכם' : 'שלח הסכם'}</a>` : ''}
               ${canManageBiz(b) ? `<a href="javascript:void(0)" onclick="moveBizStage('${b.id}','in_progress')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">⏳ העבר ללקוחות בטיפול</a><a href="javascript:void(0)" onclick="moveBizStage('${b.id}','lead')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">↩️ החזר ללידים</a>` : ''}
               ${canManageBiz(b) ? `<a href="javascript:void(0)" onclick="archiveBiz('${b.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📁 העבר לארכיון</a>` : ''}
             </div>
@@ -1825,8 +1840,9 @@ function compactBusinessAgreement(b){
     </button>
     <div class="bsd-forms-menu biz-strip-agreement-menu" id="biz-agreement-${esc(b.id)}">
       <button type="button" ${hasPdf ? `onclick="viewAgreementPdf('businesses','${b.id}')"` : 'disabled'}>צפייה בהסכם</button>
+      <button type="button" ${hasPdf ? `onclick="BSDAgreements.print('businesses','${b.id}')"` : 'disabled'}>הדפסת הסכם</button>
       <button type="button" ${hasPdf ? `onclick="downloadAgreementPdf('businesses','${b.id}')"` : 'disabled'}>הורדת הסכם</button>
-      ${canSendAgreement() ? `<button type="button" onclick="sendAgreementForBiz('${b.id}')">שליחת הסכם</button>` : ''}
+      ${canSendAgreement() ? `<button type="button" onclick="sendAgreementForBiz('${b.id}')">${kind === 'signed' ? 'שליחה חוזרת של הסכם' : 'שליחת הסכם'}</button>` : ''}
       ${hasPdf ? '' : '<p>אין קובץ הסכם שמור</p>'}
     </div>
   </div>`;
@@ -1856,7 +1872,7 @@ function compactBusinessRow(b, rowCls){
           ${compactBusinessAgreement(b)}
           ${compactBusinessContacts(b)}
           <button type="button" class="biz-strip-open" onclick="openBizForm('${b.id}')">פתח כרטיס <span aria-hidden="true">←</span></button>
-          ${businessRowMenu(b, false)}
+          ${businessRowMenu(b)}
         </div>
       </div>
     </td>
@@ -6843,7 +6859,12 @@ async function sendAgreementForBiz(id){
   if (window.BSD_CONFIG.WHATSAPP_API_UI === true && b.whatsapp_channel === 'api'){ params.set('waApi', '1'); params.set('recordTable', 'businesses'); }
   const url = 'https://baruchezon.github.io/bsd-contracts/bsd-admin-prep.html?' + params.toString();
   if (b.agreement_status === 'יש הסכם חתום'){
-    window.open(url, '_blank', 'noopener');
+    // 13.12.2026: «שלח שוב הסכם» — the card stays «יש הסכם חתום»; the new signature becomes the current version
+    const resendTab = window.open('about:blank', '_blank');
+    if (resendTab) resendTab.opener = null;
+    try { await window.BSDAgreements.markResend('businesses', id); }
+    catch (error) { resendTab?.close(); toast('שגיאה בהכנת שליחה חוזרת: ' + error.message); return; }
+    if (resendTab && !resendTab.closed) resendTab.location.replace(url); else window.location.assign(url);
     return;
   }
 

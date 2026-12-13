@@ -151,8 +151,9 @@
         button.onclick=event=>{dialog.close();if(handler)handler.call(button,event);};
       });
     }
-    if(agreement)dialog.append(agreement);
-    const keep=new Set([title,back,actions,document.getElementById('bizFormError'),document.getElementById('bizDupBanner')]);
+    // 13.12.2026 (Baruch): agreement status, view/download and «שליחת הסכם» stay open at the top of the card (not inside «תקשורת»)
+    if(agreement)agreement.open=true;
+    const keep=new Set([title,back,actions,agreement,document.getElementById('bizFormError'),document.getElementById('bizDupBanner')]);
     for(const node of [...header.children])if(!keep.has(node))dialog.append(node);
     const close=document.createElement('button');close.type='button';close.className='btn btn-ghost';close.textContent='סגירה';close.onclick=()=>dialog.close();dialog.append(close);
     contactButton.onclick=()=>dialog.showModal();header.append(contactButton);modal.append(dialog);
