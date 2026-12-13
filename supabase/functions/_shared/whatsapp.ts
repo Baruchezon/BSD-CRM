@@ -365,8 +365,11 @@ export async function deliver(cfg: WaConfig, store: WaStore, f: typeof fetch, re
   };
 
   // ---- feature flag per record (the 054 -> API switch) ----
+  // 13.12.2026 (Baruch): an engagement agreement is a service message the client asked for. It may go out from 077
+  // to any CRM card (no 054->API channel switch, no separate WhatsApp opt-in); opt-out / removal still block it.
+  const agreementSend = isTemplate && !!def?.needsAgreementPermission;
   if (req.record) {
-    if (req.record.channel !== 'api') return refuse(409, 'record_not_on_api_channel');
+    if (req.record.channel !== 'api' && !agreementSend) return refuse(409, 'record_not_on_api_channel');
     if (req.record.is_archived) return refuse(409, 'archived');
     const phones = req.record.phones.map(toE164).filter(Boolean);
     if (!phones.includes(to)) return refuse(403, 'phone_not_on_record');
@@ -384,7 +387,7 @@ export async function deliver(cfg: WaConfig, store: WaStore, f: typeof fetch, re
     const optedOut = !!r.opt_out_at && (!r.opt_in_at || Date.parse(r.opt_out_at) >= Date.parse(r.opt_in_at));
     if (optedOut) return refuse(403, 'opted_out');
     if (def!.category === 'MARKETING' && !r.marketing_opt_in) return refuse(403, 'no_marketing_consent');
-    if (def!.category === 'UTILITY' && cfg.requireOptInUtility && !r.opt_in && !inWindow) return refuse(403, 'no_consent');
+    if (def!.category === 'UTILITY' && cfg.requireOptInUtility && !r.opt_in && !inWindow && !agreementSend) return refuse(403, 'no_consent');
     if (def!.needsAgreementPermission && r.agreement_status === 'יש הסכם חתום' && def!.name !== 'bsd_agreement_signed_copy') return refuse(409, 'already_signed');
     // ---- rate limits (business-initiated only) ----
     const t = now.getTime();
