@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612122115';
+    var PAGE_BUILD = '202612130640';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -222,7 +222,7 @@
   <div class="section-title">תמונת מצב כללית</div>
   <div class="kpi-grid">
     <a href="leads.html" class="kpi-link"><div class="kpi c-blue"><div class="icon">👤</div><div class="num" id="k_buyers">–</div><div class="label">קונים</div></div></a>
-    <a href="leads-hub.html" class="kpi-link" onclick="event.preventDefault();openPotentialBuyers()"><div class="kpi c-teal"><div class="icon">👥</div><div class="num" id="k_potentialBuyers">–</div><div class="label">קונים פוטנציאליים</div></div></a>
+    <!-- 13.12.2026: אריח «קונים פוטנציאליים» הוסר לבקשת ברוך — אותם אנשים כבר מופיעים בלידים (כפל) -->
     <a href="businesses.html" class="kpi-link"><div class="kpi c-navy"><div class="icon">🏢</div><div class="num" id="k_businesses">–</div><div class="label">עסקים למכירה</div></div></a>
     <a href="matches-workspace.html" class="kpi-link"><div class="kpi c-green"><div class="icon">🔗</div><div class="num" id="k_matches">–</div><div class="label">התאמות פתוחות</div></div></a>
     <a href="users.html" class="kpi-link"><div class="kpi c-teal"><div class="icon">🧑‍💼</div><div class="num" id="k_activeUsers">–</div><div class="label">משתמשים פעילים</div></div></a>
@@ -457,11 +457,10 @@ async function dashboardBuyerCounts(){
   const rows = [];
   for(let offset=0;;offset+=500){
     const {data,error}=await ownFilter(window.supabaseClient.from('leads').select('id,type,is_archived,crm_stage,website_intake_stage,agreement_status,agreement_signed,lead_side,website_inquiry_kind,website_purpose_guess,status,full_name,requested_field,requested_area')).order('id').range(offset,offset+499);
-    if(error){console.warn(error);potentialBuyerRows=[];document.getElementById('k_potentialBuyers').textContent='—';return '—';}
+    if(error){console.warn(error);potentialBuyerRows=[];return '—';}
     rows.push(...(data||[]));if(!data || data.length<500)break;
   }
   potentialBuyerRows=rows.filter(dashboardBuyerPotential);
-  document.getElementById('k_potentialBuyers').textContent=potentialBuyerRows.length;
   return rows.filter(dashboardBuyerActive).length;
 }
 function openPotentialBuyers(){
