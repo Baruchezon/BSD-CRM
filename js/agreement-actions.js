@@ -147,7 +147,7 @@
 .agr-actions-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px}
 .agr-actions-row .agr-act{padding:6px 12px;font-size:.84rem;font-weight:700;min-height:36px;white-space:nowrap}
 .agr-actions-row .agr-upload-status{font-size:.78rem;color:#665}
-.agr-versions{margin-top:6px;padding:6px 8px;border:1px dashed #cfd6e2;border-radius:8px;background:#fafbfd;display:block}
+.agr-versions{margin-top:6px;padding:6px 8px;border:1px dashed #cfd6e2;border-radius:8px;background:#fafbfd;display:block!important}
 .agr-versions[hidden],.agr-versions-toggle[hidden]{display:none!important}
 .agr-versions-title{font-weight:800;color:#17365D;margin-bottom:4px;font-size:.85rem}
 .agr-version{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:3px 0;font-size:.84rem}
