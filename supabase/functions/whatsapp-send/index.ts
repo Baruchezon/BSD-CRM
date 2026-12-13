@@ -1,7 +1,7 @@
 // whatsapp-send entry point. NOT deployed (branch eldad/whatsapp-cloud-api). Deploy with verify_jwt = true.
 // Secrets: WHATSAPP_MODE, WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_TEST_NUMBERS, WHATSAPP_SHORT_LINK_BASE (+ optional limits).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
-import { readConfig } from '../_shared/whatsapp.ts';
+import { cachedEnv, readConfig } from '../_shared/whatsapp.ts';
 import { createStore } from '../_shared/whatsapp-store.ts';
 import { createSendHandler } from './handler.ts';
 
@@ -18,11 +18,12 @@ const rpcBool = async (jwt: string, fn: string, args: Record<string, unknown>) =
 };
 const origins = (Deno.env.get('WHATSAPP_ORIGINS') || 'https://baruchezon.github.io,https://bsd-crm.vercel.app').split(',').map(s => s.trim()).filter(Boolean);
 
-Deno.serve(createSendHandler({
-  cfg: readConfig(k => Deno.env.get(k)), store, fetch, origins,
+const getEnv = cachedEnv(service);
+Deno.serve(async (req) => createSendHandler({
+  cfg: readConfig(await getEnv()), store, fetch, origins,
   access: {
     record: (jwt, table, id) => rpcBool(jwt, 'wa_record_access', { p_table: table, p_id: id }),
     conversation: (jwt, id) => rpcBool(jwt, 'wa_conversation_access', { p_conversation_id: id }),
     storagePath: (jwt, path) => rpcBool(jwt, 'wa_storage_path_access', { p_path: path }),
   },
-}));
+})(req));

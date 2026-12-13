@@ -21,6 +21,9 @@ export interface WaConfig {
   requireOptInUtility: boolean;// WHATSAPP_REQUIRE_OPT_IN_UTILITY (default true): utility templates need opt-in too
   dailyLimit: number;          // WHATSAPP_DAILY_LIMIT - business-initiated templates per 24h (Meta tier starts at 250)
   userPerMinute: number;       // WHATSAPP_USER_PER_MINUTE
+  // Provider (13.12.2026): 077-444-6707 runs through Twilio (BSD Twilio account). 'meta' = direct Cloud API (legacy).
+  provider: 'meta' | 'twilio';
+  twilio: { accountSid: string; keySid: string; keySecret: string; from: string; contentSids: Record<string, string>; statusCallback: string };
 }
 
 export function readConfig(env: (k: string) => string | undefined): WaConfig {
@@ -40,11 +43,76 @@ export function readConfig(env: (k: string) => string | undefined): WaConfig {
     requireOptInUtility: v('WHATSAPP_REQUIRE_OPT_IN_UTILITY') !== 'false',
     dailyLimit: int('WHATSAPP_DAILY_LIMIT', 200),
     userPerMinute: int('WHATSAPP_USER_PER_MINUTE', 10),
+    provider: (v('WHATSAPP_PROVIDER') || (v('TWILIO_ACCOUNT_SID') ? 'twilio' : 'meta')) === 'twilio' ? 'twilio' : 'meta',
+    twilio: {
+      accountSid: v('TWILIO_ACCOUNT_SID'), keySid: v('TWILIO_API_KEY_SID'), keySecret: v('TWILIO_API_KEY_SECRET'),
+      from: toE164(v('TWILIO_WA_FROM')) || '',
+      contentSids: (() => { try { const o = JSON.parse(v('WHATSAPP_TWILIO_CONTENT_SIDS') || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } })(),
+      statusCallback: supa && v('TWILIO_WEBHOOK_KEY') ? `${supa}/functions/v1/whatsapp-webhook?k=${encodeURIComponent(v('TWILIO_WEBHOOK_KEY'))}` : '',
+    },
   };
 }
 
 export function credentialsPresent(cfg: WaConfig): boolean {
+  if (cfg.provider === 'twilio') { const t = cfg.twilio; return /^AC[0-9a-f]{32}$/.test(t.accountSid) && /^SK[0-9a-f]{32}$/.test(t.keySid) && !!t.keySecret && !!t.from; }
   return !!cfg.token && /^\d{5,30}$/.test(cfg.phoneNumberId);
+}
+
+// Server-side settings kept in the DB (wa_secrets.kv, readable only by service_role through wa_get_secrets()).
+// They take precedence over function env vars, so mode / test numbers / template ids change without a redeploy.
+export async function loadDbSettings(db: any): Promise<Record<string, string>> {
+  const { data, error } = await db.rpc('wa_get_secrets');
+  if (error) throw new Error('wa_get_secrets: ' + error.message);
+  return (data && typeof data === 'object') ? data as Record<string, string> : {};
+}
+export function cachedEnv(db: any, ttlMs = 60_000) {
+  let at = 0, vals: Record<string, string> = {};
+  return async (): Promise<(k: string) => string | undefined> => {
+    if (Date.now() - at > ttlMs) { try { vals = await loadDbSettings(db); at = Date.now(); } catch (e) { console.error((e as Error).message); } }
+    const snap = vals;
+    return (k: string) => (snap[k] !== undefined && snap[k] !== '' ? snap[k] : Deno.env.get(k));
+  };
+}
+
+// ---------- Twilio transport ----------
+export function twilioAuth(cfg: WaConfig): string { return 'Basic ' + btoa(cfg.twilio.keySid + ':' + cfg.twilio.keySecret); }
+// Builds the Twilio Messages form. Templates go out as Content (ContentSid + ContentVariables, positional like Meta:
+// body params 1..n, then the URL-button code, then the document path for document headers).
+export function twilioForm(cfg: WaConfig, to: string, kind: 'template' | 'text' | 'document',
+  o: { def?: TemplateDef; values?: string[]; urlCode?: string; documentLink?: string; text?: string; caption?: string }): URLSearchParams | { error: string } {
+  const f = new URLSearchParams();
+  f.set('From', 'whatsapp:+' + cfg.twilio.from);
+  f.set('To', 'whatsapp:+' + to);
+  if (cfg.twilio.statusCallback) f.set('StatusCallback', cfg.twilio.statusCallback);
+  if (kind === 'template') {
+    const def = o.def!;
+    const sid = cfg.twilio.contentSids[def.name];
+    if (!sid || !/^HX[0-9a-f]{32}$/.test(sid)) return { error: 'template_not_ready' };
+    const vars: Record<string, string> = {};
+    (o.values || []).forEach((v, i) => { vars[String(i + 1)] = v; });
+    let n = (o.values || []).length;
+    if (def.urlButton) { if (!o.urlCode || !SHORT_CODE_RE.test(o.urlCode)) return { error: 'url_code_required' }; vars[String(++n)] = o.urlCode; }
+    if (def.header === 'DOCUMENT') { if (!o.documentLink) return { error: 'document_required' }; vars[String(++n)] = o.documentLink; }
+    f.set('ContentSid', sid);
+    f.set('ContentVariables', JSON.stringify(vars));
+  } else if (kind === 'text') {
+    f.set('Body', o.text || '');
+  } else {
+    if (!o.documentLink) return { error: 'document_required' };
+    f.set('MediaUrl', o.documentLink);
+    if (o.caption) f.set('Body', o.caption);
+  }
+  return f;
+}
+export async function twilioPost(cfg: WaConfig, f: typeof fetch, form: URLSearchParams, timeoutMs = 15000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const r = await f(`https://api.twilio.com/2010-04-01/Accounts/${cfg.twilio.accountSid}/Messages.json`, {
+      method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Authorization': twilioAuth(cfg) }, body: form });
+    const body = await r.json().catch(() => ({}));
+    return { ok: r.ok, status: r.status, body };
+  } finally { clearTimeout(t); }
 }
 
 // E.164 digits without '+'. 050-1234567 -> 972501234567, 077-4446707 -> 972774446707. Other countries only when
@@ -337,9 +405,20 @@ export async function deliver(cfg: WaConfig, store: WaStore, f: typeof fetch, re
     status = 'simulated'; providerId = 'sim.' + id;
   } else {
     try {
-      const r = await graphPost(cfg, f, `${cfg.phoneNumberId}/messages`, payload);
-      if (r.ok && r.body?.messages?.[0]?.id) providerId = String(r.body.messages[0].id);
-      else { status = 'failed'; errCode = String(r.body?.error?.code ?? r.status); errMsg = cleanParam(r.body?.error?.error_data?.details || r.body?.error?.message || 'graph error', 500); }
+      if (cfg.provider === 'twilio') {
+        const form = twilioForm(cfg, to, req.kind, { def, values: req.values, urlCode: req.urlCode, documentLink: req.document?.link,
+          text: req.kind === 'text' ? text : undefined, caption: req.kind === 'document' ? (text || undefined) : undefined });
+        if ('error' in form) { status = 'failed'; errCode = form.error; errMsg = form.error; }
+        else {
+          const r = await twilioPost(cfg, f, form);
+          if (r.ok && r.body?.sid) providerId = String(r.body.sid);
+          else { status = 'failed'; errCode = String(r.body?.code ?? r.status); errMsg = cleanParam(r.body?.message || 'twilio error', 500); }
+        }
+      } else {
+        const r = await graphPost(cfg, f, `${cfg.phoneNumberId}/messages`, payload);
+        if (r.ok && r.body?.messages?.[0]?.id) providerId = String(r.body.messages[0].id);
+        else { status = 'failed'; errCode = String(r.body?.error?.code ?? r.status); errMsg = cleanParam(r.body?.error?.error_data?.details || r.body?.error?.message || 'graph error', 500); }
+      }
     } catch (e) {
       status = 'uncertain'; errCode = 'network'; errMsg = cleanParam((e as Error).message, 300); // may or may not have been sent
     }
@@ -355,7 +434,7 @@ export async function deliver(cfg: WaConfig, store: WaStore, f: typeof fetch, re
     }
   }
   return { ok: status !== 'failed', status: status === 'failed' ? 502 : 200, id, provider_message_id: providerId, message_status: status,
-    simulated: status === 'simulated', error: status === 'failed' ? (errCode === '131047' ? 'window_closed_use_template' : 'send_failed') : undefined };
+    simulated: status === 'simulated', error: status === 'failed' ? (errCode === '131047' || errCode === '63016' ? 'window_closed_use_template' : errCode === 'template_not_ready' ? 'template_not_ready' : 'send_failed') : undefined };
 }
 
 export { OPT_OUT_PAYLOAD };

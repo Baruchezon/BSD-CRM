@@ -5,8 +5,7 @@
 // channel flag ('api'), phone-on-record, 24h window, consent/opt-out, rate limits, idempotency, logging.
 import {
   cleanFreeText, deliver, randomCode, RECORD_TABLES, safeFilename, safeTextParam, SHORT_CODE_RE, storageSafeName, toE164, UUID_RE,
-  windowClosesAt, windowOpen, type Conversation, type RecordTable, type WaConfig, type WaRecord,
-} from '../_shared/whatsapp.ts';
+  windowClosesAt, windowOpen, type Conversation, type RecordTable, type WaConfig, type WaRecord, credentialsPresent } from '../_shared/whatsapp.ts';
 import { AGREEMENT_KIND_LABELS, TEMPLATES, type TemplateDef } from '../_shared/whatsapp-templates.ts';
 
 export interface Access {
@@ -120,7 +119,7 @@ export function createSendHandler(deps: SendDeps) {
     const reply = (r: any) => json(req, r.status || (r.ok ? 200 : 400), r);
 
     if (action === 'status') {
-      const out: Record<string, unknown> = { ok: true, mode: cfg.mode, configured: cfg.mode === 'simulate' || (!!cfg.token && !!cfg.phoneNumberId),
+      const out: Record<string, unknown> = { ok: true, mode: cfg.mode, configured: cfg.mode === 'simulate' || credentialsPresent(cfg), provider: cfg.provider,
         test_numbers: cfg.testNumbers.map(n => n.slice(0, 5) + '•••' + n.slice(-3)) };
       if (body?.record) {
         const r = await loadRecord();

@@ -8,7 +8,7 @@
 //   here: confirming it is a human action in the CRM card («אשר כהסכם חתום»). Never sends a message.
 import {
   allowedMediaUrl, cleanFreeText, cleanParam, graphGet, hmacSha256Hex, isStopMessage, MAX_INBOUND_BYTES, nextStatus, OPT_OUT_PAYLOAD, safeFilename,
-  sha256Base64, storageSafeName, timingSafeEqual, toE164, type WaConfig,
+  sha256Base64, storageSafeName, timingSafeEqual, toE164, twilioAuth, type WaConfig,
 } from '../_shared/whatsapp.ts';
 
 export interface WebhookStore {
@@ -22,7 +22,18 @@ export interface WebhookStore {
   upload(path: string, bytes: Uint8Array, mime: string): Promise<void>;
   optOutByPhone(e164: string, source: string, messageId: string | null): Promise<number>;
 }
-export interface WebhookDeps { cfg: WaConfig; store: WebhookStore; fetch: typeof fetch; verifyToken: string; appSecret: string; maxMediaBytes?: number }
+export interface WebhookDeps { cfg: WaConfig; store: WebhookStore; fetch: typeof fetch; verifyToken: string; appSecret: string; maxMediaBytes?: number;
+  twilioKey?: string } // Twilio (13.12.2026): requests carry ?k=<TWILIO_WEBHOOK_KEY>; form-encoded bodies
+
+// Twilio status -> our status vocabulary (nextStatus keeps it monotonic).
+export const TWILIO_STATUS: Record<string, string> = { queued: 'accepted', accepted: 'accepted', sending: 'accepted', sent: 'sent',
+  delivered: 'delivered', read: 'read', failed: 'failed', undelivered: 'failed' };
+function twilioMediaType(mime: string): string {
+  if (mime.startsWith('image/')) return 'image';
+  if (mime.startsWith('audio/')) return 'audio';
+  if (mime.startsWith('video/')) return 'video';
+  return 'document';
+}
 
 const MEDIA_TYPES = new Set(['document', 'image', 'audio', 'video', 'sticker']);
 const KNOWN_TYPES = new Set(['text', 'button', 'interactive', 'reaction', 'location', 'contacts', 'document', 'image', 'audio', 'video', 'sticker']);
@@ -129,7 +140,77 @@ export function createWebhookHandler(deps: WebhookDeps) {
     }
   }
 
+  const twiml = () => new Response('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', { status: 200, headers: { 'Content-Type': 'text/xml' } });
+
+  async function handleTwilio(form: URLSearchParams): Promise<Response> {
+    const sid = form.get('MessageSid') || form.get('SmsMessageSid') || '';
+    const st = (form.get('MessageStatus') || form.get('SmsStatus') || '').toLowerCase();
+    const fromRaw = (form.get('From') || '').replace(/^whatsapp:/, '');
+    const ourFrom = '+' + deps.cfg.twilio.from;
+    // Status callback for one of our outbound messages
+    if (st && st !== 'received' && fromRaw === ourFrom) {
+      const row = await deps.store.messageByProviderId(sid);
+      if (!row) return twiml();
+      const next = nextStatus(row.status, TWILIO_STATUS[st] || '');
+      if (!next) return twiml();
+      const at = new Date().toISOString();
+      const patch: Record<string, unknown> = { status: next };
+      if (next === 'sent') patch.sent_at = at;
+      if (next === 'delivered') patch.delivered_at = at;
+      if (next === 'read') patch.read_at = at;
+      if (next === 'failed') { patch.failed_at = at; patch.error_code = form.get('ErrorCode') || ''; patch.error_message = cleanParam(form.get('ErrorMessage') || ('twilio ' + st), 500); }
+      await deps.store.updateMessage(row.id, patch);
+      return twiml();
+    }
+    // Inbound message to 077
+    const from = toE164(fromRaw);
+    if (!from || !sid) return twiml();
+    const conv = await deps.store.conversationForInbound(from, cleanParam(form.get('ProfileName') || '', 80) || null);
+    await link(conv, from);
+    const nMedia = Number(form.get('NumMedia') || 0);
+    const mime = (form.get('MediaContentType0') || '').split(';')[0];
+    const payload = form.get('ButtonPayload') || '';
+    const type = nMedia > 0 ? twilioMediaType(mime) : payload ? 'button' : (form.get('Latitude') ? 'location' : 'text');
+    const text = cleanFreeText(form.get('Body') || form.get('ButtonText') || '', 4000);
+    const at = new Date().toISOString();
+    const ins = await deps.store.insertInbound({ event_kind: 'inbound_message', direction: 'inbound', message_type: type, phone_e164: from,
+      provider_message_id: sid, message_text: text || null, status: 'received', received_at: at, conversation_id: conv.id,
+      context_message_id: form.get('OriginalRepliedMessageSid') || null, media_id: nMedia > 0 ? (form.get('MediaUrl0') || null) : null,
+      media_mime: nMedia > 0 ? mime : null, media_filename: null, button_payload: payload || null, processing_status: nMedia > 0 ? 'pending' : 'done' });
+    if ('duplicate' in ins) return twiml();
+    await deps.store.bumpConversation(conv.id, { last_message_at: at, last_inbound_at: at,
+      last_message_preview: (text || (nMedia > 0 ? '📎 קובץ' : `[${type}]`)).replace(/\s+/g, ' ').slice(0, 140) });
+    if (nMedia > 0) {
+      try {
+        const url = form.get('MediaUrl0') || '';
+        const u = new URL(url);
+        if (u.protocol !== 'https:' || u.hostname !== 'api.twilio.com') throw new Error('media url host not allowed');
+        const r = await deps.fetch(url, { headers: { Authorization: twilioAuth(deps.cfg) } });
+        if (!r.ok) throw new Error('media download ' + r.status);
+        const bytes = new Uint8Array(await r.arrayBuffer());
+        if (bytes.length > maxBytes) throw new Error('media too large ' + bytes.length);
+        const named = safeFilename(`${type}.${EXT[mime] || 'bin'}`);
+        const path = `whatsapp-inbound/${conv.id}/${ins.id}-${storageSafeName(named)}`;
+        await deps.store.upload(path, bytes, mime || 'application/octet-stream');
+        await deps.store.updateMessage(ins.id, { storage_path: path, media_size: bytes.length, media_filename: named, processing_status: 'done', processed_at: new Date().toISOString() });
+      } catch (e) {
+        await deps.store.updateMessage(ins.id, { processing_status: 'failed', last_processing_error: cleanParam((e as Error).message, 300) });
+      }
+    }
+    if (isStopMessage(text) || payload === OPT_OUT_PAYLOAD) await deps.store.optOutByPhone(from, payload === OPT_OUT_PAYLOAD ? 'whatsapp_button' : 'whatsapp_stop', ins.id);
+    return twiml();
+  }
+
   return async (req: Request): Promise<Response> => {
+    const ct = (req.headers.get('content-type') || '').toLowerCase();
+    if (req.method === 'POST' && ct.startsWith('application/x-www-form-urlencoded')) {
+      const k = new URL(req.url).searchParams.get('k') || '';
+      if (!deps.twilioKey || !timingSafeEqual(k, deps.twilioKey)) return res({ ok: false, error: 'unauthorized' }, 401);
+      const raw = await req.text();
+      if (raw.length > 200_000) return res({ ok: false, error: 'too_large' }, 413);
+      try { return await handleTwilio(new URLSearchParams(raw)); }
+      catch (err) { console.error('whatsapp-webhook twilio', (err as Error).message); return res({ ok: false, error: 'processing_failed' }, 500); }
+    }
     if (req.method === 'GET') {
       const u = new URL(req.url);
       const mode = u.searchParams.get('hub.mode'), token = u.searchParams.get('hub.verify_token') || '', challenge = u.searchParams.get('hub.challenge') || '';

@@ -1,7 +1,7 @@
 // whatsapp-webhook entry point. NOT deployed. Deploy with verify_jwt = false (authenticated by Meta's HMAC signature).
 // Secrets: WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, WHATSAPP_TOKEN (media download), WHATSAPP_PHONE_NUMBER_ID.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
-import { readConfig } from '../_shared/whatsapp.ts';
+import { cachedEnv, readConfig } from '../_shared/whatsapp.ts';
 import { BUCKET } from '../_shared/whatsapp-store.ts';
 import { createWebhookHandler, type WebhookStore } from './handler.ts';
 
@@ -33,5 +33,10 @@ const store: WebhookStore = {
   },
 };
 
-Deno.serve(createWebhookHandler({ cfg: readConfig(k => Deno.env.get(k)), store, fetch,
-  verifyToken: (Deno.env.get('WHATSAPP_VERIFY_TOKEN') || '').trim(), appSecret: (Deno.env.get('WHATSAPP_APP_SECRET') || '').trim() }));
+const getEnv = cachedEnv(db);
+Deno.serve(async (req) => {
+  const env = await getEnv();
+  return createWebhookHandler({ cfg: readConfig(env), store, fetch,
+    verifyToken: (env('WHATSAPP_VERIFY_TOKEN') || '').trim(), appSecret: (env('WHATSAPP_APP_SECRET') || '').trim(),
+    twilioKey: (env('TWILIO_WEBHOOK_KEY') || '').trim() })(req);
+});
