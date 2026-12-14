@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612140715';
+    var PAGE_BUILD = '202612141500';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -539,6 +539,15 @@
     .biz-strip-agreement{flex:1 0 100%;}
   }
 
+  /* 14.12.2026 (ברוך): איש קשר נוסף + סימון ליד כל מייל/טלפון - מייל מסומן מקבל את דוח הפרסום של יום חמישי, טלפון מסומן = גם וואטסאפ */
+  .bsd-chk-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .bsd-chk-row>input:not([type=checkbox]){flex:1 1 180px;min-width:0;}
+  .field label.bsd-use-chk{display:inline-flex !important;align-items:center;gap:6px;margin:0 !important;padding:6px 10px;border:1.5px solid #c9d6ee;border-radius:8px;background:#eef3fb;color:#1c2b4a;font-size:.85rem !important;font-weight:700;white-space:nowrap;cursor:pointer;user-select:none;}
+  .field label.bsd-use-chk:has(input:checked){background:#e5f5ea;border-color:#2e9b55;color:#1d6b38;}
+  .field label.bsd-use-chk input[type=checkbox]{width:20px !important;height:20px !important;min-width:20px;padding:0 !important;margin:0;accent-color:#2e9b55;cursor:pointer;flex:none;}
+  .bsd-contact2-h{grid-column:1/-1;font-weight:800;color:#17365D;font-size:1rem;margin:10px 0 0;padding-top:10px;border-top:1px dashed #d8d3c4;}
+  .bsd-chk-note{grid-column:1/-1;font-size:.8rem;color:#6b6556;margin-top:-2px;}
+  @media (max-width:600px){ .bsd-chk-row>input:not([type=checkbox]){flex-basis:100%;} .field label.bsd-use-chk{font-size:.8rem !important;} }
 </style>
 <link rel="stylesheet" href="css/business-distribution.css?v=202612020705">
 <link rel="icon" type="image/png" sizes="192x192" href="connect360-192.png">
@@ -820,7 +829,7 @@ const BIZ_TRACKED_FIELDS = ['address','agreement_status','annual_revenue','anon_
   'anon_card_show_reason','anon_display_name','anon_summary','anonymous_name','asking_price','bizAllAgents','bizSelective',
   'bizFacebook','bizGrantUser','bizGrantLevel','bsdPublicPhotoApproved','bsdSitePublishTitle','bsdSitePublishText','category','city','discretion_level','employees_count','entity_type','field','handled_by','id_number',
   'internal_business_summary','internal_name','legal_name','listing_status','net_profit','notes','operating_profit',
-  'owner_email','owner_name','owner_phone','pre_research','public_listing_active','referred_by_broker_id','region',
+  'owner_email','owner_name','owner_phone','owner_email_active','owner_phone_wa_active','contact2_name','contact2_phone','contact2_email','contact2_email_active','contact2_phone_wa_active','pre_research','public_listing_active','referred_by_broker_id','region',
   'removal_reason','sale_reason','anon_summary_guidance','sellerPortalEnabled','short_description','sold_to','status','subcategory','website','years_active'];
 let BIZ_DIRTY_BASE = {};      // { fieldId: value before the user first touched it }
 let BIZ_EXIT_AFTER_SAVE = null; // what to do after a successful «שמור וצא»
@@ -2024,6 +2033,13 @@ function fieldRowPhone(id,label,value){
   const v = value ? fmtPhone(value) : '';
   return `<div class="field"><label>${label}</label><input type="tel" id="${id}" value="${esc(v)}" dir="ltr" style="text-align:right;" placeholder="05X-XXXXXXX" oninput="this.value=this.value.replace(/[^0-9+\\-]/g,'')" onblur="if(this.value) this.value=fmtPhone(this.value)"></div>`;
 }
+function fieldRowChk(id,label,value,type,chkId,checked,chkText,chkTitle){
+  return `<div class="field"><label for="${id}">${label}</label><div class="bsd-chk-row"><input type="${type||'text'}" id="${id}" value="${esc(value||'')}"${type==='email'?' dir="ltr" style="text-align:right;"':''}><label class="bsd-use-chk" title="${esc(chkTitle||'')}"><input type="checkbox" id="${chkId}" ${checked?'checked':''}>${chkText}</label></div></div>`;
+}
+function fieldRowPhoneChk(id,label,value,chkId,checked,chkText,chkTitle){
+  const v = value ? fmtPhone(value) : '';
+  return `<div class="field"><label for="${id}">${label}</label><div class="bsd-chk-row"><input type="tel" id="${id}" value="${esc(v)}" dir="ltr" style="text-align:right;" placeholder="05X-XXXXXXX" oninput="this.value=this.value.replace(/[^0-9+\\-]/g,'')" onblur="if(this.value) this.value=fmtPhone(this.value)"><label class="bsd-use-chk" title="${esc(chkTitle||'')}"><input type="checkbox" id="${chkId}" ${checked?'checked':''}>${chkText}</label></div></div>`;
+}
 function textareaRow(id,label,value,minHeight){
   return `<div class="field full"><label>${label}</label><textarea id="${id}" style="min-height:${minHeight||60}px;">${esc(value||'')}</textarea></div>`;
 }
@@ -2351,8 +2367,13 @@ function openBizForm(id){
 
         <div class="section-h">פרטי בעל העסק</div>
         ${fieldRow('owner_name','שם הבעלים', biz?.owner_name)}
-        ${fieldRowPhone('owner_phone','טלפון הבעלים', biz?.owner_phone)}
-        ${fieldRow('owner_email','אימייל הבעלים', biz?.owner_email, 'email')}${BSDExposure.field(biz||{},'bizExposure')}
+        ${fieldRowPhoneChk('owner_phone','טלפון הבעלים', biz?.owner_phone, 'owner_phone_wa_active', biz?.owner_phone_wa_active === true, '💬 גם וואטסאפ', 'מסומן = לשלוח לטלפון הזה גם בוואטסאפ')}
+        ${fieldRowChk('owner_email','אימייל הבעלים', biz?.owner_email, 'email', 'owner_email_active', biz ? biz.owner_email_active !== false : true, '📧 שליחת דוח', 'מסומן = המייל הזה מקבל את דוח הפרסום של יום חמישי')}${BSDExposure.field(biz||{},'bizExposure')}
+        <div class="bsd-contact2-h" id="bizContact2Heading">👤 איש קשר נוסף</div>
+        ${fieldRow('contact2_name','שם איש הקשר הנוסף', biz?.contact2_name)}
+        ${fieldRowPhoneChk('contact2_phone','טלפון נוסף', biz?.contact2_phone, 'contact2_phone_wa_active', biz?.contact2_phone_wa_active === true, '💬 גם וואטסאפ', 'מסומן = לשלוח לטלפון הזה גם בוואטסאפ')}
+        ${fieldRowChk('contact2_email','אימייל נוסף', biz?.contact2_email, 'email', 'contact2_email_active', biz?.contact2_email_active === true, '📧 שליחת דוח', 'מסומן = המייל הזה מקבל את דוח הפרסום של יום חמישי')}
+        <div class="bsd-chk-note">📧 מייל מסומן מקבל את דוח הפרסום של יום חמישי. 💬 טלפון מסומן נשמר לשליחה בוואטסאפ (שליחת וואטסאפ עוד לא פעילה במערכת).</div>
         ${biz ? `
         <div class="section-h" style="display:flex;align-items:center;justify-content:space-between;">
           <span>📲 WhatsApp</span>
@@ -2668,7 +2689,7 @@ function openBizForm(id){
       </div>
     </form>
   `;
-  BSDRecordActions.bindContacts(modal, ['owner_phone']);
+  BSDRecordActions.bindContacts(modal, ['owner_phone', 'contact2_phone']);
   bsdTabifyBizForm(biz); // הופך את הכרטיס לעמוד מלא עם לשוניות - ראו הגדרת הפונקציה למעלה. מבוצע כאן, לפני חיווט
                        // ה-listeners (submit/dup-check) ולפני loadBizFiles/loadBizMeetings וכו', כדי ש-getElementById
                        // ימצא את כל השדות במיקומם הסופי - שום שדה/כפתור/handler לא משתנה, רק מיקומם ב-DOM.
@@ -6467,6 +6488,15 @@ async function saveBiz(e){
     website: normalizeWebsite(g('website')),
     short_description: g('short_description'),
     owner_name: g('owner_name'), owner_phone: g('owner_phone'), owner_email: g('owner_email'),
+    // 14.12.2026: איש קשר נוסף + סימוני שליחה (נשלחים רק אם השדות קיימים בטופס)
+    ...(document.getElementById('contact2_name') ? {
+      contact2_name: g('contact2_name') || null, contact2_phone: g('contact2_phone') || null,
+      contact2_email: (g('contact2_email') || '').trim() || null,
+      owner_email_active: !!document.getElementById('owner_email_active')?.checked,
+      owner_phone_wa_active: !!document.getElementById('owner_phone_wa_active')?.checked,
+      contact2_email_active: !!document.getElementById('contact2_email_active')?.checked,
+      contact2_phone_wa_active: !!document.getElementById('contact2_phone_wa_active')?.checked
+    } : {}),
     id_number: g('id_number'),
     legal_name: g('legal_name'),
     entity_type: g('entity_type') || null,

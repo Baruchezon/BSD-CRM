@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612140715';
+    var PAGE_BUILD = '202612141500';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -202,6 +202,15 @@
 .buyer-strip-actions .buyer-agreement.none{background:#fff;color:#10223d}
 .buyer-strip-actions .buyer-open{background:#f2f5fa}
 @media(max-width:650px){.buyer-strip-actions{width:100%}.buyer-strip-actions .buyer-open{flex:1}.buyer-strip-meta{gap:5px 9px}#leadsTableWrap .records-table>tbody>tr>td{padding:9px}}
+  /* 14.12.2026 (ברוך): איש קשר נוסף + סימון ליד כל מייל/טלפון - מייל מסומן בשימוש לשליחה, טלפון מסומן = גם וואטסאפ */
+  .bsd-chk-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .bsd-chk-row>input:not([type=checkbox]){flex:1 1 180px;min-width:0;}
+  .field label.bsd-use-chk{display:inline-flex !important;align-items:center;gap:6px;margin:0 !important;padding:6px 10px;border:1.5px solid #c9d6ee;border-radius:8px;background:#eef3fb;color:#1c2b4a;font-size:.85rem !important;font-weight:700;white-space:nowrap;cursor:pointer;user-select:none;}
+  .field label.bsd-use-chk:has(input:checked){background:#e5f5ea;border-color:#2e9b55;color:#1d6b38;}
+  .field label.bsd-use-chk input[type=checkbox]{width:20px !important;height:20px !important;min-width:20px;padding:0 !important;margin:0;accent-color:#2e9b55;cursor:pointer;flex:none;}
+  .bsd-contact2-h{grid-column:1/-1;font-weight:800;color:#17365D;font-size:1rem;margin:10px 0 0;padding-top:10px;border-top:1px dashed #d8d3c4;}
+  .bsd-chk-note{grid-column:1/-1;font-size:.8rem;color:#6b6556;margin-top:-2px;}
+  @media (max-width:600px){ .bsd-chk-row>input:not([type=checkbox]){flex-basis:100%;} .field label.bsd-use-chk{font-size:.8rem !important;} }
 </style>
 <link rel="icon" type="image/png" sizes="192x192" href="connect360-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
@@ -1303,6 +1312,13 @@ function fieldRowPhone(id,label,value){
   const v = value ? fmtPhone(value) : '';
   return `<div class="field"><label>${label}</label><input type="tel" id="${id}" value="${esc(v)}" dir="ltr" style="text-align:right;" placeholder="05X-XXXXXXX" oninput="this.value=this.value.replace(/[^0-9+\\-]/g,'')" onblur="if(this.value) this.value=fmtPhone(this.value)"></div>`;
 }
+function fieldRowChk(id,label,value,type,chkId,checked,chkText,chkTitle){
+  return `<div class="field"><label for="${id}">${label}</label><div class="bsd-chk-row"><input type="${type||'text'}" id="${id}" value="${esc(value||'')}"${type==='email'?' dir="ltr" style="text-align:right;"':''}><label class="bsd-use-chk" title="${esc(chkTitle||'')}"><input type="checkbox" id="${chkId}" ${checked?'checked':''}>${chkText}</label></div></div>`;
+}
+function fieldRowPhoneChk(id,label,value,chkId,checked,chkText,chkTitle){
+  const v = value ? fmtPhone(value) : '';
+  return `<div class="field"><label for="${id}">${label}</label><div class="bsd-chk-row"><input type="tel" id="${id}" value="${esc(v)}" dir="ltr" style="text-align:right;" placeholder="05X-XXXXXXX" oninput="this.value=this.value.replace(/[^0-9+\\-]/g,'')" onblur="if(this.value) this.value=fmtPhone(this.value)"><label class="bsd-use-chk" title="${esc(chkTitle||'')}"><input type="checkbox" id="${chkId}" ${checked?'checked':''}>${chkText}</label></div></div>`;
+}
 function textareaRow(id,label,value,minHeight){
   return `<div class="field full"><label>${label}</label><textarea id="${id}" style="min-height:${minHeight||60}px;">${esc(value||'')}</textarea></div>`;
 }
@@ -1364,9 +1380,14 @@ function openLeadForm(id, forcedType, prefillData){
         <div class="section-h">פרטים כלליים</div>
         ${fieldRow('first_name','שם פרטי', lead?.first_name || (!lead?.last_name ? lead?.full_name : '') || pf.first_name)}
         ${fieldRow('last_name','שם משפחה', lead?.last_name || pf.last_name)}
-        ${fieldRowPhone('phone','טלפון', lead?.phone || pf.phone)}
+        ${fieldRowPhoneChk('phone','טלפון', lead?.phone || pf.phone, 'phone_wa_active', lead?.phone_wa_active === true, '💬 גם וואטסאפ', 'מסומן = לשלוח לטלפון הזה גם בוואטסאפ')}
         ${fieldRowPhone('phone2','טלפון נוסף', lead?.phone2)}
-        ${fieldRow('email','דוא"ל', lead?.email || pf.email, 'email')}
+        ${fieldRowChk('email','דוא"ל', lead?.email || pf.email, 'email', 'email_active', lead ? lead.email_active !== false : true, '📧 בשימוש', 'מסומן = המייל הזה בשימוש לשליחת חומרים')}
+        <div class="bsd-contact2-h" id="leadContact2Heading">👤 איש קשר נוסף</div>
+        ${fieldRow('contact2_name','שם איש הקשר הנוסף', lead?.contact2_name)}
+        ${fieldRowPhoneChk('contact2_phone','טלפון איש הקשר', lead?.contact2_phone, 'contact2_phone_wa_active', lead?.contact2_phone_wa_active === true, '💬 גם וואטסאפ', 'מסומן = לשלוח לטלפון הזה גם בוואטסאפ')}
+        ${fieldRowChk('contact2_email','אימייל נוסף', lead?.contact2_email, 'email', 'contact2_email_active', lead?.contact2_email_active === true, '📧 בשימוש', 'מסומן = המייל הזה בשימוש לשליחת חומרים')}
+        <div class="bsd-chk-note">📧 מייל מסומן בשימוש לשליחת חומרים. 💬 טלפון מסומן נשמר לשליחה בוואטסאפ (שליחת וואטסאפ עוד לא פעילה במערכת).</div>
         ${fieldRow('city','עיר', lead?.city)}
         ${fieldRow('address','כתובת', lead?.address)}
         ${fieldRow('id_number','ת.ז / ח.פ / עוסק מורשה', lead?.id_number)}
@@ -1474,7 +1495,7 @@ function openLeadForm(id, forcedType, prefillData){
   document.getElementById('leadForm').dataset.leadId = lead ? lead.id : '';
   document.getElementById('leadForm').dataset.leadType = type;
   document.getElementById('leadForm').addEventListener('submit', saveLead);
-  BSDRecordActions.bindContacts(modal, ['phone', 'phone2']);
+  BSDRecordActions.bindContacts(modal, ['phone', 'phone2', 'contact2_phone']);
   if (lead && !isGrantOnlyViewer(lead) && window.mountBusinessAlertInvite) window.mountBusinessAlertInvite(lead);
   // בדיקת כפילות בזמן הקלדה - רק בהוספת קונה/ליד חדש (לא בעריכת רשומה קיימת)
   if (!lead){
@@ -1752,6 +1773,15 @@ async function saveLead(e){
     first_name: g('first_name'), last_name: g('last_name'),
     full_name: [g('first_name'), g('last_name')].filter(Boolean).join(' '),
     phone: g('phone'), phone2: g('phone2'), email: g('email'),
+    // 14.12.2026: איש קשר נוסף + סימוני שליחה (רק אם השדות קיימים בטופס)
+    ...(document.getElementById('contact2_name') ? {
+      contact2_name: g('contact2_name') || null, contact2_phone: g('contact2_phone') || null,
+      contact2_email: (g('contact2_email') || '').trim() || null,
+      email_active: !!document.getElementById('email_active')?.checked,
+      phone_wa_active: !!document.getElementById('phone_wa_active')?.checked,
+      contact2_email_active: !!document.getElementById('contact2_email_active')?.checked,
+      contact2_phone_wa_active: !!document.getElementById('contact2_phone_wa_active')?.checked
+    } : {}),
     city: g('city'), address: g('address'), id_number: g('id_number'), entity_type: g('entity_type') || null, company: g('company'),
     ...BSDExposure.read('cardExposure'), source: g('source'), status: g('status'), notes: g('notes'),
     handled_by: g('handled_by') || null,

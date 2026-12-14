@@ -1,11 +1,14 @@
 // 14.12.2026 (ברוך): דוח פרסום שבועי, יום חמישי.
 // נקרא רק מהשרת bsd-sale-file-builder אחרי שהדוח נשמר בתיקיית "דוחות פרסום" של העסק בדרייב.
-// שולח עותק אחד במייל לבעל העסק בלבד. לא לברוך ולא לאף אחד אחר.
+// שולח עותק במייל לבעל העסק בלבד. לא לברוך ולא לאף אחד אחר.
+// 14.12.2026 (גרסה 3): בכרטיס העסק יש סימון ליד כל מייל. נשלח לכל מייל מסומן:
+//   owner_email (owner_email_active, ברירת מחדל מסומן) ו/או contact2_email (contact2_email_active, ברירת מחדל לא מסומן).
+//   מייל לא מסומן לא מקבל. כל נמען מקבל מייל נפרד עם שמו בפתיחה. נוסח המייל עצמו לא השתנה.
 //
 // בטיחות:
-// - הנמען נקרא מכרטיס העסק כאן בשרת (owner_email). המתקשר לא יכול לבחור לאן נשלח.
+// - הנמענים נקראים מכרטיס העסק כאן בשרת. המתקשר לא יכול לבחור לאן נשלח.
 // - נשלח רק אם הכפתור "יצירה והפצת דוח פרסום" דולק לעסק (business_distribution_channels.ad_report).
-// - לא נשלח אם owner_email_active=false, אם אין מייל, או אם כבר נשלח השבוע (ad_report_weekly_runs).
+// - לא נשלח למייל לא מסומן, אם אין אף מייל מסומן תקין, או אם כבר נשלח השבוע (ad_report_weekly_runs: sent/partial).
 // - check_only=true: בודק הכול ומחזיר למי היה נשלח (מוסתר), בלי לשלוח.
 // - רק מי שמחזיק במפתח השרת (service role) של Supabase יכול לקרוא לפונקציה. השרת שולח אותו כ-Bearer.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -82,13 +85,14 @@ Deno.serve(async (req) => {
   if (channel?.enabled !== true) return json({ ok: false, email_status: "skipped_button_off" });
 
   const { data: biz, error: bizErr } = await supabase.from("businesses")
-    .select("id,internal_name,legal_name,owner_name,owner_email,owner_email_active,is_archived")
+    .select("id,internal_name,legal_name,owner_name,owner_email,owner_email_active,contact2_name,contact2_email,contact2_email_active,is_archived")
     .eq("id", businessId).maybeSingle();
   if (bizErr || !biz) return json({ error: "business not found" }, 404);
 
   const { data: run } = await supabase.from("ad_report_weekly_runs")
     .select("id,status,email_status").eq("business_id", businessId).eq("week_of", weekOf).maybeSingle();
-  if (run?.email_status === "sent") return json({ ok: true, email_status: "already_sent" });
+  // partial = חלק מהנמענים כבר קיבלו: לא שולחים שוב, כדי שאף אחד לא יקבל פעמיים.
+  if (run?.email_status === "sent" || run?.email_status === "partial") return json({ ok: true, email_status: "already_sent" });
   // עותק לדרייב קודם תמיד: בלי רשומת הרצה שהדוח נשמר בה בדרייב, לא נשלח מייל.
   if (!run?.id || !["drive_saved", "done"].includes(String((run as Record<string, unknown>).status || ""))) {
     return json({ ok: false, email_status: "skipped_no_drive_copy" });
@@ -100,9 +104,27 @@ Deno.serve(async (req) => {
     await supabase.from("ad_report_weekly_runs").update({ ...fields, updated_at: new Date().toISOString() }).eq("id", run.id);
   }
 
-  if (biz.owner_email_active === false) { await record({ email_status: "skipped_email_inactive" }); return json({ ok: false, email_status: "skipped_email_inactive" }); }
-  if (!looksLikeEmail(biz.owner_email)) { await record({ email_status: "skipped_no_email" }); return json({ ok: false, email_status: "skipped_no_email" }); }
-  const to = biz.owner_email.trim();
+  // נמענים: כל מייל מסומן בכרטיס. כפילות (אותו מייל פעמיים) נשלחת פעם אחת.
+  type Recipient = { email: string; name: string };
+  const recipients: Recipient[] = [];
+  const candidates: Array<{ email: unknown; active: boolean; name: unknown }> = [
+    { email: biz.owner_email, active: biz.owner_email_active !== false, name: biz.owner_name },
+    { email: biz.contact2_email, active: biz.contact2_email_active === true, name: biz.contact2_name },
+  ];
+  let anyEmail = false;
+  for (const c of candidates) {
+    if (!looksLikeEmail(c.email)) continue;
+    anyEmail = true;
+    if (!c.active) continue;
+    const email = c.email.trim();
+    if (recipients.some((r) => r.email.toLowerCase() === email.toLowerCase())) continue;
+    recipients.push({ email, name: String(c.name || "") });
+  }
+  if (!recipients.length) {
+    const st = anyEmail ? "skipped_email_inactive" : "skipped_no_email";
+    await record({ email_status: st });
+    return json({ ok: false, email_status: st });
+  }
 
   const pdf = String(body.pdf_base64 || "");
   if (!pdf) return json({ error: "pdf_base64 required" }, 400);
@@ -110,30 +132,35 @@ Deno.serve(async (req) => {
   const fileName = String(body.file_name || "BSD-דוח-פרסום.pdf").replace(/[\\/:*?"<>|\r\n]/g, " ").slice(0, 120);
   const dateText = String(body.date_text || "").slice(0, 40);
 
-  if (checkOnly) return json({ ok: true, email_status: "check_only", to: mask(to) });
+  if (checkOnly) return json({ ok: true, email_status: "check_only", to: recipients.map((r) => mask(r.email)).join(", ") });
 
-  const firstName = String(biz.owner_name || "").trim().split(/\s+/)[0];
   const bizName = biz.legal_name || biz.internal_name || "העסק";
-  const html = '<div dir="rtl" style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.7;color:#1f2d3d;text-align:right">'
-    + `<p>${firstName ? "שלום " + esc(firstName) + "," : "שלום רב,"}</p>`
-    + `<p>מצורף דוח הפעילות השיווקית המעודכן של ${esc(bizName)}${dateText ? ", נכון ל־" + esc(dateText) : ""}.</p>`
-    + "<p>בדוח מרוכזות ההתאמות שעשינו לרוכשים, הפרסומים והחשיפה של העסק. הדוח נשלח אליך בכל יום חמישי.</p>"
-    + "<p>לכל שאלה אנחנו כאן.</p></div>" + SIGNATURE_HTML;
-
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: MAIL_FROM, reply_to: MAIL_REPLY_TO, to: [to],
-      subject: `דוח פעילות שיווקית שבועי | ${bizName}`,
-      html, attachments: [{ filename: fileName, content: pdf }],
-    }),
-  });
-  if (!res.ok) {
-    const t = (await res.text()).slice(0, 300);
-    await record({ email_status: "failed", error: "resend: " + t });
+  const sent: string[] = [];
+  const errors: string[] = [];
+  for (const r of recipients) {
+    const firstName = r.name.trim().split(/\s+/)[0];
+    const html = '<div dir="rtl" style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.7;color:#1f2d3d;text-align:right">'
+      + `<p>${firstName ? "שלום " + esc(firstName) + "," : "שלום רב,"}</p>`
+      + `<p>מצורף דוח הפעילות השיווקית המעודכן של ${esc(bizName)}${dateText ? ", נכון ל־" + esc(dateText) : ""}.</p>`
+      + "<p>בדוח מרוכזות ההתאמות שעשינו לרוכשים, הפרסומים והחשיפה של העסק. הדוח נשלח אליך בכל יום חמישי.</p>"
+      + "<p>לכל שאלה אנחנו כאן.</p></div>" + SIGNATURE_HTML;
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: MAIL_FROM, reply_to: MAIL_REPLY_TO, to: [r.email],
+        subject: `דוח פעילות שיווקית שבועי | ${bizName}`,
+        html, attachments: [{ filename: fileName, content: pdf }],
+      }),
+    });
+    if (res.ok) { sent.push(mask(r.email)); await res.body?.cancel(); }
+    else errors.push(mask(r.email) + ": " + (await res.text()).slice(0, 200));
+  }
+  if (!sent.length) {
+    await record({ email_status: "failed", error: "resend: " + errors.join(" | ").slice(0, 450) });
     return json({ ok: false, email_status: "failed" }, 502);
   }
-  await record({ email_status: "sent", email_to_masked: mask(to), emailed_at: new Date().toISOString() });
-  return json({ ok: true, email_status: "sent", to: mask(to) });
+  const status = errors.length ? "partial" : "sent";
+  await record({ email_status: status, email_to_masked: sent.join(", "), emailed_at: new Date().toISOString(), ...(errors.length ? { error: "resend: " + errors.join(" | ").slice(0, 450) } : {}) });
+  return json({ ok: true, email_status: status, to: sent.join(", ") });
 });
