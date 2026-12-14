@@ -156,6 +156,28 @@
     document.head.appendChild(st);
   })();
 
+  // When Baruch comes back from the agreement window (sent or closed without sending), refresh only
+  // that record's agreement status in the list and in the open card — he stays exactly where he was.
+  function watchReturn(table, id, apply){
+    const started = Date.now();
+    const onFocus = async () => {
+      if (Date.now() - started < 1500) return;
+      root.removeEventListener('focus', onFocus);
+      try {
+        const cols = table === 'leads' ? 'agreement_status,agreement_sent' : 'agreement_status';
+        const { data } = await root.supabaseClient.from(table).select(cols).eq('id', id).maybeSingle();
+        if (!data || typeof apply !== 'function') return;
+        if (!apply(data)) return; // page says nothing changed
+        const label = typeof root.agreementShortLabel === 'function' ? root.agreementShortLabel(data.agreement_status || 'אין הסכם') : (data.agreement_status || 'אין הסכם');
+        const icon = data.agreement_status === 'יש הסכם חתום' ? '✅' : (data.agreement_status === 'נשלח הסכם לחתימה' ? '📤' : '⭕');
+        document.querySelectorAll('.agr-note:not(.agr-actions-row):not(.agr-versions)').forEach(n => {
+          if (/סטטוס הסכם נוכחי/.test(n.textContent)) n.textContent = `${icon} סטטוס הסכם נוכחי: ${label}`;
+        });
+      } catch (_) { /* the list refreshes on the next load anyway */ }
+    };
+    root.addEventListener('focus', onFocus);
+  }
+
   root.BSDAgreements = { actionsRow, versionsBox, loadVersions, toggleVersions, view, print, download, openPath, printPath,
-    markResend, archiveCurrentBeforeManualUpload, recordManualVersion, currentPath, versionPath };
+    markResend, watchReturn, archiveCurrentBeforeManualUpload, recordManualVersion, currentPath, versionPath };
 })(window);

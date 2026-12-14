@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612131200';
+    var PAGE_BUILD = '202612140645';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -326,7 +326,7 @@
 <div id="toastBox"></div>
 
 <script src="js/config.js?v=brand20261202"></script>
-<script src="js/agreement-actions.js?v=202612131200"></script>
+<script src="js/agreement-actions.js?v=202612140645"></script>
 <script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
@@ -1880,6 +1880,17 @@ async function sendAgreementForLead(id){
   if (!l){ toast('רשומה לא נמצאה'); return; }
   // 10.12.2026: החלון נפתח מיד בלחיצה (לפני ההמתנה לשרת) כדי שחוסם החלונות בטלפון לא יחסום אותו
   const win = window.open('', '_blank');
+  const prevStatus = l.agreement_status, prevSent = l.agreement_sent;
+  window.BSDAgreements?.watchReturn('leads', id, data => {
+    const rec = ALL_LEADS.find(x => x.id === id);
+    if (!rec || rec.agreement_status === data.agreement_status) return false;
+    rec.agreement_status = data.agreement_status;
+    rec.agreement_sent = data.agreement_sent;
+    const sel = document.getElementById('agreement_status');
+    if (sel && document.querySelector('#modalBox [data-agr-row="leads:' + id + '"]')) sel.value = data.agreement_status || '';
+    renderTable();
+    return true;
+  });
 
   if (l.agreement_status === 'יש הסכם חתום'){
     // 13.12.2026: «שלח שוב הסכם» — the card stays «יש הסכם חתום»; the new signature becomes the current version
@@ -1908,6 +1919,9 @@ async function sendAgreementForLead(id){
   });
   // WhatsApp 077: cards switched to the API channel get the «שלח מ-077» button in admin-prep (054 button unchanged)
   if (window.BSD_CONFIG.WHATSAPP_API_UI === true && l.whatsapp_channel === 'api'){ params.set('waApi', '1'); params.set('recordTable', 'leads'); }
+  // 13.12.2026: lets «סגירה בלי לשלוח» in the agreement window put the card back as it was
+  if (prevStatus === 'יש הסכם חתום') params.set('resend', '1');
+  else if (prevStatus !== 'נשלח הסכם לחתימה'){ params.set('prev', prevStatus || ''); params.set('prevSent', prevSent ? '1' : '0'); }
   const agrUrl = 'https://baruchezon.github.io/bsd-contracts/bsd-admin-prep.html?' + params.toString();
   if (win && !win.closed) win.location.href = agrUrl; else window.open(agrUrl, '_blank');
 }
