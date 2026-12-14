@@ -1474,7 +1474,7 @@ function openBizForm(id){
         </div>
         <textarea id="internal_business_summary" rows="10" placeholder="נוצר אוטומטית מנתוני העסק, או הוזן/נערך ידנית" style="width:100%;padding:8px 10px;border:1px solid #d8d3c4;border-radius:6px;font-family:inherit;box-sizing:border-box;resize:vertical;white-space:pre-wrap;">${esc(biz.internal_business_summary)}</textarea>
         <div style="font-size:.72rem;color:#999;margin-top:4px;">${biz.internal_business_summary_generated_at ? 'נוצר לאחרונה ע"י AI: ' + fmtDateTime(biz.internal_business_summary_generated_at) : 'טרם נוצר ע"י AI'} - עריכה ידנית כאן נשמרת עם כפתור "שמירה" הרגיל בתחתית הטופס.</div>
-        <button type="button" class="btn btn-ghost" style="margin-top:8px;" onclick="generateInternalSummary('${biz.id}')" id="genInternalSummaryBtn">🔄 צור תקציר עסקי מלא (AI) - לתצוגה מקדימה</button>
+        <button type="button" class="btn btn-ghost" style="margin-top:8px;" onclick="generateInternalSummary('${biz.id}')" id="genInternalSummaryBtn">🔄 צור פרופיל עסק (AI) - לתצוגה מקדימה</button>
         <div id="genInternalSummaryStatus" style="font-size:.78rem;color:#999;margin-top:4px;"></div>
       </div>
 
@@ -2534,7 +2534,7 @@ async function generateInternalSummary(bizId){
   const btn = document.getElementById('genInternalSummaryBtn');
   const statusEl = document.getElementById('genInternalSummaryStatus');
   if (btn) btn.disabled = true;
-  if (statusEl){ statusEl.style.color = '#999'; statusEl.textContent = '🤖 כותב טיוטת תקציר עסקי מלא... (עשוי לקחת כמה שניות)'; }
+  if (statusEl){ statusEl.style.color = '#999'; statusEl.textContent = '🤖 כותב טיוטת פרופיל עסק... (עשוי לקחת כמה שניות)'; }
   try {
     const data = await invokeBusinessSummaryFn({ business_id: bizId, mode: 'internal_full' });
     if (!data?.text){
@@ -2566,7 +2566,7 @@ function openInternalSummaryDraftPreview(bizId, draftText){
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(14,27,52,.6);display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;z-index:98;padding:40px 20px;';
   overlay.innerHTML = `
     <div style="background:#fff;border-radius:14px;max-width:640px;width:100%;padding:26px;box-shadow:0 20px 60px rgba(0,0,0,.4);">
-      <h3 style="margin:0 0 14px;color:var(--navy);border-right:4px solid var(--gold);padding-right:10px;">תצוגה מקדימה - תקציר עסקי מלא (AI)</h3>
+      <h3 style="margin:0 0 14px;color:var(--navy);border-right:4px solid var(--gold);padding-right:10px;">תצוגה מקדימה - פרופיל עסק (AI)</h3>
       <div style="font-size:.78rem;color:#999;margin-bottom:12px;">זו טיוטה בלבד - שום דבר לא נשמר עדיין. ניתן לערוך לפני האישור.</div>
       <textarea id="internalSummaryDraftText" rows="14" style="width:100%;padding:8px 10px;border:1px solid #d8d3c4;border-radius:6px;font-family:inherit;box-sizing:border-box;resize:vertical;white-space:pre-wrap;">${esc(draftText || '')}</textarea>
       <div id="internalSummaryDraftStatus" style="font-size:.78rem;color:#999;margin-top:8px;min-height:1.2em;"></div>
@@ -2629,10 +2629,10 @@ async function generateAndSaveSummaryPdf(bizId, documentType, statusElId){
   } else {
     const el = document.getElementById('internal_business_summary');
     text = (el ? el.value : biz.internal_business_summary) || '';
-    label = 'תקציר עסקי מלא';
+    label = 'פרופיל עסק';
     titleBusinessLabel = biz.internal_name || 'עסק';
     if (!text.trim()){
-      if (statusEl){ statusEl.style.color = '#b3402c'; statusEl.textContent = '⚠️ אין עדיין תקציר עסקי מלא - צור אותו למעלה תחילה ("🔄 צור תקציר עסקי מלא").'; }
+      if (statusEl){ statusEl.style.color = '#b3402c'; statusEl.textContent = '⚠️ אין עדיין פרופיל עסק - צור אותו למעלה תחילה ("🔄 צור פרופיל עסק").'; }
       return;
     }
   }

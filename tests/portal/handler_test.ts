@@ -206,7 +206,7 @@ Deno.test('buyers table: own business only, full buyer name (+ CRM company when 
  assert(rows.length===4,'own buyer matches only, hidden and broker excluded: '+rows.map((r:any)=>r.buyer).join(','));
  const by=(n:string)=>rows.find((r:any)=>r.buyer===n);
  const s=by('דנה כהן');assert(s.agreement.key==='signed'&&s.agreement.label==='חתום','signed badge');
- assert(s.materials.level==='full'&&s.materials.items.map((x:any)=>x.label).join('|')==='תקציר מלא|הערכת שווי','full items '+JSON.stringify(s.materials));
+ assert(s.materials.level==='full'&&s.materials.items.map((x:any)=>x.label).join('|')==='פרופיל עסק|הערכת שווי','full items '+JSON.stringify(s.materials));
  assert(s.stage.step===5&&s.stage.label==='מתנהל משא ומתן','stage');
  assert(s.notes.length===1&&s.notes[0].text.includes('2025')&&s.notes[0].author==='חנן פילוסוף'&&s.last_contact.author==='חנן פילוסוף','author is performed_by full_name, not created_by');
  assert(by('יוסי לוי · חברת דוגמה').agreement.label==='נשלח הסכם'&&by('יוסי לוי · חברת דוגמה').materials.level==='anonymous'&&by('יוסי לוי · חברת דוגמה').materials.items[0].label==='תקציר אנונימי מורחב','sent + anonymous');

@@ -24,9 +24,9 @@ test('anonymous name is type and number only, with a version suffix from 2', asy
   assert.equal(await ctx.name('b', 'anonymous_summary', 'תקציר אנונימי', 2, opts), 'תקציר אנונימי – BSD-B-2610-1109 גרסה 2.pdf');
 });
 
-test('full, market and valuation names are type-first and dated; full is not «תקציר עסק מלא»', async () => {
+test('full, market and valuation names are type-first and dated; full is «פרופיל עסק» (14.12.2026)', async () => {
   const opts = { businessNumber: 'BSD-B-2610-1109', businessName: 'קיוסק / גדרה' };
-  assert.equal(await ctx.name('b', 'internal_full_summary', 'תקציר עסק מלא', 1, opts), `תקציר מלא – BSD-B-2610-1109 – קיוסק גדרה – ${today}.pdf`);
+  assert.equal(await ctx.name('b', 'internal_full_summary', 'תקציר עסק מלא', 1, opts), `פרופיל עסק – BSD-B-2610-1109 – קיוסק גדרה – ${today}.pdf`);
   assert.equal(await ctx.name('b', 'market_research', 'חקר שוק', 3, opts), `חקר שוק – BSD-B-2610-1109 – קיוסק גדרה – ${today} גרסה 3.pdf`);
   assert.equal(await ctx.name('b', 'valuation', 'הערכת שווי', 1, opts), `ניתוח כלכלי והערכת שווי – BSD-B-2610-1109 – קיוסק גדרה – ${today}.pdf`);
   assert.equal(await ctx.name('b', 'economic_analysis', 'ניתוח כלכלי', 1, opts), `ניתוח כלכלי והערכת שווי – BSD-B-2610-1109 – קיוסק גדרה – ${today}.pdf`);
@@ -46,7 +46,7 @@ test('a missing business number is marked, and the card looks the number and int
       return { select(cols) { assert.match(cols, /business_number, internal_name/); return this; }, eq() { return this; }, maybeSingle: async () => ({ data: { business_number: 'BSD-B-9', internal_name: 'העסק' } }) };
     },
   };
-  assert.equal(await ctx.name('biz-1', 'internal_full_summary', 'תקציר', 1, {}), `תקציר מלא – BSD-B-9 – העסק – ${today}.pdf`);
+  assert.equal(await ctx.name('biz-1', 'internal_full_summary', 'תקציר', 1, {}), `פרופיל עסק – BSD-B-9 – העסק – ${today}.pdf`);
 });
 
 test('storage path of an auto PDF is still the exec_summary timestamp path', () => {

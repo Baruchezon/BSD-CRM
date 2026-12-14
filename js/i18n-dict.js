@@ -135,6 +135,7 @@ window.BSD_I18N_DICT = {
   'עמלת תיווך': { en: 'Brokerage commission', el: 'Μεσιτική αμοιβή' },
   'חקר שוק': { en: 'Market research', el: 'Έρευνα αγοράς' },
   'תקציר אנונימי': { en: 'Anonymous teaser', el: 'Ανώνυμη σύνοψη' },
-  'תקציר עסק מלא': { en: 'Full business summary', el: 'Πλήρης σύνοψη επιχείρησης' },
+  'תקציר עסק מלא': { en: 'Business profile', el: 'Προφίλ επιχείρησης' },
+  'פרופיל עסק': { en: 'Business profile', el: 'Προφίλ επιχείρησης' },
   'תיק מכירה': { en: 'Sale file', el: 'Φάκελος πώλησης' }
 };

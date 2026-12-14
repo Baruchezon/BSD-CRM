@@ -6,7 +6,7 @@ import {pathAllowed} from './security.ts';
 // sfBucketKeyForFile), so the portal shows exactly what BSD sees in the card.
 export const DOC_ORDER = ['anonymous_summary', 'full_summary', 'valuation', 'market_research'] as const;
 export const DOC_LABELS: Record<string, string> = {
-  anonymous_summary: 'תקציר אנונימי', full_summary: 'תקציר מלא', valuation: 'הערכת שווי', market_research: 'חקר שוק'
+  anonymous_summary: 'תקציר אנונימי', full_summary: 'פרופיל עסק', valuation: 'הערכת שווי', market_research: 'חקר שוק'
 };
 // Portal section and file-type label for advertising (marketing) reports (Baruch, 10.10.2026).
 export const REPORTS_LABEL = 'דוחות פעילות שיווקית';

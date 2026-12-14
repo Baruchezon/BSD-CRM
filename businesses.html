@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612140645';
+    var PAGE_BUILD = '202612140700';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -714,7 +714,7 @@
 <script src="js/meetingPrepSheet.js?v=202611291845"></script>
 <script src="js/meetingSummaryBox.js?v=202611291845"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
-<script src="js/saleFileModule2.js?v=202612101800"></script>
+<script src="js/saleFileModule2.js?v=202612140700"></script>
 <script src="js/google-file-generator.js?v=202612101800" defer></script>
 <script src="js/drive-docs.js?v=202612101830" defer></script>
 <script src="js/listReturn.js?v=202611092100"></script>
@@ -4040,7 +4040,7 @@ async function generateInternalSummary(bizId){
   const btn = document.getElementById('genInternalSummaryBtn');
   const statusEl = document.getElementById('genInternalSummaryStatus');
   if (btn) btn.disabled = true;
-  if (statusEl){ statusEl.style.color = '#999'; statusEl.textContent = '🤖 כותב טיוטת תקציר עסקי מלא... (עשוי לקחת כמה שניות)'; }
+  if (statusEl){ statusEl.style.color = '#999'; statusEl.textContent = '🤖 כותב טיוטת פרופיל עסק... (עשוי לקחת כמה שניות)'; }
   try {
     const data = await invokeBusinessSummaryFn({ business_id: bizId, mode: 'internal_full', form: bsdCollectInternalAiForm() });
     if (!data?.text){
@@ -4072,7 +4072,7 @@ function openInternalSummaryDraftPreview(bizId, draftText){
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(14,27,52,.6);display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;z-index:98;padding:40px 20px;';
   overlay.innerHTML = `
     <div style="background:#fff;border-radius:14px;max-width:640px;width:100%;padding:26px;box-shadow:0 20px 60px rgba(0,0,0,.4);">
-      <h3 style="margin:0 0 14px;color:var(--navy);border-right:4px solid var(--gold);padding-right:10px;">תצוגה מקדימה - תקציר עסקי מלא (AI)</h3>
+      <h3 style="margin:0 0 14px;color:var(--navy);border-right:4px solid var(--gold);padding-right:10px;">תצוגה מקדימה - פרופיל עסק (AI)</h3>
       <div style="font-size:.78rem;color:#999;margin-bottom:12px;">זו טיוטה בלבד - שום דבר לא נשמר עדיין. ניתן לערוך לפני האישור.</div>
       <textarea id="internalSummaryDraftText" rows="14" style="width:100%;padding:8px 10px;border:1px solid #d8d3c4;border-radius:6px;font-family:inherit;box-sizing:border-box;resize:vertical;white-space:pre-wrap;">${esc(draftText || '')}</textarea>
       <div id="internalSummaryDraftStatus" style="font-size:.78rem;color:#999;margin-top:8px;min-height:1.2em;"></div>
@@ -4135,10 +4135,10 @@ async function generateAndSaveSummaryPdf(bizId, documentType, statusElId){
   } else {
     const el = document.getElementById('internal_business_summary');
     text = (el ? el.value : biz.internal_business_summary) || '';
-    label = 'תקציר עסקי מלא';
+    label = 'פרופיל עסק';
     titleBusinessLabel = biz.internal_name || 'עסק';
     if (!text.trim()){
-      if (statusEl){ statusEl.style.color = '#b3402c'; statusEl.textContent = '⚠️ אין עדיין תקציר עסקי מלא - צור אותו למעלה תחילה ("🔄 צור תקציר עסקי מלא").'; }
+      if (statusEl){ statusEl.style.color = '#b3402c'; statusEl.textContent = '⚠️ אין עדיין פרופיל עסק - צור אותו למעלה תחילה ("🔄 צור פרופיל עסק").'; }
       return;
     }
   }

@@ -22,7 +22,7 @@
 // same 6 buckets.
 const SALE_FILE_CATEGORIES = [
   { key: 'anonymous_summary', label: 'תקציר אנונימי', icon: '🕶️', confidentiality: 1, dbCategory: 'exec_summary',     dbDocumentType: 'anonymous_summary' },
-  { key: 'full_summary',      label: 'תקציר מלא',      icon: '📋', confidentiality: 2, dbCategory: 'exec_summary',     dbDocumentType: 'internal_full_summary' },
+  { key: 'full_summary',      label: 'פרופיל עסק',     icon: '📋', confidentiality: 2, dbCategory: 'exec_summary',     dbDocumentType: 'internal_full_summary' },
   { key: 'market_research',   label: 'חקר שוק',        icon: '📊', confidentiality: 2, dbCategory: 'other',            dbDocumentType: 'market_research' },
   { key: 'economic_analysis', label: 'ניתוח כלכלי',    icon: '💰', confidentiality: 2, dbCategory: 'economic_analysis', dbDocumentType: null },
   { key: 'business_photo',    label: 'תמונות',         icon: '🖼️', confidentiality: 1, dbCategory: 'business_photo',   dbDocumentType: null },
@@ -51,7 +51,7 @@ function sfBucketKeyForFile(f){
   if (f.category === 'exec_summary'){
     // Only a real 'anonymous_summary' document_type counts as the anonymous
     // bucket; everything else under exec_summary (null, internal_full_summary,
-    // short_summary, client_report) defaults to "תקציר מלא" - all of those are
+    // short_summary, client_report) defaults to "פרופיל עסק" (formerly "תקציר מלא") - all of those are
     // internal/full-style documents, never anonymous ones.
     return f.document_type === 'anonymous_summary' ? 'anonymous_summary' : 'full_summary';
   }
@@ -332,7 +332,7 @@ function sfGroupForDisplay(files){
 function sfSourceBadge(f){
   if (f.source !== 'auto_generated') return '';
   const typeLabel = f.document_type === 'short_summary' ? 'תקציר קצר'
-    : f.document_type === 'internal_full_summary' ? 'תקציר עסקי מלא'
+    : f.document_type === 'internal_full_summary' ? 'פרופיל עסק'
     : f.document_type === 'anonymous_summary' ? 'תקציר אנונימי'
     : 'נוצר אוטומטית';
   return `<span style="background:#eaf1fb;color:#1a4d8f;border-radius:6px;padding:1px 7px;font-size:.68rem;font-weight:700;white-space:nowrap;">🤖 ${esc(typeLabel)} · גרסה ${f.version_number||1}</span>`;
@@ -1829,7 +1829,7 @@ async function sfConfirmSendWhatsApp(bizId, recipientId, fileIds, recipientType)
 
 const SF_FILE_LABELS = {
   anonymous_summary: 'תקציר אנונימי',
-  internal_full_summary: 'תקציר מלא',
+  internal_full_summary: 'פרופיל עסק', // 14.12.2026 (ברוך): «פרופיל עסק» מחליף את «תקציר מלא»
   market_research: 'חקר שוק',
   valuation: 'ניתוח כלכלי והערכת שווי',
   economic_analysis: 'ניתוח כלכלי והערכת שווי',
