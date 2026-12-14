@@ -47,6 +47,16 @@ function mask(email: string) {
 function esc(s: unknown) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 }
+// מפתח שרת שלא זהה לאחד מהמשתנים כאן (למשל מפתח JWT ישן מול מפתח חדש) נבדק מול שרת ההרשאות:
+// רק מפתח service role מקבל 200 מרשימת המשתמשים של מנהל המערכת. מפתח ציבורי או מפתח משתמש נדחים.
+async function isServiceKey(key: string) {
+  if (key.length < 20) return false;
+  try {
+    const r = await fetch(`${SUPABASE_URL}/auth/v1/admin/users?page=1&per_page=1`, { headers: { apikey: key, Authorization: `Bearer ${key}` } });
+    await r.body?.cancel();
+    return r.status === 200;
+  } catch { return false; }
+}
 function safeEqual(a: string, b: string) {
   if (!a || !b || a.length !== b.length) return false;
   let r = 0;
@@ -57,7 +67,7 @@ function safeEqual(a: string, b: string) {
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method" }, 405);
   const bearer = cleanEnv((req.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""));
-  if (!bearer || !SERVER_KEYS.some((k) => safeEqual(bearer, k))) {
+  if (!bearer || !(SERVER_KEYS.some((k) => safeEqual(bearer, k)) || await isServiceKey(bearer))) {
     return json({ error: "unauthorized" }, 401);
   }
   let body: Record<string, unknown>;
