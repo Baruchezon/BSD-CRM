@@ -33,12 +33,14 @@ body.cc-page{background:#f3f5f9;color:#17365d;font-family:Arial,"Segoe UI",sans-
 .cc-badge{font-size:14px;font-weight:700;padding:5px 12px;border-radius:20px;border:2px solid}
 .cc-count{font-size:15px;color:#55657c}
 .cc-page .cc-history{min-height:44px;padding:8px 16px;font-size:15px;background:#f3f5f9}
-.cc-buttons{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
-.cc-page .cc-toggle{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:64px;padding:8px 6px;border-radius:12px;border:2px solid;text-align:center;text-decoration:none;font-size:17px;line-height:1.25;transition:transform .08s,box-shadow .15s}
+.cc-buttons{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:6px}
+.cc-page .cc-toggle{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:62px;padding:6px 4px;border-radius:12px;border:2px solid;text-align:center;text-decoration:none;font-size:15px;line-height:1.2;transition:transform .08s,box-shadow .15s}
 .cc-page .cc-toggle:hover:not(:disabled){box-shadow:0 3px 10px rgba(23,54,93,.18)}
 .cc-page .cc-toggle:active:not(:disabled){transform:scale(.97)}
 .cc-toggle-label{font-weight:800}
-.cc-toggle-state{font-size:14px;font-weight:600}
+.cc-toggle-state{font-size:13px;font-weight:600}
+/* 8.0: כפתור דוח הפרסום מסומן במסגרת זהב כשהוא כבוי, כדי שיבלוט ליד ערוצי ההפצה */
+.cc-page .cc-toggle.cc-report.cc-off{border-color:#C89B2C}
 /* פעיל = ירוק מלא, ממתין = צהוב, כבוי = אפור עמום */
 .cc-page .cc-on{background:#1f8a4c;border-color:#1f8a4c;color:#fff}
 .cc-page .cc-wait,.cc-page .cc-partial{background:#fff1d6;border-color:#e0a100;color:#6b4e00}
@@ -71,7 +73,7 @@ body.cc-page{background:#f3f5f9;color:#17365d;font-family:Arial,"Segoe UI",sans-
 .cc-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.cc-actions a{padding:6px 10px;border:1px solid #c89b2c;border-radius:8px}
 .cc-page [hidden]{display:none!important}
 /* טאבלט: 4 כפתורים בשורה */
-@media(max-width:1100px){.cc-buttons{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:1100px){.cc-buttons{grid-template-columns:repeat(9,minmax(0,1fr));gap:4px}.cc-page .cc-toggle{font-size:12px;padding:5px 2px;min-height:56px;border-radius:10px}.cc-toggle-state{font-size:11px}}
 /* נייד: 2 כפתורים בשורה, גדולים לאצבע */
 @media(max-width:600px){
   body.cc-page{font-size:16px}
@@ -80,8 +82,9 @@ body.cc-page{background:#f3f5f9;color:#17365d;font-family:Arial,"Segoe UI",sans-
   .cc-heading h1{font-size:21px}
   .cc-row{padding:12px}
   .cc-name{width:100%;margin-left:0;font-size:19px}
-  .cc-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .cc-page .cc-toggle{min-height:60px}
+  .cc-buttons{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .cc-page .cc-toggle{min-height:60px;font-size:14px;padding:6px 4px}
+  .cc-toggle-state{font-size:12px}
   .cc-dialog{width:96vw;height:90vh;padding:12px}
   .cc-tools input,.cc-tools select{max-width:100%}
 }

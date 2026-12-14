@@ -26,11 +26,14 @@
     {key:'facebook',label:'פייסבוק'},
     {key:'instagram',label:'אינסטגרם'},
     {key:'whatsapp',label:'וואטסאפ'},
-    {key:'email_alerts',label:'דיוור'}
+    {key:'email_alerts',label:'דיוור'},
+    // 14.12.2026 (ברוך): כפתור תשיעי. דולק = כל יום חמישי מופק דוח פרסום מעודכן (פרסומים + התאמות),
+    // עותק נשמר בתיקיית "דוחות פרסום" של העסק בדרייב ועותק נשלח במייל לבעל העסק. כבוי כברירת מחדל.
+    {key:'ad_report',label:'יצירה והפצת דוח פרסום'}
   ];
-  const CHANNEL_KEYS=['vip','facebook','instagram','whatsapp','email_alerts'];
+  const CHANNEL_KEYS=['vip','facebook','instagram','whatsapp','email_alerts','ad_report'];
   // ערוצים שמישהו צריך לבצע ידנית (אדם / בוט). בלי אישור ביצוע הם "ממתין", לא "בוצע".
-  const LABELS={website:'אתר',agents:'סוכנים מורשים',vip:'VIP',facebook:'פייסבוק',instagram:'אינסטגרם',whatsapp:'וואטסאפ',email_alerts:'דיוור לבעל העסק',portal:'פורטל'};
+  const LABELS={website:'אתר',agents:'סוכנים מורשים',vip:'VIP',facebook:'פייסבוק',instagram:'אינסטגרם',whatsapp:'וואטסאפ',email_alerts:'דיוור לבעל העסק',ad_report:'יצירה והפצת דוח פרסום',portal:'פורטל'};
 
   function agreementState(status){
     if(status==='יש הסכם חתום')return {cls:'on',text:'הסכם חתום'};
@@ -62,6 +65,7 @@
     }
     // 12.12.2026 (ברוך): שיקוף מלא של ההפצה בכרטיס העסק. מסומן וי בכרטיס = פעיל כאן, לא מסומן = כבוי.
     // אותו תנאי בדיוק כמו בכרטיס (distributionChannelCheckbox: enabled===true), לכל ערוץ כולל VIP ופייסבוק.
+    if(key==='ad_report')return row?.enabled===true?{state:'on',text:'כל יום חמישי'}:{state:'off',text:'כבוי'};
     if(row?.enabled===true)return {state:'on',text:'פעיל'};
     return {state:'off',text:'כבוי'};
   }
@@ -103,7 +107,7 @@
     if(p.error||!permission(p.data))throw Error('אין הרשאת מנהל');
     actor=(p.data.full_name||p.data.email||'').trim();actorId=data.user.id;
   }
-  const listFields='id,internal_name,agreement_status,public_listing_active,anon_card_active,public_listing_use_generic_copy,listing_status,crm_stage,distribution_status,anon_display_name,anon_summary,is_archived,updated_at,created_at';
+  const listFields='id,internal_name,agreement_status,public_listing_active,anon_card_active,public_listing_use_generic_copy,listing_status,crm_stage,distribution_status,anon_display_name,anon_summary,is_archived,owner_email,updated_at,created_at';
   const businessFields='id,internal_name,owner_name,owner_phone,field,city,created_at,agreement_status,public_listing_active,distribution_status,is_archived,is_test';
   const buyerFields='id,full_name,phone,current_business_info,requested_field,last_call_at,meeting_summary,agreement_status,created_at';
 
@@ -116,7 +120,7 @@
     const row=def.key==='agents'?{grants:grantCounts.get(b.id)||0}:channels.get(b.id)?.[def.key];
     const s=buttonState(def.key,b,row);
     const on=s.state!=='off';
-    const btn=el('button',undefined,'cc-toggle cc-'+s.state);
+    const btn=el('button',undefined,'cc-toggle cc-'+s.state+(def.key==='ad_report'?' cc-report':''));
     btn.type='button';
     btn.dataset.key=def.key;
     btn.setAttribute('aria-pressed',on?'true':'false');
@@ -309,6 +313,7 @@
     const web=buttonState('website',b,null);
     if(web.state==='wait')out.push('אתר: מסומן לפרסום אבל לא מוצג באתר, כי '+web.why+'.');
     if(rows.whatsapp?.enabled===true)out.push('וואטסאפ: הסימון נשמר, שליחת וואטסאפ עסקי עוד לא מחוברת במערכת.');
+    if(rows.ad_report?.enabled===true&&!String(b.owner_email||'').trim())out.push('דוח פרסום: אין מייל של בעל העסק בכרטיס, לכן הדוח יישמר בדרייב ולא יישלח במייל.');
     return out;
   }
   function rowItem(b){
@@ -321,8 +326,9 @@
     const hist=button('היסטוריה',()=>void showBusinessHistory(b));hist.className='cc-history';
     head.append(hist);
     const grid=el('div',undefined,'cc-buttons');grid.setAttribute('role','group');grid.setAttribute('aria-label','ערוצי הפצה של '+textValue(b.internal_name));
-    for(const def of BUTTONS)grid.append(stateButton(b,def));
+    for(const def of BUTTONS)if(def.key!=='ad_report')grid.append(stateButton(b,def));
     grid.append(portalChip(b));
+    grid.append(stateButton(b,BUTTONS.find(x=>x.key==='ad_report')));
     li.append(head,grid);
     const n=notes(b);
     if(n.length){const box=el('div',undefined,'cc-notes');for(const t of n)box.append(el('p',t));li.append(box);}
