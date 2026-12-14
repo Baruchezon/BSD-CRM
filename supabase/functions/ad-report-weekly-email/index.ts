@@ -1,0 +1,129 @@
+// 14.12.2026 (ברוך): דוח פרסום שבועי, יום חמישי.
+// נקרא רק מהשרת bsd-sale-file-builder אחרי שהדוח נשמר בתיקיית "דוחות פרסום" של העסק בדרייב.
+// שולח עותק אחד במייל לבעל העסק בלבד. לא לברוך ולא לאף אחד אחר.
+//
+// בטיחות:
+// - הנמען נקרא מכרטיס העסק כאן בשרת (owner_email). המתקשר לא יכול לבחור לאן נשלח.
+// - נשלח רק אם הכפתור "יצירה והפצת דוח פרסום" דולק לעסק (business_distribution_channels.ad_report).
+// - לא נשלח אם owner_email_active=false, אם אין מייל, או אם כבר נשלח השבוע (ad_report_weekly_runs).
+// - check_only=true: בודק הכול ומחזיר למי היה נשלח (מוסתר), בלי לשלוח.
+// - רק מי שמחזיק במפתח השרת (service role) של Supabase יכול לקרוא לפונקציה. השרת שולח אותו כ-Bearer.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+function cleanEnv(v: string | undefined) {
+  return (v || "").replace(/[^\x20-\x7E]/g, "").trim();
+}
+const SUPABASE_URL = cleanEnv(Deno.env.get("SUPABASE_URL"));
+const SERVICE_ROLE_KEY = cleanEnv(Deno.env.get("SB_SERVICE_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
+const RESEND_API_KEY = cleanEnv(Deno.env.get("RESEND_API_KEY"));
+// כל צורות מפתח השרת שהפרויקט מכיר (מפתח JWT ישן ומפתחות secret חדשים).
+const SERVER_KEYS: string[] = (() => {
+  const out = [cleanEnv(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")), cleanEnv(Deno.env.get("SB_SERVICE_KEY"))];
+  try {
+    const named = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
+    for (const v of Object.values(named)) out.push(cleanEnv(String(v)));
+  } catch { /* optional */ }
+  return out.filter((k) => k.length > 20);
+})();
+const MAIL_FROM = "צוות BSD <info@bsd-bbi.co.il>";
+const MAIL_REPLY_TO = "info@bsd-bbi.co.il";
+const SIGNATURE_HTML = '<div dir="rtl" style="margin-top:22px;padding-top:12px;border-top:1px solid #e3d9bf;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#1f2d3d;text-align:right">'
+  + 'בברכה,<br><b>צוות BSD</b><br><span style="color:#8a6d1f">משביחים עסקים, מחברים הזדמנויות, מובילים עסקאות</span><br>'
+  + '<span dir="ltr"><a href="mailto:info@bsd-bbi.co.il" style="color:#0f5ea8;text-decoration:none">info@bsd-bbi.co.il</a> | <a href="https://www.bsd-bbi.co.il/" style="color:#0f5ea8;text-decoration:none">www.bsd-bbi.co.il</a></span></div>';
+const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+
+const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+function looksLikeEmail(s: unknown): s is string {
+  return typeof s === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
+}
+function mask(email: string) {
+  const [user, domain] = email.trim().split("@");
+  return (user.length <= 2 ? user[0] + "*" : user.slice(0, 2) + "***") + "@" + domain;
+}
+function esc(s: unknown) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
+}
+function safeEqual(a: string, b: string) {
+  if (!a || !b || a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return json({ error: "method" }, 405);
+  const bearer = cleanEnv((req.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""));
+  if (!bearer || !SERVER_KEYS.some((k) => safeEqual(bearer, k))) {
+    return json({ error: "unauthorized" }, 401);
+  }
+  let body: Record<string, unknown>;
+  try { body = await req.json(); } catch { return json({ error: "bad json" }, 400); }
+  const businessId = String(body.business_id || "");
+  const weekOf = String(body.week_of || "");
+  const checkOnly = body.check_only === true;
+  if (!/^[0-9a-f-]{36}$/i.test(businessId) || !/^\d{4}-\d{2}-\d{2}$/.test(weekOf)) return json({ error: "business_id and week_of required" }, 400);
+
+  const { data: channel } = await supabase.from("business_distribution_channels")
+    .select("enabled").eq("business_id", businessId).eq("channel", "ad_report").maybeSingle();
+  if (channel?.enabled !== true) return json({ ok: false, email_status: "skipped_button_off" });
+
+  const { data: biz, error: bizErr } = await supabase.from("businesses")
+    .select("id,internal_name,legal_name,owner_name,owner_email,owner_email_active,is_archived")
+    .eq("id", businessId).maybeSingle();
+  if (bizErr || !biz) return json({ error: "business not found" }, 404);
+
+  const { data: run } = await supabase.from("ad_report_weekly_runs")
+    .select("id,status,email_status").eq("business_id", businessId).eq("week_of", weekOf).maybeSingle();
+  if (run?.email_status === "sent") return json({ ok: true, email_status: "already_sent" });
+  // עותק לדרייב קודם תמיד: בלי רשומת הרצה שהדוח נשמר בה בדרייב, לא נשלח מייל.
+  if (!run?.id || !["drive_saved", "done"].includes(String((run as Record<string, unknown>).status || ""))) {
+    return json({ ok: false, email_status: "skipped_no_drive_copy" });
+  }
+  if (biz.is_archived) return json({ ok: false, email_status: "skipped_archived" });
+
+  async function record(fields: Record<string, unknown>) {
+    if (checkOnly || !run?.id) return;
+    await supabase.from("ad_report_weekly_runs").update({ ...fields, updated_at: new Date().toISOString() }).eq("id", run.id);
+  }
+
+  if (biz.owner_email_active === false) { await record({ email_status: "skipped_email_inactive" }); return json({ ok: false, email_status: "skipped_email_inactive" }); }
+  if (!looksLikeEmail(biz.owner_email)) { await record({ email_status: "skipped_no_email" }); return json({ ok: false, email_status: "skipped_no_email" }); }
+  const to = biz.owner_email.trim();
+
+  const pdf = String(body.pdf_base64 || "");
+  if (!pdf) return json({ error: "pdf_base64 required" }, 400);
+  if (Math.floor(pdf.length * 0.75) > MAX_ATTACHMENT_BYTES) return json({ error: "pdf too large" }, 400);
+  const fileName = String(body.file_name || "BSD-דוח-פרסום.pdf").replace(/[\\/:*?"<>|\r\n]/g, " ").slice(0, 120);
+  const dateText = String(body.date_text || "").slice(0, 40);
+
+  if (checkOnly) return json({ ok: true, email_status: "check_only", to: mask(to) });
+
+  const firstName = String(biz.owner_name || "").trim().split(/\s+/)[0];
+  const bizName = biz.legal_name || biz.internal_name || "העסק";
+  const html = '<div dir="rtl" style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.7;color:#1f2d3d;text-align:right">'
+    + `<p>${firstName ? "שלום " + esc(firstName) + "," : "שלום רב,"}</p>`
+    + `<p>מצורף דוח הפעילות השיווקית המעודכן של ${esc(bizName)}${dateText ? ", נכון ל־" + esc(dateText) : ""}.</p>`
+    + "<p>בדוח מרוכזות ההתאמות שעשינו לרוכשים, הפרסומים והחשיפה של העסק. הדוח נשלח אליך בכל יום חמישי.</p>"
+    + "<p>לכל שאלה אנחנו כאן.</p></div>" + SIGNATURE_HTML;
+
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: MAIL_FROM, reply_to: MAIL_REPLY_TO, to: [to],
+      subject: `דוח פעילות שיווקית שבועי | ${bizName}`,
+      html, attachments: [{ filename: fileName, content: pdf }],
+    }),
+  });
+  if (!res.ok) {
+    const t = (await res.text()).slice(0, 300);
+    await record({ email_status: "failed", error: "resend: " + t });
+    return json({ ok: false, email_status: "failed" }, 502);
+  }
+  await record({ email_status: "sent", email_to_masked: mask(to), emailed_at: new Date().toISOString() });
+  return json({ ok: true, email_status: "sent", to: mask(to) });
+});
