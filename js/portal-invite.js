@@ -29,7 +29,34 @@ function message(d){
  ].join('\n');
 }
 const subject='האזור האישי שלך ב-BSD: פרטי כניסה';
+// 15.12.2026 (Baruch, «מאשר, באנגלית»): owners whose card says English (d.language==='en', sent by
+// the server from businesses.owner_language) get the same message in English, with a direct link to
+// the portal that opens in English. Hebrew owners: the text above, unchanged.
+function messageEn(d){
+ const name=/^[A-Za-z][A-Za-z'’-]{1,40}$/.test(String(d.name_latin||''))?d.name_latin:'';
+ const intl=p=>{const n=String(p||'').replace(/\D/g,'');return n==='0774446707'||n==='972774446707'?'+972 77-444-6707':String(p||'');};
+ return [
+  `Hello${name?' '+name:''},`,
+  'Thank you for your trust and cooperation. At BSD we are with you throughout the whole process of selling your business.',
+  'We have opened a secure personal area for you, where you can see your business documents and updates.',
+  '',
+  'How to sign in:',
+  `1. Open your personal area: ${d.portal_link||'https://baruchezon.github.io/BSD-CRM/portal/?lang=en'}`,
+  '2. Enter your username and password:',
+  `Username: ${d.username}`,
+  `Password: ${d.password}`,
+  '',
+  'These details are personal, please do not share them. You can change your password at any time inside your personal area ("Change password").',
+  '',
+  `We are happy to help with any question${d.contact_phone?' at '+intl(d.contact_phone):''}.`,
+  'Best regards,',
+  'The BSD team',
+  'Connecting businesses with opportunities'
+ ].join('\n');
+}
+const textOf=d=>d&&d.language==='en'?messageEn(d):message(d);
 function waNumber(phone){const n=String(phone||'').replace(/\D/g,'');return n.startsWith('0')?'972'+n.slice(1):n;}
-function waUrl(d){const n=waNumber(d.phone);return /^972\d{8,9}$/.test(n)?'https://wa.me/'+n+'?text='+encodeURIComponent(message(d)):'';}
-window.BSDPortalInvite={message,subject,waNumber,waUrl};
+// Hebrew owners: Israeli numbers only (unchanged). English owners: any full international number.
+function waUrl(d){const n=waNumber(d.phone);const ok=/^972\d{8,9}$/.test(n)||(d&&d.language==='en'&&/^[1-9]\d{9,14}$/.test(n));return ok?'https://wa.me/'+n+'?text='+encodeURIComponent(textOf(d)):'';}
+window.BSDPortalInvite={message:textOf,subject,waNumber,waUrl};
 })();

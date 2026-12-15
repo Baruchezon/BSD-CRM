@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612151700';
+    var PAGE_BUILD = '202612151900';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -734,8 +734,8 @@
 <script src="js/archiveModule.js?v=202610112100"></script>
 <script src="js/crmStage.js?v=202610221200"></script>
 <script src="js/phoneCalls.js?v=202610142200"></script>
-<script src="js/portal-invite.js?v=20261004-2"></script>
-<script src="js/portal-business-card.js?v=202611271735"></script>
+<script src="js/portal-invite.js?v=202612151900"></script>
+<script src="js/portal-business-card.js?v=202612151900"></script>
 <script src="js/outreachModule.js?v=202610181800"></script>
 <script src="js/anonAgreementMark.js?v=202610061550"></script>
 <script src="js/anonSummarySend.js?v=202612102300"></script>
@@ -829,7 +829,7 @@ const BIZ_TRACKED_FIELDS = ['address','agreement_status','annual_revenue','anon_
   'anon_card_show_reason','anon_display_name','anon_summary','anonymous_name','asking_price','bizAllAgents','bizSelective',
   'bizFacebook','bizGrantUser','bizGrantLevel','bsdPublicPhotoApproved','bsdSitePublishTitle','bsdSitePublishText','category','city','discretion_level','employees_count','entity_type','field','handled_by','id_number',
   'internal_business_summary','internal_name','legal_name','listing_status','net_profit','notes','operating_profit',
-  'owner_email','owner_name','owner_phone','owner_email_active','owner_phone_wa_active','contact2_name','contact2_phone','contact2_email','contact2_email_active','contact2_phone_wa_active','pre_research','public_listing_active','referred_by_broker_id','region',
+  'owner_email','owner_name','owner_phone','owner_language','owner_email_active','owner_phone_wa_active','contact2_name','contact2_phone','contact2_email','contact2_email_active','contact2_phone_wa_active','pre_research','public_listing_active','referred_by_broker_id','region',
   'removal_reason','sale_reason','anon_summary_guidance','sellerPortalEnabled','short_description','sold_to','status','subcategory','website','years_active'];
 let BIZ_DIRTY_BASE = {};      // { fieldId: value before the user first touched it }
 let BIZ_EXIT_AFTER_SAVE = null; // what to do after a successful «שמור וצא»
@@ -2367,6 +2367,7 @@ function openBizForm(id){
         ${fieldRow('owner_name','שם הבעלים', biz?.owner_name)}
         ${fieldRowPhoneChk('owner_phone','טלפון הבעלים', biz?.owner_phone, 'owner_phone_wa_active', biz?.owner_phone_wa_active === true, '💬 גם וואטסאפ', 'מסומן = לשלוח לטלפון הזה גם בוואטסאפ')}
         ${fieldRowChk('owner_email','אימייל הבעלים', biz?.owner_email, 'email', 'owner_email_active', biz ? biz.owner_email_active !== false : true, '📧 שליחת דוח', 'מסומן = המייל הזה מקבל את דוח הפרסום של יום חמישי')}${BSDExposure.field(biz||{},'bizExposure')}
+        <div class="field"><label>שפת תקשורת עם בעל העסק</label><select id="owner_language" title="הפורטל, המיילים (גישה לפורטל, עותק הסכם, דוח פרסום שבועי) והודעת הוואטסאפ המוכנה יוצאים לבעל העסק בשפה הזו">${[['he','עברית (ברירת מחדל)'],['en','English – אנגלית']].map(([v,l])=>`<option value="${v}"${(biz?.owner_language||'he')===v?' selected':''}>${l}</option>`).join('')}${biz?.owner_language==='el'?'<option value="el" selected>Ελληνικά – יוונית</option>':''}</select><div style="font-size:.7rem;color:#8a8578;margin-top:3px;">כל מה שבעל העסק רואה או מקבל ממערכת BSD: פורטל, מיילים ודוח פרסום. אצלך במערכת הכל נשאר בעברית.</div></div>
         <div class="bsd-contact2-h" id="bizContact2Heading">👤 איש קשר נוסף</div>
         ${fieldRow('contact2_name','שם איש הקשר הנוסף', biz?.contact2_name)}
         ${fieldRowPhoneChk('contact2_phone','טלפון נוסף', biz?.contact2_phone, 'contact2_phone_wa_active', biz?.contact2_phone_wa_active === true, '💬 גם וואטסאפ', 'מסומן = לשלוח לטלפון הזה גם בוואטסאפ')}
@@ -6486,6 +6487,8 @@ async function saveBiz(e){
     website: normalizeWebsite(g('website')),
     short_description: g('short_description'),
     owner_name: g('owner_name'), owner_phone: g('owner_phone'), owner_email: g('owner_email'),
+    // 15.12.2026: שפת תקשורת עם בעל העסק (he/en/el). נשלח רק אם השדה קיים בטופס.
+    ...(document.getElementById('owner_language') ? { owner_language: ['he','en','el'].includes(g('owner_language')) ? g('owner_language') : 'he' } : {}),
     // 14.12.2026: איש קשר נוסף + סימוני שליחה (נשלחים רק אם השדות קיימים בטופס)
     ...(document.getElementById('contact2_name') ? {
       contact2_name: g('contact2_name') || null, contact2_phone: g('contact2_phone') || null,

@@ -24,4 +24,6 @@ async function derivedSalt(secret:string):Promise<string>{
 const ipSalt=Deno.env.get('SELLER_PORTAL_IP_SALT')||await derivedSalt(serviceKey);
 // Custom seller sessions and CRM JWTs are both checked in handler. Gateway verify_jwt=false is required.
 // SELLER_PORTAL_IP_HEADER: header the gateway sets and callers cannot forge (default cf-connecting-ip).
-Deno.serve(createHandler(db,{origins:optional('SELLER_PORTAL_ORIGINS',PORTAL_ORIGINS).split(',').map(s=>s.trim()).filter(Boolean),portalUrl:optional('SELLER_PORTAL_URL',PORTAL_URL),phone:optional('SELLER_PORTAL_PHONE',PORTAL_PHONE),ipSalt,ipHeader:Deno.env.get('SELLER_PORTAL_IP_HEADER')??'cf-connecting-ip',activationHours:Number(Deno.env.get('SELLER_PORTAL_ACTIVATION_HOURS')||24),mail:{from:portalMailFrom(Deno.env.get('SELLER_PORTAL_MAIL_FROM')),apiKey:(Deno.env.get('RESEND_API_KEY')||'').trim()}}));
+Deno.serve(createHandler(db,{origins:optional('SELLER_PORTAL_ORIGINS',PORTAL_ORIGINS).split(',').map(s=>s.trim()).filter(Boolean),portalUrl:optional('SELLER_PORTAL_URL',PORTAL_URL),phone:optional('SELLER_PORTAL_PHONE',PORTAL_PHONE),ipSalt,ipHeader:Deno.env.get('SELLER_PORTAL_IP_HEADER')??'cf-connecting-ip',activationHours:Number(Deno.env.get('SELLER_PORTAL_ACTIVATION_HOURS')||24),mail:{from:portalMailFrom(Deno.env.get('SELLER_PORTAL_MAIL_FROM')),apiKey:(Deno.env.get('RESEND_API_KEY')||'').trim()},
+ // 15.12.2026: translation of the dashboard for owners whose owner_language is en/el (translate.ts).
+ translate:{apiKey:(Deno.env.get('ANTHROPIC_API_KEY')||'').trim(),model:'claude-sonnet-5'}}));

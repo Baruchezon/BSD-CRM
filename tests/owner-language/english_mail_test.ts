@@ -1,0 +1,9 @@
+// Run: BSD_NO_SERVE=1 SUPABASE_URL=https://x.supabase.co SUPABASE_SERVICE_ROLE_KEY=x deno test -A --config deno.json english_mail_test.ts
+import { mailFor, latinFirstName } from '../../supabase/functions/agreement-client-copy/index.ts';
+import { englishMail, englishBusinessName, latinFirstName as lf2 } from '../../supabase/functions/ad-report-weekly-email/index.ts';
+const owner='מריאנה (מריה-אנה) זוגה – Marianna Zoge';
+const eq=(a:unknown,b:unknown,m:string)=>{if(a!==b)throw new Error(m+': '+a+' !== '+b);};
+Deno.test('agreement copy en',()=>{const m=mailFor('en',owner,'BSD-123');eq(m.from,'BSD Team <info@bsd-bbi.co.il>','from');eq(m.subject,'Your signed agreement with BSD (number BSD-123)','subj');if(!m.text.startsWith('Hello Marianna,'))throw new Error(m.text);if(/[֐-׿]/.test(m.text+m.subject))throw new Error('hebrew left');});
+Deno.test('agreement copy he unchanged',()=>{const m=mailFor('he','דוד כהן','7');eq(m.from,'צוות BSD <info@bsd-bbi.co.il>','from');eq(m.subject,'ההסכם החתום שלך עם BSD (מספר 7)','subj');if(!m.text.startsWith('שלום דוד,'))throw new Error(m.text);});
+Deno.test('agreement copy he empty name',()=>{eq(mailFor('he','', '7').text.split('\n')[0],'שלום לקוח יקר,','fallback');});
+Deno.test('ad report en',()=>{eq(englishBusinessName('ALL ABOUT SEA HELLAS O.E.','x'),'ALL ABOUT SEA HELLAS O.E.','legal');eq(englishBusinessName('בע"מ','אול אבאוט סי (All About Sea) – השכרת סירות, רודוס'),'All About Sea','paren');eq(englishBusinessName('','מאפייה'),'your business','fallback');eq(lf2(owner),'Marianna','name');const m=englishMail('Marianna','ALL ABOUT SEA HELLAS O.E.','11.12.2026');eq(m.subject,'Weekly marketing activity report | ALL ABOUT SEA HELLAS O.E.','subj');if(/[֐-׿]/.test(m.html))throw new Error('hebrew in html');if(!m.html.includes('dir="ltr"'))throw new Error('ltr');});

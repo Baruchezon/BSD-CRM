@@ -3,9 +3,10 @@ import {MR_CATEGORY,MR_DIR,MR_MAX_BYTES,MR_MAX_RAW,validPeriod,decodeBase64,sha2
 import {buildOwnerMatches} from './matches.ts';
 import {buildOwnerOutreach} from './outreach.ts';
 import {buildTimeline} from './timeline.ts';
-import {portalFirstName,ACCESS_EMAIL_SUBJECT,PORTAL_MAIL_NAME,PORTAL_MAIL_BCC,PREVIEW_PASSWORD,PREVIEW_USERNAME,MASKED_PASSWORD,accessEmailHtml,accessEmailText,bsdSender,validEmail,validResendId} from './access-email.ts';
+import {portalFirstName,ACCESS_EMAIL_SUBJECT,PORTAL_MAIL_NAME,PORTAL_MAIL_BCC,PREVIEW_PASSWORD,PREVIEW_USERNAME,MASKED_PASSWORD,accessEmailHtml,accessEmailText,bsdSender,validEmail,validResendId,accessEmailFor,portalFirstNameLatin,portalLink} from './access-email.ts';
+import {localizePayload,portalLang} from './translate.ts';
 import {digest,randomText,activationToken,validActivationToken,PENDING_ACTIVATION,strongPassword,hashPassword,verifyPassword,usableHash,sessionAllowed,fileAllowed,pathAllowed,clientIp,generatePassword,extraFileType,safeFileName,EXTRA_MAX_BYTES} from './security.ts';
-type Options={origins:string[];portalUrl:string;phone:string;ipSalt:string;ipHeader?:string;activationHours?:number;pruneRate?:number;site?:string;mail?:{from?:string;apiKey?:string;fetch?:typeof fetch}};
+type Options={origins:string[];portalUrl:string;phone:string;ipSalt:string;ipHeader?:string;activationHours?:number;pruneRate?:number;site?:string;mail?:{from?:string;apiKey?:string;fetch?:typeof fetch};translate?:{apiKey?:string;fetch?:typeof fetch;model?:string;timeoutMs?:number}};
 // Rate limit ceilings per 15 minutes. Global ceilings bound abuse even if a
 // caller can rotate or spoof its address.
 const LIMITS={loginIp:30,loginUser:8,loginGlobalFailures:300,recoveryIp:5,recoveryGlobal:100,activateIp:20,activateGlobal:200,passwordChange:8,emailAccess:5,emailStatus:60};
@@ -85,7 +86,10 @@ export function createHandler(db:any,opts:Options){
    sure(async()=>{const b=await query(db.from('businesses').select('id,distribution_status,public_listing_active,anon_card_active,listing_status,is_archived').eq('id',id).maybeSingle());const own=!!b&&b.id===id;
     return [own&&b.distribution_status==='all_authorized',own&&b.public_listing_active===true&&b.anon_card_active===true&&b.listing_status==='active'&&b.is_archived===false];},2)]);
   const channels={vip:vip===true,agents:agents===true,media:media===true};
-  return {channels,started:channels.vip||channels.agents||channels.media};
+  const settings=await db.from('business_distribution_channels').select('channel,enabled,status').eq('business_id',id);
+  const configured:Record<string,boolean>={};
+  if(!settings.error)for(const row of settings.data||[])configured[row.channel]=row.enabled===true;
+  return {channels,configured,started:channels.vip||channels.agents||channels.media};
  };
  // The ONE lookup used by the seller `file` action (and re-used in-process by verify_marketing_report):
  // a file is served only if it is in the business's own portal lists and its path is under "{business_id}/".
@@ -234,7 +238,10 @@ export function createHandler(db:any,opts:Options){
       if(!a)throw new Error('username_capacity');
      }
      await event(a.id,'credentials_reset',null,p.id);
-     return reply(200,{ok:true,username:a.username,password,name:portalFirstName(business.owner_name,business.internal_name),phone:business.owner_phone||'',contact_phone:opts.phone,site:opts.site||'www.bsd-bbi.co.il'});
+     // 15.12.2026: language of the ready WhatsApp text (owner_language). Hebrew response unchanged.
+     const ol=await db.from('businesses').select('owner_language').eq('id',business.id).maybeSingle();
+     const language=portalLang(ol?.data?.owner_language);
+     return reply(200,{ok:true,username:a.username,password,name:portalFirstName(business.owner_name,business.internal_name),phone:business.owner_phone||'',contact_phone:opts.phone,site:opts.site||'www.bsd-bbi.co.il',...(language!=='he'?{language,name_latin:portalFirstNameLatin(business.owner_name,business.internal_name),portal_link:portalLink(opts.portalUrl,language)}:{})});
     }
     if(action==='admin_email_access'||action==='admin_email_preview'){
      // «שליחה במייל» (08.10.2026): emails the website link, username and a NEW password to the
@@ -254,19 +261,21 @@ export function createHandler(db:any,opts:Options){
      const live=!!a&&a.status==='active';
      if(!preview&&!live)return reply(409,{error:'account_required'});
      if(!eligible(business))return reply(409,{error:'signed_agreement_required'});
-     const contact=await query(db.from('businesses').select('owner_email').eq('id',business.id).maybeSingle());
+     const contact=await query(db.from('businesses').select('owner_email,owner_language').eq('id',business.id).maybeSingle());
+     // 15.12.2026: English template for owners whose owner_language is 'en'; Hebrew unchanged.
+     const tpl=accessEmailFor(contact?.owner_language);
      const to=String(contact?.owner_email??'').trim();
      if(!validEmail(to))return reply(409,{error:'email_missing'});
      const from=bsdSender(opts.mail?.from);
      if(!from||!opts.mail?.apiKey){if(!preview)await audit({status:'failed',to,reason:'sender_not_ready'});return reply(503,{error:'sender_not_ready'});}
      const bcc=to.toLowerCase()===PORTAL_MAIL_BCC?'':PORTAL_MAIL_BCC;
-     const envelope={from:`${PORTAL_MAIL_NAME} <${from}>`,to:[to],...(bcc?{bcc:[bcc]}:{}),reply_to:from,subject:ACCESS_EMAIL_SUBJECT};
-     const render=(username:string,password:string)=>{const m={name:portalFirstName(business.owner_name,business.internal_name),username,password,phone:opts.phone};return {html:accessEmailHtml(m),text:accessEmailText(m)};};
-     if(preview){const c=render(live?a.username:PREVIEW_USERNAME,PREVIEW_PASSWORD);return reply(200,{ok:true,preview:true,from:envelope.from,to,bcc,reply_to:from,subject:ACCESS_EMAIL_SUBJECT,html:c.html,text:c.text,username_known:live,password_note:PREVIEW_PASSWORD});}
+     const envelope={from:`${tpl.sender} <${from}>`,to:[to],...(bcc?{bcc:[bcc]}:{}),reply_to:from,subject:tpl.subject};
+     const render=(username:string,password:string)=>{const m={name:tpl.name(business.owner_name,business.internal_name),username,password,phone:opts.phone,portalUrl:opts.portalUrl};return {html:tpl.html(m),text:tpl.text(m)};};
+     if(preview){const c=render(live?a.username:tpl.previewUsername,tpl.previewPassword);return reply(200,{ok:true,preview:true,from:envelope.from,to,bcc,reply_to:from,subject:tpl.subject,html:c.html,text:c.text,username_known:live,password_note:tpl.previewPassword,language:contact?.owner_language||'he'});}
      if(!await attempt('email_access:business:'+business.id,LIMITS.emailAccess))return reply(429,{error:'try_later'});
      const {password,creds}=await freshCredentials();
-     const real=render(a.username,password),masked=render(a.username,MASKED_PASSWORD);
-     const copy={subject:ACCESS_EMAIL_SUBJECT,bcc,body_text:masked.text,body_html:masked.html};
+     const real=render(a.username,password),masked=render(a.username,tpl.masked);
+     const copy={subject:tpl.subject,bcc,body_text:masked.text,body_html:masked.html};
      let sent:any=null,reason='';
      try{
       const r=await (opts.mail.fetch??fetch)('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${opts.mail.apiKey}`,'Content-Type':'application/json'},body:JSON.stringify({...envelope,html:real.html,text:real.text})});
@@ -280,7 +289,7 @@ export function createHandler(db:any,opts:Options){
      if(!saved){const log_id=await audit({status:'sent_not_saved',to,from,username:a.username,resend_id,...copy});return reply(500,{error:'sent_not_saved',log_id,resend_id});}
      try{await query(db.from('seller_portal_sessions').update({revoked_at:new Date().toISOString()}).eq('account_id',a.id).is('revoked_at',null));await event(a.id,'credentials_reset',null,p.id);}catch{}
      const log_id=await audit({status:'sent',to,from,username:a.username,resend_id,...copy});
-     return reply(200,{ok:true,status:'sent',to,bcc,subject:ACCESS_EMAIL_SUBJECT,resend_id,log_id,sent_at:new Date().toISOString()});
+     return reply(200,{ok:true,status:'sent',to,bcc,subject:tpl.subject,resend_id,log_id,sent_at:new Date().toISOString()});
     }
     if(action==='admin_email_status'){
      // Delivery status of one portal email (08.10.2026): asks Resend for that email's last_event
@@ -502,7 +511,7 @@ export function createHandler(db:any,opts:Options){
    if(!token)return reply(401,{error:'unauthorized'});
    const s=await query(db.from('seller_portal_sessions').select('*').eq('token_hash',await digest(token)).maybeSingle());
    const a=s?await query(db.from('seller_portal_accounts').select('*').eq('id',s.account_id).maybeSingle()):null;
-   const business=a?await query(db.from('businesses').select('id,internal_name,owner_name,owner_phone,city,is_archived,agreement_status').eq('id',a.business_id).maybeSingle()):null;
+   const business=a?await query(db.from('businesses').select('id,internal_name,owner_name,owner_phone,city,is_archived,agreement_status,owner_language').eq('id',a.business_id).maybeSingle()):null;
    if(!sessionAllowed(s,a,business))return reply(401,{error:'unauthorized'});
    const preview=!!s.preview;
    await query(db.from('seller_portal_sessions').update({last_activity_at:new Date().toISOString()}).eq('id',s.id));
@@ -532,7 +541,10 @@ export function createHandler(db:any,opts:Options){
    if(action==='dashboard'){
     // Own business only. Buyers: display name, agreement badge, stage, materials and
     // owner-visible notes for THIS business's matches. No contact details, other sellers, prices or commissions.
-    const {is_archived:_arch,agreement_status:_agr,...safeBusiness}=business;
+    const {is_archived:_arch,agreement_status:_agr,owner_language:_lang,...safeBusiness}=business;
+    // 15.12.2026: language of the owner's portal. The owner's own choice on the page (b.lang)
+    // wins; otherwise businesses.owner_language. 'he' leaves the payload exactly as before.
+    const lang=['he','en','el'].includes(b.lang)?portalLang(b.lang):portalLang(business.owner_language);
     // The buyers table never blocks documents: on any error the dashboard still loads, without buyers.
     let owner:any={rows:[],activity:[],summary:{total:0,active:0,signed:0,full:0}};try{owner=await ownerMatches(business.id);}catch{owner.unavailable=true;}
     let outreach:any={rows:[],summary:{total:0}};try{outreach=await ownerOutreach(business.id);}catch{outreach.unavailable=true;}
@@ -549,16 +561,28 @@ export function createHandler(db:any,opts:Options){
     // in the table and is not returned.
     let weekly:any=null,media:any=null;
     try{
-     const w=await db.from('seller_portal_weekly_stats').select('site_entries,for_sale_views,business_views,facebook_group_posts,facebook_group_members,facebook_impressions,facebook_scope,facebook_posts').eq('business_id',business.id).maybeSingle();
-     if(w.data){
-      weekly={site_entries:w.data.site_entries,for_sale_views:w.data.for_sale_views,business_views:w.data.business_views};
-      const posts=Number(w.data.facebook_group_posts)||0;
-      if(posts>0)media={scope:w.data.facebook_scope,group_posts:posts,group_members:w.data.facebook_group_members,impressions:w.data.facebook_impressions??null,posts:Array.isArray(w.data.facebook_posts)?w.data.facebook_posts:[]};
-     }
-    }catch{weekly=null;media=null;}
+      const w=await db.from('seller_portal_weekly_stats').select('site_entries,for_sale_views,business_views,window_start,window_end').eq('business_id',business.id).maybeSingle();
+      if(!w.error&&w.data)weekly=w.data;
+      const f=await db.from('business_facebook_posts').select('platform,group_name,status,member_count,impressions,posted_at').eq('business_id',business.id).order('posted_at',{ascending:false}).limit(1000);
+      if(!f.error&&Array.isArray(f.data)){
+        const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+        const part=(k:string)=>day.find(x=>x.type===k)?.value||'';
+        const today=Date.UTC(Number(part('year')),Number(part('month'))-1,Number(part('day')));
+        const start=new Date(today-7*86400000).toISOString().slice(0,10);
+        const end=new Date(today).toISOString().slice(0,10);
+        const localDate=(v:string)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(v));
+        const rows=f.data.filter((v:any)=>v.posted_at).map((v:any)=>({...v,posted_on:localDate(v.posted_at)}));
+        const summarize=(rs:any[])=>({group_posts:rs.length,group_members:rs.reduce((n:number,v:any)=>n+(Number(v.member_count)||0),0),impressions:rs.some((v:any)=>v.impressions!=null)?rs.reduce((n:number,v:any)=>n+(Number(v.impressions)||0),0):null,published:rs.filter((v:any)=>['active','published'].includes(v.status)).length,pending:rs.filter((v:any)=>v.status==='pending_admin').length,posts:rs});
+        const week=summarize(rows.filter((v:any)=>v.posted_on>=start&&v.posted_on<end));
+        media={scope:'week',...week,cumulative:summarize(rows),window_start:start,window_end:end,truncated:f.data.length===1000};
+      }
+    }catch{}
     // 20.10.2026: «מה עשינו לאחרונה» — built only from rows already scoped to THIS business above.
     const timeline=buildTimeline({cards:owner.rows||[],outreach:outreach.rows||[],reports:pfiles.filter((f:any)=>f.kind==='advertising')});
-    return reply(200,{ok:true,preview,business:safeBusiness,files:pfiles,timeline,matches:owner.rows,match_activity:owner.activity||[],match_summary:owner.summary,...(owner.unavailable?{matches_unavailable:true}:{}),outreach:outreach.rows,outreach_summary:outreach.summary,...(outreach.unavailable?{outreach_unavailable:true}:{}),distribution,weekly,media,update:a.client_update?{message:a.client_update,date:a.client_updated_at}:null,contact:{phone:opts.phone}});
+    const payload={ok:true,preview,business:safeBusiness,files:pfiles,timeline,matches:owner.rows,match_activity:owner.activity||[],match_summary:owner.summary,...(owner.unavailable?{matches_unavailable:true}:{}),outreach:outreach.rows,outreach_summary:outreach.summary,...(outreach.unavailable?{outreach_unavailable:true}:{}),distribution,weekly,media,update:a.client_update?{message:a.client_update,date:a.client_updated_at}:null,contact:{phone:opts.phone}};
+    if(lang==='he')return reply(200,{...payload,lang,owner_language:portalLang(business.owner_language)});
+    const localized=await localizePayload(db,payload,lang,opts.translate||{});
+    return reply(200,{...localized,lang,owner_language:portalLang(business.owner_language)});
    }
    if(action==='file'){
     if(!uuid(b.file_id)||!['view','download'].includes(b.mode))return reply(404,{error:'not_found'});

@@ -178,3 +178,18 @@
 .media-table td{border:0;padding:4px 0}
 .media-table td::before{content:attr(data-label);display:block;color:var(--muted);font-size:12px;font-weight:700}
 }
+/* 15.12.2026: English (left-to-right) for owners whose language is English. Hebrew is untouched. */
+.lang-switch{margin-inline-start:auto}
+html[dir=ltr] label,html[dir=ltr] .sidebar nav button,html[dir=ltr] .stats button,html[dir=ltr] .kpi,html[dir=ltr] .media-table th,html[dir=ltr] .dist-channel-btn,html[dir=ltr] .login-help,html[dir=ltr] .brand-promise{text-align:left}
+html[dir=ltr] .activity,html[dir=ltr] .outreach-card{border-right:0;border-left:4px solid var(--gold)}
+html[dir=ltr] .oa-item,html[dir=ltr] .dist-first{border-right:0;border-left:4px solid var(--blue)}
+html[dir=ltr] .timeline-list:before{right:auto;left:17px}
+html[dir=ltr] .password-field input{padding-left:14px;padding-right:75px}
+html[dir=ltr] .password-field button{left:auto;right:5px}
+html[dir=ltr] .contact>div{margin-left:0;margin-right:auto}
+html[dir=ltr] .close{margin-right:0;margin-left:auto}
+html[dir=ltr] .official-brand,html[dir=ltr] .brand-promise,html[dir=ltr] .login-footer>div span{direction:ltr}
+html[dir=ltr] .login-card .primary span{margin-right:0;margin-left:24px;transform:scaleX(-1)}
+html[dir=ltr] .login-value-strip>div{border-left:0;border-right:1px solid #bccbd7}
+html[dir=ltr] .login-value-strip>div:last-child{border:0}
+html[dir=ltr] .steps{direction:ltr}

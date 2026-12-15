@@ -11,6 +11,8 @@
 // - לא נשלח למייל לא מסומן, אם אין אף מייל מסומן תקין, או אם כבר נשלח השבוע (ad_report_weekly_runs: sent/partial).
 // - check_only=true: בודק הכול ומחזיר למי היה נשלח (מוסתר), בלי לשלוח.
 // - רק מי שמחזיק במפתח השרת (service role) של Supabase יכול לקרוא לפונקציה. השרת שולח אותו כ-Bearer.
+// 15.12.2026 (ברוך: «מאשר, באנגלית»): בעל עסק ש-businesses.owner_language שלו 'en' מקבל את אותו מייל באנגלית
+//   (שולח «BSD Team», משמאל לימין). שאר בעלי העסקים מקבלים בדיוק את המייל העברי כמו קודם.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 function cleanEnv(v: string | undefined) {
@@ -30,6 +32,31 @@ const SERVER_KEYS: string[] = (() => {
 })();
 const MAIL_FROM = "צוות BSD <info@bsd-bbi.co.il>";
 const MAIL_REPLY_TO = "info@bsd-bbi.co.il";
+const MAIL_FROM_EN = "BSD Team <info@bsd-bbi.co.il>";
+const SIGNATURE_HTML_EN = '<div dir="ltr" style="margin-top:22px;padding-top:12px;border-top:1px solid #e3d9bf;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#1f2d3d;text-align:left">'
+  + 'Best regards,<br><b>BSD Team</b><br><span style="color:#8a6d1f">Improving businesses, connecting opportunities, leading deals</span><br>'
+  + '<a href="mailto:info@bsd-bbi.co.il" style="color:#0f5ea8;text-decoration:none">info@bsd-bbi.co.il</a> | <a href="https://www.bsd-bbi.co.il/" style="color:#0f5ea8;text-decoration:none">www.bsd-bbi.co.il</a></div>';
+const LATIN = /[A-Za-z]/;
+const HEBREW = /[\u0590-\u05FF]/;
+// English business name: a Latin legal name, else the Latin part in brackets of the internal name, else "your business".
+export function englishBusinessName(legal: unknown, internal: unknown) {
+  const l = String(legal ?? "").trim();
+  if (l && LATIN.test(l) && !HEBREW.test(l)) return l;
+  const m = /\(([^()]*[A-Za-z][^()]*)\)/.exec(String(internal ?? ""));
+  return m && !HEBREW.test(m[1]) ? m[1].trim() : "your business";
+}
+export function latinFirstName(value: unknown) {
+  const m = /\b([A-Za-z][A-Za-z'’-]{1,40})\b/.exec(String(value ?? ""));
+  return m ? m[1] : "";
+}
+export function englishMail(name: string, bizName: string, dateText: string) {
+  const html = '<div dir="ltr" style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.7;color:#1f2d3d;text-align:left">'
+    + `<p>${name ? "Hello " + esc(name) + "," : "Hello,"}</p>`
+    + `<p>Attached is the updated marketing activity report for ${esc(bizName)}${dateText ? ", as of " + esc(dateText) : ""}.</p>`
+    + "<p>The report brings together the buyer matches we made, the advertising and the exposure of your business. You will receive it every Thursday.</p>"
+    + "<p>We are here for any question.</p></div>" + SIGNATURE_HTML_EN;
+  return { from: MAIL_FROM_EN, subject: `Weekly marketing activity report | ${bizName}`, html };
+}
 const SIGNATURE_HTML = '<div dir="rtl" style="margin-top:22px;padding-top:12px;border-top:1px solid #e3d9bf;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#1f2d3d;text-align:right">'
   + 'בברכה,<br><b>צוות BSD</b><br><span style="color:#8a6d1f">משביחים עסקים, מחברים הזדמנויות, מובילים עסקאות</span><br>'
   + '<span dir="ltr"><a href="mailto:info@bsd-bbi.co.il" style="color:#0f5ea8;text-decoration:none">info@bsd-bbi.co.il</a> | <a href="https://www.bsd-bbi.co.il/" style="color:#0f5ea8;text-decoration:none">www.bsd-bbi.co.il</a></span></div>';
@@ -67,7 +94,7 @@ function safeEqual(a: string, b: string) {
   return r === 0;
 }
 
-Deno.serve(async (req) => {
+if (Deno.env.get('BSD_NO_SERVE') !== '1') Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method" }, 405);
   const bearer = cleanEnv((req.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""));
   if (!bearer || !(SERVER_KEYS.some((k) => safeEqual(bearer, k)) || await isServiceKey(bearer))) {
@@ -85,7 +112,7 @@ Deno.serve(async (req) => {
   if (channel?.enabled !== true) return json({ ok: false, email_status: "skipped_button_off" });
 
   const { data: biz, error: bizErr } = await supabase.from("businesses")
-    .select("id,internal_name,legal_name,owner_name,owner_email,owner_email_active,contact2_name,contact2_email,contact2_email_active,is_archived")
+    .select("id,internal_name,legal_name,owner_name,owner_email,owner_email_active,contact2_name,contact2_email,contact2_email_active,is_archived,owner_language")
     .eq("id", businessId).maybeSingle();
   if (bizErr || !biz) return json({ error: "business not found" }, 404);
 
@@ -129,17 +156,19 @@ Deno.serve(async (req) => {
   const pdf = String(body.pdf_base64 || "");
   if (!pdf) return json({ error: "pdf_base64 required" }, 400);
   if (Math.floor(pdf.length * 0.75) > MAX_ATTACHMENT_BYTES) return json({ error: "pdf too large" }, 400);
-  const fileName = String(body.file_name || "BSD-דוח-פרסום.pdf").replace(/[\\/:*?"<>|\r\n]/g, " ").slice(0, 120);
+  const english = (biz as Record<string, unknown>).owner_language === "en";
+  const fileName = String(body.file_name || (english ? "BSD-Marketing-Report.pdf" : "BSD-דוח-פרסום.pdf")).replace(/[\\/:*?"<>|\r\n]/g, " ").slice(0, 120);
   const dateText = String(body.date_text || "").slice(0, 40);
 
-  if (checkOnly) return json({ ok: true, email_status: "check_only", to: recipients.map((r) => mask(r.email)).join(", ") });
+  if (checkOnly) return json({ ok: true, email_status: "check_only", language: english ? "en" : "he", to: recipients.map((r) => mask(r.email)).join(", ") });
 
   const bizName = biz.legal_name || biz.internal_name || "העסק";
   const sent: string[] = [];
   const errors: string[] = [];
   for (const r of recipients) {
     const firstName = r.name.trim().split(/\s+/)[0];
-    const html = '<div dir="rtl" style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.7;color:#1f2d3d;text-align:right">'
+    const en = english ? englishMail(latinFirstName(r.name), englishBusinessName(biz.legal_name, biz.internal_name), dateText) : null;
+    const html = en ? en.html : '<div dir="rtl" style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.7;color:#1f2d3d;text-align:right">'
       + `<p>${firstName ? "שלום " + esc(firstName) + "," : "שלום רב,"}</p>`
       + `<p>מצורף דוח הפעילות השיווקית המעודכן של ${esc(bizName)}${dateText ? ", נכון ל־" + esc(dateText) : ""}.</p>`
       + "<p>בדוח מרוכזות ההתאמות שעשינו לרוכשים, הפרסומים והחשיפה של העסק. הדוח נשלח אליך בכל יום חמישי.</p>"
@@ -148,8 +177,8 @@ Deno.serve(async (req) => {
       method: "POST",
       headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        from: MAIL_FROM, reply_to: MAIL_REPLY_TO, to: [r.email],
-        subject: `דוח פעילות שיווקית שבועי | ${bizName}`,
+        from: en ? en.from : MAIL_FROM, reply_to: MAIL_REPLY_TO, to: [r.email],
+        subject: en ? en.subject : `דוח פעילות שיווקית שבועי | ${bizName}`,
         html, attachments: [{ filename: fileName, content: pdf }],
       }),
     });

@@ -4,7 +4,9 @@
 // 05.10.2026: "קונים מתעניינים" table — buyers matched to the owner's own business
 // (display name, agreement badge, stage, materials, owner-visible notes only).
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const date=v=>v?new Date(v).toLocaleDateString('he-IL',{timeZone:'Asia/Jerusalem'}):'';
+// 15.12.2026: English for owners whose language is English (portal/i18n.js). Hebrew stays exactly as before.
+const LANG=()=>(window.BSDPortalLang&&window.BSDPortalLang.lang)||'he';
+const date=v=>v?new Date(v).toLocaleDateString(LANG()==='en'?'en-GB':'he-IL',{timeZone:'Asia/Jerusalem'}):'';
 // Report period as «09.10–15.10.2026» (dates are plain YYYY-MM-DD, no time zone shift).
 const period=(from,to)=>{const p=v=>/^(\d{4})-(\d{2})-(\d{2})/.exec(String(v||''));const f=p(from),t=p(to);if(!f||!t)return [date(from),date(to)].filter(Boolean).join('–');return f[1]===t[1]?`${f[3]}.${f[2]}–${t[3]}.${t[2]}.${t[1]}`:`${f[3]}.${f[2]}.${f[1]}–${t[3]}.${t[2]}.${t[1]}`;};
 let activePage='home',activityStamp=Date.now(),lastInteraction=Date.now(),activityQueue=Promise.resolve();
@@ -109,7 +111,7 @@ function distributionHtml(d,reports){const ch=(d&&typeof d==='object'&&d.channel
   +(newest?`<div class="dist-reports">${filesHtml(ads,'advertising')}</div>`:'')
   +(started?`<p class="dist-first">${esc(DIST_FIRST)}</p>`:`<p class="muted dist-note">${esc(DIST_NOT_STARTED)}</p>`)
   +`<p class="dist-privacy">${esc(DIST_PRIVACY)}</p>`;}
-async function load(){try{data=await api('dashboard');const b=data.business,by=k=>data.files.filter(f=>f.kind===k),docs=by('document'),reports=by('advertising'),extras=by('extra');
+async function load(){try{data=await api('dashboard',(window.BSDPortalLang&&window.BSDPortalLang.request())||{});if(window.BSDPortalLang)window.BSDPortalLang.fromServer(data.lang);const b=data.business,by=k=>data.files.filter(f=>f.kind===k),docs=by('document'),reports=by('advertising'),extras=by('extra');
  const banner=$('previewBanner');if(banner)banner.hidden=!data.preview;document.querySelectorAll('[data-change-password],[data-message]').forEach(el=>{el.hidden=!!data.preview;});
  document.body.classList.remove('is-login');$('loginPage').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;$('businessName').textContent=b.internal_name;$('hello').textContent=b.owner_name?`שלום, ${b.owner_name}`:'ברוכים הבאים';$('businessMeta').textContent=[b.owner_name,b.owner_phone,b.city].filter(Boolean).join(' · ');
  $('docCount').textContent=docs.length||'טרם עודכנו';$('extraCount').textContent=extras.length||'אין עדיין';$('reportCount').textContent=reports.length||'טרם עודכנו';
@@ -120,7 +122,7 @@ async function load(){try{data=await api('dashboard');const b=data.business,by=k
  $('documentList').innerHTML=filesHtml(docs,'document');$('extraList').innerHTML=filesHtml(extras,'extra');$('reportList').innerHTML=filesHtml(reports,'advertising');$('homeFiles').innerHTML=filesHtml(docs.slice(0,4),'document');$('homeExtras').innerHTML=filesHtml(extras.slice(0,3),'extra');
  $('businessDetails').innerHTML=[['שם העסק',b.internal_name],['איש קשר',b.owner_name],['טלפון',b.owner_phone],['מיקום',b.city]].filter(x=>x[1]).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
  $('updateMessage').textContent=data.update?.message||'ניתן לפנות לצוות BSD לקבלת מידע על תהליך מכירת העסק.';$('updateTitle').textContent=data.update?'עדכון מצוות BSD':'עדכונים אישיים יופיעו כאן';$('updateDate').textContent=date(data.update?.date);
- const shown=String(data.contact.phone||''),phone=shown.replace(/[^+0-9]/g,'');if(phone){const digits=phone.replace(/^\+/,'');const bsdLine=digits==='0774446707'||digits==='972774446707';$('phone').href=bsdLine?'tel:+972774446707':'tel:'+phone;$('phone').textContent=shown;$('phone').hidden=false;const wa=bsdLine?'972542424999':(phone.startsWith('0')?'972'+phone.slice(1):digits);$('whatsapp').href=`https://wa.me/${wa}?text=${encodeURIComponent('שלום BSD, אני פונה מהאזור האישי של '+b.internal_name)}`;$('whatsapp').hidden=false;}
+ const shown=String(data.contact.phone||''),phone=shown.replace(/[^+0-9]/g,'');if(phone){const digits=phone.replace(/^\+/,'');const bsdLine=digits==='0774446707'||digits==='972774446707';$('phone').href=bsdLine?'tel:+972774446707':'tel:'+phone;$('phone').textContent=shown;$('phone').hidden=false;const wa=bsdLine?'972542424999':(phone.startsWith('0')?'972'+phone.slice(1):digits);$('whatsapp').href=`https://wa.me/${wa}?text=${encodeURIComponent((LANG()==='en'?'Hello BSD, I am writing from the personal area of ':'שלום BSD, אני פונה מהאזור האישי של ')+b.internal_name)}`;$('whatsapp').hidden=false;}
  selectTab(activePage);armIdle();status('');}catch(err){status(err.message);}}
 async function openFile(id,mode){const f=data?.files.find(x=>x.id===id);if(!f)return;status('טוען את הקובץ...');try{const blob=await api('file',{file_id:id,mode,file_source:f.file_source},true);const url=URL.createObjectURL(blob);
  if(mode==='download'||!viewable(f)){const a=document.createElement('a');a.href=url;a.download=f.name||'file';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
@@ -139,6 +141,7 @@ function activation(){const m=/^#activate=([A-Za-z0-9]{43})$/.exec(location.hash
 $('logout').onclick=async()=>{try{await api('logout');}catch{}reset();status('יצאת מהאזור האישי');};$('refresh').onclick=load;
 // Admin QA entry (#preview=<token>). The fragment is removed at once and is not a login.
 function takePreview(){const m=/^#preview=([A-HJ-NP-Za-km-np-z2-9]{48})$/.exec(location.hash);if(!m)return false;token=m[1];sessionStorage.setItem('bsd-seller-token',token);history.replaceState(null,'',location.pathname+location.search);return true;}
+window.BSDPortalReload=()=>{if(data)load();};
 if(takePreview())load();
 else if(!activation()&&token)load();
 })();

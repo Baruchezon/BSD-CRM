@@ -182,7 +182,7 @@ function chooseChannels(biz,{reserve=false}={}){return new Promise(resolve=>{
   else if(e.target.closest('[data-ch-cancel]'))dialog.close();});
  dialog.onclose=()=>{dialog.remove();resolve(pick);};document.body.append(dialog);dialog.showModal();});}
 // WhatsApp text when the password went by email: same text, the password line points to the email.
-function mailNoticeData(d,to){return {...d,password:`נשלחה אליך במייל${to?' ('+to+')':''}`};}
+function mailNoticeData(d,to){return {...d,password:d&&d.language==='en'?`sent to you by email${to?' ('+to+')':''}`:`נשלחה אליך במייל${to?' ('+to+')':''}`};}
 function mailSentHtml(d,to,wa){
  const link=wa?invite().waUrl(mailNoticeData(d,to)):'';
  return `<div data-portal-mail-sent style="margin:10px 0;padding:12px;border:1px solid #1e6b45;border-radius:10px;background:#f2fbf5">
