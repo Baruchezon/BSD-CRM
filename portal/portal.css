@@ -193,3 +193,7 @@ html[dir=ltr] .login-card .primary span{margin-right:0;margin-left:24px;transfor
 html[dir=ltr] .login-value-strip>div{border-left:0;border-right:1px solid #bccbd7}
 html[dir=ltr] .login-value-strip>div:last-child{border:0}
 html[dir=ltr] .steps{direction:ltr}
+/* 15.12.2026 19:30: in English the login columns keep the Hebrew placement (advantages over the dark side), only the text runs left to right. */
+html[dir=ltr] .login-stage{direction:rtl}
+html[dir=ltr] .login-stage>*{direction:ltr}
+html[dir=ltr] .login-help>b,html[dir=ltr] .login-footer a span{display:inline-block;transform:scaleX(-1)}
