@@ -13,6 +13,38 @@
   const versionPath = (table, id, num) => `agreements/${table}/${id}/v-${String(num).replace(/[^A-Za-z0-9_-]/g, '_')}.pdf`;
   const toast = msg => (typeof root.toast === 'function' ? root.toast(msg) : console.warn(msg));
 
+  // 15.12.2026 (Baruch): one clear agreement light everywhere — green signed, orange sent, red none.
+  function lightKind(status){ return status === 'יש הסכם חתום' ? 'signed' : (status === 'נשלח הסכם לחתימה' ? 'sent' : 'none'); }
+  const LIGHT_TEXT = { signed:'הסכם חתום', sent:'נשלח, טרם נחתם', none:'אין הסכם' };
+  // hasFile === false adds «חסר קובץ» on a signed record whose PDF was never saved.
+  function light(status, hasFile){
+    const k = lightKind(status);
+    const missing = k === 'signed' && hasFile === false;
+    return `<span class="agr-light agr-light-${k}"><i aria-hidden="true"></i>${LIGHT_TEXT[k]}${missing ? '<em>חסר קובץ</em>' : ''}</span>`;
+  }
+  function bigInner(status, o){
+    const k = lightKind(status), d = o || {};
+    const title = { signed:'יש הסכם חתום', sent:'ההסכם נשלח, עוד לא נחתם', none:'אין הסכם' }[k];
+    const sub = k === 'signed'
+      ? [d.date ? `נחתם ${fmt(d.date)}` : '', d.number ? `מס' ${d.number}` : '', d.hasFile === false ? 'קובץ ההסכם לא שמור במערכת' : ''].filter(Boolean).join(' · ')
+      : (k === 'sent' ? 'ממתין לחתימת הלקוח' : 'עוד לא נשלח הסכם ללקוח');
+    return `<i aria-hidden="true"></i><span><b>${title}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>`;
+  }
+  // Big status bar at the top of the card.
+  function statusBar(table, id, status, o){
+    return `<div class="agr-note agr-big agr-light-${lightKind(status)}" data-agr-light="${table}:${id}">${bigInner(status, o)}</div>`;
+  }
+  // Update the open card in place after «שלח הסכם».
+  function setStatus(table, id, status, o){
+    document.querySelectorAll(`[data-agr-light="${table}:${id}"]`).forEach(el => {
+      const k = lightKind(status);
+      if (el.classList.contains('agr-light-' + k)) return;
+      el.classList.remove('agr-light-signed', 'agr-light-sent', 'agr-light-none');
+      el.classList.add('agr-light-' + k);
+      el.innerHTML = bigInner(status, o);
+    });
+  }
+
   function sendFnName(table){ return table === 'businesses' ? 'sendAgreementForBiz' : 'sendAgreementFromCard'; }
 
   // Buttons row. status/pdfPath come from the record; canSend = canSendAgreement().
@@ -21,18 +53,24 @@
     const has = !!pdfPath;
     const b = (label, js, cls, title) => `<button type="button" class="btn ${cls || 'btn-ghost'} agr-act" ${js ? `onclick="${js}"` : 'disabled'}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
     const parts = [];
+    let more = '';
     if (has){
-      parts.push(b('👁 צפייה', `BSDAgreements.view('${table}','${id}')`));
+      parts.push(b('👁 צפייה בהסכם', `BSDAgreements.view('${table}','${id}')`));
       parts.push(b('🖨 הדפסה', `BSDAgreements.print('${table}','${id}')`));
       parts.push(b('⬇ הורדה', `BSDAgreements.download('${table}','${id}')`));
     }
     if (canSend){
-      parts.push(b(signed ? '📄 שלח שוב הסכם' : (status === 'נשלח הסכם לחתימה' ? '📄 שלח הסכם שוב לחתימה' : '📄 שלח הסכם'),
+      parts.push(b(signed ? '📄 שלח שוב הסכם' : (status === 'נשלח הסכם לחתימה' ? '📄 שלח שוב לחתימה' : '📄 שלח הסכם'),
         `${sendFnName(table)}('${id}')`, 'btn-primary', signed ? 'שליחת הסכם חדש לחתימה. ההסכם הנוכחי נשמר כגרסה קודמת' : ''));
       parts.push(`<input type="file" id="agrManualUploadInput" accept="application/pdf" style="display:none;" onchange="handleManualAgreementFile(event,'${table}','${id}')">`);
-      parts.push(b('📤 העלאת הסכם חתום', 'triggerManualAgreementUpload()'));
+      // Upload is only for an agreement signed on paper / outside the system. When a signed file
+      // already exists it is tucked under «עוד», so it does not look as if something is missing.
+      const up = (label) => b(label, 'triggerManualAgreementUpload()', '', 'להסכם שנחתם על נייר או מחוץ למערכת');
+      if (signed && has) more = `<details class="agr-more"><summary>עוד</summary><div>${up('החלפה בקובץ חתום אחר')}<small>רק אם נחתם הסכם על נייר, מחוץ למערכת. ההסכם הנוכחי יישמר כגרסה קודמת.</small></div></details>`;
+      else parts.push(up(signed ? '📎 צירוף ההסכם החתום' : '📎 נחתם על נייר?'));
     }
     parts.push(`<button type="button" class="btn btn-ghost agr-act agr-versions-toggle" data-agr-versions-toggle="${table}:${id}" hidden onclick="BSDAgreements.toggleVersions('${table}','${id}')">🗂 גרסאות קודמות</button>`);
+    parts.push(more);
     parts.push('<span id="agrManualUploadStatus" class="agr-upload-status"></span>');
     return `<div class="agr-note agr-upload-row agr-actions-row" data-agr-row="${table}:${id}">${parts.join('')}</div>`;
   }
@@ -152,6 +190,23 @@
 .agr-versions-title{font-weight:800;color:#17365D;margin-bottom:4px;font-size:.85rem}
 .agr-version{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:3px 0;font-size:.84rem}
 .agr-version a{color:#1a5fb4;font-weight:700;text-decoration:none}
+@media (max-width:600px){.agr-actions-row .agr-more{flex:1 1 100%}.agr-actions-row .agr-act{white-space:normal;line-height:1.25}}
+.agr-light{display:inline-flex;align-items:center;gap:7px;padding:4px 12px 4px 10px;border-radius:999px;border:1.5px solid;font:800 .92rem/1.35 Arial,sans-serif;white-space:nowrap;direction:rtl}
+.agr-light>i,.agr-big>i{flex:none;border-radius:50%;background:currentColor}
+.agr-light>i{width:12px;height:12px}
+.agr-light>em{font-style:normal;font-weight:700;border-inline-start:1.5px solid currentColor;padding-inline-start:7px;margin-inline-start:1px}
+.agr-light-signed{background:#e2f6e8;border-color:#159447;color:#0a5c2b}.agr-light-signed>i{background:#12a34a;box-shadow:0 0 0 3px rgba(18,163,74,.25)}
+.agr-light-sent{background:#fff0d3;border-color:#d98200;color:#6d3f00}.agr-light-sent>i{background:#f39200;box-shadow:0 0 0 3px rgba(243,146,0,.28)}
+.agr-light-none{background:#fde8e6;border-color:#cf3a2b;color:#8c1d12}.agr-light-none>i{background:#dd3424;box-shadow:0 0 0 3px rgba(221,52,36,.22)}
+.agr-note.agr-big,.biz-sticky-top .agr-note.agr-big{display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:14px!important;padding:10px 14px!important;margin:0 0 8px!important;border:2px solid;border-radius:12px;text-align:right}
+.agr-big>i{width:24px;height:24px}
+.agr-big.agr-light-signed{color:#0a5c2b!important}.agr-big.agr-light-sent{color:#6d3f00!important}.agr-big.agr-light-none{color:#8c1d12!important}
+.agr-big b{display:block;font-size:1.25rem;line-height:1.3}
+.agr-big small{display:block;font-size:.92rem;font-weight:600;line-height:1.4}
+.agr-more>summary{cursor:pointer;font-weight:700;color:#334155;padding:6px 10px;list-style:none;text-decoration:underline}
+.agr-more>summary::-webkit-details-marker{display:none}
+.agr-more>div{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:4px 0}
+.agr-more small{font-size:.82rem;color:#4b5666;font-weight:500}
 @media (max-width:600px){.agr-actions-row .agr-act{flex:1 1 calc(50% - 6px);justify-content:center}}`;
     document.head.appendChild(st);
   })();
@@ -168,16 +223,12 @@
         const { data } = await root.supabaseClient.from(table).select(cols).eq('id', id).maybeSingle();
         if (!data || typeof apply !== 'function') return;
         if (!apply(data)) return; // page says nothing changed
-        const label = typeof root.agreementShortLabel === 'function' ? root.agreementShortLabel(data.agreement_status || 'אין הסכם') : (data.agreement_status || 'אין הסכם');
-        const icon = data.agreement_status === 'יש הסכם חתום' ? '✅' : (data.agreement_status === 'נשלח הסכם לחתימה' ? '📤' : '⭕');
-        document.querySelectorAll('.agr-note:not(.agr-actions-row):not(.agr-versions)').forEach(n => {
-          if (/סטטוס הסכם נוכחי/.test(n.textContent)) n.textContent = `${icon} סטטוס הסכם נוכחי: ${label}`;
-        });
+        setStatus(table, id, data.agreement_status);
       } catch (_) { /* the list refreshes on the next load anyway */ }
     };
     root.addEventListener('focus', onFocus);
   }
 
-  root.BSDAgreements = { actionsRow, versionsBox, loadVersions, toggleVersions, view, print, download, openPath, printPath,
+  root.BSDAgreements = { light, statusBar, setStatus, actionsRow, versionsBox, loadVersions, toggleVersions, view, print, download, openPath, printPath,
     markResend, watchReturn, archiveCurrentBeforeManualUpload, recordManualVersion, currentPath, versionPath };
 })(window);

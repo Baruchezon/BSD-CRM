@@ -335,7 +335,7 @@
 <div id="toastBox"></div>
 
 <script src="js/config.js?v=brand20261202"></script>
-<script src="js/agreement-actions.js?v=202612140645"></script>
+<script src="js/agreement-actions.js?v=202612151700"></script>
 <script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
@@ -1041,14 +1041,14 @@ function renderTable(){
     return `<tr class="${rowCls}" data-lead-id="${esc(l.id)}" style="cursor:pointer;" onclick="openLeadForm('${l.id}')">
       <td colspan="11">
         <div class="buyer-strip-heading"><button type="button" class="buyer-strip-name" onclick="event.stopPropagation();openLeadForm('${l.id}')"><bdi>${esc(personName)}</bdi></button>${clientNumberBadge(l)}${typeBadge}</div>
-        <div class="buyer-strip-meta"><span>${cityCell}</span>${l.phone?`<a dir="ltr" href="tel:${esc(l.phone)}" onclick="event.stopPropagation()">${fmtPhone(l.phone)}</a>`:''}${l.email?`<a dir="ltr" href="mailto:${esc(l.email)}" onclick="event.stopPropagation()">${esc(l.email)}</a>`:''}<span>נקלט: ${fmtDate(l.created_at)}</span></div>
+        <div class="buyer-strip-meta">${BSDAgreements.light(l.agreement_status, !!l.agreement_pdf_path)}<span>${cityCell}</span>${l.phone?`<a dir="ltr" href="tel:${esc(l.phone)}" onclick="event.stopPropagation()">${fmtPhone(l.phone)}</a>`:''}${l.email?`<a dir="ltr" href="mailto:${esc(l.email)}" onclick="event.stopPropagation()">${esc(l.email)}</a>`:''}<span>נקלט: ${fmtDate(l.created_at)}</span></div>
         <div class="buyer-strip-bottom">
           ${l.type==='buyer'?`<button class="buyer-match-count" type="button" onclick="event.stopPropagation();openBuyerMatches('${l.id}')">התאמות: ${MATCH_COUNT_BY_BUYER[l.id]||0}</button>`:''}
           <span onclick="event.stopPropagation()">${ratingBadge(l.id)}</span>
           <div class="buyer-strip-actions" onclick="event.stopPropagation()">
             ${l.phone?`<a href="tel:${esc(l.phone)}" aria-label="חיוג">חיוג</a>${waBtn(l.phone)}`:''}
             ${l.email?`<a href="mailto:${esc(l.email)}">מייל</a>`:''}
-            <button type="button" class="buyer-agreement ${rowCls==='row-signed'?'signed':rowCls==='row-sent'?'sent':'none'}" onclick="openLeadForm('${l.id}')">${esc(agrStatus)}</button>
+            ${l.agreement_pdf_path?`<button type="button" class="buyer-agreement signed" onclick="BSDAgreements.view('leads','${l.id}')">צפייה בהסכם</button>`:''}
             ${canSendAgreement()&&!isGrantOnlyViewer(l)?`<button type="button" onclick="sendAgreementForLead('${l.id}')">${rowCls==='row-signed'?'שלח שוב הסכם':'שלח הסכם'}</button>`:''}
             <div style="position:relative;flex-shrink:0;" onclick="event.stopPropagation()">
             <button type="button" class="row-menu-btn" data-record-menu onclick="BSDRecordActions.toggleMenu(event)" aria-expanded="false" aria-label="פעולות" title="פעולות">⋮</button>
@@ -1140,12 +1140,10 @@ function agreementBanner(status, agreementNumber, tableName, recordId, pdfPath, 
   // 13.12.2026 (Baruch): one actions row at the top of the card — view/print/download, send / send again, upload, versions
   if (window.BSDAgreements){
     const canSend = typeof canSendAgreement === 'function' && canSendAgreement();
-    const signedDate = (s === 'יש הסכם חתום' && pdfUploadedAt) ? ` &nbsp;·&nbsp; נחתם/הועלה ${fmtDate(pdfUploadedAt)}` : '';
-    const noPdf = (!pdfPath && s === 'יש הסכם חתום') ? `<div class="agr-note" style="margin-top:6px;color:#8a6d1f;">⚠️ מסומן כחתום, אך קובץ ה-PDF החתום עדיין לא נשמר במערכת</div>` : '';
     const waSlot2 = window.BSDWhatsAppCard ? window.BSDWhatsAppCard.slot(tableName, recordId) : '';
     setTimeout(() => window.BSDAgreements.loadVersions(tableName, recordId), 0);
-    return window.BSDAgreements.actionsRow(tableName, recordId, s, pdfPath, canSend)
-      + statusLine.replace('</div>', signedDate + '</div>') + noPdf
+    return window.BSDAgreements.statusBar(tableName, recordId, s, { number: agreementNumber, date: pdfUploadedAt, hasFile: !!pdfPath })
+      + window.BSDAgreements.actionsRow(tableName, recordId, s, pdfPath, canSend)
       + window.BSDAgreements.versionsBox(tableName, recordId) + waSlot2;
   }
   const uploadWidget = manualAgreementUploadWidget(tableName, recordId);
@@ -1963,8 +1961,7 @@ async function sendAgreementFromCard(id){
   if (!l || !l.agreement_status) return;
   const sel = document.getElementById('agreement_status');
   if (sel) sel.value = l.agreement_status;
-  const line = document.getElementById('agrStatusLine');
-  if (line) line.textContent = (l.agreement_status === 'יש הסכם חתום' ? '✅' : '📤') + ' סטטוס הסכם נוכחי: ' + agreementShortLabel(l.agreement_status);
+  window.BSDAgreements.setStatus('leads', id, l.agreement_status);
 }
 
 function closeNotesPanel(){

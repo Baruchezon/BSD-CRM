@@ -739,7 +739,7 @@
 <script src="js/outreachModule.js?v=202610181800"></script>
 <script src="js/anonAgreementMark.js?v=202610061550"></script>
 <script src="js/anonSummarySend.js?v=202612102300"></script>
-<script src="js/agreement-actions.js?v=202612140645"></script>
+<script src="js/agreement-actions.js?v=202612151700"></script>
 <script src="js/smart-business-card.js?v=202612131200"></script>
 <script>
 let ALL_BIZ = [];
@@ -1678,12 +1678,10 @@ function agreementBanner(status, agreementNumber, tableName, recordId, pdfPath, 
   // 13.12.2026 (Baruch): one actions row at the top of the card — view/print/download, send / send again, upload, versions
   if (window.BSDAgreements){
     const canSend = typeof canSendAgreement === 'function' && canSendAgreement();
-    const signedDate = (s === 'יש הסכם חתום' && pdfUploadedAt) ? ` &nbsp;·&nbsp; נחתם/הועלה ${fmtDate(pdfUploadedAt)}` : '';
-    const noPdf = (!pdfPath && s === 'יש הסכם חתום') ? `<div class="agr-note" style="margin-top:6px;color:#8a6d1f;">⚠️ מסומן כחתום, אך קובץ ה-PDF החתום עדיין לא נשמר במערכת</div>` : '';
     const waSlot2 = window.BSDWhatsAppCard ? window.BSDWhatsAppCard.slot(tableName, recordId) : '';
     setTimeout(() => window.BSDAgreements.loadVersions(tableName, recordId), 0);
-    return window.BSDAgreements.actionsRow(tableName, recordId, s, pdfPath, canSend)
-      + statusLine.replace('</div>', signedDate + '</div>') + noPdf
+    return window.BSDAgreements.statusBar(tableName, recordId, s, { number: agreementNumber, date: pdfUploadedAt, hasFile: !!pdfPath })
+      + window.BSDAgreements.actionsRow(tableName, recordId, s, pdfPath, canSend)
       + window.BSDAgreements.versionsBox(tableName, recordId) + waSlot2;
   }
   const uploadWidget = manualAgreementUploadWidget(tableName, recordId);
@@ -1873,7 +1871,7 @@ function compactBusinessRow(b, rowCls){
         <button type="button" class="biz-strip-name" onclick="event.stopPropagation();openBizForm('${b.id}')"><bdi>${esc(b.internal_name || 'עסק ללא שם')}</bdi></button>
         <bdi class="biz-strip-price" aria-label="מחיר מבוקש">${fmtMoney(b.asking_price)}</bdi>
       </div>
-      ${b.business_number || meta.length ? `<div class="biz-strip-meta">${b.business_number ? `<span>${bizNumberBadge(b)}</span>` : ''}${meta.map(value => `<span><bdi>${esc(value)}</bdi></span>`).join('')}</div>` : ''}
+      ${`<div class="biz-strip-meta">${BSDAgreements.light(b.agreement_status, !!b.agreement_pdf_path)}${b.business_number ? `<span>${bizNumberBadge(b)}</span>` : ''}${meta.map(value => `<span><bdi>${esc(value)}</bdi></span>`).join('')}</div>`}
       <div class="biz-strip-bottom">
         ${b.status || b.listing_status === 'sold' || b.listing_status === 'removed' ? `<div class="biz-strip-state">${b.status ? `<span class="badge">${esc(b.status)}</span>` : ''}${listingStateStamp(b)}</div>` : ''}
         <div class="biz-strip-flags">${businessFlagsRow(b)}</div>
@@ -1959,7 +1957,7 @@ function renderTable(){
       <td data-label="סטטוס"><span class="badge">${esc(b.status||'—')}</span></td>
       <td data-label="הוזן ע&quot;י">${b.created_by ? `<b style="color:${creatorColor(b.created_by) || '#333'};">${esc(userName(b.created_by))}</b>` : 'לא ידוע'}</td>
       <td data-label="מטופל ע&quot;י">${b.handled_by ? esc(userName(b.handled_by)) : '—'}</td>
-      <td data-label="סטטוס הסכם">${agreementBadge(b.agreement_status)}</td>
+      <td data-label="סטטוס הסכם">${BSDAgreements.light(b.agreement_status, !!b.agreement_pdf_path)}</td>
       <td data-label="תקצירים" style="text-align:center;"><div style="display:flex;flex-direction:column;gap:3px;align-items:center;">${primarySummaryBadge(b)}${extendedSummaryBadge(b.id)}</div></td>
       <td data-label="טופס פגישה" style="text-align:center;" onclick="event.stopPropagation()">${b.intake_form_path
         ? `<button title="${esc('מולא ע"י ' + userName(b.intake_form_filled_by) + ' · ' + fmtDate(b.intake_form_filled_at))}" onclick="downloadIntakeForm('${b.id}', '${esc((b.internal_name||'עסק').replace(/'/g,''))}')" style="background:#dff0e4;color:#1a5c38;border:1px solid #7fc79a;font-weight:700;font-size:.75rem;padding:5px 10px;border-radius:20px;white-space:nowrap;cursor:pointer;">📋 יש טופס</button>`
@@ -2135,8 +2133,8 @@ function bsdTabifyBizForm(biz){
       let cls = null;
       // שימו לב: agreementShortLabel() מקצר "נשלח הסכם לחתימה" ל"נשלח לחתימה"
       // בתצוגה בפועל - ההתאמה כאן חייבת להיות מול הטקסט המקוצר שבאמת מוצג.
-      if (statusText.includes('יש הסכם חתום')) cls = 'green';
-      else if (statusText.includes('נשלח לחתימה')) cls = 'orange';
+      if (agrNotes[0].classList.contains('agr-light-signed') || statusText.includes('יש הסכם חתום')) cls = 'green';
+      else if (agrNotes[0].classList.contains('agr-light-sent') || statusText.includes('נשלח לחתימה')) cls = 'orange';
       else if (statusText.includes('אין הסכם')) cls = 'red';
       if (cls){ agrNotes[0].classList.add('bsd-status-' + cls); stickyTop.classList.add('bsd-status-' + cls); }
       agrNotes.forEach(n => {
@@ -6943,7 +6941,7 @@ async function sendAgreementForBiz(id){
     delete BIZ_DIRTY_BASE.agreement_status;
     const note = document.querySelector('.biz-sticky-top .agr-note:not(.agr-upload-row)');
     if (note){
-      note.textContent = '📤 סטטוס הסכם נוכחי: נשלח לחתימה';
+      window.BSDAgreements.setStatus('businesses', id, b.agreement_status);
       note.classList.remove('bsd-status-red', 'bsd-status-green');
       note.classList.add('bsd-status-orange');
       const header = note.closest('.biz-sticky-top');

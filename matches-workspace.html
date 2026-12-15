@@ -38,6 +38,7 @@
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js"></script>
 <script src="js/auth.js?v=202611231240"></script>
+<script src="js/agreement-actions.js?v=202612151700"></script>
 <script src="js/sessionExpired.js?v=202610071530"></script>
 <script src="js/searchSelect.js?v=202610181400"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
@@ -514,6 +515,7 @@ function agreementShortLabel(status){
   return s === 'נשלח הסכם לחתימה' ? 'נשלח לחתימה' : s;
 }
 function agreementBadge(status){
+  if (window.BSDAgreements) return window.BSDAgreements.light(status);
   const s = status || 'אין הסכם';
   const cls = s === 'יש הסכם חתום' ? 'agr-signed' : (s === 'נשלח הסכם לחתימה' ? 'agr-sent' : 'agr-none');
   return `<span class="agr-badge ${cls}">${esc(agreementShortLabel(s))}</span>`;
