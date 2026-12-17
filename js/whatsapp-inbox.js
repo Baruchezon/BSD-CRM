@@ -176,7 +176,35 @@
     }, POLL_MS);
   }
 
+  async function showArchive(){
+    const d=document.createElement('dialog');d.dir='rtl';
+    d.style.cssText='max-width:min(660px,94vw);width:94vw;box-sizing:border-box;padding:16px;max-height:88dvh;overflow:auto;background:white;color:#162946;font:17px/1.5 Arial;border:none;border-radius:16px';
+    d.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between"><strong>הסכמים חתומים בדרייב</strong><button class="btn btn-ghost">סגירה</button></div><section>בודק את הקבצים...</section>';
+    d.querySelector('button').onclick=()=>d.close();d.onclose=()=>d.remove();document.body.append(d);d.showModal();
+    const box=d.querySelector('section');
+    try{
+      const {data,error}=await sb().rpc('agreement_archive_status',{p_table:null,p_id:null});
+      if(error||!Array.isArray(data))throw Error();
+      const names={businesses:'מוכר',leads:'קונה או ליד',brokers:'מתווך'};
+      const labels={missing:'חסר קובץ מאומת',pending:'ממתין לאימות',retry:'ניסיון חוזר',verified:'קובץ מאומת',history:'הסכם היסטורי'};
+      function group(rows,title,open){
+        if(!rows.length)return '';
+        return `<details ${open?'open':''}><summary style="cursor:pointer;padding:14px 0;font-weight:bold">${title} (${rows.length})</summary>${rows.map(x=>{
+          const href=x.entity==='brokers'?'brokers.html?open='+encodeURIComponent(x.record_id):W.recordHref(x.entity,x.record_id);
+          const drive=x.drive_id?`<a href="https://drive.google.com/file/d/${encodeURIComponent(x.drive_id)}/view" rel="noopener noreferrer" target="_blank" style="color:#095d42">פתיחה בדרייב</a>`:'';
+          return `<div style="border-top:1px solid #ddd;padding:12px 0;overflow-wrap:anywhere"><a href="${esc(href)}" style="font-weight:bold;color:#184868">${esc(x.label||'ללא שם')}</a> · ${esc(names[x.entity])}<br><small>${esc(labels[x.state])}</small> ${drive}</div>`;
+        }).join('')}</details>`;
+      }
+      const active=data.filter(x=>!x.archived),old=data.filter(x=>x.archived);
+      box.innerHTML=`<p>נבדקו ${active.length} כרטיסים פעילים המסומנים כחתומים. לחיצה על השם פותחת את הכרטיס.</p>`+
+        group(active.filter(x=>!x.drive_id),'דורשים בדיקה',true)+group(active.filter(x=>x.drive_id),'נמצאו בדרייב',false)+group(old,'כרטיסים בארכיון',false);
+    }catch{box.textContent='לא ניתן לבדוק את הקבצים כרגע. יש לנסות שוב.'}
+  }
   async function init() {
+    if(W.isManager()&&$('waArchive')){$('waArchive').hidden=false;$('waArchive').onclick=showArchive;
+      if(new URLSearchParams(location.search).get('archive')==='1')showArchive();
+    }
+
     W.injectStyles();
     if (!W.enabled()) { $('waMain').innerHTML = '<div class="empty-msg">תיבת ה-WhatsApp העסקי (077) עדיין לא הופעלה.</div>'; return; }
     $('waList').addEventListener('click', ev => { const r = ev.target.closest('.wa-conv'); if (r) { history.replaceState(null, '', '?c=' + r.dataset.id); openConv(r.dataset.id); } });

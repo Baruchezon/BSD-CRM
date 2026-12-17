@@ -59,6 +59,16 @@
     }
     if (!rec) { el.innerHTML = ''; return; }
     const r = (st && st.record) || {};
+    let archive=null;
+    if(W_.isManager()&&rec.agreement_status==='יש הסכם חתום'){
+      try{
+        const {data,error}=await window.supabaseClient.rpc('agreement_archive_status',{p_table:table,p_id:id});
+        if(!error)archive=data?.[0];
+      }catch{}
+    }
+    const archiveHtml=!archive?'':archive.drive_id&&/^[a-zA-Z0-9_-]+$/.test(archive.drive_id)?
+      `<a href="https://drive.google.com/file/d/${encodeURIComponent(archive.drive_id)}/view" rel="noopener noreferrer" target="_blank" style="display:inline-block;padding:10px 0;color:#086044;font-weight:bold">${archive.state==='history'?'פתיחת הסכם היסטורי בדרייב':'פתיחת ההסכם החתום בדרייב'}</a>`:
+      `<div role="status" style="padding:8px;color:#904411">${archive.state==='missing'?'הכרטיס מסומן כחתום. אין קובץ מאומת המקושר לכרטיס.':archive.state==='retry'?'שמירת ההסכם בדרייב לא אומתה. המערכת תנסה שוב.':'קובץ ההסכם נקלט וממתין לאימות בדרייב.'}</div>`;
     const api = rec.whatsapp_channel === 'api';
     const wOpen = !!r.window_open;
     const docs = msgs.filter(m => m.direction === 'inbound' && m.storage_path);
@@ -67,8 +77,9 @@
         ${st && st.mode && st.mode !== 'live' ? `<span class="bsd-wa-chip off">מצב: ${esc(st.mode)}</span>` : ''}
         ${r.opted_out ? '<span class="bsd-wa-chip off">⛔ ביקש הסרה</span>' : ''}</h4>
       ${W_.isManager() ? `<div class="bsd-wa-row"><button type="button" class="btn btn-ghost" data-act="channel">${api ? 'החזר ל-054' : 'העבר ל 077'}</button></div>` : ''}
+      ${archiveHtml}
       ${W_.isManager()&&!r.opted_out?`<div class="bsd-wa-row" style="margin:10px 0">
-        ${rec.agreement_status==='יש הסכם חתום'?'<button type="button" class="btn btn-ghost" data-act="signed">הסכם חתום ב 077</button>':''}
+        ${rec.agreement_status==='יש הסכם חתום'&&archive?.available!==false?'<button type="button" class="btn btn-ghost" data-act="signed">הסכם חתום ב 077</button>':''}
         ${table==='businesses'&&rec.agreement_status==='יש הסכם חתום'?'<button type="button" class="btn btn-ghost" data-act="portal">פורטל ב 077</button>':''}
         ${table==='leads'?'<button type="button" class="btn btn-ghost" data-act="vip">קישור VIP ב 077</button>':''}
         ${table!=='brokers'?'<button type="button" class="btn btn-ghost" data-act="pdf">בחירת PDF ל 077</button>':''}

@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612171030';
+    var PAGE_BUILD = '202612171337';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -132,7 +132,7 @@
 
 
 <div class="wrap" id="waMain">
-  <div class="wa-top"><h2>💬 WhatsApp העסקי · 077-444-6707 <span class="unread-badge" id="waUnreadTotal"></span></h2><span id="waMode"></span></div>
+  <div class="wa-top"><h2>💬 WhatsApp העסקי · 077-444-6707 <span class="unread-badge" id="waUnreadTotal"></span></h2><button type="button" class="btn btn-ghost" id="waArchive" hidden>בדיקת הסכמים בדרייב</button><span id="waMode"></span></div>
   <div class="wa-grid">
     <aside class="wa-side">
       <div class="wa-filters">
@@ -153,7 +153,7 @@
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611181930"></script>
 <script src="js/whatsapp-api.js?v=2026121701"></script>
-<script src="js/whatsapp-inbox.js?v=2026121701"></script>
+<script src="js/whatsapp-inbox.js?v=2026121702"></script>
 <script>
 let CURRENT_PROFILE = null;
 function toast(msg){
