@@ -205,15 +205,16 @@
 <div class="overlay" id="overlay"><div class="modal" id="modalBox"></div></div>
 <div id="toastBox"></div>
 
+<script src="js/customer-language.js?v=202612171853"></script>
 <script src="js/config.js?v=2026121701"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611181930"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
-<script src="js/whatsapp-api.js?v=2026121701"></script>
-<script src="js/whatsapp-card.js?v=2026121702"></script>
+<script src="js/whatsapp-api.js?v=202612171853"></script>
+<script src="js/whatsapp-card.js?v=202612171853"></script>
 <script src="js/permissions.js?v=202608251709"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
-<script src="js/globalSearch.js?v=202612131200"></script>
+<script src="js/globalSearch.js?v=202612171853"></script>
 <script>
 let ALL_BROKERS = [];
 let ARCHIVED_BROKERS = [];
@@ -401,7 +402,8 @@ function canPrepareBrokerAgreement(){
   return isBrokerViewer() && (['admin', 'manager'].includes(CURRENT_PROFILE.role) || CURRENT_PROFILE.can_send_agreement === true);
 }
 
-function sendAgreementForBroker(id){
+async function sendAgreementForBroker(id){
+  if(id&&!await BSDLanguage.hebrewOnly('brokers',id))return;
   const broker = id ? ALL_BROKERS.find(b => b.id === id) : null;
   if (!canPrepareBrokerAgreement() || (id && (!broker || !canEditBroker(broker)
     || broker.status !== 'פעיל'))) return;
@@ -462,6 +464,8 @@ function sendAgreementForBroker(id){
     const btn = event.submitter;
     btn.disabled = true;
     try {
+      const language=await window.supabaseClient.rpc('bsd_english_contact',{p_phone:phone});
+      if(language.error||language.data!==false||(id&&await BSDLanguage.english('brokers',id)))throw Error('נדרש הסכם מתווך באנגלית');
       const pct = document.getElementById('brokerPct').valueAsNumber;
       const { data: code, error } = await window.supabaseClient.rpc('prepare_broker_cooperation_offer', {
         p_broker_id: id, p_pct: pct, p_name: name, p_phone: storedPhone,
@@ -671,7 +675,7 @@ function renderTable(){
           <summary class="btn btn-ghost" aria-label="פעולות עבור ${esc(name)}">⋮</summary>
           <div class="broker-menu"><button type="button" class="btn" onclick="this.closest('details').open=false;sendAgreementForBroker('${b.id}')">שליחת הסכם נוסף</button></div>
         </details>` : ''}
-        <button type="button" class="broker-name" onclick="openBrokerForm('${b.id}')"><bdi>${esc(name)}</bdi></button>
+        <button type="button" class="broker-name" onclick="openBrokerForm('${b.id}')"><bdi>${BSDLanguage.badge(b)}${esc(name)}</bdi></button>
         ${brokerBadge()}${agreementBadgeHtml(b.agreement_status)}
         ${b.agreement_status === 'יש הסכם חתום' && hasPendingBrokerAgreement(b) ? '<span class="agr-badge agr-sent">הסכם נוסף ממתין לחתימה</span>' : ''}
         ${b.is_archived ? '<span class="agr-badge agr-none">בארכיון</span>' : !active ? statusBadgeHtml(b.status) : ''}
@@ -707,6 +711,7 @@ function openBrokerForm(id, section){
     ${b && b.status==='חסום' ? `<div style="background:#fdeceb;border:1px solid #e08a80;border-radius:8px;padding:10px 12px;font-size:.82rem;color:#8a2c1f;margin-bottom:10px;">🚫 <b>מתווך חסום</b> — לא ניתן לבחור אותו כנמען חדש לשליחת חומר.</div>` : ''}
     ${b ? `<div class="field full" style="background:#f7f5ef;border-radius:8px;padding:10px 12px;font-size:.8rem;color:#665;">הוזן ע"י: <b>${esc(userName(b.created_by))}</b> בתאריך ${fmtDate(b.created_at)}</div>` : ''}
     <form id="brokerForm">
+      ${BSDLanguage.picker('brokers',b,editable&&!b?.is_archived)}
       <div class="form-grid">
         <div class="field"><label>מטפל כרגע</label><select id="handled_by" ${editable?'':'disabled'}>${userOptions(b?.handled_by)}</select></div>
         <div class="section-h">פרטי קשר</div>
@@ -851,6 +856,7 @@ async function saveBroker(id){
   }
 
   const payload = {
+    ...(!id?{owner_language:document.getElementById('owner_language').value}:{}),
     first_name, last_name, full_name: `${first_name} ${last_name}`,
     phone, email: email || null,
     office_name: document.getElementById('office_name').value.trim() || null,

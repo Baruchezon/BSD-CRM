@@ -334,6 +334,7 @@
 <div class="overlay" id="overlay"><div class="modal" id="modalBox"></div></div>
 <div id="toastBox"></div>
 
+<script src="js/customer-language.js?v=202612171853"></script>
 <script src="js/config.js?v=2026121701"></script>
 <script src="js/agreement-actions.js?v=202612151700"></script>
 <script src="js/exposure.js?v=20261209-v1"></script>
@@ -341,19 +342,19 @@
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611240635"></script>
 <script src="js/record-actions.js?v=202611260805"></script>
-<script src="js/whatsapp-api.js?v=2026121701"></script>
-<script src="js/whatsapp-card.js?v=2026121702"></script>
+<script src="js/whatsapp-api.js?v=202612171853"></script>
+<script src="js/whatsapp-card.js?v=202612171853"></script>
 <script src="js/permissions.js?v=202611231240"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/push.js?v=202610051500"></script>
 <script src="js/standaloneRecording.js?v=20261012-1"></script>
 <script src="js/notesRecording.js?v=2"></script>
 <script src="js/searchSelect.js?v=202608281530"></script>
-<script src="js/globalSearch.js?v=202612131200"></script>
+<script src="js/globalSearch.js?v=202612171853"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
-<script src="js/waSendModule.js?v=2026121701"></script>
+<script src="js/waSendModule.js?v=202612171853"></script>
 <script src="js/archiveModule.js?v=202610112100"></script>
 <script src="js/crmStage.js?v=202610221200"></script>
 <script src="js/phoneCalls.js?v=202610142200"></script>
@@ -1040,7 +1041,7 @@ function renderTable(){
 
     return `<tr class="${rowCls}" data-lead-id="${esc(l.id)}" style="cursor:pointer;" onclick="openLeadForm('${l.id}')">
       <td colspan="11">
-        <div class="buyer-strip-heading"><button type="button" class="buyer-strip-name" onclick="event.stopPropagation();openLeadForm('${l.id}')"><bdi>${esc(personName)}</bdi></button>${clientNumberBadge(l)}${typeBadge}</div>
+        <div class="buyer-strip-heading"><button type="button" class="buyer-strip-name" onclick="event.stopPropagation();openLeadForm('${l.id}')"><bdi>${BSDLanguage.badge(l)}${esc(personName)}</bdi></button>${clientNumberBadge(l)}${typeBadge}</div>
         <div class="buyer-strip-meta">${BSDAgreements.light(l.agreement_status, !!l.agreement_pdf_path)}<span>${cityCell}</span>${l.phone?`<a dir="ltr" href="tel:${esc(l.phone)}" onclick="event.stopPropagation()">${fmtPhone(l.phone)}</a>`:''}${l.email?`<a dir="ltr" href="mailto:${esc(l.email)}" onclick="event.stopPropagation()">${esc(l.email)}</a>`:''}<span>נקלט: ${fmtDate(l.created_at)}</span></div>
         <div class="buyer-strip-bottom">
           ${l.type==='buyer'?`<button class="buyer-match-count" type="button" onclick="event.stopPropagation();openBuyerMatches('${l.id}')">התאמות: ${MATCH_COUNT_BY_BUYER[l.id]||0}</button>`:''}
@@ -1365,6 +1366,7 @@ function openLeadForm(id, forcedType, prefillData){
     </div>`}
     ${!lead ? '<div id="leadDupBanner" style="display:none;"></div>' : ''}
     <form id="leadForm">
+      ${BSDLanguage.picker('leads',lead,!lead||(!lead.is_archived&&!isGrantOnlyViewer(lead)))}
       <div class="form-grid">
         ${lead ? `<div class="field full" style="background:#f7f5ef;border-radius:8px;padding:10px 12px;font-size:.8rem;color:#665;">
           ${lead.client_number ? `מספר קונה/משקיע: <b style="font-size:.95rem;">${esc(lead.client_number)}</b> · ` : ''}הוזן ע"י: <b>${esc(userName(lead.created_by))}</b> בתאריך ${fmtDate(lead.created_at)}
@@ -1767,6 +1769,7 @@ async function saveLead(e){
   const num = v => v === '' || v === null ? null : Number(v);
 
   const payload = {
+    ...(!leadId?{owner_language:g('owner_language')||'he'}:{}),
     type,
     first_name: g('first_name'), last_name: g('last_name'),
     full_name: [g('first_name'), g('last_name')].filter(Boolean).join(' '),
@@ -1904,6 +1907,7 @@ async function saveLead(e){
 }
 
 async function sendAgreementForLead(id){
+  if(!await BSDLanguage.hebrewOnly('leads',id))return;
   const l = ALL_LEADS.find(x=>x.id===id);
   if (!l){ toast('רשומה לא נמצאה'); return; }
   // 10.12.2026: החלון נפתח מיד בלחיצה (לפני ההמתנה לשרת) כדי שחוסם החלונות בטלפון לא יחסום אותו

@@ -32,6 +32,7 @@ function waNormalizePhone(phone){
   if (!phone || !String(phone).trim()) return { valid:false, reason:'missing', e164:null };
   const d = String(phone).replace(/\D/g,'');
   if (!d) return { valid:false, reason:'missing', e164:null };
+  if(/^\+/.test(String(phone).trim())&&!d.startsWith('972')&&/^[1-9]\d{7,14}$/.test(d))return {valid:true,reason:null,e164:d};
   if (d.startsWith('972')){
     const rest = d.slice(3);
     if (rest.length === 9) return { valid:true, reason:null, e164:d };
@@ -133,7 +134,7 @@ function waOpenSendModal(opts){
   document.getElementById('wa077Btn').onclick=async()=>{const table=opts.entityType==='business'?'businesses':opts.entityType==='broker'?'brokers':'leads';if(await window.BSDWhatsApp.sendPackage({table,id:opts.entityId},'text',{phone:'+'+phoneCheck.e164,text:document.getElementById('waMessageText').value}))waCloseOverlay()};
   document.getElementById('waOpenBtn').addEventListener('click', async () => {
     const btn = document.getElementById('waOpenBtn');
-    const finalText = document.getElementById('waMessageText').value;
+    let finalText = document.getElementById('waMessageText').value;
     const errEl = document.getElementById('waSendError');
     if (errEl) errEl.style.display = 'none';
     if (!finalText.trim()){
@@ -141,6 +142,9 @@ function waOpenSendModal(opts){
       return;
     }
     btn.disabled = true; btn.textContent = 'פותח...';
+    const win=window.open('','_blank');
+    try{finalText=await BSDLanguage.compose(phoneCheck.e164,finalText,opts.entityType==='training_lead'?undefined:{table:opts.entityType==='business'?'businesses':opts.entityType==='broker'?'brokers':'leads',id:opts.entityId})}
+    catch{win?.close();btn.disabled=false;btn.textContent='פתיחת WhatsApp';alert(BSDLanguage.failure);return}
     const { data, error } = await window.supabaseClient.from('whatsapp_send_log').insert({
       entity_type: opts.entityType,
       entity_id: opts.entityId,
@@ -150,11 +154,11 @@ function waOpenSendModal(opts){
       opened_by: CURRENT_PROFILE.id
     }).select().single();
     if (error){
-      btn.disabled = false; btn.textContent = '📲 פתח ב-WhatsApp';
+      win?.close();btn.disabled = false; btn.textContent = '📲 פתח ב-WhatsApp';
       if (errEl){ errEl.textContent = 'שגיאה בשמירת התיעוד: ' + error.message; errEl.style.display = 'block'; }
       return;
     }
-    window.open('https://wa.me/' + phoneCheck.e164 + '?text=' + encodeURIComponent(finalText), '_blank');
+    (win||window).location.href='https://wa.me/' + phoneCheck.e164 + '?text=' + encodeURIComponent(finalText);
     if (typeof bsdLogActivity === 'function') bsdLogActivity('whatsapp_manual_open', opts.entityType, opts.entityId, { template: templateKey, log_id: data.id });
     waShowConfirmStage(data, opts);
   });

@@ -169,6 +169,7 @@
     if(api077&&fileObject.type==='application/pdf'){api077.disabled=false;api077.onclick=()=>window.BSDWhatsApp.sendPackage({table:'businesses',id:bizId},'pdf',{files:[fileObject]});}
     const message = `${file.label || 'מסמך'} — BSD Business Brokers Israel`;
     async function share(channel) {
+      if(!await BSDLanguage.hebrewOnly('businesses',bizId))return;
       if (navigator.canShare?.({ files: [fileObject] })) {
         try {
           await navigator.share({ files: [fileObject], title: file.label || file.name, text: message });

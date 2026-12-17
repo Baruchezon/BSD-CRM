@@ -592,6 +592,7 @@
     const block = buyerBlockReason(S.buyer);
     if (block){ setStatus('❌ ' + escHtml(block), true); return; }
     const session = S, recipient = S.buyer;
+    if(!await BSDLanguage.hebrewOnly(recipient.isBroker?'brokers':'leads',recipient.id)||session!==S||recipient!==S.buyer)return;
     const ids = Array.from(S.selected);
     if (!ids.length){ setStatus('בחר לפחות עסק אחד', true); return; }
     btnEl.disabled = true; btnEl.textContent = 'מכין...';

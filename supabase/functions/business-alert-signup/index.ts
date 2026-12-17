@@ -157,6 +157,8 @@ async function markTestSubscriber(subscriberId: string) {
 }
 
 async function sendEmail(to: string, subject: string, html: string, text?: string, headers?: Record<string, string>, from: string = MAIL_FROM) {
+  const language=await supabase.rpc('bsd_english_contact',{p_email:to});
+  if(language.error||language.data!==false)return {sent:false,error:'english_review_required'};
   const apiKey = Deno.env.get("RESEND_API_KEY");
   if (!apiKey) {
     console.error("Alert email failed: missing Resend API key");

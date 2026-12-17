@@ -229,12 +229,13 @@
 <div class="overlay" id="overlay"><div class="modal" id="modalBox"></div></div>
 <div id="toastBox"></div>
 
+<script src="js/customer-language.js?v=202612171853"></script>
 <script src="js/config.js?v=brand20261202"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611181930"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/permissions.js?v=202608251215"></script>
-<script src="js/waSendModule.js?v=20261012-1"></script>
+<script src="js/waSendModule.js?v=202612171853"></script>
 <script>
 let CURRENT_PROFILE = null;
 let ALL_LEADS = [];
@@ -692,6 +693,7 @@ async function submitSendBrochure(e){
   const first_name = document.getElementById('br_first').value.trim();
   const last_name = document.getElementById('br_last').value.trim();
   const phone = document.getElementById('br_phone').value.trim();
+  if(!await BSDLanguage.allowsHebrew(phone))return;
   if (!first_name || !phone){ toast('נא למלא שם וטלפון'); return; }
 
   const { data, error } = await window.supabaseClient.from('training_leads').insert({
@@ -828,6 +830,7 @@ async function submitSendForm(e){
   const first_name = document.getElementById('sf_first').value.trim();
   const last_name = document.getElementById('sf_last').value.trim();
   const phone = document.getElementById('sf_phone').value.trim();
+  if(!await BSDLanguage.allowsHebrew(phone))return;
   const price_before_vat = Number(document.getElementById('sf_price').value) || 0;
   if (!first_name || !phone){ toast('נא למלא שם פרטי וטלפון'); return; }
 
@@ -1021,6 +1024,7 @@ async function restoreTrainingLead(id){
 async function resendBrochure(id){
   const lead = ALL_LEADS.find(l => l.id === id);
   if (!lead) return;
+  if(!await BSDLanguage.allowsHebrew(lead.phone))return;
   const message = `שלום ${lead.first_name},\n\nבהמשך להתעניינותך, מצורף הברושור של הכשרת מתווכי העסקים של BSD Business Brokers Israel - ההכשרה המעשית היחידה בארץ שמלווה אותך מהכשרה מקצועית ועד עסקה אמיתית בשטח.\n\n${brochureLink()}\n\nלאחר עיון בברושור אשמח לעמוד לרשותך לכל שאלה, ולהמשיך בתהליך ההרשמה.\n\nברוך איזון\nBSD Business Brokers Israel\n077-444-6707`;
   let waPhone = (lead.phone||'').replace(/\D/g,'');
   if (waPhone.startsWith('0')) waPhone = '972' + waPhone.slice(1);
@@ -1031,6 +1035,7 @@ async function resendBrochure(id){
 async function resendWhatsapp(id){
   const lead = ALL_LEADS.find(l => l.id === id);
   if (!lead) return;
+  if(!await BSDLanguage.allowsHebrew(lead.phone))return;
   const link = trainingFormLink(lead.form_token);
   const message = `שלום ${lead.first_name},\n\nבהמשך להתעניינותך בהכשרת מתווכי העסקים של BSD Business Brokers Israel, מצורף קישור אישי לקבלת פרטי ההכשרה ולהשלמת טופס הרישום.\n\n${link}\n\nמחיר ההכשרה עבורך הוא ${Number(lead.price_before_vat||0).toLocaleString('he-IL')} ₪ בתוספת מע"מ.\n\nלאחר מעבר על פרטי ההכשרה ניתן למלא את הפרטים, לאשר ולחתום ישירות בטופס.\n\nBSD Business Brokers Israel`;
   let waPhone = (lead.phone||'').replace(/\D/g,'');

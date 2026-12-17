@@ -111,7 +111,7 @@ function distributionHtml(d,reports){const ch=(d&&typeof d==='object'&&d.channel
   +(newest?`<div class="dist-reports">${filesHtml(ads,'advertising')}</div>`:'')
   +(started?`<p class="dist-first">${esc(DIST_FIRST)}</p>`:`<p class="muted dist-note">${esc(DIST_NOT_STARTED)}</p>`)
   +`<p class="dist-privacy">${esc(DIST_PRIVACY)}</p>`;}
-async function load(){try{data=await api('dashboard',(window.BSDPortalLang&&window.BSDPortalLang.request())||{});if(window.BSDPortalLang)window.BSDPortalLang.fromServer(data.lang);const b=data.business,by=k=>data.files.filter(f=>f.kind===k),docs=by('document'),reports=by('advertising'),extras=by('extra');
+async function load(){try{data=await api('dashboard',(window.BSDPortalLang&&window.BSDPortalLang.request())||{});if(window.BSDPortalLang)window.BSDPortalLang.fromServer(data.lang,data.owner_language,data.preview);const b=data.business,by=k=>data.files.filter(f=>f.kind===k),docs=by('document'),reports=by('advertising'),extras=by('extra');
  const banner=$('previewBanner');if(banner)banner.hidden=!data.preview;document.querySelectorAll('[data-change-password],[data-message]').forEach(el=>{el.hidden=!!data.preview;});
  document.body.classList.remove('is-login');$('loginPage').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;$('businessName').textContent=b.internal_name;$('hello').textContent=b.owner_name?`שלום, ${b.owner_name}`:'ברוכים הבאים';$('businessMeta').textContent=[b.owner_name,b.owner_phone,b.city].filter(Boolean).join(' · ');
  $('docCount').textContent=docs.length||'טרם עודכנו';$('extraCount').textContent=extras.length||'אין עדיין';$('reportCount').textContent=reports.length||'טרם עודכנו';

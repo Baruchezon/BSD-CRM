@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
 
-  const ERRORS = { template_not_ready:'תבנית השירות טרם אושרה', too_long:'יש לקצר את ההודעה ל 1600 תווים',
+  const ERRORS = { english_only:'המסלול זמין בעברית בלבד. יש לבחור הודעה חופשית או מסמך באנגלית.',english_pdf:'נדרש PDF עם טקסט באנגלית בכל עמוד. מסמך סרוק או מעורב לא יישלח.',language_unavailable:'לא ניתן לאמת את התרגום לאנגלית. לא נשלח דבר.',link_english_card:'יש לקשר את השיחה לכרטיס באנגלית לפני השליחה.', template_not_ready:'תבנית השירות טרם אושרה', too_long:'יש לקצר את ההודעה ל 1600 תווים',
     disabled: 'שליחה מ-077 עדיין לא הופעלה',
     not_configured: 'חיבור ה-WhatsApp העסקי עדיין לא הוגדר',
     record_not_on_api_channel: 'הכרטיס עדיין משויך לוואטסאפ האישי (054). מנהל יכול להעביר אותו ל-077',
@@ -259,6 +259,11 @@
    d.innerHTML='<form method="dialog" style="display:grid;gap:14px"><strong>WhatsApp 077 · '+W.esc(titles[purpose])+'</strong><div>'+W.esc(r.name||'')+' <bdi dir="ltr">+'+W.esc(r.phone)+'</bdi></div><div style="white-space:pre-wrap;max-height:24vh;overflow:auto"></div><label>שפת ההודעה <select style="min-height:44px;font:inherit"><option value="he">עברית</option><option value="en">English</option></select></label><small></small><label><input style="width:20px;height:20px" type="checkbox" required> בדקתי את הנמען והתוכן והלקוח ביקש לקבל אותם בוואטסאפ</label><div style="display:flex;flex-wrap:wrap;gap:10px"><button value="ok" style="background:#096044;color:white;border:0;border-radius:10px;font:inherit;padding:12px 18px">שליחה דרך 077</button><button formnovalidate value="cancel" style="padding:10px 16px;font:inherit">ביטול</button></div></form>';
    const lang=d.querySelector('select');
    lang.parentElement.hidden=!localized;
+   if(r.language==='en'){
+     lang.value='en';lang.disabled=true;
+     if(['broker','vip'].includes(purpose))fail('english_only');
+     d.querySelector('input[type=checkbox]').parentElement.append(' · הנמען באנגלית בלבד. בדקתי גם תמונות, לוגו וחתימות בקבצים המצורפים.');
+   }
    if(localized&&(extras.language==='en'||r.language==='en'))lang.value='en';
    d.querySelectorAll('div')[1].textContent=extras.text||names.join('\n')||(extras.file_ids?extras.file_ids.length+' קבצים שנבחרו':'');
    function state(){

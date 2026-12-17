@@ -260,6 +260,8 @@
     // בטלפון ובדפדפן לא יחסום אותו. הכתובת נקבעת אחרי עדכון הסטטוס.
     const win = preWin || window.open('', '_blank');
     try {
+      const languageCheck=await window.supabaseClient.from(table).select('owner_language').eq('id',rec.id).single();
+      if(languageCheck.error||languageCheck.data?.owner_language==='en'){win?.close();toast('נדרשת בדיקת שפה או גרסת הסכם באנגלית');return}
       if (rec.agreement_status !== SIGNED) {
         const patch = r.kind === 'lead' ? { agreement_status: SENT, agreement_sent: true } : { agreement_status: SENT };
         const { error } = await window.supabaseClient.from(table).update(patch).eq('id', rec.id);
@@ -360,6 +362,8 @@
       const c = await myCard();
       if (!c) { if (win) win.close(); toast('עדיין אין לך כרטיס ביקור. אפשר ליצור אותו במסך «כרטיס ביקור דיגיטלי».'); return; }
       if (!c.is_published) { if (win) win.close(); toast('כרטיס הביקור שלך בטיוטה. יש לפרסם אותו במסך «כרטיס ביקור דיגיטלי» לפני שליחה.'); return; }
+      const language=await window.supabaseClient.rpc('bsd_english_contact',{p_phone:wa});
+      if(language.error||language.data!==false){win?.close();toast('כרטיס הביקור בעברית בלבד. השליחה נעצרה.');return}
       const text = 'שלום, מצורף כרטיס הביקור הדיגיטלי שלי: ' + c.full_name + '\n' + cardUrl(c);
       const url = 'https://wa.me/' + wa + '?text=' + encodeURIComponent(text);
       if (win && !win.closed) win.location.href = url; else window.open(url, '_blank');

@@ -329,6 +329,7 @@ tr.row:hover{background:#f8fbff}
 <div id="drawer"></div>
 <div id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
+<script src="js/customer-language.js?v=202612171853"></script>
 <script src="js/config.js?v=brand20261202"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
@@ -409,16 +410,16 @@ async function refreshLeadInfo(){
   if (!ids.length) return;
   try {
     for (let i = 0; i < ids.length; i += 150){
-      const { data, error } = await window.supabaseClient.from('leads').select('id,agreement_status').in('id', ids.slice(i, i + 150));
+      const { data, error } = await window.supabaseClient.from('leads').select('id,owner_language,agreement_status').in('id', ids.slice(i, i + 150));
       if (error) throw error;
-      (data || []).forEach(l => { LEAD_INFO[l.id] = { agreement_status: l.agreement_status || '' }; });
+      (data || []).forEach(l => { LEAD_INFO[l.id] = { id:l.id,owner_language:l.owner_language,agreement_status: l.agreement_status || '' }; });
     }
   } catch (error) { console.warn('VIP lead info unavailable', error); }
 }
 function vipTags(row){
   if (!row.crm_lead_id) return '';
   const st = (LEAD_INFO[row.crm_lead_id] || {}).agreement_status || '';
-  let html = '<span class="vip-tag vip-tag-buyer" title="יש כרטיס קונה">קונה ✓</span>';
+  let html = (LEAD_INFO[row.crm_lead_id]?.owner_language?BSDLanguage.badge(LEAD_INFO[row.crm_lead_id]):'')+'<span class="vip-tag vip-tag-buyer" title="יש כרטיס קונה">קונה ✓</span>';
   if (st === AGR_SIGNED) html += '<span class="vip-tag vip-tag-signed">הסכם חתום</span>';
   else if (st === AGR_SENT) html += '<span class="vip-tag vip-tag-sent">הסכם נשלח</span>';
   return html;
@@ -479,17 +480,18 @@ async function vipSendAgreement(id){
       row.crm_lead_id = leadId;
     }
     const { data: lead, error } = await window.supabaseClient.from('leads')
-      .select('id,full_name,first_name,last_name,phone,type,business_name,requested_field,agreement_status,whatsapp_channel')
+      .select('id,owner_language,full_name,first_name,last_name,phone,type,business_name,requested_field,agreement_status,whatsapp_channel')
       .eq('id', leadId).maybeSingle();
     if (error) throw error;
     if (!lead) throw new Error('כרטיס הקונה לא נמצא');
+    if(lead.owner_language==='en')throw Error(BSDLanguage.unavailable);
     if (lead.agreement_status !== AGR_SIGNED){
       const { error: upErr } = await window.supabaseClient.from('leads')
         .update({ agreement_status: AGR_SENT, agreement_sent: true }).eq('id', leadId);
       if (upErr) throw upErr;
       lead.agreement_status = AGR_SENT;
     }
-    LEAD_INFO[leadId] = { agreement_status: lead.agreement_status };
+    LEAD_INFO[leadId] = {id:leadId,owner_language:lead.owner_language,agreement_status: lead.agreement_status };
     const name = lead.full_name || [lead.first_name, lead.last_name].filter(Boolean).join(' ') || [row.first_name, row.last_name].filter(Boolean).join(' ');
     const params = new URLSearchParams({
       type: lead.type === 'seller' ? 'seller' : 'buyer',
@@ -850,7 +852,7 @@ function openRow(id){
     <label class="field"><input id="dnc" type="checkbox" ${row.do_not_call ? 'checked' : ''}> לא להתקשר</label>
     <div class="actions">
       <a class="soft" href="${UI.esc(phoneHref)}">חיוג</a>
-      <a class="wa" id="doWa" href="${UI.esc(UI.waHref(row.phone, voice('whatsapp.prefill', row.address_form)))}" target="_blank" rel="noopener">וואטסאפ</a>
+      <a class="wa" id="doWa" href="#" target="_blank" rel="noopener">וואטסאפ</a>
       <button class="mail" id="doMail" type="button">אימייל ידני</button>
       <button class="soft" id="doSend" type="button">שליחה מהמערכת</button>
       <button class="soft" id="saveNotes" type="button">שמירת הערות</button>
@@ -867,6 +869,7 @@ function openRow(id){
         ? '<button class="soft" id="doRestore" type="button">שחזר</button><button class="purge" id="doPurge" type="button">מחק לצמיתות</button>'
         : '<button class="soft" id="doArchive" type="button">העבר לארכיון</button>'}
     </div>
+    ${LEAD_INFO[row.crm_lead_id]?.owner_language?BSDLanguage.picker('leads',LEAD_INFO[row.crm_lead_id]):''}
     ${row.crm_lead_id ? `<p><a href="leads.html?open=${encodeURIComponent(row.crm_lead_id)}">פתיחת כרטיס הקונה</a></p>` : ''}
   </aside></div>`;
   document.getElementById('closeDrawer').onclick = () => {
@@ -890,7 +893,13 @@ function openRow(id){
   if (purgeBtn) purgeBtn.onclick = () => askPurge(row.id);
   document.getElementById('addressForm').onchange = () => saveAddress(row);
   document.getElementById('doDial').addEventListener('click', () => logTouch(row, 'call', null, ''));
-  document.getElementById('doWa').addEventListener('click', () => logTouch(row, 'whatsapp', null, ''));
+  document.getElementById('doWa').addEventListener('click',async e=>{
+    e.preventDefault();
+    const href=UI.waHref(row.phone, voice('whatsapp.prefill',row.address_form));
+    if(!href)return;
+    const url=new URL(href);
+    if(await BSDLanguage.open(url.pathname.slice(1),url.searchParams.get('text'),row.crm_lead_id?{table:'leads',id:row.crm_lead_id}:undefined))logTouch(row,'whatsapp',null,'');
+  });
   document.querySelectorAll('[data-outcome]').forEach(button => {
     button.onclick = () => logTouch(row, 'call', button.getAttribute('data-outcome'), '');
   });

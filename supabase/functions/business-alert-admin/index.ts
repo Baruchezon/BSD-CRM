@@ -267,6 +267,7 @@ async function matchAction(action: string, body: Record<string, unknown>, origin
   const row = await loadSecrets(String(stored.subscriber_id));
   if (!row) return json({ ok: false, error: "not_found" }, 404, origin);
   const channel = body.channel === "whatsapp" ? "whatsapp" : "email";
+  if(await englishAlertHold(row))return json({ok:false,allowed:false,sent:false,error:'english_review_required'},200,origin);
   const decision = gateDecision(row, channel);
   await supabase.rpc("business_alert_gate_send", {
     p_subscriber_id: row.id,
@@ -728,6 +729,7 @@ Deno.serve(async req => {
         if (!chosen.has(String(person.id))) continue;
         // No resend override: one VIP email per business per person, ever.
         if (already.has(String(person.id))) continue;
+        if(await englishAlertHold(person))continue;
         const vipClaim = await claimVipSend(businessId, String(person.id), clean(auth.profile.full_name, 120) || clean(auth.user.email, 180));
         if (!vipClaim) continue;
         const mail = threeBusinessEmail({
@@ -792,6 +794,7 @@ Deno.serve(async req => {
       const apiKey = Deno.env.get("RESEND_API_KEY");
       if (!apiKey) return json({ ok: false, error: "missing_email_configuration", sent: false }, 200, origin);
       const actor = auth.serviceRole ? "service_role" : clean(auth.profile?.full_name || auth.user?.email, 120);
+      if(await englishAlertHold(row))return json({ok:false,sent:false,error:'english_review_required'},200,origin);
       const claim = await claimAlertSends(String(row.id), numbers, actor, 0);
       if (claim.duplicates.length) {
         // All or nothing: release what was reserved and send nothing.
@@ -847,7 +850,8 @@ Deno.serve(async req => {
       const row = await loadSecrets(body.id);
       if (!row) return json({ ok: false, error: "not_found" }, 404, origin);
       const channel = action === "prepare_whatsapp" ? "whatsapp" : "email";
-      const decision = gateDecision(row, channel);
+      if(await englishAlertHold(row))return json({ok:false,allowed:false,sent:false,error:'english_review_required'},200,origin);
+  const decision = gateDecision(row, channel);
       const { data: gated, error: gateError } = await supabase.rpc("business_alert_gate_send", {
         p_subscriber_id: row.id,
         p_channel: channel,
@@ -957,3 +961,8 @@ Deno.serve(async req => {
     return json({ ok: false, error: "save_failed" }, 500, origin);
   }
 });
+
+async function englishAlertHold(person:any){
+ const r=await supabase.rpc('bsd_english_contact',{p_email:person.email||null,p_phone:person.phone||null});
+ return r.error||r.data!==false;
+}

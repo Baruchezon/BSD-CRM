@@ -39,6 +39,6 @@ Deno.serve(async(req)=>{
   const ttl=Math.min(180,Math.floor((Date.parse(x.expires_at)-Date.now())/1000));
   if(ttl<1)return denied();
   const links=await Promise.all(files.map(async(f:any)=>({name:f.name,url:await store.signedUrl(f.path,ttl,f.name)})));
-  return new Response(JSON.stringify({ok:true,links}),{headers});
+  return new Response(JSON.stringify({ok:true,links,language:r.language==='en'||files.every((v:any)=>/^BSD Document [0-9]+[.]pdf$/.test(v.name))?'en':'he'}),{headers});
  }catch{return denied()}
 });

@@ -1383,7 +1383,7 @@ function sfWithClientTimeout(promise, ms, label){
 // short note telling the user to paste.
 const SF_WA_URL_LIMIT = 1800;
 
-function sfPlanWhatsAppDelivery(e164, introText, links){
+function sfPlanWhatsAppDelivery(e164, introText, links, english=false){
   const messageText = String(introText || 'שלום,') + '\n\n' + (links || []).map(l => `${l.name}:\n${l.url}`).join('\n\n');
   const fullUrl = `https://wa.me/${e164}?text=${encodeURIComponent(messageText)}`;
   if (fullUrl.length <= SF_WA_URL_LIMIT){
@@ -1393,7 +1393,7 @@ function sfPlanWhatsAppDelivery(e164, introText, links){
       notice: 'נפתחה שיחת WhatsApp עם מספר הנמען, ההודעה וקישורי ההורדה. הקבצים לא מצורפים כקובץ. יש ללחוץ «שליחה» בתוך WhatsApp כדי שההודעה באמת תישלח.',
     };
   }
-  const short = 'שלום, קישורי ההורדה הוכנו. ההודעה ארוכה מדי לקישור של WhatsApp — הדבק אותה כאן (אם לא הועתקה, היא מוצגת במסך השליחה) ואז לחץ שליחה.';
+  const short = english?'Hello, I am sharing the requested documents from BSD.':'שלום, קישורי ההורדה הוכנו. ההודעה ארוכה מדי לקישור של WhatsApp — הדבק אותה כאן (אם לא הועתקה, היא מוצגת במסך השליחה) ואז לחץ שליחה.';
   return {
     mode: 'clipboard',
     url: `https://wa.me/${e164}?text=${encodeURIComponent(short)}`,
@@ -1758,7 +1758,7 @@ async function sfConfirmSendWhatsApp(bizId, recipientId, fileIds, recipientType)
     const introText = (bodyEl ? bodyEl.value : '') || (subjectEl ? subjectEl.value : '') || 'שלום,';
 
     console.log('[sfConfirmSendWhatsApp] קורא ל-get-sale-files-signed-links', { bizId, recipientId, recipientType, fileIds });
-    const linkBody = { business_id: bizId, file_ids: fileIds, recipient_type: recipientType };
+    const linkBody = { intro_text:introText, business_id: bizId, file_ids: fileIds, recipient_type: recipientType };
     // 05.09.2026: אין buyer_id/broker_id למקרה owner - זהה לטיפול המקביל ב-sfConfirmSend.
     if (recipientType === 'broker') linkBody.broker_id = recipientId;
     else if (recipientType !== 'owner') linkBody.buyer_id = recipientId;
@@ -1772,7 +1772,7 @@ async function sfConfirmSendWhatsApp(bizId, recipientId, fileIds, recipientType)
 
     const serverPhone = sfNormalizePhoneForWa(linkResult && linkResult.buyer_phone);
     const e164 = serverPhone.valid ? serverPhone.e164 : phoneCheck.e164;
-    const plan = sfPlanWhatsAppDelivery(e164, introText, links);
+    const plan = sfPlanWhatsAppDelivery(e164, linkResult.english?linkResult.intro:introText, links, linkResult.english);
     let copied = false;
     if (plan.copyText) copied = await sfCopyText(plan.copyText);
     const opened = sfNavigatePreparedWindow(win, plan.url);

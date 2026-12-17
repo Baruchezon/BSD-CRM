@@ -1,3 +1,5 @@
+import {englishStored} from './english-pdf.ts';
+import {signature,signatureHtml,englishText,englishName} from './language.ts';
 // BSD CRM - send-sale-files-to-buyer Edge Function
 //
 // 30.08.2026: נוצר לפי הנחיה מפורשת - מנגנון הרשאות קשיח (לא רק אזהרת
@@ -157,11 +159,11 @@ Deno.serve(async (req: Request) => {
     //    03.09.2026: נוסף מסלול מתווך/סוכן, לגמרי בנפרד מהמסלול הקיים לקונה -
     //    שולף מטבלת brokers במקום leads, ומוסיף בדיקת חסימה (status='חסום')
     //    שאין לה מקבילה אצל קונים. מסלול הקונה למטה נשאר בדיוק כפי שהיה.
-    let buyer: { id: string; full_name?: string; first_name?: string; last_name?: string; email?: string; phone?: string; agreement_status?: string } | null = null;
+    let buyer: { id: string; owner_language?:string; full_name?: string; first_name?: string; last_name?: string; email?: string; phone?: string; agreement_status?: string } | null = null;
     if (recipientType === 'broker') {
       const { data: broker, error: brokerErr } = await supabase
         .from('brokers')
-        .select('id, full_name, first_name, last_name, email, phone, agreement_status, status')
+        .select('id, owner_language, full_name, first_name, last_name, email, phone, agreement_status, status')
         .eq('id', recipientId)
         .eq('is_archived', false)
         .maybeSingle();
@@ -180,16 +182,16 @@ Deno.serve(async (req: Request) => {
       // מתווכים - אין מקבילה כזו לבעל עסק.
       const { data: bizOwnerRow, error: ownerErr } = await supabase
         .from('businesses')
-        .select('owner_name, owner_phone, owner_email')
+        .select('owner_language, owner_name, owner_phone, owner_email')
         .eq('id', business_id)
         .maybeSingle();
       if (ownerErr) { log('owner_lookup_error', { message: ownerErr.message }); return jsonResponse(500, { error: 'שגיאה בשליפת פרטי בעל העסק: ' + ownerErr.message }); }
       if (!bizOwnerRow) { log('owner_not_found'); return jsonResponse(404, { error: 'עסק לא נמצא' }); }
-      buyer = { id: business_id, full_name: bizOwnerRow.owner_name || '', phone: bizOwnerRow.owner_phone || '', email: bizOwnerRow.owner_email || '' };
+      buyer = { id: business_id, owner_language:bizOwnerRow.owner_language, full_name: bizOwnerRow.owner_name || '', phone: bizOwnerRow.owner_phone || '', email: bizOwnerRow.owner_email || '' };
     } else {
       const { data: leadBuyer, error: buyerErr } = await supabase
         .from('leads')
-        .select('id, full_name, first_name, last_name, email, phone, agreement_status')
+        .select('id, owner_language, full_name, first_name, last_name, email, phone, agreement_status')
         .eq('id', recipientId)
         .eq('type', 'buyer')
         .maybeSingle();
@@ -240,12 +242,18 @@ Deno.serve(async (req: Request) => {
 
     // 5. יצירת קישורי הורדה מאובטחים - נוצרים כאן, בשרת, ולעולם לא מתקבלים מהלקוח
     log('signed_urls_start', { count: (files || []).length });
+    const english=buyer.owner_language==='en';
+    if(english){
+      for(const f of files||[]){
+        if(!await englishStored(supabase,f.storage_path))return jsonResponse(409,{error:'נדרש קובץ PDF עם טקסט מאומת באנגלית בכל עמוד. השליחה נעצרה.'});
+      }
+    }
     const linkItems: { name: string; url: string }[] = [];
     for (const f of files || []) {
       let signedUrlData, linkErr;
       try {
         ({ data: signedUrlData, error: linkErr } = await withTimeout(
-          supabase.storage.from(SALE_FILE_BUCKET).createSignedUrl(f.storage_path, SIGNED_URL_SECONDS, { download: f.file_name || true }),
+          supabase.storage.from(SALE_FILE_BUCKET).createSignedUrl(f.storage_path, SIGNED_URL_SECONDS, { download: english?'BSD Document '+(linkItems.length+1)+'.pdf':f.file_name || true }),
           10000, `יצירת קישור עבור ${f.file_name}`
         ));
       } catch (te) {
@@ -258,13 +266,22 @@ Deno.serve(async (req: Request) => {
         await logAttempt({ recipient_id: recipientId, recipient_type: recipientType, file_ids, status: 'failed', reason: 'signed_url_failed', failed_file: f.file_name }, actorId, business_id);
         return jsonResponse(500, { error: `יצירת קישור הורדה נכשלה עבור "${f.file_name}": ${linkErr?.message || 'שגיאה לא ידועה'}` });
       }
-      linkItems.push({ name: f.file_name, url: signedUrlData.signedUrl });
+      linkItems.push({ name: english?'BSD Document '+(linkItems.length+1)+'.pdf':f.file_name, url: signedUrlData.signedUrl });
     }
     log('signed_urls_ok', { count: linkItems.length });
 
-    const finalSubject = (subject && String(subject).trim()) || `חומרי מכירה${signed ? '' : ' (אנונימי)'}`;
-    const safeIntroText = (intro_text && String(intro_text)) || `שלום ${buyerName},\n\nמצורפים קישורים להורדת החומרים (בתוקף לשבוע):`;
+    let finalSubject = (subject && String(subject).trim()) || `חומרי מכירה${signed ? '' : ' (אנונימי)'}`;
+    let safeIntroText = (intro_text && String(intro_text)) || `שלום ${buyerName},\n\nמצורפים קישורים להורדת החומרים (בתוקף לשבוע):`;
 
+    if(english){
+      try{
+        [finalSubject,safeIntroText]=await Promise.all([
+          englishText(subject||'Your requested documents from BSD'),
+          englishText(intro_text||'Hello, here are the documents you requested. These links are valid for one week.')
+        ]);
+        if(/[\r\n]/.test(finalSubject))throw Error();
+      }catch{return jsonResponse(409,{error:'התרגום לאנגלית לא הושלם. המייל לא נשלח.'})}
+    }
     // Staging check: same auth, recipient, confidentiality and signed links,
     // but Resend is not called and no match row is written. The response says
     // dry_run so a caller cannot mistake it for a delivered email.
@@ -292,24 +309,24 @@ Deno.serve(async (req: Request) => {
       await logAttempt({ recipient_id: recipientId, recipient_type: recipientType, file_ids, status: 'failed', reason: 'resend_not_configured' }, actorId, business_id);
       return jsonResponse(500, { error: 'שליחת המייל לא הוגדרה בשרת (מפתח RESEND חסר). פנה למנהל המערכת — שום מייל לא יצא.' });
     }
-    const safeIntroHtml = intro_html ? String(intro_html) : `<p style="font-size:15px;">${esc(safeIntroText).replace(/\n/g, '<br>')}</p>`;
+    const safeIntroHtml = !english && intro_html ? String(intro_html) : `<p style="font-size:15px;">${esc(safeIntroText).replace(/\n/g, '<br>')}</p>`;
 
     const bodyText =
       safeIntroText + '\n\n' +
       linkItems.map((l) => `${l.name}:\n${l.url}`).join('\n\n') +
-      '\n\n' + SIGNATURE_TEXT;
+      '\n\n' + (english?signature:SIGNATURE_TEXT);
 
     const htmlBody = `
-      <div dir="rtl" style="font-family:Heebo,Rubik,Arial,sans-serif;color:#0e1b34;max-width:520px;">
+      <div dir="${english?'ltr':'rtl'}" style="font-family:Heebo,Rubik,Arial,sans-serif;color:#0e1b34;max-width:520px;">
         ${safeIntroHtml}
         <div style="margin:18px 0;">
           ${linkItems.map((l) => `
             <div style="border:1px solid #e5e1d5;border-radius:10px;padding:12px 16px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
               <div style="font-weight:700;font-size:14px;">${esc(l.name)}</div>
-              <a href="${l.url}" style="background:#c9a24b;color:#1c2333;text-decoration:none;font-weight:700;font-size:13px;padding:8px 16px;border-radius:8px;white-space:nowrap;">📥 הורדה</a>
+              <a href="${l.url}" style="background:#c9a24b;color:#1c2333;text-decoration:none;font-weight:700;font-size:13px;padding:8px 16px;border-radius:8px;white-space:nowrap;">📥 ${english?'Download':'הורדה'}</a>
             </div>`).join('')}
         </div>
-        ${SIGNATURE_HTML}
+        ${english?signatureHtml:SIGNATURE_HTML}
       </div>`;
 
     // 6. שליפת פרטי המשתמש המבצע (לשם בתיעוד, לא רק uuid)
@@ -336,7 +353,7 @@ Deno.serve(async (req: Request) => {
         headers: { 'Authorization': `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
-          from: MAIL_FROM,
+          from: english?'BSD Business Brokers Israel <info@bsd-bbi.co.il>':MAIL_FROM,
           to: [buyer.email],
           subject: finalSubject,
           text: bodyText,

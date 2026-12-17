@@ -85,6 +85,11 @@ export async function localizePayload(db:any,payload:any,lang:Lang,opts:Translat
  const walk=(v:any,key='')=>{if(typeof v==='string'){if(!SKIP_KEYS.has(key)&&HEB.test(v)&&v.length<=4000)found.add(v);return;}if(Array.isArray(v)){v.forEach(x=>walk(x,key));return;}if(v&&typeof v==='object')for(const [k,x] of Object.entries(v))walk(x,k);};
  walk(payload);
  const map=await translateTexts(db,[...found],lang,opts);
- const put=(v:any,key=''):any=>{if(typeof v==='string')return !SKIP_KEYS.has(key)&&map.has(v)?map.get(v):v;if(Array.isArray(v))return v.map(x=>put(x,key));if(v&&typeof v==='object'){const o:any={};for(const [k,x] of Object.entries(v))o[k]=put(x,k);return o;}return v;};
+ const put=(v:any,key=''):any=>{if(typeof v==='string'){
+  if(SKIP_KEYS.has(key)&&key!=='type')return v;
+  const translated=map.get(v)??v;
+  if(lang==='en'&&HEB.test(translated)&&key!=='type')return key==='name'?'BSD Document.pdf':'Translation pending';
+  return translated;
+ }if(Array.isArray(v))return v.map(x=>put(x,key));if(v&&typeof v==='object'){const o:any={};for(const [k,x] of Object.entries(v))o[k]=put(x,k);return o;}return v;};
  return put(payload);
 }

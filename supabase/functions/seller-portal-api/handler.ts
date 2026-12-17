@@ -1,3 +1,4 @@
+import {englishPdf} from './english-pdf.ts';
 import {portalDocuments,DOC_LABELS,REPORTS_LABEL} from './latest-files.ts';
 import {MR_CATEGORY,MR_DIR,MR_MAX_BYTES,MR_MAX_RAW,validPeriod,decodeBase64,sha256Hex,isPdfBytes,publishShape} from './marketing-reports.ts';
 import {buildOwnerMatches} from './matches.ts';
@@ -240,7 +241,8 @@ export function createHandler(db:any,opts:Options){
      await event(a.id,'credentials_reset',null,p.id);
      // 15.12.2026: language of the ready WhatsApp text (owner_language). Hebrew response unchanged.
      const ol=await db.from('businesses').select('owner_language').eq('id',business.id).maybeSingle();
-     const language=portalLang(ol?.data?.owner_language);
+     if(ol.error||!ol.data)return reply(503,{error:'temporarily_unavailable'});
+     const language=portalLang(ol.data.owner_language);
      return reply(200,{ok:true,username:a.username,password,name:portalFirstName(business.owner_name,business.internal_name),phone:business.owner_phone||'',contact_phone:opts.phone,site:opts.site||'www.bsd-bbi.co.il',...(language!=='he'?{language,name_latin:portalFirstNameLatin(business.owner_name,business.internal_name),portal_link:portalLink(opts.portalUrl,language)}:{})});
     }
     if(action==='admin_email_access'||action==='admin_email_preview'){
@@ -544,13 +546,19 @@ export function createHandler(db:any,opts:Options){
     const {is_archived:_arch,agreement_status:_agr,owner_language:_lang,...safeBusiness}=business;
     // 15.12.2026: language of the owner's portal. The owner's own choice on the page (b.lang)
     // wins; otherwise businesses.owner_language. 'he' leaves the payload exactly as before.
-    const lang=['he','en','el'].includes(b.lang)?portalLang(b.lang):portalLang(business.owner_language);
+    const lang=preview?'he':business.owner_language==='en'?'en':['he','en','el'].includes(b.lang)?portalLang(b.lang):portalLang(business.owner_language);
     // The buyers table never blocks documents: on any error the dashboard still loads, without buyers.
     let owner:any={rows:[],activity:[],summary:{total:0,active:0,signed:0,full:0}};try{owner=await ownerMatches(business.id);}catch{owner.unavailable=true;}
     let outreach:any={rows:[],summary:{total:0}};try{outreach=await ownerOutreach(business.id);}catch{outreach.unavailable=true;}
     // Distribution never blocks the dashboard either: on any error all three channels are «טרם בוצע».
     let distribution:any;try{distribution=await ownerDistribution(business.id);}catch{distribution={channels:{vip:false,agents:false,media:false},started:false};}
     const pfiles=publicFiles(await portalFiles(business.id));
+    if(lang==='en')for(const file of pfiles){
+      if(file.kind==='advertising'){
+        file.name='BSD Marketing Activity Report '+(file.period_to||'')+'.pdf';
+        file.period_from=null;file.size=null;
+      }
+    }
     // «בשבוע האחרון» + «פרסומי מדיה». Precomputed by refresh_seller_portal_weekly_stats
     // (every 3 days). Real counts only. A missing row or a query error leaves both
     // blocks null and does not block the dashboard. Facebook rows come from
@@ -590,13 +598,20 @@ export function createHandler(db:any,opts:Options){
     if(!found)return reply(404,{error:'not_found'});
     const {f,extra}=found;
     // Stream the original file through the authenticated API. Never expose a bearer storage URL.
-    const r=await db.storage.from(BUCKET).download(f.storage_path);if(r.error||!r.data)return reply(404,{error:'not_found'});
+    let path=f.storage_path;
+    if(!preview&&business.owner_language==='en'&&f.portal_kind==='advertising'&&f.portal_period_to){
+     // Resolve only the authorised business and exact report week. Staff keep the original file.
+     const run=await db.from('ad_report_weekly_runs').select('id').eq('business_id',business.id).eq('week_of',f.portal_period_to).in('email_status',['sent','partial']).maybeSingle();
+     if(run.data?.id)path=business.id+'/seller-portal-ad-reports/en/'+run.data.id+'.pdf';
+    }
+    const r=await db.storage.from(BUCKET).download(path);if(r.error||!r.data)return reply(404,{error:'not_found'});
     const bytes=await r.data.arrayBuffer();
+    if(!preview&&business.owner_language==='en'&&!await englishPdf(new Uint8Array(bytes)))return reply(422,{error:'english_pdf_required'});
     if(!extra&&new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-')return reply(422,{error:'invalid_pdf'});
     const mime=extra?(extraFileType(f.storage_path)?.mime||'application/octet-stream'):'application/pdf';
     if(!preview)await event(a.id,(f.portal_kind==='advertising'?'report_':'document_')+(b.mode==='view'?'view':'download'),extra?null:f.id,null,null,extra?f.id:null);
     const inline=b.mode==='view'&&(mime==='application/pdf'||mime.startsWith('image/'));
-    return new Response(bytes,{headers:{...headers,'Content-Type':mime,'Content-Disposition':`${inline?'inline':'attachment'}; filename="file"; filename*=UTF-8''${encodeURIComponent(f.file_name)}`}});
+    return new Response(bytes,{headers:{...headers,'Content-Type':mime,'Content-Disposition':`${inline?'inline':'attachment'}; filename="file"; filename*=UTF-8''${encodeURIComponent(!preview&&business.owner_language==='en'?'BSD Document.pdf':f.file_name)}`}});
    }
    if(action==='message'){
     if(preview)return reply(403,{error:'preview_read_only'});

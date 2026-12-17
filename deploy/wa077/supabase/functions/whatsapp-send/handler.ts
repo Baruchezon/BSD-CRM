@@ -1,3 +1,5 @@
+import {englishText} from './language.ts';
+import {englishStored} from './english-pdf.ts';
 // whatsapp-send - every outbound WhatsApp from the CRM (Cloud API, +972 77-444-6707). NOT deployed.
 // Deploy with verify_jwt = true. Caller = active CRM user (Supabase JWT). Actions:
 //   status, list_templates, send_template, send_agreement, send_text, send_document, upload_url, media_url
@@ -92,6 +94,22 @@ export function createSendHandler(deps: SendDeps) {
       if(body?.phone && !want)return null;
       return want ? (phones.includes(want) ? want : null) : (phones[0] || null);
     };
+    async function englishPhone(phone:string){
+      if(!deps.db?.rpc)return false;
+      const {data,error}=await deps.db.rpc('bsd_english_contact',{p_phone:phone});
+      if(error||typeof data!=='boolean')throw Error('language_unavailable');
+      return data;
+    }
+    if(action==='prepare_personal'){
+      const to=toE164(body.phone)||toE164('+'+String(body.phone));
+      if(!to||typeof body.text!=='string')return json(req,400,{ok:false,error:'bad_phone'});
+      const r=body.record?await loadRecord():null;
+      if(r instanceof Response)return r;
+      try{
+        const en=r?.language==='en'||await englishPhone(to);
+        return json(req,200,{ok:true,text:en?await englishText(body.text,deps.fetch):body.text,language:en?'en':'he'});
+      }catch{return json(req,409,{ok:false,error:'language_unavailable'})}
+    }
     const target = async (): Promise<{ conv: Conversation; record: WaRecord | null; to: string } | Response> => {
       if (body?.conversation_id) {
         const cid = String(body.conversation_id);
@@ -100,6 +118,13 @@ export function createSendHandler(deps: SendDeps) {
         const conv = await deps.store.conversationById(cid);
         if (!conv) return json(req, 404, { ok: false, error: 'conversation_not_found' });
         const record = conv.record_table && conv.record_id ? await deps.store.record(conv.record_table, conv.record_id) : null;
+        if(conv.record_id&&!record)return json(req,409,{ok:false,error:'record_not_found'});
+        try{
+          if(record?.language!=='en'&&await englishPhone(conv.phone_e164)){
+            if(!record)return json(req,409,{ok:false,error:'link_english_card'});
+            record.language='en';
+          }
+        }catch{return json(req,409,{ok:false,error:'language_unavailable'})}
         return { conv, record, to: conv.phone_e164 };
       }
       const r = await loadRecord();
@@ -167,6 +192,7 @@ export function createSendHandler(deps: SendDeps) {
       if (t instanceof Response) return t;
       if (!t.record) return json(req, 400, { ok: false, error: 'record_required_for_template' });
       const r = t.record;
+      if(r.language==='en')return json(req,409,{ok:false,error:'english_only'});
       if(action==='send_agreement'&&cfg.provider==='twilio'&&(!body.confirmed_service||!body.phone))return json(req,403,{ok:false,error:'no_consent'});
       if(action==='send_agreement'&&r.agreement_status==='יש הסכם חתום'&&r.table!=='brokers'&&deps.db){
         const {data}=await deps.db.from(r.table).select('agreement_resend_at').eq('id',r.id).single();
@@ -242,7 +268,11 @@ export function createSendHandler(deps: SendDeps) {
       if (t instanceof Response) return t;
       if(t.record&&windowOpen(t.conv.last_inbound_at,now())&&!t.record.opt_out_at)t.record.channel='api';
       if(cfg.provider==='twilio'&&String(body?.text||'').length>1600)return json(req,400,{ok:false,error:'too_long'});
-      const text = cleanFreeText(body?.text);
+      let text = cleanFreeText(body?.text);
+      if(text&&t.record?.language==='en'){
+        try{text=await englishText(text,deps.fetch)}catch{return json(req,409,{ok:false,error:'language_unavailable'})}
+        if(text.length>1600)return json(req,400,{ok:false,error:'too_long'});
+      }
       if (!text) return json(req, 400, { ok: false, error: 'empty_text' });
       const replyTo = body?.reply_to && /^wamid\.[A-Za-z0-9+/=_-]{10,200}$/.test(String(body.reply_to)) ? String(body.reply_to) : undefined;
       return reply(await deliver(cfg, deps.store, deps.fetch, { kind: 'text', to: t.to, conversation: t.conv, record: t.record, sentBy: userId,
@@ -256,6 +286,11 @@ export function createSendHandler(deps: SendDeps) {
       if(cfg.provider==='twilio'&&!String(body.document?.storage_path||'').startsWith('whatsapp-outbound/'+t.conv.id+'/'))return json(req,403,{ok:false,error:'forbidden_document'});
       const d = await documentFrom(body?.document, t.conv);
       if ('error' in d) return json(req, 400, { ok: false, error: d.error });
+      if(t.record?.language==='en'){
+        if(!await englishStored(deps.db,body.document.storage_path))return json(req,409,{ok:false,error:'english_pdf'});
+        d.filename='BSD Document.pdf';
+        if(body.caption)try{body.caption=await englishText(body.caption,deps.fetch)}catch{return json(req,409,{ok:false,error:'language_unavailable'})}
+      }
       return reply(await deliver(cfg, deps.store, deps.fetch, { kind: 'document', to: t.to, conversation: t.conv, record: t.record, sentBy: userId,
         requestId: String(body?.client_request_id || ''), document: d, caption: body?.caption ? String(body.caption) : undefined, purpose: 'document' }, now()));
     }

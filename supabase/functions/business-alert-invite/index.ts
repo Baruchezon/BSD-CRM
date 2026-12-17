@@ -1,3 +1,4 @@
+import {englishText,signatureHtml,signature} from './language.ts';
 // Staff invite from a lead or buyer card. verify_jwt stays true.
 // WhatsApp is not sent here: the caller opens the returned wa.me link.
 // Email is sent from "BSD - עסקים למכירה" after the invite row is reserved.
@@ -96,7 +97,7 @@ async function matchingSubscribers(card: Record<string, unknown> | null) {
 
 async function loadCard(cardType: string, cardId: string) {
   const { data, error } = await supabase.from("leads")
-    .select("id, type, first_name, last_name, full_name, phone, email, requested_categories, requested_field, requested_area, budget, created_by, handled_by")
+    .select("id, owner_language, type, first_name, last_name, full_name, phone, email, requested_categories, requested_field, requested_area, budget, created_by, handled_by")
     .eq("id", cardId)
     .maybeSingle();
   if (error) throw error;
@@ -140,6 +141,7 @@ Deno.serve(async req => {
     if (!channel) return json({ ok: false, error: "channel" }, 400, origin);
     const card = await loadCard(cardType, cardId);
     if (!card) return json({ ok: false, error: "not_found" }, 404, origin);
+    const english=card.owner_language==='en';
     const people = await matchingSubscribers(card);
     const decision = inviteGuard({ card, channel, invites: invites || [], subscribers: people, now: Date.now() });
     if (!decision.ok) return json({ ok: false, error: decision.error, last_sent_at: decision.last_sent_at || null, invites: (invites || []).map(chip) }, 200, origin);
@@ -152,7 +154,8 @@ Deno.serve(async req => {
       if (again?.token) {
         const sameUrl = inviteUrl({ short: Boolean(again.short_code), token: again.token, code: again.short_code });
         const firstName = card.first_name || String(card.full_name || "").split(/\s+/)[0] || "";
-        const sameText = messageWithLink(applyAddressForm(fillName(String(body.message || "").trim() || settings.whatsapp, firstName), knownAddressForm(people)), sameUrl);
+        let sameText = messageWithLink(applyAddressForm(fillName(String(body.message || "").trim() || settings.whatsapp, firstName), knownAddressForm(people)), sameUrl);
+        if(english)sameText=await englishText(sameText);
         const { token: _hidden, short_code: _code, ...shown } = again;
         return json({ ok: true, reshared: true, wa_url: `https://wa.me/${waNumber(card.phone)}?text=${encodeURIComponent(sameText)}`, link: sameUrl, message: sameText, invite: chip(shown) }, 200, origin);
       }
@@ -166,7 +169,7 @@ Deno.serve(async req => {
     const name = card.first_name || String(card.full_name || "").split(/\s+/)[0] || "";
     const template = channel === "email" ? settings.email : settings.whatsapp;
     const named = applyAddressForm(fillName(String(body.message || "").trim() || template, name), knownAddressForm(people));
-    const whatsappText = messageWithLink(named, url);
+    const whatsappText = english?(await englishText(named))+'\n'+url:messageWithLink(named, url);
     const expires = new Date(Date.now() + INVITE_TTL_MS).toISOString();
     const row = {
       [column]: cardId,
@@ -201,11 +204,11 @@ ${signOffHtml()}
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        from: SUBSCRIBER_FROM,
+        from: english?'BSD Business Brokers Israel <info@bsd-bbi.co.il>':SUBSCRIBER_FROM,
         to: [card.email],
-        subject: "הצטרפות לרשימת העדכונים של BSD",
-        html,
-        text: `${visible}\n\n${signOffText()}`
+        subject: english?"Join BSD business alerts":"הצטרפות לרשימת העדכונים של BSD",
+        html:english?undefined:html,
+        text: english?whatsappText+'\n\n'+signature:`${visible}\n\n${signOffText()}`
       })
     });
     if (!response.ok) return json({ ok: false, error: "send_failed", invite: chip(saved) }, 200, origin);

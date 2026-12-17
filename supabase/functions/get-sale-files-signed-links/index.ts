@@ -1,3 +1,5 @@
+import {englishStored} from './english-pdf.ts';
+import {signature,signatureHtml,englishText,englishName} from './language.ts';
 // BSD CRM - get-sale-files-signed-links Edge Function
 //
 // 03.09.2026: נוצר לפי הנחיה מפורשת - הוספת ערוץ שליחה נוסף (WhatsApp)
@@ -109,11 +111,11 @@ Deno.serve(async (req: Request) => {
     // 03.09.2026: נוסף מסלול מתווך/סוכן (brokers) בנפרד לגמרי ממסלול הקונה
     // הקיים (leads) - כולל בדיקת חסימה (status='חסום') שאין לה מקבילה
     // אצל קונים. מסלול הקונה למטה נשאר בדיוק כפי שהיה.
-    let buyer: { id: string; full_name?: string; first_name?: string; last_name?: string; phone?: string; agreement_status?: string } | null = null;
+    let buyer: { id: string; owner_language?:string; full_name?: string; first_name?: string; last_name?: string; phone?: string; agreement_status?: string } | null = null;
     if (recipientType === 'broker') {
       const { data: broker, error: brokerErr } = await supabase
         .from('brokers')
-        .select('id, full_name, first_name, last_name, phone, agreement_status, status')
+        .select('id, owner_language, full_name, first_name, last_name, phone, agreement_status, status')
         .eq('id', recipientId)
         .eq('is_archived', false)
         .maybeSingle();
@@ -130,16 +132,16 @@ Deno.serve(async (req: Request) => {
       // בדיוק לענף המקביל ב-send-sale-files-to-buyer.
       const { data: bizOwnerRow, error: ownerErr } = await supabase
         .from('businesses')
-        .select('owner_name, owner_phone, owner_email')
+        .select('owner_language, owner_name, owner_phone, owner_email')
         .eq('id', business_id)
         .maybeSingle();
       if (ownerErr) { log('owner_lookup_error', { message: ownerErr.message }); return jsonResponse(500, { error: 'שגיאה בשליפת פרטי בעל העסק: ' + ownerErr.message }); }
       if (!bizOwnerRow) { log('owner_not_found'); return jsonResponse(404, { error: 'עסק לא נמצא' }); }
-      buyer = { id: business_id, full_name: bizOwnerRow.owner_name || '', phone: bizOwnerRow.owner_phone || '' };
+      buyer = { id: business_id, owner_language:bizOwnerRow.owner_language, full_name: bizOwnerRow.owner_name || '', phone: bizOwnerRow.owner_phone || '' };
     } else {
       const { data: leadBuyer, error: buyerErr } = await supabase
         .from('leads')
-        .select('id, full_name, first_name, last_name, phone, agreement_status')
+        .select('id, owner_language, full_name, first_name, last_name, phone, agreement_status')
         .eq('id', recipientId)
         .eq('type', 'buyer')
         .maybeSingle();
@@ -177,12 +179,18 @@ Deno.serve(async (req: Request) => {
     }
 
     // יצירת קישורי הורדה מאובטחים - נוצרים כאן, בשרת, ולעולם לא מתקבלים מהלקוח
+    const english=buyer.owner_language==='en';
+    if(english){
+      for(const f of files||[]){
+        if(!await englishStored(supabase,f.storage_path))return jsonResponse(409,{error:'נדרש קובץ PDF עם טקסט מאומת באנגלית בכל עמוד. השליחה נעצרה.'});
+      }
+    }
     const linkItems: { name: string; url: string }[] = [];
     for (const f of files || []) {
       let signedUrlData, linkErr;
       try {
         ({ data: signedUrlData, error: linkErr } = await withTimeout(
-          supabase.storage.from(SALE_FILE_BUCKET).createSignedUrl(f.storage_path, SIGNED_URL_SECONDS, { download: f.file_name || true }),
+          supabase.storage.from(SALE_FILE_BUCKET).createSignedUrl(f.storage_path, SIGNED_URL_SECONDS, { download: english?'BSD Document '+(linkItems.length+1)+'.pdf':f.file_name || true }),
           10000, `יצירת קישור עבור ${f.file_name}`
         ));
       } catch (te) {
@@ -195,7 +203,7 @@ Deno.serve(async (req: Request) => {
         await logAttempt({ recipient_id: recipientId, recipient_type: recipientType, file_ids, status: 'failed', reason: 'signed_url_failed', failed_file: f.file_name }, actorId, business_id);
         return jsonResponse(500, { error: `יצירת קישור הורדה נכשלה עבור "${f.file_name}": ${linkErr?.message || 'שגיאה לא ידועה'}` });
       }
-      linkItems.push({ name: f.file_name, url: signedUrlData.signedUrl });
+      linkItems.push({ name: english?'BSD Document '+(linkItems.length+1)+'.pdf':f.file_name, url: signedUrlData.signedUrl });
     }
 
     await logAttempt({
@@ -205,7 +213,9 @@ Deno.serve(async (req: Request) => {
     }, actorId, business_id);
 
     log('done', { count: linkItems.length });
-    return jsonResponse(200, { ok: true, links: linkItems, buyer_phone: buyer.phone || null });
+    let intro='';
+    if(english)try{intro=await englishText(body.intro_text||'Hello, here are your requested documents from BSD.')}catch{return jsonResponse(409,{error:'תרגום ההודעה לאנגלית לא הושלם'})}
+    return jsonResponse(200, { ok: true, english,intro,links: linkItems, buyer_phone: buyer.phone || null });
   } catch (e) {
     log('unhandled_exception', { error: e instanceof Error ? e.message : String(e) });
     await logAttempt({ status: 'failed', reason: 'exception', error: e instanceof Error ? e.message : String(e) }, actorId, businessIdForLog);

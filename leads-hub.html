@@ -320,6 +320,7 @@
 <div class="overlay" id="overlay"><div class="modal" id="modalBox"></div></div>
 <div id="toastBox"></div>
 
+<script src="js/customer-language.js?v=202612171853"></script>
 <script src="js/config.js?v=brand20261202"></script>
 <script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
@@ -331,7 +332,7 @@
 <script src="js/archiveModule.js?v=20260930delete1"></script>
 <script src="js/leadLifecycle.js?v=202610221200"></script>
 <script src="js/crmStage.js?v=202610221200"></script>
-<script src="js/globalSearch.js?v=202612131200"></script>
+<script src="js/globalSearch.js?v=202612171853"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/phoneCalls.js?v=202610142200"></script>
@@ -1176,7 +1177,7 @@ function leadTitleButton(name, action){
 function rowNameCell(r, action){
   if (CURRENT_TAB === 'business'){
     const bizName = r.internal_name && r.internal_name.trim() ? r.internal_name : '(ללא שם עסק)';
-    return `${leadTitleButton(bizName, action)}<div class="sub-name">${esc(r.owner_name||'—')}</div>`;
+    return `${CURRENT_TAB==='y2026'?'':BSDLanguage.badge(r)}${leadTitleButton(bizName, action)}<div class="sub-name">${esc(r.owner_name||'—')}</div>`;
   }
   const basePersonName = r.full_name || [r.first_name,r.last_name].filter(Boolean).join(' ') || '—';
   const personName = (CURRENT_TAB === 'manual' || CURRENT_TAB === 'seller') ? leadNameWithBusinessLabel(basePersonName, r) : basePersonName;
@@ -1184,13 +1185,13 @@ function rowNameCell(r, action){
   if (CURRENT_TAB === 'y2026'){
     const badges = [];
     if (r.status) badges.push(`<span class="badge" style="background:#eaf1fb;color:#2b5fa3;">${esc(r.status)}</span>`);
-    return `${leadTitleButton(personName, action)}${side}${badges.length ? `<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">${badges.join('')}</div>` : ''}`;
+    return `${CURRENT_TAB==='y2026'?'':BSDLanguage.badge(r)}${leadTitleButton(personName, action)}${side}${badges.length ? `<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">${badges.join('')}</div>` : ''}`;
   }
   if ((CURRENT_TAB === 'seller' && r.website_intake_stage) || (CURRENT_TAB === 'manual' && r.website_intake_stage && /אתר|site123|website/i.test(r.source || ''))){
-    return `${leadTitleButton(personName, action)}${side}<div style="margin-top:4px;">${websiteStatusBadge(r)}</div>`;
+    return `${CURRENT_TAB==='y2026'?'':BSDLanguage.badge(r)}${leadTitleButton(personName, action)}${side}<div style="margin-top:4px;">${websiteStatusBadge(r)}</div>`;
   }
   const badge = ratingBadge(r);
-  return `${leadTitleButton(personName, action)}${side}${badge ? `<div style="margin-top:4px;" onclick="event.stopPropagation()">${badge}</div>` : ''}`;
+  return `${CURRENT_TAB==='y2026'?'':BSDLanguage.badge(r)}${leadTitleButton(personName, action)}${side}${badge ? `<div style="margin-top:4px;" onclick="event.stopPropagation()">${badge}</div>` : ''}`;
 }
 function rowCityCell(r){
   if (CURRENT_TAB === 'business') return esc(r.city || '—');
@@ -1405,6 +1406,8 @@ async function moveStaged(id, stage){
   } catch(e){ toast('שגיאה: ' + e.message); }
 }
 async function stagedSendAgreement(id){
+  const current=currentRows().find(x=>x.id===id);
+  if(!current||!await BSDLanguage.hebrewOnly(stagedTable(current),id))return;
   document.querySelectorAll('.bsd-forms-menu').forEach(m => m.style.display = 'none');
   const r = currentRows().find(x => x.id === id && x.__staged);
   if (!r || !canEditRecord(r.created_by) || !canSendAgreement()){ toast('אין לך הרשאה לשלוח הסכם'); return; }
@@ -1546,7 +1549,7 @@ function openReadOnly(id){
 
 function openAddChoice(){
   document.getElementById('modalBox').innerHTML = `
-    <h3>הוספת ליד ידני</h3>
+    <h3>הוספת ליד ידני</h3>${BSDLanguage.picker('leads',null)}
     <form onsubmit="event.preventDefault();saveManualLead()">
       <div class="field"><label>שם מלא</label><input id="manualName" required maxlength="200"></div>
       <div class="field"><label>טלפון</label><input id="manualPhone" type="tel" dir="ltr" required></div>
@@ -1578,7 +1581,7 @@ async function saveManualLead(){
     if (!manualGuard.proceed){ btn.disabled = false; return; }
     const { data, error } = await window.supabaseClient.from('leads').insert({
       ...(manualGuard.override ? { dedupe_override_reason: manualGuard.override } : {}),
-      type:side, lead_side:side, lead_side_source:'manual_form', full_name:name, phone,
+      owner_language:document.getElementById('owner_language').value, type:side, lead_side:side, lead_side_source:'manual_form', full_name:name, phone,
       email:document.getElementById('manualEmail').value.trim() || null,
       notes:document.getElementById('manualNotes').value.trim() || null,
       ...BSDExposure.read('manualExposure'), source:document.getElementById('manualSource').value, website_intake_stage:'new', status:'חדש',
@@ -1601,6 +1604,7 @@ async function saveManualLead(){
 }
 
 async function sendAgreement(id){
+  if(!await BSDLanguage.hebrewOnly(tableName(),id))return;
   const tn = tableName();
   const r = currentRows().find(x=>x.id===id);
   if (!r){ toast('רשומה לא נמצאה'); return; }
@@ -1884,7 +1888,7 @@ function renderWebsiteLeadIntro(r){
   const personName = r.full_name || [r.first_name,r.last_name].filter(Boolean).join(' ') || 'שם לא זוהה';
   const modal = document.getElementById('modalBox');
   modal.innerHTML = `
-    <h3>ליד חדש</h3>${BSDOrigin.html(r)}${BSDExposure.badge(r)}
+    <h3>ליד חדש</h3>${BSDLanguage.picker('leads',r,canEditRecord(r.created_by))}${BSDOrigin.html(r)}${BSDExposure.badge(r)}
     ${BSDRecordActions.contactActions([r.phone, r.phone2])}
     <div style="background:#fff3d6;border:1px solid #e8cf8a;border-radius:8px;padding:10px 12px;font-size:.8rem;color:#8a6d1f;margin-bottom:14px;">
       ${esc(r.website_purpose_guess || 'טרם דיברו עם הלקוח.')} — הסיווג להלן הוא ניחוש בלבד, לא סופי.
@@ -1937,6 +1941,7 @@ function renderWebsiteLeadConversationForm(r){
   const modal = document.getElementById('modalBox');
   modal.style.maxWidth = '760px';
   modal.innerHTML = `
+    ${BSDLanguage.picker('leads',r,canEditRecord(r.created_by))}
     <h3>כרטיס ליד — ${esc(personName)} ${leadSideBadge(r, { editable:false })}</h3>
     <div class="bsd-card-contacts" data-card-contacts></div>
     <div style="font-size:.76rem;color:#777;margin-bottom:14px;display:flex;gap:12px;flex-wrap:wrap;">
@@ -2252,7 +2257,7 @@ async function ensureWebsiteLeadBusiness(lead, opts){
       origin_entered_by_id: lead.origin_entered_by_id || lead.created_by || null,
       origin_entered_by_name: lead.origin_entered_by_name || null,
       internal_name: lead.business_name || lead.company || (ownerName ? 'עסק של ' + ownerName : 'עסק מליד'),
-      owner_name: ownerName, owner_phone: lead.phone || null, owner_email: lead.email || null,
+      owner_language:lead.owner_language||'he', owner_name: ownerName, owner_phone: lead.phone || null, owner_email: lead.email || null,
       field: lead.business_field || null, city: lead.business_city || lead.city || null,
       address: lead.business_address || lead.address || null, website: lead.website || null,
       asking_price: lead.asking_price ?? null, sale_reason: lead.sale_reason || null,
@@ -2289,6 +2294,7 @@ async function ensureWebsiteLeadBusiness(lead, opts){
   if (!business || business.seller_id !== lead.id || business.is_archived) throw new Error('כרטיס העסק לא זמין או נמצא בארכיון. ההעברה לא אושרה.');
   const notes = websiteLeadTransferNotes(lead, business.notes);
   const patch = {};
+  if(lead.owner_language==='en'&&business.owner_language!=='en')patch.owner_language='en';
   if (notes !== business.notes) patch.notes = notes;
   // An existing/linked card keeps its own research; the lead's is added once (never doubled on retry).
   const preResearch = websiteLeadTransferPreResearch(lead, business.pre_research);
@@ -2661,6 +2667,7 @@ async function saveWebsiteLeadTransfer(id, opts){
     const source = await window.supabaseClient.from('leads').select('*').eq('id', id).single();
     if (source.error || !source.data || source.data.is_archived) throw new Error(source.error?.message || 'הליד אינו זמין להעברה');
 
+    if(opts.sendAgreement&&source.data.owner_language==='en')throw Error(BSDLanguage.unavailable);
     const payload = readLeadCardPayload(source.data);
 
     if (category === 'seller'){
@@ -2669,6 +2676,7 @@ async function saveWebsiteLeadTransfer(id, opts){
       payload.status = 'הועבר למוכר';
       payload.website_intake_stage = null;
       destination = await ensureWebsiteLeadBusiness({ ...source.data, ...payload }, opts);
+      if(sendAgreement&&destination.owner_language==='en')throw Error(BSDLanguage.unavailable);
     } else {
       if (!opts.allowDuplicateBuyer){
         const dups = await existingBuyerDuplicates({ ...source.data, ...payload });

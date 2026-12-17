@@ -162,6 +162,7 @@
   </div>
 </div>
 
+<script src="js/customer-language.js?v=202612171853"></script>
 <script src="js/config.js?v=brand20261202"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611181930"></script>
@@ -316,7 +317,7 @@ async function quickSendFromList(matchId, buyerId){
   if (edited === null) return;
   if (!phone){ phone = prompt('לא נמצא מספר טלפון לקונה - הזן מספר:'); if (!phone) return; phone = phone.replace(/\D/g,''); }
   if (phone.startsWith('0')) phone = '972' + phone.slice(1);
-  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(edited)}`, '_blank');
+  if(!await BSDLanguage.open(phone,edited))return;
   await window.supabaseClient.from('audit_log').insert({
     table_name: 'matches', record_id: matchId, action: 'send_whatsapp_checkin',
     actor_id: CURRENT_PROFILE ? CURRENT_PROFILE.id : null,

@@ -1,3 +1,5 @@
+import {englishName} from './language.ts';
+import {englishStored} from './english-pdf.ts';
 import {deliver,safeFilename,safeTextParam,UUID_RE,windowOpen,SHORT_CODE_RE} from '../_shared/whatsapp.ts';
 import {TEMPLATES,AGREEMENT_KIND_LABELS} from '../_shared/whatsapp-templates.ts';
 import {activationToken,digest,randomText,PENDING_ACTIVATION} from '../_shared/portal-security.ts';
@@ -17,11 +19,13 @@ export async function specialSend(deps:any,t:any,b:any,prof:any,userId:string,jw
  if(!['live','dry_run'].includes(cfg.mode)||cfg.provider!=='twilio')return fail('disabled');
  const previous=await store.byRequestId(requestId);
  if(previous)return fail('duplicate');
- const name=safeTextParam(String(r.name||'').trim().split(/\s+/)[0],30)||'לקוח';
+ const locked=r.language==='en';
+ if(locked&&['vip','broker'].includes(purpose))return fail('english_only');
+ const name=locked?englishName(r.name):safeTextParam(String(r.name||'').trim().split(/\s+/)[0],30)||'לקוח';
  // A single, explicitly requested service delivery, without changing the saved channel or marketing consent.
  const record={...r,channel:'api',opt_in:true};
  const base={to,conversation:conv,record,sentBy:userId,requestId,purpose};
- let code=activationToken(),files:any[]=[],account:any,lang=b.language==='en'?'en':'he';
+ let code=activationToken(),files:any[]=[],account:any,lang=locked||b.language==='en'?'en':'he';
  const port=purpose==='portal';
  if(port){
   if(r.table!=='businesses'||r.agreement_status!==signed)return fail('signed_agreement_required');
@@ -73,6 +77,10 @@ export async function specialSend(deps:any,t:any,b:any,prof:any,userId:string,jw
  for(const file of files){
   const info=await store.objectInfo(file.path);
   if(!info?.version||!info.size)return fail('document_not_found');
+  if(lang==='en'){
+   if(!await englishStored(db,file.path))return fail('english_pdf');
+   file.name='BSD Document '+(files.indexOf(file)+1)+'.pdf';
+  }
   file.version=info.version;
  }
  const template=TEMPLATES['bsd_'+(port?'portal_requested':'documents')+'_'+lang];
@@ -82,7 +90,7 @@ export async function specialSend(deps:any,t:any,b:any,prof:any,userId:string,jw
  const links=()=>db.from('wa_delivery_links');
  const {error}=await links().insert({request_id:requestId,token_hash,record_table:r.table,record_id:r.id,actor_id:userId,purpose,files,expires_at:expiry,requested_by_client:true});
  if(error)return fail(error.code==='23505'?'duplicate':'record_failed');
- const prefix='https://baruchezon.github.io/BSD-CRM/'+(port?'portal/'+(lang==='en'?'?lang=en':'')+'#activate=':'share077.html#');
+ const prefix='https://baruchezon.github.io/BSD-CRM/'+(port?'portal/'+(lang==='en'?'?lang=en':'')+'#activate=':'share077.html'+(lang==='en'?'?lang=en':'')+'#');
  const text=template.body.replace('{{1}}',name)+'\n'+prefix+code;
  const result=await deliver(cfg,store,deps.fetch,available?{...base,kind:'template',template,values:[name],urlCode:code}:{...base,kind:'text',text,privateLink:true},now);
  if(!result.ok||result.duplicate||!result.id){

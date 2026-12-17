@@ -59,3 +59,12 @@ Deno.test('confidential sales files require a signed buyer and cannot go to brok
 Deno.test('an approved marketing template cannot replace a service template',async()=>{
  const x=await setup();await refreshApproved(x.config,async()=>Response.json({contents:[{friendly_name:'bsd_portal_requested_he',sid:'HXdcea8dafb1a5e68ea7f32e38cb747f47',approval_requests:{status:'approved',category:'MARKETING'}}]}));assert.equal(x.config.twilio.contentSids.bsd_portal_requested_he,undefined);
 });
+Deno.test('English card overrides a stale Hebrew 077 choice and never inserts a Hebrew name',async()=>{
+ const x=await setup();x.r.language='en';x.r.name='שם פרטי Anna Example';
+ assert.ok((await x.send({language:'he'})).ok);
+ const body=x.calls[0].get('Body');assert.match(body,/Hello Anna,/);assert.match(body,/lang=en/);assert.doesNotMatch(body,/[א-ת]/);
+});
+Deno.test('Hebrew portal template alone is insufficient on an English card',async()=>{
+ const x=await setup({open:false,approval:true});x.r.language='en';
+ assert.equal((await x.send({language:'he'})).error,'template_not_ready');assert.equal(x.calls.length,0);
+});

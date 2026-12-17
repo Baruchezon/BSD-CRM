@@ -5,9 +5,9 @@ import { randomCode, toE164 } from './whatsapp.ts';
 
 export const BUCKET = 'business-files';
 const SELECT: Record<RecordTable, string> = {
-  leads: 'id,full_name,first_name,phone,phone2,whatsapp_channel,is_archived,type,client_number,agreement_status,agreement_number,whatsapp_opt_in,whatsapp_opt_in_at,whatsapp_opt_out_at,whatsapp_marketing_opt_in',
+  leads: 'id,owner_language,full_name,first_name,phone,phone2,whatsapp_channel,is_archived,type,client_number,agreement_status,agreement_number,whatsapp_opt_in,whatsapp_opt_in_at,whatsapp_opt_out_at,whatsapp_marketing_opt_in',
   businesses: 'id,owner_language,owner_name,owner_phone,whatsapp_channel,is_archived,business_number,agreement_status,agreement_number,whatsapp_opt_in,whatsapp_opt_in_at,whatsapp_opt_out_at,whatsapp_marketing_opt_in',
-  brokers: 'id,full_name,first_name,phone,whatsapp_channel,is_archived,agreement_status,agreement_number,whatsapp_opt_in,whatsapp_opt_in_at,whatsapp_opt_out_at,whatsapp_marketing_opt_in',
+  brokers: 'id,owner_language,full_name,first_name,phone,whatsapp_channel,is_archived,agreement_status,agreement_number,whatsapp_opt_in,whatsapp_opt_in_at,whatsapp_opt_out_at,whatsapp_marketing_opt_in',
 };
 
 export function mapRecord(table: RecordTable, r: any): WaRecord {

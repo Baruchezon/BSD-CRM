@@ -1,3 +1,4 @@
+import {englishPdf} from './english-pdf.ts';
 // 14.12.2026 (ברוך): דוח פרסום שבועי, יום חמישי.
 // נקרא רק מהשרת bsd-sale-file-builder אחרי שהדוח נשמר בתיקיית "דוחות פרסום" של העסק בדרייב.
 // שולח עותק במייל לבעל העסק בלבד. לא לברוך ולא לאף אחד אחר.
@@ -37,7 +38,7 @@ const SIGNATURE_HTML_EN = '<div dir="ltr" style="margin-top:22px;padding-top:12p
   + 'Best regards,<br><b>BSD Team</b><br><span style="color:#8a6d1f">Improving businesses, connecting opportunities, leading deals</span><br>'
   + '<a href="mailto:info@bsd-bbi.co.il" style="color:#0f5ea8;text-decoration:none">info@bsd-bbi.co.il</a> | <a href="https://www.bsd-bbi.co.il/" style="color:#0f5ea8;text-decoration:none">www.bsd-bbi.co.il</a></div>';
 const LATIN = /[A-Za-z]/;
-const HEBREW = /[\u0590-\u05FF]/;
+const HEBREW = /[֐-׿]/;
 // English business name: a Latin legal name, else the Latin part in brackets of the internal name, else "your business".
 export function englishBusinessName(legal: unknown, internal: unknown) {
   const l = String(legal ?? "").trim();
@@ -157,11 +158,21 @@ if (Deno.env.get('BSD_NO_SERVE') !== '1') Deno.serve(async (req) => {
   if (!pdf) return json({ error: "pdf_base64 required" }, 400);
   if (Math.floor(pdf.length * 0.75) > MAX_ATTACHMENT_BYTES) return json({ error: "pdf too large" }, 400);
   const english = (biz as Record<string, unknown>).owner_language === "en";
-  const fileName = String(body.file_name || (english ? "BSD-Marketing-Report.pdf" : "BSD-דוח-פרסום.pdf")).replace(/[\\/:*?"<>|\r\n]/g, " ").slice(0, 120);
+  const fileName = english?"BSD Marketing Report.pdf":String(body.file_name || (english ? "BSD-Marketing-Report.pdf" : "BSD-דוח-פרסום.pdf")).replace(/[\\/:*?"<>|\r\n]/g, " ").slice(0, 120);
   const dateText = String(body.date_text || "").slice(0, 40);
 
   if (checkOnly) return json({ ok: true, email_status: "check_only", language: english ? "en" : "he", to: recipients.map((r) => mask(r.email)).join(", ") });
 
+  if(english){
+    let verified=false;
+    try{verified=!/[^0-9a-z ,./:-]/i.test(dateText)&&await englishPdf(Uint8Array.from(atob(pdf),c=>c.charCodeAt(0)))}catch{}
+    if(!verified)return json({error:'english_pdf_required'},409);
+  }
+  if(english){
+    if(!run?.id)return json({error:'missing_report_run'},409);
+    const cached=await supabase.storage.from('business-files').upload(businessId+'/seller-portal-ad-reports/en/'+run.id+'.pdf',Uint8Array.from(atob(pdf),c=>c.charCodeAt(0)),{contentType:'application/pdf',upsert:true});
+    if(cached.error)return json({error:'english_portal_copy_failed'},503);
+  }
   const bizName = biz.legal_name || biz.internal_name || "העסק";
   const sent: string[] = [];
   const errors: string[] = [];

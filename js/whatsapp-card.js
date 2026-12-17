@@ -73,7 +73,7 @@
     const wOpen = !!r.window_open;
     const docs = msgs.filter(m => m.direction === 'inbound' && m.storage_path);
     el.innerHTML = `<div class="bsd-wa-box">
-      <h4>💬 WhatsApp 077 <span class="bsd-wa-chip ${api ? '' : 'off'}">${api ? 'הכרטיס עובר דרך 077' : 'הכרטיס עדיין ב-054 (אישי)'}</span>
+      <h4>💬 WhatsApp 077 ${r.language==='en'?'תוכן באנגלית בלבד':''} <span class="bsd-wa-chip ${api ? '' : 'off'}">${api ? 'הכרטיס עובר דרך 077' : 'הכרטיס עדיין ב-054 (אישי)'}</span>
         ${st && st.mode && st.mode !== 'live' ? `<span class="bsd-wa-chip off">מצב: ${esc(st.mode)}</span>` : ''}
         ${r.opted_out ? '<span class="bsd-wa-chip off">⛔ ביקש הסרה</span>' : ''}</h4>
       ${W_.isManager() ? `<div class="bsd-wa-row"><button type="button" class="btn btn-ghost" data-act="channel">${api ? 'החזר ל-054' : 'העבר ל 077'}</button></div>` : ''}
@@ -81,7 +81,7 @@
       ${W_.isManager()&&!r.opted_out?`<div class="bsd-wa-row" style="margin:10px 0">
         ${rec.agreement_status==='יש הסכם חתום'&&archive?.available!==false?'<button type="button" class="btn btn-ghost" data-act="signed">הסכם חתום ב 077</button>':''}
         ${table==='businesses'&&rec.agreement_status==='יש הסכם חתום'?'<button type="button" class="btn btn-ghost" data-act="portal">פורטל ב 077</button>':''}
-        ${table==='leads'?'<button type="button" class="btn btn-ghost" data-act="vip">קישור VIP ב 077</button>':''}
+        ${table==='leads'&&r.language!=='en'?'<button type="button" class="btn btn-ghost" data-act="vip">קישור VIP ב 077</button>':''}
         ${table!=='brokers'?'<button type="button" class="btn btn-ghost" data-act="pdf">בחירת PDF ל 077</button>':''}
       </div>`:''}
       ${docs.length ? `<div style="margin-top:8px;font-weight:700;font-size:.82rem;">📥 מסמכים שהתקבלו (${docs.length})</div>` : ''}
@@ -89,8 +89,8 @@
       ${!r.opted_out ? `<div class="bsd-wa-meta">${esc(wOpen ? labelFrom(r) : W_.windowState(null).label)}</div>
       <div class="bsd-wa-row" style="margin-top:6px;">
         ${wOpen ? `<input type="text" class="bsd-wa-quick" placeholder="תשובה חופשית..." style="flex:1;min-width:160px;padding:7px;border:1px solid #d8d3c4;border-radius:8px;font-family:inherit;"><button type="button" class="btn btn-primary" data-act="send">שליחה</button>` : ''}
-        <button type="button" class="btn btn-ghost" data-act="template">📋 תבנית</button>
-        ${rec.agreement_status === 'נשלח הסכם לחתימה' && W_.mayConfirm() ? '<button type="button" class="btn btn-ghost" data-act="remind">⏰ תזכורת חתימה</button>' : ''}
+        ${r.language==='en'?'':'<button type="button" class="btn btn-ghost" data-act="template">📋 תבנית</button>'}
+        ${r.language!=='en'&&rec.agreement_status === 'נשלח הסכם לחתימה' && W_.mayConfirm() ? '<button type="button" class="btn btn-ghost" data-act="remind">⏰ תזכורת חתימה</button>' : ''}
         ${r.conversation_id ? `<a class="btn btn-ghost" href="whatsapp-inbox.html?c=${encodeURIComponent(r.conversation_id)}">פתח בתיבת WhatsApp</a>` : ''}
       </div>` : ''}
     </div>`;

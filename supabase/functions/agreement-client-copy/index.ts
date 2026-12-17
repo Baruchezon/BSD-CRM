@@ -1,3 +1,4 @@
+import {englishPdf} from './english-pdf.ts';
 // agreement-client-copy (13.12.2026, Baruch): e-mails the client a copy of the agreement he just signed.
 // Called only by the DB trigger bsd_private.agreement_client_copy_notify (status «נשלח הסכם לחתימה» -> «יש הסכם חתום»),
 // authenticated by header x-copy-key = AGREEMENT_COPY_KEY (wa_secrets.kv). verify_jwt = false.
@@ -92,7 +93,7 @@ if (Deno.env.get('BSD_NO_SERVE') !== '1') Deno.serve(async (req) => {
 
   const cols = table === 'businesses'
     ? 'id,owner_name,owner_email,owner_language,agreement_status,agreement_number,agreement_pdf_path'
-    : 'id,full_name,first_name,email,agreement_status,agreement_number,agreement_pdf_path';
+    : 'id,owner_language,full_name,first_name,email,agreement_status,agreement_number,agreement_pdf_path';
   const { data: r, error } = await db.from(table).select(cols).eq('id', id).maybeSingle();
   if (error || !r) return res({ ok: false, error: 'record_not_found' }, 404);
   const rec = r as Record<string, any>;
@@ -118,7 +119,8 @@ if (Deno.env.get('BSD_NO_SERVE') !== '1') Deno.serve(async (req) => {
     const { data: file, error: dErr } = await db.storage.from(BUCKET).download(rec.agreement_pdf_path);
     if (dErr || !file) throw new Error('pdf download failed');
     const pdf = new Uint8Array(await file.arrayBuffer());
-    const lang = table === 'businesses' && rec.owner_language === 'en' ? 'en' : 'he';
+    const lang = rec.owner_language === 'en' ? 'en' : 'he';
+    if(lang==='en'&&(!await englishPdf(pdf)||/[^a-z0-9._/ -]/i.test(String(rec.agreement_number))))throw Error('English agreement required');
     const mail = mailFor(lang, table === 'businesses' ? rec.owner_name : (rec.first_name || rec.full_name), rec.agreement_number);
     const r2 = await fetch('https://api.resend.com/emails', {
       method: 'POST',

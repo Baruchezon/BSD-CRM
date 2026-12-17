@@ -130,7 +130,7 @@ function batchMail(s: any, picks: any[], unsub: string, first: boolean) {
 ${m.region ? `<p style="margin:0;font-size:14px;">אזור: ${esc(m.region)}</p>` : ""}<p style="margin:0 0 6px 0;font-size:14px;">מחיר מבוקש: <strong>${esc(price)}</strong></p>
 <p style="margin:6px 0;font-size:14px;color:#17365d;"><strong>${G(g, "למה חשבתי עליך", "למה חשבתי עלייך", "למה זה מתאים")}:</strong> ${esc(m.why)}</p><p style="margin:0;font-size:14px;color:#33415c;">${esc(m.card)}</p>${m.file ? `<p style="margin:8px 0 0 0;font-size:13px;color:#647087;">📎 מצורף: תקציר אנונימי של העסק</p>` : ""}</td></tr></table>`; };
   const anyFile = picks.some((p) => p.file);
-  const tail = (anyFile ? `${n === 1 ? "צירפתי תקציר אנונימי של העסק" : "צירפתי תקציר אנונימי של העסקים"}, כדי ${G(g, "שתוכל", "שתוכלי", "שאפשר")} להתרשם בשקט. ` : "") + `אם ${n === 1 ? "העסק מעניין" : "אחד מהם מעניין"} ${G(g, "אותך", "אותך", "")}, ${G(g, "תשיב", "תשיבי", "אפשר להשיב")} למייל הזה או ${G(g, "תתקשר", "תתקשרי", "להתקשר")} אליי, ואשלח את פרופיל העסק ופרטים נוספים. אנחנו גם עוזרים במימון רכישת העסק ומלווים עד החתימה.`;
+  const tail = (anyFile ? `${n === 1 ? "צירפתי תקציר אנונימי של העסק" : "צירפתי תקציר אנונימי של העסקים"}, כדי ${G(g, "שתוכל", "שתוכלי", "שאפשר")} להתרשם בשקט. ` : "") + `אם ${n === 1 ? "העסק מעניין" : "אחד מהם מעניין"} ${G(g, "אותך", "אותך", "")}, ${G(g, "תשיב", "תשיבי", "אפשר להשיב")} למייל הזה או ${G(g, "תתקשר", "תתקשרי", "להתקשר")} אליי, ואשלח תקציר מלא ופרטים נוספים. אנחנו גם עוזרים במימון רכישת העסק ומלווים עד החתימה.`;
   const inner = `<p style="margin:0 0 4px 0;font-size:13px;color:#c89b2c;font-weight:bold;"><img src="${LOGO}" width="38" height="38" alt="BSD" style="vertical-align:middle;border:0;margin-left:8px;">${SLOGAN}</p>
 <p style="margin:14px 0 10px 0;">היי ${esc(name)},</p><p style="margin:0 0 14px 0;">${esc(intro)}</p>${picks.map(card).join("")}
 <p style="margin:6px 0 6px 0;">${esc(tail)}</p><p style="margin:0;font-size:13.5px;color:#4d5b73;">פרטים מזהים של העסקים נמסרים לאחר חתימה על הסכם סודיות, כמקובל אצלנו. <a href="${SITE}" style="color:#185a9d;">לכל העסקים באתר</a></p>${SIGN()}${footer(unsub)}`;
@@ -224,6 +224,8 @@ async function run(opts: { dry: boolean; only?: string[] }) {
 
   const now = Date.now(); const report: any[] = [];
   for (const s of subs) {
+    const language=await db.rpc('bsd_english_contact',{p_email:s.email});
+    if(language.error||language.data!==false){report.push({id:s.id,action:'skip',reason:'english_review_required'});continue;}
     const name = clean(s.first_name + " " + (s.last_name || ""));
     const sends = await db.from("business_alert_sends").select("business_number,status,sent_at,created_by,replied_at").eq("subscriber_id", s.id);
     const drafts = await db.from("vip_email_drafts").select("business_numbers,status,created_at").eq("subscriber_id", s.id).eq("status", "sent");

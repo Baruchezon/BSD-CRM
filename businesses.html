@@ -261,7 +261,8 @@
   /* באג אמיתי שאותר ואומת בדפדפן (03.09.2026, נמדד בפועל עם שינוי גובה
      ומיקום מדויקים, לא רק ניחוש): הסרגל "קפץ" במעבר בין לשוניות כי שני
      דברים קרו ביחד:
-     (1) <form id="bizForm"> הוא "ילד" ישיר של המודאל (עצמו flex column),
+     (1) <form id="bizForm">
+      ${BSDLanguage.picker('businesses',biz,!biz?.is_archived)} הוא "ילד" ישיר של המודאל (עצמו flex column),
          אבל מעולם לא הוגדר כ-flex בעצמו - כך שהכללים flex:none/flex:1 1 auto
          על הסרגל/התוכן שבתוכו לא השפיעו בפועל. תוקן למטה (form>flex column).
      (2) תגלית קריטית: יש כלל CSS גנרי וקיים-מראש בקובץ המשותף css/style.css?v=brand20261202".modal > div:not(...)"
@@ -702,20 +703,21 @@
 <div class="overlay" id="overlay"><div class="modal" id="modalBox"></div></div>
 <div id="toastBox"></div>
 
+<script src="js/customer-language.js?v=202612171853"></script>
 <script src="js/config.js?v=2026121701"></script>
 <script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181945"></script>
 <script src="js/auth.js?v=202611240635"></script>
 <script src="js/record-actions.js?v=202612020508"></script>
-<script src="js/whatsapp-api.js?v=2026121701"></script>
-<script src="js/whatsapp-card.js?v=2026121702"></script>
+<script src="js/whatsapp-api.js?v=202612171853"></script>
+<script src="js/whatsapp-card.js?v=202612171853"></script>
 <script src="js/sessionExpired.js?v=202610071530"></script>
 <script src="js/permissions.js?v=202611231240"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/push.js?v=202610051500"></script>
 <script src="js/searchSelect.js?v=202612102300"></script>
-<script src="js/globalSearch.js?v=202612131200"></script>
+<script src="js/globalSearch.js?v=202612171853"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/standaloneRecording.js?v=20261012-1"></script>
 <script src="js/meetingPrepContent.js?v=202611100710"></script>
@@ -723,13 +725,13 @@
 <script src="js/meetingPrepSheet.js?v=202611291845"></script>
 <script src="js/meetingSummaryBox.js?v=202611291845"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
-<script src="js/saleFileModule2.js?v=2026121701"></script>
+<script src="js/saleFileModule2.js?v=202612171853"></script>
 <script src="js/google-file-generator.js?v=202612101800" defer></script>
-<script src="js/drive-docs.js?v=2026121701" defer></script>
+<script src="js/drive-docs.js?v=202612171853" defer></script>
 <script src="js/listReturn.js?v=202611092100"></script>
 <script src="js/econAnalysisFill.js?v=202610111800"></script>
 <script src="js/notesRecording.js?v=2"></script>
-<script src="js/waSendModule.js?v=2026121701"></script>
+<script src="js/waSendModule.js?v=202612171853"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
 <script src="js/archiveModule.js?v=202610112100"></script>
 <script src="js/crmStage.js?v=202610221200"></script>
@@ -738,7 +740,7 @@
 <script src="js/portal-business-card.js?v=2026121701"></script>
 <script src="js/outreachModule.js?v=202610181800"></script>
 <script src="js/anonAgreementMark.js?v=202610061550"></script>
-<script src="js/anonSummarySend.js?v=2026121701"></script>
+<script src="js/anonSummarySend.js?v=202612171853"></script>
 <script src="js/agreement-actions.js?v=202612151700"></script>
 <script src="js/smart-business-card.js?v=202612131200"></script>
 <script>
@@ -1573,7 +1575,7 @@ function businessIdentityCell(b, statusEmoji){
     : '';
   return `<div class="record-info" role="button" tabindex="0" title="פתח כרטיס עסק" onclick="event.stopPropagation();openBizForm('${b.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();openBizForm('${b.id}');}">
     <div class="record-title-line">
-      <span class="record-title" title="${esc(b.internal_name)}">${statusEmoji}${esc(b.internal_name)}</span>
+      <span class="record-title" title="${esc(b.internal_name)}">${BSDLanguage.badge(b)}${statusEmoji}${esc(b.internal_name)}</span>
       <span class="record-number-slot">${bizNumberBadge(b)}</span>
     </div>
     ${BSDOrigin.html(b)}
@@ -1868,7 +1870,7 @@ function compactBusinessRow(b, rowCls){
   return `<tr class="${rowCls} biz-strip" onclick="openBizForm('${b.id}')">
     <td colspan="13">
       <div class="biz-strip-heading">
-        <button type="button" class="biz-strip-name" onclick="event.stopPropagation();openBizForm('${b.id}')"><bdi>${esc(b.internal_name || 'עסק ללא שם')}</bdi></button>
+        <button type="button" class="biz-strip-name" onclick="event.stopPropagation();openBizForm('${b.id}')"><bdi>${BSDLanguage.badge(b)}${esc(b.internal_name || 'עסק ללא שם')}</bdi></button>
         <bdi class="biz-strip-price" aria-label="מחיר מבוקש">${fmtMoney(b.asking_price)}</bdi>
       </div>
       ${`<div class="biz-strip-meta">${BSDAgreements.light(b.agreement_status, !!b.agreement_pdf_path)}${b.business_number ? `<span>${bizNumberBadge(b)}</span>` : ''}${meta.map(value => `<span><bdi>${esc(value)}</bdi></span>`).join('')}</div>`}
@@ -2320,6 +2322,7 @@ function openBizForm(id){
     <div id="bizFormError" style="display:none;background:#fdeceb;border:1px solid #e08a80;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:.85rem;color:#8a2c1f;"></div>
     ${!biz ? '<div id="bizDupBanner" style="display:none;"></div>' : ''}
     <form id="bizForm">
+      ${BSDLanguage.picker('businesses',biz,!biz?.is_archived)}
       <div class="form-grid">
         <div class="section-h">זיהוי</div>
         <div class="field full" style="background:#f7f5ef;border-radius:8px;padding:10px 12px;font-size:.8rem;color:#665;">
@@ -2367,7 +2370,7 @@ function openBizForm(id){
         ${fieldRow('owner_name','שם הבעלים', biz?.owner_name)}
         ${fieldRowPhoneChk('owner_phone','טלפון הבעלים', biz?.owner_phone, 'owner_phone_wa_active', biz?.owner_phone_wa_active === true, '💬 גם וואטסאפ', 'מסומן = לשלוח לטלפון הזה גם בוואטסאפ')}
         ${fieldRowChk('owner_email','אימייל הבעלים', biz?.owner_email, 'email', 'owner_email_active', biz ? biz.owner_email_active !== false : true, '📧 שליחת דוח', 'מסומן = המייל הזה מקבל את דוח הפרסום של יום חמישי')}${BSDExposure.field(biz||{},'bizExposure')}
-        <div class="field"><label>שפת תקשורת עם בעל העסק</label><select id="owner_language" title="הפורטל, המיילים (גישה לפורטל, עותק הסכם, דוח פרסום שבועי) והודעת הוואטסאפ המוכנה יוצאים לבעל העסק בשפה הזו">${[['he','עברית (ברירת מחדל)'],['en','English – אנגלית']].map(([v,l])=>`<option value="${v}"${(biz?.owner_language||'he')===v?' selected':''}>${l}</option>`).join('')}${biz?.owner_language==='el'?'<option value="el" selected>Ελληνικά – יוונית</option>':''}</select><div style="font-size:.7rem;color:#8a8578;margin-top:3px;">כל מה שבעל העסק רואה או מקבל ממערכת BSD: פורטל, מיילים ודוח פרסום. אצלך במערכת הכל נשאר בעברית.</div></div>
+
         <div class="bsd-contact2-h" id="bizContact2Heading">👤 איש קשר נוסף</div>
         ${fieldRow('contact2_name','שם איש הקשר הנוסף', biz?.contact2_name)}
         ${fieldRowPhoneChk('contact2_phone','טלפון נוסף', biz?.contact2_phone, 'contact2_phone_wa_active', biz?.contact2_phone_wa_active === true, '💬 גם וואטסאפ', 'מסומן = לשלוח לטלפון הזה גם בוואטסאפ')}
@@ -3754,6 +3757,8 @@ async function sendAnon077(){
  return W.sendPackage(record,'pdf',{files:[new File([data],file.file_name,{type:'application/pdf'})]});
 }
 async function confirmSendAnonFile(){
+  const recipientAtClick=SEND_ANON_BUYER;
+  if(recipientAtClick&&(!await BSDLanguage.hebrewOnly('leads',recipientAtClick.id)||recipientAtClick!==SEND_ANON_BUYER))return;
   if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
   const bizId = SEND_ANON_BIZ_ID, file = SEND_ANON_FILE, buyer = SEND_ANON_BUYER;
   const isPrimary = !file;
@@ -6504,7 +6509,7 @@ async function saveBiz(e){
     short_description: g('short_description'),
     owner_name: g('owner_name'), owner_phone: g('owner_phone'), owner_email: g('owner_email'),
     // 15.12.2026: שפת תקשורת עם בעל העסק (he/en/el). נשלח רק אם השדה קיים בטופס.
-    ...(document.getElementById('owner_language') ? { owner_language: ['he','en','el'].includes(g('owner_language')) ? g('owner_language') : 'he' } : {}),
+    ...(!bizId && document.getElementById('owner_language') ? { owner_language: ['he','en','el'].includes(g('owner_language')) ? g('owner_language') : 'he' } : {}),
     // 14.12.2026: איש קשר נוסף + סימוני שליחה (נשלחים רק אם השדות קיימים בטופס)
     ...(document.getElementById('contact2_name') ? {
       contact2_name: g('contact2_name') || null, contact2_phone: g('contact2_phone') || null,
@@ -6899,6 +6904,7 @@ async function saveBiz(e){
 }
 
 async function sendAgreementForBiz(id){
+  if(!await BSDLanguage.hebrewOnly('businesses',id))return;
   if (!canSendAgreement()){ toast('אין לך הרשאה לשלוח הסכם'); return; }
   const b = ALL_BIZ.find(x=>x.id===id) || ARCHIVED_BIZ.find(x=>x.id===id);
   if (!b){ toast('עסק לא נמצא'); return; }
@@ -7136,7 +7142,7 @@ async function confirmSendPresentations(){
 
   if (needsWhatsapp && waWindow){
     const links = (data && data.links) || [];
-    const lines = ['שלום,', 'מצורפים קישורים למצגות אנונימיות שביקשת:', ...links.map((u,i)=>`מצגת ${i+1}: ${u}`)];
+    const lines = data.english?['Hello, here are the anonymous presentations you requested.',...links.map((u,i)=>'Presentation '+(i+1)+': '+u),'BSD Business Brokers Israel']:['שלום,', 'מצורפים קישורים למצגות אנונימיות שביקשת:', ...links.map((u,i)=>`מצגת ${i+1}: ${u}`)];
     const text = encodeURIComponent(lines.join('\n'));
     const phoneDigits = (buyer.phone || '').replace(/\D/g,'').replace(/^0/, '972');
     waWindow.location.href = `https://wa.me/${phoneDigits}?text=${text}`;

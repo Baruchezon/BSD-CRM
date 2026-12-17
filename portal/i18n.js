@@ -11,7 +11,9 @@ const valid=v=>v==='he'||v==='en'?v:'';
 // 1) ?lang=xx in the address wins and is remembered as the owner's own choice.
 const q=new URLSearchParams(location.search).get('lang');
 if(valid(q)){store.set(KEY,q);try{const u=new URL(location.href);u.searchParams.delete('lang');history.replaceState(null,'',u.pathname+u.search+u.hash);}catch{}}
-let lang=valid(store.get(KEY))||valid(store.get(AUTO))||'he';
+const staffPreview=location.hash.startsWith('#preview=');
+let locked=!staffPreview&&q==='en';
+let lang=staffPreview?'he':valid(q)||valid(store.get(KEY))||valid(store.get(AUTO))||'he';
 const EN={
 // login page
 'BSD | האזור האישי של בעלי העסקים':'BSD | Business owners\' personal area','מחברים עסקים להזדמנויות':'Connecting businesses with opportunities','ליווי אישי. דיסקרטיות. שקיפות.':'Personal support. Discretion. Transparency.',
@@ -121,6 +123,7 @@ function tr(src){
  if(out==null)for(const [re,fn] of PATTERNS){const m=re.exec(t);if(m){out=fn(m);break;}}
  if(out==null&&t.includes(' · ')){const parts=t.split(' · ');if(parts.some(p=>d[p.trim()]!=null))out=parts.map(p=>d[p.trim()]??p).join(' · ');}
  if(out==null){let r=t;for(const [h,e] of FRAGMENTS)r=r.split(h).join(e);const fb=d['התנהלה שיחה עם הלקוח, קיבל פרטים ראשונים. ממתינים לתגובות, ניצור איתו קשר בעוד כמה ימים.'];r=r.split('התנהלה שיחה עם הלקוח, קיבל פרטים ראשונים. ממתינים לתגובות, ניצור איתו קשר בעוד כמה ימים.').join(fb);if(r!==t)out=r;}
+ if(lang==='en'&&(out==null||HEB.test(out)))return lead+'Translation pending'+tail;
  if(out==null)return src;
  return lead+out+arrow+tail;
 }
@@ -140,12 +143,14 @@ function apply(){
   if(html.dataset.portalLang&&html.dataset.portalLang!=='he'){location.reload();return;} // back to Hebrew: reload the original page
   html.dataset.portalLang='he';drawSwitch();return;}
  html.lang=lang;html.dir='ltr';html.dataset.portalLang=lang;document.title=tr(document.title);
+ if(lang==='en')document.querySelectorAll('img[src="logo.png"]').forEach(el=>{el.alt='BSD Business Brokers Israel'});
  walk(document.body);
  if(!observer){observer=new MutationObserver(list=>{for(const m of list){if(m.type==='characterData')walk(m.target);else if(m.type==='attributes')walk(m.target);else m.addedNodes.forEach(walk);}});observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:ATTRS});}
  drawSwitch();
 }
 // Small language button in the top bar: «English» on the Hebrew page, «עברית» on the English page.
 function drawSwitch(){
+ if(locked||staffPreview){document.getElementById('langSwitch')?.remove();return}
  const top=document.querySelector('header.top');if(!top)return;
  let b=document.getElementById('langSwitch');
  // Shown only to an owner who works in English (or chose a language). Hebrew owners see the page exactly as before.
@@ -161,7 +166,13 @@ window.BSDPortalLang={
  // Sent with the dashboard request only when the owner chose a language themselves.
  request(){const own=valid(store.get(KEY));return own?{lang:own}:{};},
  // Server answer (businesses.owner_language or the owner's own choice). Remembered for the next visit.
- fromServer(serverLang){const v=valid(serverLang);if(!v)return;store.set(AUTO,v);if(!valid(store.get(KEY))&&v!==lang){lang=v;apply();}},
+ fromServer(serverLang,ownerLang,preview){
+  const v=valid(serverLang);if(!v)return;
+  locked=!preview&&ownerLang==='en';
+  if(preview){lang='he';return}
+  store.set(AUTO,v);if(locked)store.set(KEY,'');
+  if(v!==lang){lang=v;apply()}else drawSwitch();
+ },
  apply
 };
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',apply);else apply();
