@@ -481,6 +481,7 @@
       ${share ? `<div style="width:100%;font-size:.8rem;color:#555;line-height:1.6;">בלחיצה על «שלח בוואטסאפ» נפתח חלון השיתוף: בוחרים WhatsApp ואז את ${escHtml(buyerLabel(S.buyer))}. אם הנמען אינו שמור באנשי הקשר, פתחו איתו צ׳אט תחילה.</div>` : `<div style="width:100%;font-size:.8rem;color:#555;line-height:1.6;">בלחיצה הקובץ יורד למחשב ונפתח צ'אט וואטסאפ עם ${escHtml(buyerLabel(S.buyer))}. גוררים את הקובץ לצ'אט (או 📎 מסמך) ולוחצים שלח.</div>`}
       ${btn('back', '↩ חזרה', false)}
       ${chatUrl && share ? `<a href="${chatUrl}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:46px;padding:0 14px;border-radius:9px;border:1px solid #b7e0c0;color:#128C4A;text-decoration:none;font-weight:700;font-size:.9rem;">💬 פתח צ׳אט עם הנמען</a>` : ''}
+      ${btn('api077', 'שליחת תקצירים ב 077', true, false, '#096044')}
       ${share ? btn('share', '📲 שלח בוואטסאפ', true, false, '#25D366') : ''}
       ${(!share || !touch) ? btn('download', share ? '⬇️ הורד ופתח WhatsApp Web' : '📲 הורד PDF ופתח וואטסאפ', !share, false, '#25D366') : ''}`;
   }
@@ -507,13 +508,14 @@
     setStatus('');
   }
 
-  function onClick(e){
+  async function onClick(e){
     const el = e.target.closest ? e.target.closest('[data-act]') : null;
     if (!el || el.disabled) return;
     const act = el.dataset.act;
     if (act === 'close') close();
     else if (act === 'prepare') prepare(el);
     else if (act === 'back'){ resetPrepared(); renderActions(); }
+    else if(act==='api077'&&S?.buyer?.id){const session=S,prepared=S.prepared,buyer=S.buyer;if(await window.BSDWhatsApp.sendPackage({table:buyer.isBroker?'brokers':'leads',id:buyer.id},buyer.isBroker?'anonymous':'pdf',{files:prepared.map(p=>p.file),business_ids:prepared.map(p=>p.biz.id)})&&session===S&&prepared===S.prepared&&buyer===S.buyer)await afterHandoff('share')}
     else if (act === 'share') shareFiles(el);
     else if (act === 'record-broker') recordAll('confirmed', el);
     else if (act === 'download') downloadAndOpenChat(el);

@@ -1,0 +1,16 @@
+<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><title>BSD | מסמכים אישיים</title>
+<style>body{background:#f2f5fa;color:#152842;font:18px/1.55 Arial;margin:5vh auto;padding:18px;max-width:560px}main{background:white;border-radius:20px;padding:24px;border-top:5px solid #be9b53}strong{letter-spacing:3px}h1{font-size:26px}a{display:block;color:white;background:#114e43;padding:14px;border-radius:10px;margin:12px 0;overflow-wrap:anywhere}p{color:#485973}</style>
+<main><strong>BSD</strong><h1>המסמכים שלך</h1><p lang="en" dir="ltr">Your documents</p><div id="files" role="status">טוען מסמכים…</div></main>
+<script>
+const token=location.hash.slice(1),box=document.querySelector('#files');
+history.replaceState(null,'',location.pathname);
+(async()=>{try{
+ if(!/^[a-zA-Z0-9]{43}$/.test(token))throw Error();
+ const res=await fetch('https://zcdlegcvfirwzitfxjcs.supabase.co/functions/v1/wa-documents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})});
+ const data=await res.json();if(!res.ok||!data.links?.length)throw Error();
+ box.replaceChildren();for(const link of data.links){
+ const url=new URL(link.url);if(url.origin!=='https://zcdlegcvfirwzitfxjcs.supabase.co'||!url.pathname.startsWith('/storage/v1/object/sign/'))throw Error();
+ const a=document.createElement('a');a.textContent='↓ '+link.name;a.href=url.href;a.rel='noreferrer';box.append(a)}
+ setTimeout(()=>{box.textContent='יש לפתוח שוב את הקישור בוואטסאפ. Please reopen the WhatsApp link.'},175000);
+ }catch{box.textContent='המסמכים אינם זמינים. אפשר לבקש קישור חדש מצוות BSD. Documents unavailable. Please request a new link.'}})();
+</script></html>

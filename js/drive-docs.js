@@ -117,6 +117,7 @@
           <a data-act="download" style="${btn}background:#fff;color:#17365D;" aria-disabled="true">⬇️ הורדה</a>
           <button type="button" data-act="print" style="${btn}background:#fff;color:#17365D;" disabled>🖨️ הדפסה</button>
           ${full ? `
+          <button type="button" data-act="api077" style="${btn}background:#096044;color:white" disabled>שליחה לבעל העסק ב 077</button>
           <button type="button" data-act="whatsapp" style="${btn}background:#25D366;color:#fff;border-color:#25D366;" disabled>💬 וואטסאפ</button>
           <button type="button" data-act="email" style="${btn}background:#C89B2C;color:#fff;border-color:#C89B2C;" disabled>✉️ מייל</button>` : ''}
         </div>
@@ -164,6 +165,8 @@
     });
 
     const fileObject = new File([blob], file.name, { type: blob.type || 'application/pdf' });
+    const api077=q('[data-act="api077"]');
+    if(api077&&fileObject.type==='application/pdf'){api077.disabled=false;api077.onclick=()=>window.BSDWhatsApp.sendPackage({table:'businesses',id:bizId},'pdf',{files:[fileObject]});}
     const message = `${file.label || 'מסמך'} — BSD Business Brokers Israel`;
     async function share(channel) {
       if (navigator.canShare?.({ files: [fileObject] })) {

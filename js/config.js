@@ -12,7 +12,7 @@ window.BSD_CONFIG = {
 };
 // WhatsApp Cloud API (077-444-6707). false = nothing of the new WhatsApp UI is shown (inbox link, card section).
 // Switch to true only after Baruch's go-live approval (docs/whatsapp/GO-LIVE.md). The 054 wa.me buttons are separate.
-window.BSD_CONFIG.WHATSAPP_API_UI = false;
+window.BSD_CONFIG.WHATSAPP_API_UI = true;
 (function whatsappInboxLink(){
   function install(){
     if (window.BSD_CONFIG.WHATSAPP_API_UI !== true) return;
@@ -592,7 +592,7 @@ window.BSDDataCache = (() => {
     const page = (location.pathname.split('/').pop() || '').toLowerCase();
     if (page !== 'leads.html' && page !== 'businesses.html') return;
     const script = document.createElement('script');
-    script.src = 'js/vip-crm-integration.js?v=202611131000';
+    script.src = 'js/vip-crm-integration.js?v=2026121701';
     script.defer = true;
     script.dataset.bsdVipModule = '1';
     document.head.appendChild(script);

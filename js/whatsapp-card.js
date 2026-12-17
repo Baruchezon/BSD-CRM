@@ -24,7 +24,7 @@
     let q = window.supabaseClient.from('whatsapp_messages')
       .select('id,direction,message_type,message_text,template_name,status,error_code,storage_path,media_filename,media_mime,media_size,processing_status,agreement_confirmed_at,received_at,sent_at,created_at,conversation_id,is_test')
       .order('created_at', { ascending: false }).limit(60);
-    q = convId && UUID.test(convId) ? q.or(`conversation_id.eq.${convId},${col}.eq.${id}`) : q.eq(col, id);
+    q = convId && UUID.test(convId) ? q.or(`${col}.eq.${id},and(conversation_id.eq.${convId},direction.eq.inbound,lead_id.is.null,business_id.is.null,broker_id.is.null)`) : q.eq(col, id);
     const { data, error } = await q;
     if (error) throw error;
     return (data || []).filter(m => m.status !== 'refused').reverse();
@@ -52,7 +52,7 @@
     let rec, st, msgs = [];
     try {
       [rec, st] = await Promise.all([loadRecord(table, id), W_.call('status', { record: { table, id } })]);
-      const convId = st && st.record && st.record.conversation_id;
+      const convId = st?.record?.linked_here ? st.record.conversation_id : null;
       msgs = await loadMessages(table, id, convId);
     } catch (e) {
       el.innerHTML = `<div class="bsd-wa-box"><h4>💬 WhatsApp 077</h4><div class="bsd-wa-meta">לא ניתן לטעון (${esc(e.message || e)})</div></div>`; return;
@@ -66,10 +66,16 @@
       <h4>💬 WhatsApp 077 <span class="bsd-wa-chip ${api ? '' : 'off'}">${api ? 'הכרטיס עובר דרך 077' : 'הכרטיס עדיין ב-054 (אישי)'}</span>
         ${st && st.mode && st.mode !== 'live' ? `<span class="bsd-wa-chip off">מצב: ${esc(st.mode)}</span>` : ''}
         ${r.opted_out ? '<span class="bsd-wa-chip off">⛔ ביקש הסרה</span>' : ''}</h4>
-      ${W_.isManager() ? `<div class="bsd-wa-row"><button type="button" class="btn btn-ghost" data-act="channel">${api ? 'החזר ל-054' : 'העבר ל-077 (פיילוט)'}</button></div>` : ''}
+      ${W_.isManager() ? `<div class="bsd-wa-row"><button type="button" class="btn btn-ghost" data-act="channel">${api ? 'החזר ל-054' : 'העבר ל 077'}</button></div>` : ''}
+      ${W_.isManager()&&!r.opted_out?`<div class="bsd-wa-row" style="margin:10px 0">
+        ${rec.agreement_status==='יש הסכם חתום'?'<button type="button" class="btn btn-ghost" data-act="signed">הסכם חתום ב 077</button>':''}
+        ${table==='businesses'&&rec.agreement_status==='יש הסכם חתום'?'<button type="button" class="btn btn-ghost" data-act="portal">פורטל ב 077</button>':''}
+        ${table==='leads'?'<button type="button" class="btn btn-ghost" data-act="vip">קישור VIP ב 077</button>':''}
+        ${table!=='brokers'?'<button type="button" class="btn btn-ghost" data-act="pdf">בחירת PDF ל 077</button>':''}
+      </div>`:''}
       ${docs.length ? `<div style="margin-top:8px;font-weight:700;font-size:.82rem;">📥 מסמכים שהתקבלו (${docs.length})</div>` : ''}
       <div class="bsd-wa-tl">${msgs.length ? msgs.map(m => msgHtml(m, rec)).join('') : '<div class="bsd-wa-meta">אין עדיין הודעות במספר 077 עם איש הקשר הזה</div>'}</div>
-      ${api ? `<div class="bsd-wa-meta">${esc(wOpen ? labelFrom(r) : W_.windowState(null).label)}</div>
+      ${!r.opted_out ? `<div class="bsd-wa-meta">${esc(wOpen ? labelFrom(r) : W_.windowState(null).label)}</div>
       <div class="bsd-wa-row" style="margin-top:6px;">
         ${wOpen ? `<input type="text" class="bsd-wa-quick" placeholder="תשובה חופשית..." style="flex:1;min-width:160px;padding:7px;border:1px solid #d8d3c4;border-radius:8px;font-family:inherit;"><button type="button" class="btn btn-primary" data-act="send">שליחה</button>` : ''}
         <button type="button" class="btn btn-ghost" data-act="template">📋 תבנית</button>
@@ -82,6 +88,8 @@
       const b = ev.target.closest('[data-act]'); if (!b) return;
       const act = b.dataset.act, m = byId[b.dataset.mid];
       try {
+        if(['portal','signed','vip'].includes(act)){if(await W_.sendPackage({table,id},act))render(el);return}
+        if(act==='pdf'){const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='application/pdf';input.onchange=async()=>{if(await W_.sendPackage({table,id},'pdf',{files:Array.from(input.files)}))render(el)};input.click();return}
         if (act === 'view' || act === 'download') return await W_.openMedia(m.id, act === 'download');
         if (act === 'confirm') {
           if (!confirm(`לשמור את "${m.media_filename || 'הקובץ'}" כהסכם החתום של הכרטיס?\nהכרטיס יסומן "יש הסכם חתום" (ירוק), בדיוק כמו העלאה ידנית.`)) return;
@@ -104,7 +112,7 @@
         if (act === 'remind') {
           const d = prompt('תאריך שליחת ההסכם (dd.mm.yyyy):', new Date().toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Jerusalem' }).replace(/\//g, '.'));
           if (!d) return;
-          const res = await W_.call('send_template', { template: 'bsd_signing_reminder', record: { table, id }, values: { sent_date: d.trim() } });
+          const res = await W_.call('send_template', { template: 'bsd_signing_reminder', confirmed_service:true, record: { table, id }, values: { sent_date: d.trim() } });
           if (!res.ok) throw new Error(W_.errorText(res.error)); W_.toast('התזכורת נשלחה'); return render(el);
         }
       } catch (e) { b.disabled = false; W_.toast(e.message || String(e)); }

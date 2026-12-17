@@ -8,8 +8,8 @@ const require = createRequire(import.meta.url);
 const W = require('../js/whatsapp-api.js');
 const read = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
-test('UI flag ships OFF: config.js sets WHATSAPP_API_UI = false', () => {
-  assert.match(read('js/config.js'), /window\.BSD_CONFIG\.WHATSAPP_API_UI = false;/);
+test('UI flag ships ON: config.js sets WHATSAPP_API_UI = true', () => {
+  assert.match(read('js/config.js'), /window\.BSD_CONFIG\.WHATSAPP_API_UI = true;/);
 });
 test('card slot renders nothing while the flag is off, a mount point when on', () => {
   const run = flag => {

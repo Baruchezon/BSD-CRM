@@ -124,11 +124,13 @@ function waOpenSendModal(opts){
       <div id="waSendError" style="display:none;color:#b00020;font-size:.82rem;margin-top:8px;"></div>
       <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
         <button type="button" onclick="waCloseOverlay()" style="background:#fff;border:1px solid #d8d3c4;color:#0e1b34;padding:9px 18px;border-radius:8px;font-family:inherit;cursor:pointer;">ביטול</button>
+        <button type="button" id="wa077Btn" style="min-height:44px;background:#096044;border-radius:8px;color:white">שליחה ב 077</button>
         <button type="button" id="waOpenBtn" style="background:#25D366;color:#fff;border:none;padding:9px 18px;border-radius:8px;font-family:inherit;font-weight:700;cursor:pointer;">📲 פתח ב-WhatsApp</button>
       </div>
     </div>`;
   document.body.appendChild(overlay);
 
+  document.getElementById('wa077Btn').onclick=async()=>{const table=opts.entityType==='business'?'businesses':opts.entityType==='broker'?'brokers':'leads';if(await window.BSDWhatsApp.sendPackage({table,id:opts.entityId},'text',{phone:'+'+phoneCheck.e164,text:document.getElementById('waMessageText').value}))waCloseOverlay()};
   document.getElementById('waOpenBtn').addEventListener('click', async () => {
     const btn = document.getElementById('waOpenBtn');
     const finalText = document.getElementById('waMessageText').value;

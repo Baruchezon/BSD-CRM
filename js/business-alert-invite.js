@@ -116,7 +116,7 @@
       <label style="display:flex;gap:8px;align-items:center;"><input type="radio" name="inviteChannel" value="email" ${vip && !lead.phone && lead.email ? "checked" : ""} style="width:auto;"> מייל</label>
       <p style="font-size:.85rem">נוסח ההודעה לעריכה. קישור אישי יתווסף לאחר הכנת ההזמנה.</p>
       <textarea id="invitePreview" rows="${vip ? 5 : 8}" style="width:100%;box-sizing:border-box;margin-top:8px;border-radius:12px;padding:10px;font:inherit;"></textarea>
-      <div id="inviteReady" hidden><p id="inviteRealPreview" style="white-space:pre-wrap;overflow-wrap:anywhere"></p><a id="inviteWhatsApp" target="_blank" rel="noopener" style="display:block;background:#128C4A;color:white;padding:14px;border-radius:12px;text-align:center;font-weight:bold">פתח וואטסאפ</a></div>
+      <div id="inviteReady" hidden><p id="inviteRealPreview" style="white-space:pre-wrap;overflow-wrap:anywhere"></p><button type="button" class="btn" id="invite077">שליחה ב 077 בשיחה פעילה</button><a id="inviteWhatsApp" target="_blank" rel="noopener" style="display:block;background:#128C4A;color:white;padding:14px;border-radius:12px;text-align:center;font-weight:bold">פתח וואטסאפ</a></div>
       <p id="inviteBlock" style="color:#8d2d2d;font-weight:700;"></p>
       <div style="display:flex;gap:8px;justify-content:flex-end;">
         <button type="button" id="inviteClose">סגירה</button>
@@ -201,6 +201,7 @@
       if (data.wa_url && /^https:\/\/wa\.me\/\d+\?text=/.test(data.wa_url)) {
         // Always leave a tappable real link, including when the app is unavailable.
         const link = overlay.querySelector("#inviteWhatsApp");
+        overlay.querySelector('#invite077').onclick=()=>window.BSDWhatsApp.sendPackage({table:'leads',id:lead.id},'text',{text:data.message||decodeURIComponent(data.wa_url.split('text=')[1]||'')});
         link.href = data.wa_url;
         overlay.querySelector("#inviteRealPreview").textContent = data.message || decodeURIComponent(data.wa_url.split("text=")[1] || "");
         overlay.querySelector("#inviteReady").hidden = false;

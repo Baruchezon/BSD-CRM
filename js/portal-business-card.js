@@ -90,7 +90,7 @@ function mailResultHtml(s){
  }
  const d=s.res||{},who=`<p style="margin:6px 0 0;line-height:1.6">אל: ${ltr(d.to)}</p>${d.bcc?`<p style="margin:2px 0 0;line-height:1.6;font-size:.9rem;color:#444">עותק נשלח אל: ${ltr(d.bcc)}</p>`:''}`;
  if(s.phase==='checking')return box('#c9a854','#fffdf5',`<p role="status" style="margin:0;font-size:1.1rem;font-weight:700">⏳ שירות המיילים קיבל את המייל. בודק מסירה...</p>${who}`);
- if(BAD_EVENTS.includes(s.event))return box('#a33','#fff5f5',`<p role="alert" style="margin:0 0 6px;font-size:1.25rem;font-weight:700;color:#a33">❌ לא נשלח</p><p style="margin:0">${esc(deliveryText(s.event))}</p>${who}<p style="margin:6px 0 0;font-size:.9rem;line-height:1.5">הסיסמה החדשה כבר נשמרה. אפשר לבדוק את המייל בכרטיס ולשלוח שוב, או ללחוץ «איפוס סיסמה ושליחה ב-WhatsApp».</p>`)+close;
+ if(BAD_EVENTS.includes(s.event))return box('#a33','#fff5f5',`<p role="alert" style="margin:0 0 6px;font-size:1.25rem;font-weight:700;color:#a33">❌ לא נשלח</p><p style="margin:0">${esc(deliveryText(s.event))}</p>${who}<p style="margin:6px 0 0;font-size:.9rem;line-height:1.5">הסיסמה החדשה כבר נשמרה. אפשר לבדוק את המייל בכרטיס ולשלוח שוב, או ללחוץ «איפוס סיסמה ושליחה ב 054».</p>`)+close;
  const st=s.event?`מצב מסירה: ${esc(deliveryText(s.event))}${PENDING_EVENTS.includes(s.event)?' · ממשיך לבדוק':''}${s.checked_at?` <small style="color:#555">(נבדק ${esc(when(s.checked_at))})</small>`:''}`:`מצב מסירה: לא הצלחנו לבדוק כרגע. אפשר ללחוץ «רענון מצב» ברשימה «מיילים שנשלחו».`;
  return box('#1e6b45','#f2fbf5',`<p role="status" style="margin:0 0 6px;font-size:1.25rem;font-weight:700;color:#1e6b45">✅ נשלח מייל</p>${who}<p data-mail-delivery style="margin:6px 0 0;line-height:1.6">${st}</p>`)+close;
 }
@@ -163,8 +163,9 @@ function channelChoiceHtml(biz){
  const cb='width:22px;height:22px;flex:0 0 auto;margin:0';
  return `<h3 style="margin:0 0 6px">פתיחת חשבון בפורטל</h3>
  <p style="margin:0 0 12px;line-height:1.5">איך לשלוח לבעל העסק את פרטי הכניסה?${biz?.internal_name?` <span style="color:#555">(${esc(biz.internal_name)})</span>`:''}</p>
- <label style="${box}"><input type="checkbox" data-ch-wa checked style="${cb}"><span>וואטסאפ<small style="display:block;font-weight:400;color:#555">הודעה מוכנה נפתחת ב-WhatsApp לשליחה על ידך</small></span></label>
+ <label style="${box}"><input type="checkbox" data-ch-wa checked style="${cb}"><span>וואטסאפ אישי 054<small style="display:block;font-weight:400;color:#555">הודעה מוכנה נפתחת ב-WhatsApp לשליחה על ידך</small></span></label>
  <label style="${box}${ok?'':';opacity:.75;cursor:default'}"><input type="checkbox" data-ch-mail ${ok?'':'disabled aria-describedby="portalChoiceMailNote"'} style="${cb}"><span>מייל${ok?`<small style="display:block;font-weight:400;color:#555;overflow-wrap:anywhere">יישלח אל <span dir="ltr">${esc(email)}</span> מהכתובת <span dir="ltr" style="white-space:nowrap">info@bsd-bbi.co.il</span></small>`:`<small id="portalChoiceMailNote" data-ch-mail-note style="display:block;font-weight:400;color:#a33">אין מייל בכרטיס. כדי לשלוח במייל, ממלאים «אימייל הבעלים» ושומרים את הכרטיס.</small>`}</span></label>
+ <button type="button" data-ch-077 style="padding:12px;background:#096044;color:white;border:0;border-radius:8px;margin-bottom:12px">שליחה נפרדת דרך WhatsApp 077 בלבד</button>
  <p data-ch-none role="alert" style="margin:0 0 8px;color:#a33;font-size:.9rem" hidden>יש לבחור וואטסאפ, מייל או את שניהם.</p>
  <p style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 0"><button type="button" data-ch-ok style="min-height:44px;padding:8px 18px;font-weight:700;background:#0f2a44;color:#fff;border:0;border-radius:8px">פתח ושלח</button><button type="button" data-ch-cancel style="min-height:44px;padding:8px 18px">ביטול</button></p>`;
 }
@@ -178,6 +179,7 @@ function chooseChannels(biz,{reserve=false}={}){return new Promise(resolve=>{
  const sync=()=>{const any=wa.checked||(mail.checked&&!mail.disabled);okBtn.disabled=!any;none.hidden=any;};
  dialog.addEventListener('change',sync);
  dialog.addEventListener('click',e=>{
+  if(e.target.closest('[data-ch-077]')){pick={api077:true};dialog.close();return;}
   if(e.target.closest('[data-ch-ok]')){const w=wa.checked,m=mail.checked&&!mail.disabled;if(!w&&!m){sync();return;}pick={wa:w,mail:m,tab:w&&!m&&reserve?reserveTab():null};dialog.close();}
   else if(e.target.closest('[data-ch-cancel]'))dialog.close();});
  dialog.onclose=()=>{dialog.remove();resolve(pick);};document.body.append(dialog);dialog.showModal();});}
@@ -227,7 +229,7 @@ async function mount(biz){
   if(exists()){s='שם משתמש: '+account.username+' · '+(account.status==='active'?(account.pending?'ממתין לסיסמה (נפתח בשיטה הקודמת)':'פעיל'):account.status==='archived'?'חסום עקב ארכיון':'חסום');if(!account.pending)s+=' · '+(account.login_count||0)+' כניסות · '+(account.last_login_at?'כניסה אחרונה '+when(account.last_login_at):'טרם נכנס');}
   if(!eligible())s+=' · הגישה אפשרית רק לעסק פעיל עם הסכם חתום';
   summary.textContent=lastError||s;summary.style.color=lastError?'#a33':'';
-  controls.innerHTML=exists()?`${account.status==='active'&&eligible()?`<button type="button" data-portal-preview>צפייה כבעל העסק</button>`:''}${account.status==='active'?`<button type="button" data-portal-open>${account.pending?'יצירת סיסמה ושליחה ב-WhatsApp':'איפוס סיסמה ושליחה ב-WhatsApp'}</button>${(m=>m.show?`<button type="button" data-portal-email ${m.enabled?'':'disabled aria-describedby="portalEmailNote"'}>שליחה במייל</button>${m.enabled?'':`<span id="portalEmailNote" data-portal-email-note style="align-self:center;font-size:.85rem;color:#a33">${esc(m.note)}</span>`}`:'')(emailState(biz,eligible()?account:null))}<button type="button" data-portal-block>חסימת החשבון</button>`:`<button type="button" data-portal-unblock ${!eligible()?'disabled':''}>הפעלת החשבון</button>`}<button type="button" data-portal-delete>מחיקת חשבון הפורטל</button><a href="portal-admin.html?business_id=${encodeURIComponent(biz.id)}" style="align-self:center">ניהול הפורטל של העסק ←</a>`:'';
+  controls.innerHTML=exists()?`${account.status==='active'&&eligible()?`<button type="button" data-portal-preview>צפייה כבעל העסק</button>`:''}${account.status==='active'?`<button type="button" data-portal-077>קישור אישי ב 077</button><button type="button" data-portal-open>${account.pending?'יצירת סיסמה ושליחה ב 054':'איפוס סיסמה ושליחה ב 054'}</button>${(m=>m.show?`<button type="button" data-portal-email ${m.enabled?'':'disabled aria-describedby="portalEmailNote"'}>שליחה במייל</button>${m.enabled?'':`<span id="portalEmailNote" data-portal-email-note style="align-self:center;font-size:.85rem;color:#a33">${esc(m.note)}</span>`}`:'')(emailState(biz,eligible()?account:null))}<button type="button" data-portal-block>חסימת החשבון</button>`:`<button type="button" data-portal-unblock ${!eligible()?'disabled':''}>הפעלת החשבון</button>`}<button type="button" data-portal-delete>מחיקת חשבון הפורטל</button><a href="portal-admin.html?business_id=${encodeURIComponent(biz.id)}" style="align-self:center">ניהול הפורטל של העסק ←</a>`:'';
   if(busy)controls.querySelectorAll('button').forEach(b=>b.disabled=true);
   drawList();
  };
@@ -265,11 +267,12 @@ async function mount(biz){
   if(!sent.ok){credBox.innerHTML=credentialsHtml(d);if(wa){if(!sendTo(tab,d)&&invite().waUrl(d))credBox.querySelector('[data-portal-wa]')?.focus();}await reload();lastError=sent.error.message;return;}
   const to=sent.data.to||String(biz.owner_email||'').trim();
   credBox.innerHTML=mailSentHtml(d,to,wa);if(wa){const link=invite().waUrl(mailNoticeData(d,to));if(tab&&link)tab.location.replace(link);else tab?.close();}
-  await reload();if(BAD_EVENTS.includes(sent.event))lastError='המייל נדחה ולא נמסר. אפשר ללחוץ «איפוס סיסמה ושליחה ב-WhatsApp»';
+  await reload();if(BAD_EVENTS.includes(sent.event))lastError='המייל נדחה ולא נמסר. אפשר ללחוץ «איפוס סיסמה ושליחה ב 054»';
  };
  const run=async(fn,tab=null)=>{lastError='';busy=true;draw();try{await fn();}catch(e){tab?.close();lastError=e.message;}finally{busy=false;draw();}};
  checkbox.onchange=async()=>{if(busy)return;const on=checkbox.checked;
   if(on&&(!exists()||account.pending)){checkbox.checked=false;const pick=await chooseChannels(biz,{reserve:true});if(!pick){draw();return;}
+   if(pick.api077){await run(async()=>{if(await window.BSDWhatsApp.sendPackage({table:'businesses',id:biz.id},'portal',{language:biz.owner_language}))await reload()});return;}
    if(pick.mail){const ok=await previewAndConfirm(biz.id,biz,{reserve:pick.wa});if(!ok){draw();return;}pick.tab=ok.tab;}
    checkbox.checked=true;run(()=>openWith(pick),pick.tab);}
   else if(on)run(async()=>{await api('admin_status',{business_id:biz.id,status:'active'});await reload();});
@@ -282,6 +285,7 @@ async function mount(biz){
   const button=e.target.closest('[data-portal-controls] button');if(!button||busy)return;
   if(button.hasAttribute('data-portal-retry')){await load();return;}
   if(button.hasAttribute('data-portal-preview')){run(()=>openAsOwner(biz.id));}
+  else if(button.hasAttribute('data-portal-077')){run(async()=>{if(await window.BSDWhatsApp.sendPackage({table:'businesses',id:biz.id},'portal',{language:biz.owner_language}))await reload()});}
   else if(button.hasAttribute('data-portal-open')){if(!account.pending&&!confirm('ליצור סיסמה חדשה? הסיסמה הקודמת תפסיק לעבוד מיד.'))return;const tab=reserveTab();run(()=>open(tab),tab);}
   else if(button.hasAttribute('data-portal-email')){const m=emailState(biz,account);if(!m.enabled)return;
    if(!await previewAndConfirm(biz.id,biz))return;
@@ -295,8 +299,9 @@ async function mount(biz){
 // New business saved with the box checked: open the account and show the ready message.
 async function afterSave(id,requested){
  if(!requested)return;
- let info={};try{const r=await window.supabaseClient.from('businesses').select('internal_name,owner_email').eq('id',id).maybeSingle();info=r.data||{};}catch(_){info={};}
+ let info={};try{const r=await window.supabaseClient.from('businesses').select('internal_name,owner_email,owner_language').eq('id',id).maybeSingle();info=r.data||{};}catch(_){info={};}
  const pick=await chooseChannels(info);if(!pick)return;
+ if(pick.api077){await window.BSDWhatsApp.sendPackage({table:'businesses',id},'portal',{language:info.owner_language});return;}
  if(pick.mail&&!await previewAndConfirm(id,info))return;
  const d=await api('admin_open',{business_id:id});
  let body=credentialsHtml(d);

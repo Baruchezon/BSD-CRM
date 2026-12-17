@@ -11,7 +11,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612151700';
+    var PAGE_BUILD = '202612171030';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -212,7 +212,7 @@
 <div class="overlay" id="overlay"><div class="modal" id="modalBox"></div></div>
 <div id="toastBox"></div>
 
-<script src="js/config.js?v=brand20261202"></script>
+<script src="js/config.js?v=2026121701"></script><script src="js/whatsapp-api.js?v=2026121701"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611231240"></script>
@@ -892,6 +892,7 @@ function openWhatsappModal(meetingId){
     </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeModal()">ביטול</button>
+      <button class="btn btn-primary" onclick="sendWhatsapp('${meetingId}',true)">שליחה ב 077</button>
       <button class="btn btn-primary" id="waSendBtn" onclick="sendWhatsapp('${meetingId}')">פתח ב-WhatsApp</button>
     </div>`;
   document.getElementById('overlay').classList.add('open');
@@ -911,7 +912,7 @@ function onWaTargetChange(){
   sendBtn.disabled = needsGate && !confirmed;
   sendBtn.style.opacity = sendBtn.disabled ? '.5' : '1';
 }
-function sendWhatsapp(meetingId){
+async function sendWhatsapp(meetingId,via077=false){
   const target = document.getElementById('waTarget').value;
   const signed = buyerAgreementSigned();
   const needsGate = !signed && (target === 'buyer' || target === 'other');
@@ -922,6 +923,11 @@ function sendWhatsapp(meetingId){
   let phone = document.getElementById('waPhone').value.replace(/\D/g,'');
   if (!phone){ toast('יש להזין מספר טלפון'); return; }
   if (phone.startsWith('0')) phone = '972' + phone.slice(1);
+  if(via077){
+    if(target==='other')return toast('ב 077 יש לבחור נמען מכרטיס קיים');
+    const record=target==='biz'?{table:'businesses',id:BIZ.id}:{table:MATCH.broker_id?'brokers':'leads',id:BUYER.id};
+    if(await window.BSDWhatsApp.sendPackage(record,'text',{phone:'+'+phone,text:document.getElementById('waText').value}))closeModal();return;
+  }
   const text = encodeURIComponent(document.getElementById('waText').value);
   window.open(`https://wa.me/${phone}?text=${text}`, '_blank');
   logAudit('send_whatsapp', { meeting_id: meetingId, target, phone, forced_anonymous: needsGate });
@@ -973,7 +979,7 @@ function openQuickCheckinModal(){
     <div class="field"><label>תוכן ההודעה (אתה כותב, אפשר לערוך חופשי)</label><textarea id="ciText" style="min-height:120px;">${esc(defaultCheckinText())}</textarea></div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeModal()">ביטול</button>
-      <button class="btn btn-primary" onclick="sendQuickCheckin()">פתח ב-WhatsApp</button>
+      <button class="btn btn-primary" onclick="sendQuickCheckin(true)">שליחה ב 077</button><button class="btn btn-primary" onclick="sendQuickCheckin()">פתח ב-WhatsApp</button>
     </div>`;
   document.getElementById('overlay').classList.add('open');
 }
@@ -982,11 +988,12 @@ function appendAgreementSuggestion(){
   const line = 'דרך אגב, כדי לכבד את הנהלים שלנו ולתת לך חומרים מדויקים יותר, מומלץ שנשלח לך הסכם התקשרות ושמירת סודיות - רוצה שאשלח?';
   if (!ta.value.includes(line)) ta.value = ta.value.trim() + '\\n\\n' + line;
 }
-function sendQuickCheckin(){
+function sendQuickCheckin(via077=false){
   let phone = document.getElementById('ciPhone').value.replace(/\D/g,'');
   if (!phone){ toast('יש להזין מספר טלפון'); return; }
   if (phone.startsWith('0')) phone = '972' + phone.slice(1);
   const messageText = document.getElementById('ciText').value;
+  if(via077)return window.BSDWhatsApp.sendPackage({table:MATCH.broker_id?'brokers':'leads',id:BUYER.id},'text',{phone:'+'+phone,text:messageText});
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(messageText)}`, '_blank');
   logAudit('send_whatsapp_checkin', { phone, message: messageText, agreement_status_at_send: BUYER?.agreement_status || null });
   closeModal();

@@ -93,6 +93,7 @@
         ${win.open ? `<textarea id="waText" rows="2" placeholder="כתיבת הודעה..."></textarea>
           <div class="wa-row"><button class="btn btn-primary" data-act="send">שליחה</button>
           <label class="btn btn-ghost">📎 קובץ<input type="file" id="waFile" hidden></label>` : '<div class="wa-row">'}
+          ${W.isManager()&&c.record_id?`<button class="btn btn-ghost" data-act="signed">הסכם חתום</button>${c.record_table==='businesses'?'<button class="btn btn-ghost" data-act="portal">פורטל</button>':''}${c.record_table!=='brokers'?'<button class="btn btn-ghost" data-act="pdf">קישור למסמכי PDF</button>':''}`:''}
           <button class="btn btn-ghost" data-act="template" ${c.record_id ? '' : 'disabled title="יש לשייך לכרטיס קודם"'}>📋 תבנית מאושרת</button></div>
       </div>`;
     const box = $('waMsgs'); box.scrollTop = keepScroll ? prev : box.scrollHeight;
@@ -101,6 +102,8 @@
 
   async function sendFile(c, input) {
     const file = input.files && input.files[0]; if (!file) return;
+    if(!W.isManager()||c.record_table==='brokers')return W.toast('יש לשלוח מתוך מסך התקצירים או תיק המכירה');
+    if(!confirm('לשלוח את '+file.name+' דרך 077 למספר '+W.fmtPhone(c.phone_e164)+'?'))return;
     if (file.size > 100 * 1024 * 1024) { W.toast('הקובץ גדול מדי'); return; }
     try {
       const doc = await W.uploadForSend({ conversation_id: c.id }, file);
@@ -128,6 +131,14 @@
           state.sending = false;
           if (!r.ok) { b.disabled = false; throw new Error(W.errorText(r.error)); }
           t.value = ''; return refresh(true);
+        }
+        case 'signed': case 'portal': case 'pdf': {
+          const record={table:c.record_table,id:c.record_id},phone='+'+c.phone_e164;
+          if(b.dataset.act==='pdf'){
+            const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='application/pdf';
+            input.onchange=async()=>{if(await W.sendPackage(record,'pdf',{phone,files:Array.from(input.files)}))await refresh(true)};input.click();return;
+          }
+          if(await W.sendPackage(record,b.dataset.act,{phone}))await refresh(true);return;
         }
         case 'template': if (await W.templateDialog({ conversation_id: c.id })) await refresh(true); return;
         case 'link': {

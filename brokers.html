@@ -4,7 +4,7 @@
 <script>
 (function(){
   try{
-    var PAGE_BUILD = '202612140715';
+    var PAGE_BUILD = '202612171030';
     window.PAGE_BUILD = PAGE_BUILD;
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -205,12 +205,12 @@
 <div class="overlay" id="overlay"><div class="modal" id="modalBox"></div></div>
 <div id="toastBox"></div>
 
-<script src="js/config.js?v=brand20261202"></script>
+<script src="js/config.js?v=2026121701"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611181930"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
-<script src="js/whatsapp-api.js?v=202610111200"></script>
-<script src="js/whatsapp-card.js?v=202610111200"></script>
+<script src="js/whatsapp-api.js?v=2026121701"></script>
+<script src="js/whatsapp-card.js?v=2026121701"></script>
 <script src="js/permissions.js?v=202608251709"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/globalSearch.js?v=202612131200"></script>
@@ -431,6 +431,7 @@ function sendAgreementForBroker(id){
       <div id="brokerAgreementError" role="alert"></div>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" onclick="closeModal()">ביטול</button>
+        <button type="submit" class="btn btn-broker" data-api077>הכנה ושליחה ב 077</button>
         <button type="submit" class="btn btn-broker">פתח הודעת וואטסאפ עם קישור לחתימה</button>
       </div>
     </form>`;
@@ -453,9 +454,11 @@ function sendAgreementForBroker(id){
     if (terms.split('\n').length > 15){
       errorBox.textContent = 'אפשר להזין עד 15 שורות בתנאים המיוחדים'; return;
     }
-    const tab = window.open('about:blank', '_blank');
-    if (!tab){ errorBox.textContent = 'הדפדפן חסם את חלון הוואטסאפ. אפשר לפתוח חלונות קופצים ולנסות שוב.'; return; }
-    tab.opener = null;
+    const via077=event.submitter?.hasAttribute('data-api077');
+    if(via077&&!confirm('הכנת ההסכם תשמור את פרטי המתווך ותיצור קישור חדש. השליחה עצמה דורשת אישור נוסף. להמשיך?'))return;
+    const tab = via077?null:window.open('about:blank', '_blank');
+    if (!via077&&!tab){ errorBox.textContent = 'הדפדפן חסם את חלון הוואטסאפ. אפשר לפתוח חלונות קופצים ולנסות שוב.'; return; }
+    if(tab)tab.opener = null;
     const btn = event.submitter;
     btn.disabled = true;
     try {
@@ -465,6 +468,13 @@ function sendAgreementForBroker(id){
         p_email: String(fields.get('email')).trim(), p_office: String(fields.get('office')).trim(), p_terms: terms
       });
       if (error) throw error;
+      if(via077){
+        const W=window.BSDWhatsApp;
+        const brokerId=id||(await W.call('broker_target',{code})).record_id;
+        closeModal();await loadBrokers();
+        if(!brokerId)return alert('ההסכם הוכן. יש לפתוח את כרטיס המתווך להמשך.');
+        await W.sendPackage({table:'brokers',id:brokerId},'broker',{code,phone:'+'+phone});return;
+      }
       const shortLink = 'https://zcdlegcvfirwzitfxjcs.supabase.co/functions/v1/go/' + encodeURIComponent(code);
       const message = `שלום ${name.split(/\s+/)[0]}, שמח על שיתוף הפעולה. הנה הסכם המתווך לעיון ולחתימה: ${shortLink}`;
       tab.location.href = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(message);
@@ -474,7 +484,7 @@ function sendAgreementForBroker(id){
       await loadBrokers();
       toast('ההסכם ממתין לחתימה. יש ללחוץ על שליחה בוואטסאפ.');
     } catch (error){
-      tab.close();
+      tab?.close();
       errorBox.textContent = error.message || 'שגיאה בהכנת ההסכם';
       btn.disabled = false;
     }

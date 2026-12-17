@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
 
-  const ERRORS = {
+  const ERRORS = { template_not_ready:'תבנית השירות טרם אושרה', too_long:'יש לקצר את ההודעה ל 1600 תווים',
     disabled: 'שליחה מ-077 עדיין לא הופעלה',
     not_configured: 'חיבור ה-WhatsApp העסקי עדיין לא הוגדר',
     record_not_on_api_channel: 'הכרטיס עדיין משויך לוואטסאפ האישי (054). מנהל יכול להעביר אותו ל-077',
@@ -146,10 +146,13 @@
     if (String.fromCharCode.apply(null, head) !== '%PDF-') throw new Error('הקובץ אינו PDF תקין');
     const file = new File([blob], message.media_filename || 'agreement.pdf', { type: 'application/pdf' });
     const path = `agreements/${table}/${recordId}.pdf`;
-    const up = await root.bsdUploadFile(cfg().STORAGE_BUCKET, path, file, { contentType: 'application/pdf', upsert: true });
+    const check=await root.supabaseClient.from(table).select('agreement_pdf_path,agreement_status').eq('id',recordId).single();
+    if(check.error||!check.data||check.data.agreement_pdf_path||check.data.agreement_status==='יש הסכם חתום')throw Error('יש לבדוק את הכרטיס ולהעלות גרסה נוספת מתוך אזור ההסכמים כדי לשמור על הגרסה הקודמת');
+    const up = await root.bsdUploadFile(cfg().STORAGE_BUCKET, path, file, { contentType: 'application/pdf', upsert: false });
     if (up.error) throw new Error('שגיאה בהעלאת הקובץ: ' + up.error.message);
     const s = await root.supabaseClient.rpc('save_manual_signed_agreement', { p_table_name: table, p_record_id: recordId, p_path: path, p_uploaded_by: p.id });
     if (s.error) throw new Error('הקובץ הועלה אך השיוך לכרטיס נכשל: ' + s.error.message);
+    if(root.BSDAgreements)await root.BSDAgreements.recordManualVersion(table,recordId,file).catch(()=>{});
     const m = await root.supabaseClient.rpc('wa_mark_document_confirmed', { p_message_id: message.id, p_table: table, p_record_id: recordId });
     if (m.error) console.warn('wa_mark_document_confirmed', m.error.message); // the card is already green; the stamp is informational
     return true;
@@ -194,7 +197,7 @@
           const t = list.find(x => x.name === sel.value);
           const values = {};
           fields.querySelectorAll('[data-k]').forEach(el => { values[el.dataset.k] = el.value.trim(); });
-          const payload = Object.assign({ template: t.name, values }, target);
+          const payload = Object.assign({ template: t.name, values, confirmed_service:true }, target);
           const u = fields.querySelector('[data-url]'); if (u) payload.url_target = u.value.trim();
           const f = fields.querySelector('[data-file]');
           if (f) { if (!f.files[0]) throw new Error('יש לבחור קובץ'); payload.document = await uploadForSend(target, f.files[0]); }
@@ -225,3 +228,54 @@
   root.BSDWhatsApp = Object.assign({}, pure, { enabled, call, openMedia, uploadForSend, confirmAgreement, templates, templateDialog, injectStyles,
     isManager, mayConfirm, profile, esc, toast });
 })(typeof window !== 'undefined' ? window : globalThis);
+
+(function(W){
+ if(!W)return;
+ const active=new Set();
+ const titles={anonymous:'תקצירים אנונימיים בלבד למתווך',portal:'הפעלת פורטל בעל העסק',pdf:'מסמכי PDF',signed:'עותק ההסכם החתום',sale:'תיק מכירה',broker:'הסכם מתווך לחתימה',vip:'קישור לכניסת VIP ללא סיסמה',text:'הודעה',presentations:'מצגות אנונימיות'};
+ const messages={template_not_ready:'תבנית השירות עדיין לא זמינה. אפשר לשלוח לאחר שהלקוח יכתוב ל 077, או לבחור בערוץ אחר.',signed_agreement_required:'נדרש הסכם חתום בכרטיס העסק',portal_blocked:'חשבון הפורטל חסום או אינו זמין',vip_inactive:'אין חשבון VIP פעיל',broker_blocked:'כרטיס המתווך אינו פעיל',forbidden_document:'אין הרשאה לשלוח את הקבצים לנמען זה. יש לבדוק גם את סטטוס ההסכם.',sent_not_saved:'ההודעה הועברה לספק אך הקישור לא הופעל. יש לבדוק את הכרטיס לפני ניסיון נוסף.',duplicate:'בקשה קודמת כבר נקלטה. יש לבדוק את השיחה.',uncertain:'אין אישור מהספק. יש לבדוק בשיחה לפני ניסיון נוסף.'};
+ const fail=code=>{throw Error(messages[code]||W.errorText(code))};
+ W.sendPackage=async function(record,purpose,extras={}){
+  const key=record.table+record.id;
+  if(active.has(key))return false;
+  active.add(key);
+  try{
+   const st=await W.call('status',{record,...(extras.phone?{phone:extras.phone}:{})});
+   if(!st.ok)fail(st.error);
+   const r=st.record;
+   if(!r?.phone)fail('bad_phone');
+   if(r.opted_out)fail('opted_out');
+   if(!st.configured||!['live','dry_run'].includes(st.mode))fail('disabled');
+   if(st.mode==='dry_run'&&!st.test_allowed)fail('dry_run_number_not_allowed');
+   const files=extras.files||[],names=extras.names||files.map(f=>f.name);
+   if(['pdf','anonymous'].includes(purpose)&&(!files.length||files.length>12||files.some(f=>!f.size||f.size>16000000||f.type!=='application/pdf')))throw Error('יש לבחור עד 12 קובצי PDF תקינים עד 16 מגה לכל קובץ');
+   if(purpose==='anonymous'&&!confirm('האם בדקת שכל התקצירים אנונימיים וללא פרטים מזהים או נתוני רווח?'))return false;
+   if(purpose==='text'&&!r.window_open)fail('window_closed_use_template');
+   if(purpose==='text'&&extras.text?.length>1600)throw Error('ההודעה ארוכה מדי. יש לקצר עד 1600 תווים או לצרף מסמך');
+   if(purpose==='text'&&!extras.text?.trim())throw Error('ההודעה ריקה');
+   const localized=!['text','broker','vip'].includes(purpose);
+   const d=document.createElement('dialog');d.dir='rtl';
+   d.style.cssText='max-width:min(420px,94vw);width:94vw;box-sizing:border-box;padding:20px;max-height:90dvh;overflow:auto;background:white;color:#142942;font:17px/1.5 Arial;border:none;border-radius:16px;box-shadow:0 12px 64px #0005;overflow-wrap:anywhere';
+   d.innerHTML='<form method="dialog" style="display:grid;gap:14px"><strong>WhatsApp 077 · '+W.esc(titles[purpose])+'</strong><div>'+W.esc(r.name||'')+' <bdi dir="ltr">+'+W.esc(r.phone)+'</bdi></div><div style="white-space:pre-wrap;max-height:24vh;overflow:auto"></div><label>שפת ההודעה <select style="min-height:44px;font:inherit"><option value="he">עברית</option><option value="en">English</option></select></label><small></small><label><input style="width:20px;height:20px" type="checkbox" required> בדקתי את הנמען והתוכן והלקוח ביקש לקבל אותם בוואטסאפ</label><div style="display:flex;flex-wrap:wrap;gap:10px"><button value="ok" style="background:#096044;color:white;border:0;border-radius:10px;font:inherit;padding:12px 18px">שליחה דרך 077</button><button formnovalidate value="cancel" style="padding:10px 16px;font:inherit">ביטול</button></div></form>';
+   const lang=d.querySelector('select');
+   lang.parentElement.hidden=!localized;
+   if(localized&&(extras.language==='en'||r.language==='en'))lang.value='en';
+   d.querySelectorAll('div')[1].textContent=extras.text||names.join('\n')||(extras.file_ids?extras.file_ids.length+' קבצים שנבחרו':'');
+   function state(){
+    const available=!localized||r.window_open||st.ready?.includes('bsd_'+(purpose==='portal'?'portal_requested':'documents')+'_'+lang.value);
+    d.querySelector('small').textContent=!available?messages.template_not_ready:purpose==='portal'?'קישור אישי ל 24 שעות. פתיחתו והגדרת סיסמה יחליפו את הסיסמה הקודמת.':localized?'קישור אישי לקבצים בתוקף לשעה.':'';
+    d.querySelector('button').disabled=!available;
+   }
+   lang.onchange=state;state();document.body.append(d);
+   const ok=await new Promise(resolve=>{d.onclose=()=>{d.remove();resolve(d.returnValue==='ok')};d.showModal()});
+   if(!ok)return false;
+   const target={record,phone:'+'+r.phone},client_request_id=W.uuid();
+   const documents=[];
+   for(const f of files)documents.push(await W.uploadForSend(target,f));
+   const res=await W.call(purpose==='text'?'send_text':'send_package',{...target,client_request_id,purpose,confirmed_service:true,documents,language:lang.value,business_id:extras.business_id,business_ids:extras.business_ids,file_ids:extras.file_ids,code:extras.code,text:extras.text});
+   if(!res.ok||res.simulated||res.duplicate)fail(res.duplicate?'duplicate':['bad_response','network'].includes(res.error)?'uncertain':res.error);
+   alert('הבקשה התקבלה אצל הספק. אישור מסירה יופיע בשיחת 077 בכרטיס.');
+   return true;
+  }catch(error){alert(error.message);return false}finally{active.delete(key)}
+ };
+})(typeof window==='undefined'?null:window.BSDWhatsApp);

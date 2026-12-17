@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612151700';
+    var PAGE_BUILD = '202612171030';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -334,15 +334,15 @@
 <div class="overlay" id="overlay"><div class="modal" id="modalBox"></div></div>
 <div id="toastBox"></div>
 
-<script src="js/config.js?v=brand20261202"></script>
+<script src="js/config.js?v=2026121701"></script>
 <script src="js/agreement-actions.js?v=202612151700"></script>
 <script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611240635"></script>
 <script src="js/record-actions.js?v=202611260805"></script>
-<script src="js/whatsapp-api.js?v=202610111200"></script>
-<script src="js/whatsapp-card.js?v=202610111200"></script>
+<script src="js/whatsapp-api.js?v=2026121701"></script>
+<script src="js/whatsapp-card.js?v=2026121701"></script>
 <script src="js/permissions.js?v=202611231240"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/push.js?v=202610051500"></script>
@@ -353,12 +353,12 @@
 <script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
-<script src="js/waSendModule.js?v=20261012-1"></script>
+<script src="js/waSendModule.js?v=2026121701"></script>
 <script src="js/archiveModule.js?v=202610112100"></script>
 <script src="js/crmStage.js?v=202610221200"></script>
 <script src="js/phoneCalls.js?v=202610142200"></script>
 <script src="js/listReturn.js?v=202611092100"></script>
-<script src="js/business-alert-invite.js?v=202611231240"></script>
+<script src="js/business-alert-invite.js?v=2026121701"></script>
 <script src="js/meetingPrepContent.js?v=202611100710"></script>
 <script src="js/meetingPrepForm.js?v=202611271230"></script>
 <script src="js/meetingPrepSheet.js?v=202611291845"></script>
@@ -1946,7 +1946,7 @@ async function sendAgreementForLead(id){
     biz: bizField
   });
   // WhatsApp 077: cards switched to the API channel get the «שלח מ-077» button in admin-prep (054 button unchanged)
-  if (window.BSD_CONFIG.WHATSAPP_API_UI === true && l.whatsapp_channel === 'api'){ params.set('waApi', '1'); params.set('recordTable', 'leads'); }
+  if (window.BSD_CONFIG.WHATSAPP_API_UI === true){ params.set('waApi', '1'); params.set('recordTable', 'leads'); }
   // 13.12.2026: lets «סגירה בלי לשלוח» in the agreement window put the card back as it was
   if (prevStatus === 'יש הסכם חתום') params.set('resend', '1');
   else if (prevStatus !== 'נשלח הסכם לחתימה'){ params.set('prev', prevStatus || ''); params.set('prevSent', prevSent ? '1' : '0'); }

@@ -145,9 +145,11 @@
         if(target) target.innerHTML=`<div style="background:#f7f2df;border:1px solid #e1cc87;border-radius:10px;padding:12px;line-height:1.7;">
           <div><b>שם משתמש:</b> ${esc(username)}</div><div><b>סיסמה זמנית:</b> <span style="font-family:monospace;font-size:1rem;">${esc(pwd)}</span></div>
           <div style="font-size:.75rem;color:#755f23;margin-top:4px;">הסיסמה מוצגת כעת לצורך השליחה. היא אינה נשמרת כטקסט גלוי.</div>
+          <button type="button" class="btn" data-vip077>שליחת קישור כניסה בלבד ב 077</button>
           ${waPhone ? `<a href="https://wa.me/${esc(waPhone)}?text=${encodeURIComponent(message)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:9px;background:#1f9d55;color:#fff;text-decoration:none;border-radius:8px;padding:8px 13px;font-weight:800;">שלח פרטי כניסה ב WhatsApp</a>` : ''}
           <div style="font-size:.75rem;color:#6f7787;margin-top:6px;">סומן בטעות? הסר את הסימון כדי לבטל מיד.</div>
         </div>`;
+        if(target)target.querySelector('[data-vip077]').onclick=()=>window.BSDWhatsApp.sendPackage({table:'leads',id:lead.id},'vip');
         setStatus('פעיל','#217a4d');
         toast('חשבון VIP נוצר בהצלחה');
       }catch(e){

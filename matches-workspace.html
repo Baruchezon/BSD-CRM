@@ -4,7 +4,7 @@
 <script>
 (function(){
   try{
-    var PAGE_BUILD = '202612151700';
+    var PAGE_BUILD = '202612171030';
     window.PAGE_BUILD = PAGE_BUILD;
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -34,7 +34,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="js/bsdBlackBox.js?v=20261010"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
-<script src="js/config.js?v=brand20261202"></script>
+<script src="js/config.js?v=2026121701"></script><script src="js/whatsapp-api.js?v=2026121701"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js"></script>
 <script src="js/auth.js?v=202611231240"></script>
@@ -552,8 +552,9 @@ function openQuickCheckinModalCore(rec, matchId){
         <div class="field"><label>מספר טלפון (ניתן לתקן)</label><input type="text" id="wsCiPhone" placeholder="05XXXXXXXX" value="${esc((rec.phone||'').replace(/\D/g,''))}"></div>
         <div class="field"><label>תוכן ההודעה (אתה כותב, אפשר לערוך חופשי)</label><textarea id="wsCiText" rows="5">${esc(defaultText)}</textarea></div>
       </div>
-      <div class="modal-foot"><button class="btn-ghost" data-close>ביטול</button><button class="btn-primary" onclick="sendQuickCheckinWs('${matchId||''}')">פתח ב-WhatsApp</button></div>
+      <div class="modal-foot"><button class="btn-ghost" data-close>ביטול</button><button class="btn-primary" id="check077">שליחה ב 077</button><button class="btn-primary" onclick="sendQuickCheckinWs('${matchId||''}')">פתח ב-WhatsApp</button></div>
     </div></div>`;
+  document.getElementById('check077').onclick=()=>window.BSDWhatsApp.sendPackage({table:brokerById(rec.id)?'brokers':'leads',id:rec.id},'text',{phone:document.getElementById('wsCiPhone').value,text:document.getElementById('wsCiText').value});
   document.querySelectorAll('[data-close]').forEach(el=>el.addEventListener('click', ()=> document.getElementById('modalRoot').innerHTML=""));
 }
 function appendAgreementSuggestion(){

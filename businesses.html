@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612151900';
+    var PAGE_BUILD = '202612171030';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -702,14 +702,14 @@
 <div class="overlay" id="overlay"><div class="modal" id="modalBox"></div></div>
 <div id="toastBox"></div>
 
-<script src="js/config.js?v=report20261210"></script>
+<script src="js/config.js?v=2026121701"></script>
 <script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181945"></script>
 <script src="js/auth.js?v=202611240635"></script>
 <script src="js/record-actions.js?v=202612020508"></script>
-<script src="js/whatsapp-api.js?v=202610111200"></script>
-<script src="js/whatsapp-card.js?v=202610111200"></script>
+<script src="js/whatsapp-api.js?v=2026121701"></script>
+<script src="js/whatsapp-card.js?v=2026121701"></script>
 <script src="js/sessionExpired.js?v=202610071530"></script>
 <script src="js/permissions.js?v=202611231240"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
@@ -723,22 +723,22 @@
 <script src="js/meetingPrepSheet.js?v=202611291845"></script>
 <script src="js/meetingSummaryBox.js?v=202611291845"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
-<script src="js/saleFileModule2.js?v=202612140700"></script>
+<script src="js/saleFileModule2.js?v=2026121701"></script>
 <script src="js/google-file-generator.js?v=202612101800" defer></script>
-<script src="js/drive-docs.js?v=202612101830" defer></script>
+<script src="js/drive-docs.js?v=2026121701" defer></script>
 <script src="js/listReturn.js?v=202611092100"></script>
 <script src="js/econAnalysisFill.js?v=202610111800"></script>
 <script src="js/notesRecording.js?v=2"></script>
-<script src="js/waSendModule.js?v=20261012-1"></script>
+<script src="js/waSendModule.js?v=2026121701"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
 <script src="js/archiveModule.js?v=202610112100"></script>
 <script src="js/crmStage.js?v=202610221200"></script>
 <script src="js/phoneCalls.js?v=202610142200"></script>
 <script src="js/portal-invite.js?v=202612151900"></script>
-<script src="js/portal-business-card.js?v=202612151900"></script>
+<script src="js/portal-business-card.js?v=2026121701"></script>
 <script src="js/outreachModule.js?v=202610181800"></script>
 <script src="js/anonAgreementMark.js?v=202610061550"></script>
-<script src="js/anonSummarySend.js?v=202612102300"></script>
+<script src="js/anonSummarySend.js?v=2026121701"></script>
 <script src="js/agreement-actions.js?v=202612151700"></script>
 <script src="js/smart-business-card.js?v=202612131200"></script>
 <script>
@@ -3418,6 +3418,7 @@ async function openSendAnonModal(bizId, file){
     <div id="sendAnonStatus" style="min-height:20px;margin-bottom:8px;font-size:.85rem;font-weight:600;"></div>
     <div class="modal-actions">
       <button type="button" class="btn btn-ghost" onclick="closeModal()">ביטול</button>
+      <button type="button" class="btn btn-secondary" onclick="sendAnon077()">שליחה ב 077</button>
       <button type="button" class="btn btn-primary" id="sendAnonBtn" style="opacity:.5;" onclick="confirmSendAnonFile()">📤 שלח</button>
     </div>
   `;
@@ -3737,6 +3738,21 @@ async function generateActivityReport(bizId){
   }
 }
 
+async function sendAnon077(){
+ const bizId=SEND_ANON_BIZ_ID,buyer=SEND_ANON_BUYER,file=SEND_ANON_FILE;
+ if(!buyer)return toast('יש לבחור קונה');
+ const record={table:'leads',id:buyer.id},W=window.BSDWhatsApp;
+ if(!file){
+  const summary=(ALL_ANON_BIZ.find(b=>b.id===bizId)||ALL_BIZ.find(b=>b.id===bizId))?.anon_summary;
+  if(!summary)return toast('לא נמצא תקציר');
+  return W.sendPackage(record,'text',{text:document.getElementById('sendAnonBody').value+'\n\n'+summary});
+ }
+ if(file.source==='sale_file')return W.sendPackage(record,'sale',{business_id:bizId,file_ids:[file.id],names:[file.file_name]});
+ if(!isAnonExtendedPdfRow(file.storage_path,file.file_name,file.file_name))return toast('יש לבחור תקציר אנונימי בלבד');
+ const {data,error}=await window.supabaseClient.storage.from(window.BSD_CONFIG.STORAGE_BUCKET).download(file.storage_path);
+ if(error||!data)return toast('הקובץ אינו זמין');
+ return W.sendPackage(record,'pdf',{files:[new File([data],file.file_name,{type:'application/pdf'})]});
+}
 async function confirmSendAnonFile(){
   if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
   const bizId = SEND_ANON_BIZ_ID, file = SEND_ANON_FILE, buyer = SEND_ANON_BUYER;
@@ -6896,7 +6912,7 @@ async function sendAgreementForBiz(id){
     biz: b.internal_name || ''
   });
   // WhatsApp 077: cards switched to the API channel get the «שלח מ-077» button in admin-prep (054 button unchanged)
-  if (window.BSD_CONFIG.WHATSAPP_API_UI === true && b.whatsapp_channel === 'api'){ params.set('waApi', '1'); params.set('recordTable', 'businesses'); }
+  if (window.BSD_CONFIG.WHATSAPP_API_UI === true){ params.set('waApi', '1'); params.set('recordTable', 'businesses'); }
   // 13.12.2026: lets «סגירה בלי לשלוח» in the agreement window put the card back as it was
   if (b.agreement_status === 'יש הסכם חתום') params.set('resend', '1');
   else if (b.agreement_status !== 'נשלח הסכם לחתימה') params.set('prev', b.agreement_status || '');
@@ -6999,6 +7015,7 @@ async function openSendPresentationsModal(){
 
     <div class="modal-actions">
       <button type="button" class="btn btn-ghost" onclick="closeModal()">ביטול</button>
+      <button type="button" class="btn btn-secondary" onclick="preso077()">שליחת מצגות ב 077</button>
       <button type="button" class="btn btn-primary" id="presoSendBtn" disabled onclick="confirmSendPresentations()">📤 שלח מצגות</button>
     </div>
   `;
@@ -7083,6 +7100,12 @@ document.addEventListener('change', (e) => {
   if (e.target && e.target.name === 'presoChannel') updatePresoValidation();
 });
 
+async function preso077(){
+ const buyer=PRESO_CURRENT_BUYER,ids=getSelectedPresoBusinessIds();
+ if(!buyer||!ids.length)return toast('יש לבחור קונה ומצגות');
+ if(!buyer.agreement_status||buyer.agreement_status==='אין הסכם')return toast('יש לשלוח הסכם לפני מצגות');
+ return window.BSDWhatsApp.sendPackage({table:'leads',id:buyer.id},'presentations',{business_ids:ids,names:ids.map((_,i)=>'מצגת '+(i+1))});
+}
 async function confirmSendPresentations(){
   const sendBtn = document.getElementById('presoSendBtn');
   const buyer = PRESO_CURRENT_BUYER;
