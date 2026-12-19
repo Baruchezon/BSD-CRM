@@ -4,7 +4,7 @@
 <script>
 (function(){
   try{
-    var PAGE_BUILD = '202612171337';
+    var PAGE_BUILD = '202612190735';
     window.PAGE_BUILD = PAGE_BUILD;
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -594,7 +594,7 @@ async function loadArchivedBrokers(){
   ARCHIVED_BROKERS = data || [];
   await loadBrokerCounts();
 }
-// A business can have multiple deliveries (or several files in the same delivery).
+// Count distinct deals independently from the file delivery history.
 async function loadBrokerCounts(){
   const ids = [...ALL_BROKERS, ...ARCHIVED_BROKERS].map(b => b.id);
   if (!ids.length) return;
@@ -609,14 +609,14 @@ async function loadBrokerCounts(){
     }
   };
   try {
-    const [documents, matches, referrals] = await Promise.all([
-      readRows('broker_document_log', q => q.select('broker_id,business_id,business_number').in('broker_id', ids)),
+    const [transfers, matches, referrals] = await Promise.all([
+      readRows('broker_deal_transfers', q => q.select('broker_id,business_id').in('broker_id', ids)),
       readRows('matches', q => q.select('broker_id').eq('counterparty_type', 'broker').in('broker_id', ids)),
       readRows('businesses', q => q.select('referred_by_broker_id').eq('is_archived', false).in('referred_by_broker_id', ids))
     ]);
     const sent = new Map();
-    for (const row of documents){
-      const key = row.business_id || row.business_number;
+    for (const row of transfers){
+      const key = row.business_id;
       if (!key) continue;
       if (!sent.has(row.broker_id)) sent.set(row.broker_id, new Set());
       sent.get(row.broker_id).add(key);
@@ -642,9 +642,9 @@ function renderTable(){
   let filtered = list.filter(b => {
     if (fStatus!=='all' && b.status!==fStatus) return false;
     if (fAgreement!=='all' && (b.agreement_status||'אין הסכם')!==fAgreement) return false;
-    const docCount = SENT_BUSINESS_COUNT_BY_BROKER ? (SENT_BUSINESS_COUNT_BY_BROKER[b.id] || 0) : null;
-    if (fActivity==='with' && !docCount) return false;
-    if (fActivity==='without' && docCount!==0) return false;
+    const dealCount = SENT_BUSINESS_COUNT_BY_BROKER ? (SENT_BUSINESS_COUNT_BY_BROKER[b.id] || 0) : null;
+    if (fActivity==='with' && !dealCount) return false;
+    if (fActivity==='without' && dealCount!==0) return false;
     if (search){
       const name = (b.full_name || [b.first_name,b.last_name].filter(Boolean).join(' ')).toLowerCase();
       const hay = [name, b.first_name, b.last_name, b.office_name, b.phone, b.email, b.city, b.looking_for, b.notes, b.status];
@@ -662,7 +662,7 @@ function renderTable(){
   }
   body.innerHTML = filtered.map(b => {
     const name = b.full_name || [b.first_name,b.last_name].filter(Boolean).join(' ') || 'ללא שם';
-    const docCount = SENT_BUSINESS_COUNT_BY_BROKER ? (SENT_BUSINESS_COUNT_BY_BROKER[b.id] || 0) : '—';
+    const dealCount = SENT_BUSINESS_COUNT_BY_BROKER ? (SENT_BUSINESS_COUNT_BY_BROKER[b.id] || 0) : '—';
     const matchCount = MATCH_COUNT_BY_BROKER ? (MATCH_COUNT_BY_BROKER[b.id] || 0) : '—';
     const referredCount = REFERRED_BIZ_COUNT_BY_BROKER?.[b.id] || 0;
     const agrStatus = b.agreement_status || 'אין הסכם';
@@ -686,7 +686,7 @@ function renderTable(){
         ${b.email ? `<a dir="ltr" href="mailto:${esc(b.email)}">${esc(b.email)}</a>` : ''}
       </div>
       <div class="broker-actions">
-        <button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerDocLogBox')">עסקאות שהועברו: ${docCount}</button>
+        <button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerTransfersBox')">עסקאות שהועברו: ${dealCount}</button>
         <button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerMatchesBox')">התאמות: ${matchCount}</button>
         ${referredCount ? `<button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerReferredBizBox')">הפניות ל־BSD: ${referredCount}</button>` : ''}
       </div>
@@ -750,14 +750,15 @@ function openBrokerForm(id, section){
             <option value="חסום" ${b?.status==='חסום'?'selected':''}>חסום</option>
           </select>
         </div>
-        ${b ? `<div class="field full"><label>התאמות לעסקים</label><div id="brokerMatchesBox" class="activity-box" tabindex="-1">טוען...</div>
+        ${b ? `<div class="field full"><label>עסקאות שהועברו</label><div id="brokerTransfersBox" data-broker-id="${esc(b.id)}" class="activity-box" tabindex="-1">טוען...</div>
+        </div><div class="field full"><label>התאמות לעסקים</label><div id="brokerMatchesBox" class="activity-box" tabindex="-1">טוען...</div>
           ${!b.is_archived && b.status !== 'חסום' ? `<div class="broker-actions" style="margin-top:8px;">
-            <a class="btn btn-ghost" href="matches-workspace.html?broker=${encodeURIComponent(b.id)}">התאמה חדשה</a>
+            <a class="btn btn-ghost" href="matches-workspace.html?broker=${encodeURIComponent(b.id)}">רישום עסקה והתאמה חדשה</a>
             <a class="btn btn-broker" href="businesses.html?anonBroker=${encodeURIComponent(b.id)}">שליחת תקציר אנונימי</a>
           </div>` : ''}
         </div>` : ''}
         ${b ? `<div class="field full"><label>🏢 עסקים שהמתווך הביא/הפנה ל-BSD</label><div id="brokerReferredBizBox" class="activity-box" tabindex="-1">טוען...</div></div>` : ''}
-        ${b ? `<div class="field full"><label>עסקים ומסמכים שהועברו</label><div id="brokerDocLogBox" class="activity-box" tabindex="-1">טוען...</div></div>` : ''}
+        ${b ? `<div class="field full"><label>מסמכים שנשלחו</label><div id="brokerDocLogBox" class="activity-box" tabindex="-1">טוען...</div></div>` : ''}
       </div>
       <div class="modal-actions">
         ${(b && canDeleteBroker() && !b.is_archived) ? `<button type="button" class="btn btn-ghost" style="color:#a33;margin-left:auto;" onclick="archiveBroker('${b.id}')">📁 העבר לארכיון</button>` : ''}
@@ -768,7 +769,7 @@ function openBrokerForm(id, section){
     </form>`;
   document.getElementById('overlay').classList.add('open');
   if (!editable) modal.querySelectorAll('input, select, textarea').forEach(el => { el.disabled = true; });
-  if (b){ loadBrokerDocLog(b.id); loadBrokerReferredBiz(b.id); loadBrokerMatches(b.id); loadBrokerAgreementHistory(b.id); }
+  if (b){ loadBrokerTransfers(b.id); loadBrokerDocLog(b.id); loadBrokerReferredBiz(b.id); loadBrokerMatches(b.id); loadBrokerAgreementHistory(b.id); }
   if (section){
     const target = document.getElementById(section);
     target?.focus();
@@ -791,15 +792,36 @@ async function loadBrokerMatches(brokerId){
   </div>`).join('');
 }
 
+async function loadBrokerTransfers(brokerId){
+  const box = document.getElementById('brokerTransfersBox');
+  if (!box) return;
+  const {data, error} = await window.supabaseClient.from('broker_deal_transfers')
+    .select('business_id,match_id,recorded_at,origin,businesses(internal_name,business_number)')
+    .eq('broker_id', brokerId).order('recorded_at', {ascending:false}).order('id');
+  if (error){ box.textContent = 'שגיאה בטעינת העסקאות שהועברו'; return; }
+  if (!data?.length){ box.textContent = 'אין עסקאות שהועברו למתווך זה'; return; }
+  box.innerHTML = data.map(row => {
+    const business = row.businesses || {};
+    const number = business.business_number || '';
+    const title = business.internal_name?.trim() || number || 'עסקה';
+    const label = row.origin === 'history' ? 'לפי התאמה מיום' : 'נרשמה ביום';
+    return `<div class="doc-log-row">
+      <div><a href="match-detail.html?id=${encodeURIComponent(row.match_id)}"><b>${esc(title)}</b></a>
+        ${number && number !== title ? '<br><bdi>' + esc(number) + '</bdi>' : ''}</div>
+      <div style="text-align:left;color:#24543c"><b>הועברה למתווך</b><br>${label} ${esc(fmtDate(row.recorded_at))}</div>
+    </div>`;
+  }).join('');
+}
+
 async function loadBrokerDocLog(brokerId){
   const box = document.getElementById('brokerDocLogBox');
   if (!box) return;
   const { data, error } = await window.supabaseClient
     .from('broker_document_log')
-    .select('id, business_id, business_number, file_name, document_type, channel, sent_by, sent_at, businesses(internal_name, business_number)')
+    .select('id, match_id, business_id, business_number, file_name, document_type, channel, sent_by, sent_at, businesses(internal_name, business_number)')
     .eq('broker_id', brokerId).order('sent_at', { ascending:false });
   if (error){ box.innerHTML = `<div style="padding:10px;color:#a33;font-size:.8rem;">שגיאה בטעינת היסטוריה: ${esc(error.message)}</div>`; return; }
-  if (!data || !data.length){ box.innerHTML = `<div style="padding:14px;color:#999;font-size:.8rem;text-align:center;">אין עדיין עסקים או מסמכים שהועברו למתווך זה</div>`; return; }
+  if (!data || !data.length){ box.innerHTML = `<div style="padding:14px;color:#999;font-size:.8rem;text-align:center;">אין מסמכים מתועדים למתווך זה</div>`; return; }
   box.innerHTML = data.map(r => {
     const bizName = r.businesses?.internal_name || r.business_number || 'עסק';
     const matchUrl = r.match_id ? 'match-detail.html?id=' + encodeURIComponent(r.match_id) : '';
@@ -1011,6 +1033,17 @@ async function refreshBrokerAgreementStatuses(){
   }
   if (changed) renderTable();
 }
+// Refresh counts and the visible history when returning from a match or delivery.
+window.addEventListener('pageshow', async event => {
+  if (!event.persisted || !isBrokerViewer()) return;
+  await loadBrokerCounts();
+  renderTable();
+  const openCard = document.querySelector('#overlay.open #brokerTransfersBox');
+  if (openCard?.dataset.brokerId){
+    const id = openCard.dataset.brokerId;
+    await Promise.all([loadBrokerTransfers(id),loadBrokerMatches(id),loadBrokerDocLog(id)]);
+  }
+});
 window.addEventListener('focus', refreshBrokerAgreementStatuses);
 setInterval(refreshBrokerAgreementStatuses, 30000);
 
