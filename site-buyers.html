@@ -329,7 +329,7 @@ tr.row:hover{background:#f8fbff}
 <div id="drawer"></div>
 <div id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
-<script src="js/customer-language.js?v=202612190751"></script>
+<script src="js/customer-language.js?v=202612190825"></script>
 <script src="js/config.js?v=brand20261202"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
@@ -419,7 +419,7 @@ async function refreshLeadInfo(){
 function vipTags(row){
   if (!row.crm_lead_id) return '';
   const st = (LEAD_INFO[row.crm_lead_id] || {}).agreement_status || '';
-  let html = (LEAD_INFO[row.crm_lead_id]?.owner_language?BSDLanguage.badge(LEAD_INFO[row.crm_lead_id]):'')+'<span class="vip-tag vip-tag-buyer" title="יש כרטיס קונה">קונה ✓</span>';
+  let html = '<span class="vip-tag vip-tag-buyer" title="יש כרטיס קונה">קונה ✓</span>';
   if (st === AGR_SIGNED) html += '<span class="vip-tag vip-tag-signed">הסכם חתום</span>';
   else if (st === AGR_SENT) html += '<span class="vip-tag vip-tag-sent">הסכם נשלח</span>';
   return html;
@@ -752,7 +752,7 @@ function paint(){
       ? `<button type="button" class="lr-act" data-restore="${id}" aria-label="שחזר" title="שחזר">שחזר</button><button type="button" class="lr-act lr-act-danger" data-purge="${id}" aria-label="מחק לצמיתות" title="מחק לצמיתות">מחק</button>`
       : `<button type="button" class="lr-act" data-archive="${id}" aria-label="העבר לארכיון" title="העבר לארכיון">ארכיון</button>`;
     return `<div class="lead-row${open ? ' on' : ''}" data-id="${id}">
-      <b class="lr-name">${name}${BSDOrigin.html(row)}${vipTags(row)}</b>
+      <b class="lr-name">${BSDLanguage.label(LEAD_INFO[row.crm_lead_id]?.owner_language?LEAD_INFO[row.crm_lead_id]:null,name)}${BSDOrigin.html(row)}${vipTags(row)}</b>
       <span class="lr-phone" dir="ltr">${UI.esc(row.phone || '—')}</span>
       <span class="lr-pill badge ${sourceClass[UI.sourceKind(row)] || 'p-web'}">${UI.esc(row.referred_by_agent_name ? 'סוכן: ' + row.referred_by_agent_name : UI.sourceBadge(row))}</span>
       <span class="lr-pill ${statusKind}">${UI.esc(UI.statusLabel(row.status))}</span>

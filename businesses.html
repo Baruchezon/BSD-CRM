@@ -261,8 +261,7 @@
   /* באג אמיתי שאותר ואומת בדפדפן (03.09.2026, נמדד בפועל עם שינוי גובה
      ומיקום מדויקים, לא רק ניחוש): הסרגל "קפץ" במעבר בין לשוניות כי שני
      דברים קרו ביחד:
-     (1) <form id="bizForm">
-      ${BSDLanguage.picker('businesses',biz,!biz?.is_archived)} הוא "ילד" ישיר של המודאל (עצמו flex column),
+     (1) <form id="bizForm"> הוא "ילד" ישיר של המודאל (עצמו flex column),
          אבל מעולם לא הוגדר כ-flex בעצמו - כך שהכללים flex:none/flex:1 1 auto
          על הסרגל/התוכן שבתוכו לא השפיעו בפועל. תוקן למטה (form>flex column).
      (2) תגלית קריטית: יש כלל CSS גנרי וקיים-מראש בקובץ המשותף css/style.css?v=brand20261202".modal > div:not(...)"
@@ -274,6 +273,8 @@
          בקובץ המשותף (עלול להשפיע על מסכים אחרים) - פותרים ממוקד עם
          !important רק על .biz-sticky-top, קלאס שקיים אך ורק בכרטיס העסק. */
   .modal.biz-fullpage-modal>form{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:hidden;}
+  /* Recipient-language selector stays visible above the tabs, in the form. */
+  #bizForm > [data-customer-lang]{flex:0 0 auto;box-sizing:border-box;padding:0 12px 2px;background:#fff;border-bottom:1px solid #ddd7c8;}
   .modal.biz-fullpage-modal>h3{display:none;} /* השם/מספר העסק עוברים לכותרת העליונה הקבועה (biz-sticky-top) */
   /* כותרת קומפקטית לכרטיס העסק. בעבר כל רכיב בכותרת קיבל שורה משלו
      (שם העסק, העלאת הסכם, סטטוס וקובץ), ובמסך בגובה רגיל נצרכו יותר
@@ -703,7 +704,7 @@
 <div class="overlay" id="overlay"><div class="modal" id="modalBox"></div></div>
 <div id="toastBox"></div>
 
-<script src="js/customer-language.js?v=202612190751"></script>
+<script src="js/customer-language.js?v=202612190825"></script>
 <script src="js/config.js?v=2026121701"></script>
 <script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
@@ -1575,7 +1576,7 @@ function businessIdentityCell(b, statusEmoji){
     : '';
   return `<div class="record-info" role="button" tabindex="0" title="פתח כרטיס עסק" onclick="event.stopPropagation();openBizForm('${b.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();openBizForm('${b.id}');}">
     <div class="record-title-line">
-      <span class="record-title" title="${esc(b.internal_name)}">${BSDLanguage.badge(b)}${statusEmoji}${esc(b.internal_name)}</span>
+      <span class="record-title" title="${esc(b.internal_name)}">${BSDLanguage.label(b,statusEmoji+esc(b.internal_name))}</span>
       <span class="record-number-slot">${bizNumberBadge(b)}</span>
     </div>
     ${BSDOrigin.html(b)}
@@ -1870,7 +1871,7 @@ function compactBusinessRow(b, rowCls){
   return `<tr class="${rowCls} biz-strip" onclick="openBizForm('${b.id}')">
     <td colspan="13">
       <div class="biz-strip-heading">
-        <button type="button" class="biz-strip-name" onclick="event.stopPropagation();openBizForm('${b.id}')"><bdi>${BSDLanguage.badge(b)}${esc(b.internal_name || 'עסק ללא שם')}</bdi></button>
+        <button type="button" class="biz-strip-name" onclick="event.stopPropagation();openBizForm('${b.id}')">${BSDLanguage.label(b,esc(b.internal_name || 'עסק ללא שם'))}</button>
         <bdi class="biz-strip-price" aria-label="מחיר מבוקש">${fmtMoney(b.asking_price)}</bdi>
       </div>
       ${`<div class="biz-strip-meta">${BSDAgreements.light(b.agreement_status, !!b.agreement_pdf_path)}${b.business_number ? `<span>${bizNumberBadge(b)}</span>` : ''}${meta.map(value => `<span><bdi>${esc(value)}</bdi></span>`).join('')}</div>`}
@@ -2190,7 +2191,7 @@ function bsdTabifyBizForm(biz){
 
     const formGrid = form.querySelector(':scope > .form-grid');
     const modalActions = form.querySelector(':scope > .modal-actions');
-    const otherChildren = Array.from(form.children).filter(c => c !== formGrid && c !== modalActions);
+    const otherChildren = Array.from(form.children).filter(c => c !== formGrid && c !== modalActions && !c.matches('[data-customer-lang]'));
     const gridSegments = formGrid ? collectSegments(Array.from(formGrid.children)) : [];
     const blockSegments = collectSegments(otherChildren);
 
@@ -2322,7 +2323,7 @@ function openBizForm(id){
     <div id="bizFormError" style="display:none;background:#fdeceb;border:1px solid #e08a80;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:.85rem;color:#8a2c1f;"></div>
     ${!biz ? '<div id="bizDupBanner" style="display:none;"></div>' : ''}
     <form id="bizForm">
-      ${BSDLanguage.picker('businesses',biz,!biz?.is_archived)}
+      ${BSDLanguage.picker('businesses',biz,!biz||(!biz.is_archived&&canManageBiz(biz)))}
       <div class="form-grid">
         <div class="section-h">זיהוי</div>
         <div class="field full" style="background:#f7f5ef;border-radius:8px;padding:10px 12px;font-size:.8rem;color:#665;">
@@ -7283,7 +7284,7 @@ function renderArchiveTable(){
       : '<span class="badge">עסק</span>';
     const info = [b.field || '', b.city || '', b.owner_phone ? fmtPhone(b.owner_phone) : '', b.archive_reason || ''].filter(Boolean).join(' · ');
     return `<div class="archive-strip">
-      <button type="button" class="archive-strip-name" onclick="openBizForm('${b.id}')">${esc(b.internal_name||'—')}</button>
+      <button type="button" class="archive-strip-name" onclick="openBizForm('${b.id}')">${BSDLanguage.label(b,esc(b.internal_name||'—'))}</button>
       ${badge}
       <span class="archive-strip-date">${fmtDate(b.archived_at)}</span>
       <span class="archive-strip-meta">${esc(info || '—')}</span>

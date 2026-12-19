@@ -320,7 +320,7 @@
 <div class="overlay" id="overlay"><div class="modal" id="modalBox"></div></div>
 <div id="toastBox"></div>
 
-<script src="js/customer-language.js?v=202612190751"></script>
+<script src="js/customer-language.js?v=202612190825"></script>
 <script src="js/config.js?v=brand20261202"></script>
 <script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
@@ -1171,13 +1171,13 @@ function leadNameWithBusinessLabel(personName, r){
   const label = leadBusinessLabel(r);
   return label && personName !== '—' ? `${personName} (${label})` : personName;
 }
-function leadTitleButton(name, action){
-  return `<button type="button" class="primary-name lead-title-button" onclick="event.stopPropagation();${action}"><bdi>${esc(name)}</bdi></button>`;
+function leadTitleButton(name, action, row){
+  return `<button type="button" class="primary-name lead-title-button" onclick="event.stopPropagation();${action}">${BSDLanguage.label(CURRENT_TAB==='y2026'?null:row,esc(name))}</button>`;
 }
 function rowNameCell(r, action){
   if (CURRENT_TAB === 'business'){
     const bizName = r.internal_name && r.internal_name.trim() ? r.internal_name : '(ללא שם עסק)';
-    return `${CURRENT_TAB==='y2026'?'':BSDLanguage.badge(r)}${leadTitleButton(bizName, action)}<div class="sub-name">${esc(r.owner_name||'—')}</div>`;
+    return `${leadTitleButton(bizName, action, r)}<div class="sub-name">${esc(r.owner_name||'—')}</div>`;
   }
   const basePersonName = r.full_name || [r.first_name,r.last_name].filter(Boolean).join(' ') || '—';
   const personName = (CURRENT_TAB === 'manual' || CURRENT_TAB === 'seller') ? leadNameWithBusinessLabel(basePersonName, r) : basePersonName;
@@ -1185,13 +1185,13 @@ function rowNameCell(r, action){
   if (CURRENT_TAB === 'y2026'){
     const badges = [];
     if (r.status) badges.push(`<span class="badge" style="background:#eaf1fb;color:#2b5fa3;">${esc(r.status)}</span>`);
-    return `${CURRENT_TAB==='y2026'?'':BSDLanguage.badge(r)}${leadTitleButton(personName, action)}${side}${badges.length ? `<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">${badges.join('')}</div>` : ''}`;
+    return `${leadTitleButton(personName, action, r)}${side}${badges.length ? `<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">${badges.join('')}</div>` : ''}`;
   }
   if ((CURRENT_TAB === 'seller' && r.website_intake_stage) || (CURRENT_TAB === 'manual' && r.website_intake_stage && /אתר|site123|website/i.test(r.source || ''))){
-    return `${CURRENT_TAB==='y2026'?'':BSDLanguage.badge(r)}${leadTitleButton(personName, action)}${side}<div style="margin-top:4px;">${websiteStatusBadge(r)}</div>`;
+    return `${leadTitleButton(personName, action, r)}${side}<div style="margin-top:4px;">${websiteStatusBadge(r)}</div>`;
   }
   const badge = ratingBadge(r);
-  return `${CURRENT_TAB==='y2026'?'':BSDLanguage.badge(r)}${leadTitleButton(personName, action)}${side}${badge ? `<div style="margin-top:4px;" onclick="event.stopPropagation()">${badge}</div>` : ''}`;
+  return `${leadTitleButton(personName, action, r)}${side}${badge ? `<div style="margin-top:4px;" onclick="event.stopPropagation()">${badge}</div>` : ''}`;
 }
 function rowCityCell(r){
   if (CURRENT_TAB === 'business') return esc(r.city || '—');

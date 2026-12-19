@@ -7,7 +7,13 @@
   const pending=new Map();
   function badge(r){
     const l=r?.owner_language;
-    return '<span dir="ltr" role="img" style="font:14px/1.1 Arial" title="שפת הלקוח" aria-label="'+(l==='en'?'אנגלית':l==='el'?'יוונית':'עברית')+'">'+(l==='en'?en:l==='el'?'🇬🇷':he)+'</span> ';
+    return '<span dir="ltr" role="img" style="display:inline-flex;flex:none;align-items:center;font:14px/1.1 Arial" title="שפת הלקוח" aria-label="'+(l==='en'?'אנגלית':l==='el'?'יוונית':'עברית')+'">'+(l==='en'?en:l==='el'?'🇬🇷':he)+'</span> ';
+  }
+  // Keep the flag on the physical right even when the name starts with Latin text.
+  // escapedName is already HTML-escaped by the calling list renderer.
+  function label(row,escapedName){
+    if(!row)return '<bdi>'+escapedName+'</bdi>';
+    return '<span dir="rtl" style="display:inline-flex;flex-direction:row;align-items:center;gap:4px;max-width:100%;min-width:0;vertical-align:middle;text-align:right">'+badge(row)+'<bdi style="min-width:0;overflow-wrap:anywhere">'+escapedName+'</bdi></span>';
   }
   function picker(table,row,editable=true){
     const id=row?.id||'', current=row?.owner_language||'he';
@@ -33,7 +39,7 @@
         const rows=table==='leads'&&typeof LEAD_INFO!=='undefined'?Object.values(LEAD_INFO):typeof currentRows==='function'?currentRows():table==='leads'?ALL_LEADS:table==='businesses'?ALL_BIZ:ALL_BROKERS;
         const row=rows.find(x=>x.id===id);
         if(row)row.owner_language=next;
-        try{root.BSDDataCache?.remove('rows:'+table,CURRENT_PROFILE.id);renderTable()}catch{}
+        try{root.BSDDataCache?.remove('rows:'+table,CURRENT_PROFILE.id);if(table==='businesses')root.BSDDataCache?.remove('businesses-page',CURRENT_PROFILE.id);if(typeof renderTable==='function')renderTable();else if(typeof paint==='function')paint()}catch{}
       }
       field.value=next;
       buttons.forEach(b=>{const on=b.dataset.choice===next;b.setAttribute('aria-pressed',String(on));const s=b.firstElementChild.style;s.background=on?'#e7f0fa':'white';s.color=on?'#123960':'#465569';s.borderColor=on?'#507396':'#d3dce5'});
@@ -73,5 +79,5 @@
     if(error||data!==false){alert(error?failure:unavailable);return false}
     return true;
   }
-  root.BSDLanguage={allowsHebrew,badge,picker,change,english,hebrewOnly,compose,open,unavailable,failure};
+  root.BSDLanguage={allowsHebrew,badge,label,picker,change,english,hebrewOnly,compose,open,unavailable,failure};
 })(window);

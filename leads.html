@@ -334,7 +334,7 @@
 <div class="overlay" id="overlay"><div class="modal" id="modalBox"></div></div>
 <div id="toastBox"></div>
 
-<script src="js/customer-language.js?v=202612190751"></script>
+<script src="js/customer-language.js?v=202612190825"></script>
 <script src="js/config.js?v=2026121701"></script>
 <script src="js/agreement-actions.js?v=202612151700"></script>
 <script src="js/exposure.js?v=20261209-v1"></script>
@@ -785,7 +785,7 @@ function leadIdentityCell(l, personName, statusEmoji){
   const matches = l.type === 'buyer' ? matchCountBadge(l.id) : '';
   return `<div class="record-info">
     <div class="record-title-line">
-      <span class="record-title" title="${esc(title)}">${statusEmoji}${esc(title)}</span>
+      <span class="record-title" title="${esc(title)}">${BSDLanguage.label(l,statusEmoji+esc(title))}</span>
       <span class="record-number-slot">${numberBadge}</span>
     </div>
     ${subTitle ? `<div class="record-sub-line">${esc(subTitle)}</div>` : ''}
@@ -1041,7 +1041,7 @@ function renderTable(){
 
     return `<tr class="${rowCls}" data-lead-id="${esc(l.id)}" style="cursor:pointer;" onclick="openLeadForm('${l.id}')">
       <td colspan="11">
-        <div class="buyer-strip-heading"><button type="button" class="buyer-strip-name" onclick="event.stopPropagation();openLeadForm('${l.id}')"><bdi>${BSDLanguage.badge(l)}${esc(personName)}</bdi></button>${clientNumberBadge(l)}${typeBadge}</div>
+        <div class="buyer-strip-heading"><button type="button" class="buyer-strip-name" onclick="event.stopPropagation();openLeadForm('${l.id}')">${BSDLanguage.label(l,esc(personName))}</button>${clientNumberBadge(l)}${typeBadge}</div>
         <div class="buyer-strip-meta">${BSDAgreements.light(l.agreement_status, !!l.agreement_pdf_path)}<span>${cityCell}</span>${l.phone?`<a dir="ltr" href="tel:${esc(l.phone)}" onclick="event.stopPropagation()">${fmtPhone(l.phone)}</a>`:''}${l.email?`<a dir="ltr" href="mailto:${esc(l.email)}" onclick="event.stopPropagation()">${esc(l.email)}</a>`:''}<span>נקלט: ${fmtDate(l.created_at)}</span></div>
         <div class="buyer-strip-bottom">
           ${l.type==='buyer'?`<button class="buyer-match-count" type="button" onclick="event.stopPropagation();openBuyerMatches('${l.id}')">התאמות: ${MATCH_COUNT_BY_BUYER[l.id]||0}</button>`:''}
@@ -2208,7 +2208,7 @@ function renderArchiveLeadsTable(){
       : '<span class="badge badge-buyer">קונה</span>';
     const info = [l.phone ? fmtPhone(l.phone) : '', l.city || l.requested_area || '', l.archive_reason || ''].filter(Boolean).join(' · ');
     return `<div class="archive-strip">
-      <button type="button" class="archive-strip-name" onclick="openLeadForm('${l.id}')">${esc(personName)}</button>
+      <button type="button" class="archive-strip-name" onclick="openLeadForm('${l.id}')">${BSDLanguage.label(l,esc(personName))}</button>
       ${typeBadge}
       <span class="archive-strip-date">${fmtDate(l.archived_at)}</span>
       <span class="archive-strip-meta">${esc(info || '—')}</span>

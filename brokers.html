@@ -210,7 +210,7 @@
 <div class="overlay" id="overlay"><div class="modal" id="modalBox"></div></div>
 <div id="toastBox"></div>
 
-<script src="js/customer-language.js?v=202612190751"></script>
+<script src="js/customer-language.js?v=202612190825"></script>
 <script src="js/config.js?v=2026121701"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611181930"></script>
@@ -679,6 +679,8 @@ function renderTable(){
     const mayArchive = canDeleteBroker();
     return `<article class="broker-strip ${rowClass}" onclick="if(!event.target.closest('a, button, details')) openBrokerForm('${b.id}')">
       <div class="broker-heading">
+        <span class="broker-person"><button type="button" class="broker-name" onclick="openBrokerForm('${b.id}')">${BSDLanguage.label(b,esc(name))}</button>
+        ${brokerBadge()}</span>${agreementBadgeHtml(b.agreement_status)}
         ${maySendAgreement || mayArchive ? `<details name="broker-actions">
           <summary class="btn btn-ghost" aria-label="פעולות עבור ${esc(name)}">⋮</summary>
           <div class="broker-menu">
@@ -686,8 +688,6 @@ function renderTable(){
             ${mayArchive ? `<button type="button" class="btn" onclick="this.closest('details').open=false;${b.is_archived?'restoreBroker':'archiveBroker'}('${b.id}')">${b.is_archived?'שחזור מהארכיון':'העברה לארכיון'}</button>` : ''}
           </div>
         </details>` : ''}
-        <span class="broker-person"><button type="button" class="broker-name" onclick="openBrokerForm('${b.id}')"><bdi>${BSDLanguage.badge(b)}${esc(name)}</bdi></button>
-        ${brokerBadge()}</span>${agreementBadgeHtml(b.agreement_status)}
         ${b.agreement_status === 'יש הסכם חתום' && hasPendingBrokerAgreement(b) ? '<span class="agr-badge agr-sent">הסכם נוסף ממתין לחתימה</span>' : ''}
         ${b.is_archived ? '<span class="agr-badge agr-none">בארכיון</span>' : !active ? statusBadgeHtml(b.status) : ''}
       </div>
