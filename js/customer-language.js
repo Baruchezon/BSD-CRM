@@ -1,22 +1,22 @@
 /* Outgoing language belongs to the recipient, independently of staff locale. */
 (function(root){
   if(root.BSDLanguage)return;
-  const en='<svg role="img" aria-label="אנגליה" width="30" height="19" viewBox="0 0 30 18" style="border:1px solid #8794a2;vertical-align:middle;border-radius:2px"><path fill="white" d="M0 0h30v18H0z"/><path stroke="#ce1124" stroke-width="3.6" d="M15 0v18M0 9h30"/></svg>', he='<svg role="img" aria-label="ישראל" width="27" height="20" viewBox="0 0 30 22" style="border:1px solid #8794a2;vertical-align:middle;border-radius:2px"><path fill="white" d="M0 0h30v22H0z"/><path stroke="#0038b8" stroke-width="2.6" d="M0 3h30M0 19h30"/><path stroke="#0038b8" stroke-width="1" fill="none" d="M15 5.7l4.6 8H10.4zM15 16.3l4.6-8H10.4z"/></svg>';
+  const en='<svg role="img" aria-label="אנגליה" width="17" height="11" viewBox="0 0 30 18" style="border:1px solid #8794a2;vertical-align:middle;border-radius:2px"><path fill="white" d="M0 0h30v18H0z"/><path stroke="#ce1124" stroke-width="3.6" d="M15 0v18M0 9h30"/></svg>', he='<svg role="img" aria-label="ישראל" width="16" height="12" viewBox="0 0 30 22" style="border:1px solid #8794a2;vertical-align:middle;border-radius:2px"><path fill="white" d="M0 0h30v22H0z"/><path stroke="#0038b8" stroke-width="2.6" d="M0 3h30M0 19h30"/><path stroke="#0038b8" stroke-width="1" fill="none" d="M15 5.7l4.6 8H10.4zM15 16.3l4.6-8H10.4z"/></svg>';
   const unavailable='אין גרסה מאומתת באנגלית במסלול הזה. אפשר לצרף קובץ PDF באנגלית בכפתור 077 בכרטיס. לא נשלח דבר.';
   const failure='לא ניתן לאמת את שפת הלקוח או לתרגם את התוכן. השליחה נעצרה.';
   const pending=new Map();
   function badge(r){
     const l=r?.owner_language;
-    return '<span dir="ltr" role="img" style="font:19px/1.2 Arial" title="שפת הלקוח" aria-label="'+(l==='en'?'אנגלית':l==='el'?'יוונית':'עברית')+'">'+(l==='en'?en:l==='el'?'🇬🇷':he)+'</span> ';
+    return '<span dir="ltr" role="img" style="font:14px/1.1 Arial" title="שפת הלקוח" aria-label="'+(l==='en'?'אנגלית':l==='el'?'יוונית':'עברית')+'">'+(l==='en'?en:l==='el'?'🇬🇷':he)+'</span> ';
   }
   function picker(table,row,editable=true){
     const id=row?.id||'', current=row?.owner_language||'he';
     const options=[['he',he,'עברית'],['en',en,'אנגלית']];
     if(current==='el')options.push(['el','🇬🇷','יוונית']);
-    return '<div class="field full" data-customer-lang data-table="'+table+'" data-id="'+id+'" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;direction:rtl;margin:6px 0">'+
-      '<b style="color:#17365d">שפת הלקוח</b><input type="hidden" id="owner_language" value="'+current+'">'+
-      options.map(([key,flag,title])=>'<button type="button" data-choice="'+key+'" aria-pressed="'+(current===key)+'" '+(!editable?'disabled':'')+' style="font:bold 16px Arial;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 10px;min-height:44px;width:auto;border-radius:10px;border:2px solid #26476b;cursor:pointer;background:'+(key===current?'#17365d;color:white':'white;color:#17365d')+'"><span style="font-size:23px">'+flag+'</span>'+title+'</button>').join('')+
-      '<small role="status" style="font:14px Arial;color:#29425e">'+(id?'הבחירה נשמרת מיד':'הבחירה תישמר עם הכרטיס')+' · הממשק שלך נשאר בעברית</small></div>';
+    return '<div class="field full" data-customer-lang data-table="'+table+'" data-id="'+id+'" style="display:flex;flex-wrap:wrap;align-items:center;gap:0 5px;direction:rtl;margin:0">'+
+      '<b style="color:#304661;font:600 13px Arial">שפת הלקוח</b><input type="hidden" id="owner_language" value="'+current+'">'+
+      options.map(([key,flag,title])=>'<button type="button" data-choice="'+key+'" aria-pressed="'+(current===key)+'" '+(!editable?'disabled':'')+' style="font:600 13px Arial;display:inline-flex;align-items:center;justify-content:center;padding:0 1px;min-height:44px;width:auto;background:transparent;border:0;cursor:pointer;box-shadow:none"><span style="display:inline-flex;align-items:center;gap:4px;padding:4px 7px;min-height:26px;box-sizing:border-box;border-radius:6px;border:1px solid '+(key===current?'#507396;background:#e7f0fa;color:#123960':'#d3dce5;background:white;color:#465569')+'">'+flag+title+'</span></button>').join('')+
+      '<small role="status" style="font:12px Arial;color:#475d70">'+(id?'הבחירה נשמרת מיד':'הבחירה תישמר עם הכרטיס')+' · הממשק שלך נשאר בעברית</small></div>';
   }
   async function change(btn){
     const box=btn.closest('[data-customer-lang]'),{table,id}=box.dataset, next=btn.dataset.choice;
@@ -36,7 +36,7 @@
         try{root.BSDDataCache?.remove('rows:'+table,CURRENT_PROFILE.id);renderTable()}catch{}
       }
       field.value=next;
-      buttons.forEach(b=>{const on=b.dataset.choice===next;b.setAttribute('aria-pressed',String(on));b.style.background=on?'#17365d':'white';b.style.color=on?'white':'#17365d'});
+      buttons.forEach(b=>{const on=b.dataset.choice===next;b.setAttribute('aria-pressed',String(on));const s=b.firstElementChild.style;s.background=on?'#e7f0fa':'white';s.color=on?'#123960':'#465569';s.borderColor=on?'#507396':'#d3dce5'});
       status.textContent=(id?'נשמר · ':'')+(next==='en'?'תוכן ללקוח באנגלית בלבד':next==='el'?'יוונית':'תוכן ללקוח בעברית')+' · הממשק שלך נשאר בעברית';
     }catch{status.textContent='השפה לא נשמרה. יש לרענן את הכרטיס ולבדוק הרשאות.'}
     finally{pending.delete(id);buttons.forEach(b=>b.disabled=false)}

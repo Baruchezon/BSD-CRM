@@ -4,7 +4,7 @@
 <script>
 (function(){
   try{
-    var PAGE_BUILD = '202612190735';
+    var PAGE_BUILD = '202612190751';
     window.PAGE_BUILD = PAGE_BUILD;
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -37,6 +37,7 @@
 <link rel="stylesheet" href="css/style.css?v=brand20261202">
 <script src="js/bsdBlackBox.js?v=20261010"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
+<link rel="stylesheet" href="css/broker-followup.css?v=202612190751">
 <style>
   #brokerAgreementForm p{margin:8px 0;}
   #brokerAgreementError{color:#a12332;margin-top:8px;}
@@ -69,6 +70,10 @@
   .broker-strips{display:grid;gap:8px;}
   .broker-strip{background:#fff;border:1px solid #d8dfe8;border-radius:10px;padding:8px;box-shadow:0 2px 7px #10223d12;}
   .broker-heading,.broker-meta,.broker-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0;}
+  .broker-person{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;max-width:100%;}
+  .broker-person .broker-name{min-width:0;}
+  .broker-actions .broker-wa{color:#075b43;background:#e3f5ee;border:1px solid #b1decb;}
+  .broker-actions .broker-wa:hover,.broker-actions .broker-wa:focus-visible{background:#ccedde;}
   .broker-heading{background:#e0e4e9;border-radius:8px;padding:6px 10px;}
   .row-signed .broker-heading{background:#79c99a;}
   .row-sent .broker-heading{background:#ffc15b;}
@@ -205,12 +210,13 @@
 <div class="overlay" id="overlay"><div class="modal" id="modalBox"></div></div>
 <div id="toastBox"></div>
 
-<script src="js/customer-language.js?v=202612171853"></script>
+<script src="js/customer-language.js?v=202612190751"></script>
 <script src="js/config.js?v=2026121701"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611181930"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
 <script src="js/whatsapp-api.js?v=202612171853"></script>
+<script src="js/broker-followup.js?v=202612190751"></script>
 <script src="js/whatsapp-card.js?v=202612171853"></script>
 <script src="js/permissions.js?v=202608251709"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
@@ -279,7 +285,7 @@ function canDeleteBroker(){
 }
 
 function brokerBadge(){
-  return `<span class="broker-badge">🔵 מתווך / סוכן</span>`;
+  return `<span class="broker-badge">מתווך</span>`;
 }
 function agreementBadgeHtml(status){
   const s = status || 'אין הסכם';
@@ -668,15 +674,20 @@ function renderTable(){
     const agrStatus = b.agreement_status || 'אין הסכם';
     const rowClass = agrStatus === 'יש הסכם חתום' ? 'row-signed' : agrStatus === 'נשלח הסכם לחתימה' ? 'row-sent' : '';
     const canEdit = canEditBroker(b);
-    const active = !b.is_archived && b.status !== 'חסום';
+    const active = !b.is_archived && b.status === 'פעיל';
+    const maySendAgreement = canPrepareBrokerAgreement() && canEdit && active;
+    const mayArchive = canDeleteBroker();
     return `<article class="broker-strip ${rowClass}" onclick="if(!event.target.closest('a, button, details')) openBrokerForm('${b.id}')">
       <div class="broker-heading">
-        ${canPrepareBrokerAgreement() && canEdit && active ? `<details name="broker-actions">
+        ${maySendAgreement || mayArchive ? `<details name="broker-actions">
           <summary class="btn btn-ghost" aria-label="פעולות עבור ${esc(name)}">⋮</summary>
-          <div class="broker-menu"><button type="button" class="btn" onclick="this.closest('details').open=false;sendAgreementForBroker('${b.id}')">שליחת הסכם נוסף</button></div>
+          <div class="broker-menu">
+            ${maySendAgreement ? `<button type="button" class="btn" onclick="this.closest('details').open=false;sendAgreementForBroker('${b.id}')">שליחת הסכם נוסף</button>` : ''}
+            ${mayArchive ? `<button type="button" class="btn" onclick="this.closest('details').open=false;${b.is_archived?'restoreBroker':'archiveBroker'}('${b.id}')">${b.is_archived?'שחזור מהארכיון':'העברה לארכיון'}</button>` : ''}
+          </div>
         </details>` : ''}
-        <button type="button" class="broker-name" onclick="openBrokerForm('${b.id}')"><bdi>${BSDLanguage.badge(b)}${esc(name)}</bdi></button>
-        ${brokerBadge()}${agreementBadgeHtml(b.agreement_status)}
+        <span class="broker-person"><button type="button" class="broker-name" onclick="openBrokerForm('${b.id}')"><bdi>${BSDLanguage.badge(b)}${esc(name)}</bdi></button>
+        ${brokerBadge()}</span>${agreementBadgeHtml(b.agreement_status)}
         ${b.agreement_status === 'יש הסכם חתום' && hasPendingBrokerAgreement(b) ? '<span class="agr-badge agr-sent">הסכם נוסף ממתין לחתימה</span>' : ''}
         ${b.is_archived ? '<span class="agr-badge agr-none">בארכיון</span>' : !active ? statusBadgeHtml(b.status) : ''}
       </div>
@@ -688,6 +699,7 @@ function renderTable(){
       <div class="broker-actions">
         <button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerTransfersBox')">עסקאות שהועברו: ${dealCount}</button>
         <button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerMatchesBox')">התאמות: ${matchCount}</button>
+        ${active && canEdit ? `<button type="button" class="btn broker-wa" onclick="openBrokerWhatsApp('${b.id}')" aria-label="וואטסאפ עם ${esc(name)}">וואטסאפ</button>` : ''}
         ${referredCount ? `<button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerReferredBizBox')">הפניות ל־BSD: ${referredCount}</button>` : ''}
       </div>
     </article>`;
@@ -695,6 +707,11 @@ function renderTable(){
 }
 
 // --- כרטיס מתווך (יצירה/עריכה) ---
+function openBrokerWhatsApp(id){
+  const broker=ALL_BROKERS.find(row=>row.id===id);
+  if(!broker || broker.is_archived || broker.status!=='פעיל' || !canEditBroker(broker)) return;
+  window.BSDBrokerFollowup.open(broker);
+}
 function openBrokerForm(id, section){
   const b = id ? [...ALL_BROKERS, ...ARCHIVED_BROKERS].find(x=>x.id===id) : null;
   if (b && !isBrokerViewer()){ toast('אין לך הרשאה לצפות בכרטיס מתווך'); return; }
@@ -918,11 +935,12 @@ async function saveBroker(id){
 }
 
 async function archiveBroker(id){
-  if (!confirm('להעביר את המתווך הזה לארכיון? היסטוריית ההתאמות, המסמכים וה-Audit Log יישמרו במלואם.')) return;
   const before = ALL_BROKERS.find(b=>b.id===id);
+  if (!before || !canDeleteBroker()) return;
+  if (!confirm(`להעביר את ${before.full_name || before.first_name} לארכיון? העסקאות, ההתאמות והמסמכים יישמרו.`)) return;
   const { error } = await window.supabaseClient.from('brokers').update({
     is_archived: true, archived_at: new Date().toISOString(), archived_by: CURRENT_PROFILE.id
-  }).eq('id', id);
+  }).eq('id', id).eq('is_archived',false).select('id').single();
   if (error){ toast('שגיאה בהעברה לארכיון: ' + error.message); return; }
   await logBrokerAudit(id, 'archived', before, null, null);
   toast('המתווך הועבר לארכיון');
@@ -932,6 +950,7 @@ async function archiveBroker(id){
   renderTable();
 }
 async function restoreBroker(id){
+  if (!canDeleteBroker()) return;
   const { error } = await window.supabaseClient.from('brokers').update({
     is_archived: false, archived_at: null, archived_by: null
   }).eq('id', id);
