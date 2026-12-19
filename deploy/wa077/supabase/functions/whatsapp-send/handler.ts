@@ -171,7 +171,7 @@ export function createSendHandler(deps: SendDeps) {
       return json(req, 200, out);
     }
     if (action === 'list_templates') {
-      return json(req, 200, { ok: true, templates: Object.values(TEMPLATES).filter(t=>!/^bsd_(portal_requested|documents)_/.test(t.name)).filter(t=>cfg.provider!=='twilio'||(cfg.twilio.contentSids[t.name]&&!/^bsd_(portal|documents)/.test(t.name))).map(t => ({ name: t.name, category: t.category, description: t.description,
+      return json(req, 200, { ok: true, templates: Object.values(TEMPLATES).filter(t=>!/^bsd_(broker_deal_status|portal_requested|documents)_/.test(t.name)).filter(t=>cfg.provider!=='twilio'||(cfg.twilio.contentSids[t.name]&&!/^bsd_(portal|documents)/.test(t.name))).map(t => ({ name: t.name, category: t.category, description: t.description,
         header: t.header || null, url_button: t.urlButton?.text || null, body: t.body,
         params: t.params.map(p => ({ key: p.key, label: p.label, max: p.max, options: t.fixedValues?.[p.key] || null })) })) });
     }
@@ -184,6 +184,7 @@ export function createSendHandler(deps: SendDeps) {
     }
     if (action === 'send_template' || action === 'send_agreement') {
       const tName = action === 'send_agreement' ? 'bsd_agreement_to_sign' : String(body?.template || '');
+      if(tName==='bsd_broker_deal_status_he')return json(req,403,{ok:false,error:'forbidden_record'});
       const def: TemplateDef | undefined = Object.hasOwn(TEMPLATES, tName) ? TEMPLATES[tName] : undefined;
       if(cfg.provider==='twilio'&&(/^bsd_(portal|documents)/.test(tName)||!cfg.twilio.contentSids[tName]))return json(req,409,{ok:false,error:'template_not_ready'});
       if (!def) return json(req, 400, { ok: false, error: 'unknown_template' });

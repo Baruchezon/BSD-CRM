@@ -1,0 +1,20 @@
+.bc-card{border:1px solid #c4d4e3;border-radius:12px;background:#f5f8fc;padding:12px;color:#163251;min-width:0}
+.bc-card [hidden]{display:none!important}
+.bc-head,.bc-tools,.bc-log header{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.bc-head,.bc-log header{justify-content:space-between}
+.bc-head{margin-bottom:8px}
+.bc-head span,.bc-card small,.bc-log header span{font-size:13px;color:#485e75}
+.bc-card textarea{width:100%;font:16px/1.5 Arial;background:white;box-sizing:border-box;resize:vertical}
+.bc-card .bc-tools label{display:flex;align-items:center;gap:5px;font:14px Arial;color:#183651;margin:0}
+.bc-tools input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:#204569}
+.bc-card .bc-tools input[type=datetime-local]{width:auto;max-width:100%;font:15px Arial;padding:6px}
+.bc-tools button,.bc-card button[data-more]{padding:8px 12px;font:600 14px Arial}
+.bc-tools [data-save]{margin-inline-start:auto}
+.bc-tools{margin:4px 0 8px}
+.bc-card [role=status]{margin-top:5px;font-size:14px}
+.bc-log{max-height:320px;overflow:auto;overscroll-behavior:contain}
+.bc-log article{background:white;border-radius:7px;border:1px solid #e0e7ef;padding:10px;margin-top:8px}
+.bc-log time{font:700 15px Arial;color:#15456d}
+.bc-card p{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0;line-height:1.5;font-size:16px}
+.bc-old{margin-top:8px;padding:8px;background:white;border-radius:7px}
+.bc-old summary{cursor:pointer;font-size:14px;font-weight:bold}

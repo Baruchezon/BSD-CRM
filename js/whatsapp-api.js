@@ -232,8 +232,8 @@
 (function(W){
  if(!W)return;
  const active=new Set();
- const titles={anonymous:'תקצירים אנונימיים בלבד למתווך',portal:'הפעלת פורטל בעל העסק',pdf:'מסמכי PDF',signed:'עותק ההסכם החתום',sale:'תיק מכירה',broker:'הסכם מתווך לחתימה',vip:'קישור לכניסת VIP ללא סיסמה',text:'הודעה',presentations:'מצגות אנונימיות'};
- const messages={template_not_ready:'תבנית השירות עדיין לא זמינה. אפשר לשלוח לאחר שהלקוח יכתוב ל 077, או לבחור בערוץ אחר.',signed_agreement_required:'נדרש הסכם חתום בכרטיס העסק',portal_blocked:'חשבון הפורטל חסום או אינו זמין',vip_inactive:'אין חשבון VIP פעיל',broker_blocked:'כרטיס המתווך אינו פעיל',forbidden_document:'אין הרשאה לשלוח את הקבצים לנמען זה. יש לבדוק גם את סטטוס ההסכם.',sent_not_saved:'ההודעה הועברה לספק אך הקישור לא הופעל. יש לבדוק את הכרטיס לפני ניסיון נוסף.',duplicate:'בקשה קודמת כבר נקלטה. יש לבדוק את השיחה.',uncertain:'אין אישור מהספק. יש לבדוק בשיחה לפני ניסיון נוסף.'};
+ const titles={broker_followup:'בקשת עדכון על עסקאות',anonymous:'תקצירים אנונימיים בלבד למתווך',portal:'הפעלת פורטל בעל העסק',pdf:'מסמכי PDF',signed:'עותק ההסכם החתום',sale:'תיק מכירה',broker:'הסכם מתווך לחתימה',vip:'קישור לכניסת VIP ללא סיסמה',text:'הודעה',presentations:'מצגות אנונימיות'};
+ const messages={stale_broker_preview:'הברכה או פרטי המתווך השתנו. יש לבדוק את התצוגה ולנסות שוב.',template_not_ready:'תבנית השירות עדיין לא זמינה. אפשר לשלוח לאחר שהלקוח יכתוב ל 077, או לבחור בערוץ אחר.',signed_agreement_required:'נדרש הסכם חתום בכרטיס העסק',portal_blocked:'חשבון הפורטל חסום או אינו זמין',vip_inactive:'אין חשבון VIP פעיל',broker_blocked:'כרטיס המתווך אינו פעיל',forbidden_document:'אין הרשאה לשלוח את הקבצים לנמען זה. יש לבדוק גם את סטטוס ההסכם.',sent_not_saved:'ההודעה הועברה לספק אך הקישור לא הופעל. יש לבדוק את הכרטיס לפני ניסיון נוסף.',duplicate:'בקשה קודמת כבר נקלטה. יש לבדוק את השיחה.',uncertain:'אין אישור מהספק. יש לבדוק בשיחה לפני ניסיון נוסף.'};
  const fail=code=>{throw Error(messages[code]||W.errorText(code))};
  W.sendPackage=async function(record,purpose,extras={}){
   const key=record.table+record.id;
@@ -253,7 +253,8 @@
    if(purpose==='text'&&!r.window_open)fail('window_closed_use_template');
    if(purpose==='text'&&extras.text?.length>1600)throw Error('ההודעה ארוכה מדי. יש לקצר עד 1600 תווים או לצרף מסמך');
    if(purpose==='text'&&!extras.text?.trim())throw Error('ההודעה ריקה');
-   const localized=!['text','broker','vip'].includes(purpose);
+   if(purpose==='broker_followup'&&!st.ready?.includes('bsd_broker_deal_status_he'))fail('template_not_ready');
+   const localized=!['text','broker','vip','broker_followup'].includes(purpose);
    const d=document.createElement('dialog');d.dir='rtl';
    d.style.cssText='max-width:min(420px,94vw);width:94vw;box-sizing:border-box;padding:20px;max-height:90dvh;overflow:auto;background:white;color:#142942;font:17px/1.5 Arial;border:none;border-radius:16px;box-shadow:0 12px 64px #0005;overflow-wrap:anywhere';
    d.innerHTML='<form method="dialog" style="display:grid;gap:14px"><strong>WhatsApp 077 · '+W.esc(titles[purpose])+'</strong><div>'+W.esc(r.name||'')+' <bdi dir="ltr">+'+W.esc(r.phone)+'</bdi></div><div style="white-space:pre-wrap;max-height:24vh;overflow:auto"></div><label>שפת ההודעה <select style="min-height:44px;font:inherit"><option value="he">עברית</option><option value="en">English</option></select></label><small></small><label><input style="width:20px;height:20px" type="checkbox" required> בדקתי את הנמען והתוכן והלקוח ביקש לקבל אותם בוואטסאפ</label><div style="display:flex;flex-wrap:wrap;gap:10px"><button value="ok" style="background:#096044;color:white;border:0;border-radius:10px;font:inherit;padding:12px 18px">שליחה דרך 077</button><button formnovalidate value="cancel" style="padding:10px 16px;font:inherit">ביטול</button></div></form>';
@@ -261,7 +262,7 @@
    lang.parentElement.hidden=!localized;
    if(r.language==='en'){
      lang.value='en';lang.disabled=true;
-     if(['broker','vip'].includes(purpose))fail('english_only');
+     if(['broker','vip','broker_followup'].includes(purpose))fail('english_only');
      d.querySelector('input[type=checkbox]').parentElement.append(' · הנמען באנגלית בלבד. בדקתי גם תמונות, לוגו וחתימות בקבצים המצורפים.');
    }
    if(localized&&(extras.language==='en'||r.language==='en'))lang.value='en';
@@ -277,7 +278,7 @@
    const target={record,phone:'+'+r.phone},client_request_id=W.uuid();
    const documents=[];
    for(const f of files)documents.push(await W.uploadForSend(target,f));
-   const res=await W.call(purpose==='text'?'send_text':'send_package',{...target,client_request_id,purpose,confirmed_service:true,documents,language:lang.value,business_id:extras.business_id,business_ids:extras.business_ids,file_ids:extras.file_ids,code:extras.code,text:extras.text});
+   const res=await W.call(purpose==='text'?'send_text':'send_package',{...target,client_request_id,purpose,confirmed_service:true,documents,language:lang.value,business_id:extras.business_id,business_ids:extras.business_ids,deal_subject:extras.deal_subject,file_ids:extras.file_ids,code:extras.code,text:extras.text});
    if(!res.ok||res.simulated||res.duplicate)fail(res.duplicate?'duplicate':['bad_response','network'].includes(res.error)?'uncertain':res.error);
    alert('הבקשה התקבלה אצל הספק. אישור מסירה יופיע בשיחת 077 בכרטיס.');
    return true;

@@ -4,7 +4,7 @@
 <script>
 (function(){
   try{
-    var PAGE_BUILD = '202612190751';
+    var PAGE_BUILD = '202612191125';
     window.PAGE_BUILD = PAGE_BUILD;
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -38,6 +38,7 @@
 <script src="js/bsdBlackBox.js?v=20261010"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
 <link rel="stylesheet" href="css/broker-followup.css?v=202612190751">
+<link rel="stylesheet" href="css/broker-journal.css?v=202612191125">
 <style>
   #brokerAgreementForm p{margin:8px 0;}
   #brokerAgreementError{color:#a12332;margin-top:8px;}
@@ -215,8 +216,9 @@
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611181930"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
-<script src="js/whatsapp-api.js?v=202612171853"></script>
-<script src="js/broker-followup.js?v=202612190751"></script>
+<script src="js/whatsapp-api.js?v=202612191125"></script>
+<script src="js/broker-followup.js?v=202612191125"></script>
+<script src="js/broker-journal.js?v=202612191125"></script>
 <script src="js/whatsapp-card.js?v=202612171853"></script>
 <script src="js/permissions.js?v=202608251709"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
@@ -699,6 +701,7 @@ function renderTable(){
       <div class="broker-actions">
         <button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerTransfersBox')">עסקאות שהועברו: ${dealCount}</button>
         <button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerMatchesBox')">התאמות: ${matchCount}</button>
+        <button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerJournal')">יומן שיחות</button>
         ${active && canEdit ? `<button type="button" class="btn broker-wa" onclick="openBrokerWhatsApp('${b.id}')" aria-label="וואטסאפ עם ${esc(name)}">וואטסאפ</button>` : ''}
         ${referredCount ? `<button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerReferredBizBox')">הפניות ל־BSD: ${referredCount}</button>` : ''}
       </div>
@@ -712,7 +715,9 @@ function openBrokerWhatsApp(id){
   if(!broker || broker.is_archived || broker.status!=='פעיל' || !canEditBroker(broker)) return;
   window.BSDBrokerFollowup.open(broker);
 }
+let brokerJournal=null;
 function openBrokerForm(id, section){
+  if(brokerJournal?.isBusy())return;
   const b = id ? [...ALL_BROKERS, ...ARCHIVED_BROKERS].find(x=>x.id===id) : null;
   if (b && !isBrokerViewer()){ toast('אין לך הרשאה לצפות בכרטיס מתווך'); return; }
   if (b && !b.is_archived) setTimeout(() => bsdWarnCardDuplicates({
@@ -745,7 +750,7 @@ function openBrokerForm(id, section){
           <label style="font-weight:700;color:#5a2f9e;">🔎 מה המתווך מחפש</label>
           <textarea id="looking_for" style="min-height:80px;">${esc(b?.looking_for||'')}</textarea>
         </div>
-        ${textareaRow('notes','סיכום שיחות עם המתווך', b?.notes, 90)}
+        <section class="field full bc-card" id="brokerJournal" tabindex="-1" aria-label="יומן שיחות"></section>
         <div class="section-h">הסכם ועמלות</div>
         <div class="field full"><div class="agr-note">${b?.cooperation_pct != null
           ? `חלק המתווך מתוך עמלת הצד שהביא: ${esc(b.cooperation_pct)}%.`
@@ -786,6 +791,8 @@ function openBrokerForm(id, section){
     </form>`;
   document.getElementById('overlay').classList.add('open');
   if (!editable) modal.querySelectorAll('input, select, textarea').forEach(el => { el.disabled = true; });
+  brokerJournal=window.BSDBrokerJournal.mount(document.getElementById('brokerJournal'),b,editable,userName);
+  document.getElementById('brokerForm').onsubmit=e=>{e.preventDefault()};
   if (b){ loadBrokerTransfers(b.id); loadBrokerDocLog(b.id); loadBrokerReferredBiz(b.id); loadBrokerMatches(b.id); loadBrokerAgreementHistory(b.id); }
   if (section){
     const target = document.getElementById(section);
@@ -793,7 +800,12 @@ function openBrokerForm(id, section){
     target?.scrollIntoView({block:'center'});
   }
 }
-function closeModal(){ document.getElementById('overlay').classList.remove('open'); }
+function closeModal(){
+  if(brokerJournal?.isBusy()){toast('יש לסיים את ההכתבה או להמתין לשמירה');return}
+  if(brokerJournal?.dirty()&&!confirm('השיחה עדיין לא נשמרה. לסגור בלי לשמור אותה?'))return;
+  brokerJournal=null;
+  document.getElementById('overlay').classList.remove('open');
+}
 
 async function loadBrokerMatches(brokerId){
   const box = document.getElementById('brokerMatchesBox');
@@ -871,6 +883,8 @@ async function loadBrokerReferredBiz(brokerId){
 }
 
 async function saveBroker(id){
+  if(brokerJournal?.isBusy()){toast('יש לסיים את ההכתבה או להמתין לשמירה');return}
+  const journal=brokerJournal;
   const first_name = document.getElementById('first_name').value.trim();
   const last_name = document.getElementById('last_name').value.trim();
   const phone = document.getElementById('phone').value.trim();
@@ -904,7 +918,6 @@ async function saveBroker(id){
     address: document.getElementById('address').value.trim() || null,
     short_note: document.getElementById('short_note').value.trim() || null,
     looking_for: document.getElementById('looking_for').value.trim() || null,
-    notes: document.getElementById('notes').value.trim() || null,
     status: document.getElementById('broker_status').value,
     handled_by: document.getElementById('handled_by').value || null,
     updated_at: new Date().toISOString()
@@ -915,6 +928,7 @@ async function saveBroker(id){
 
   if (id){
     const before = ALL_BROKERS.find(b=>b.id===id) || ARCHIVED_BROKERS.find(b=>b.id===id);
+    if(journal?.dirty() && !await journal.submit(id))return;
     const { error } = await window.supabaseClient.from('brokers').update(payload).eq('id', id);
     if (error){ toast('שגיאה בשמירה: ' + error.message); return; }
     const changed = {};
@@ -926,6 +940,16 @@ async function saveBroker(id){
     const { data, error } = await window.supabaseClient.from('brokers').insert(payload).select().single();
     if (error){ toast('שגיאה ביצירת מתווך: ' + error.message); return; }
     await logBrokerAudit(data.id, 'created', null, payload, null);
+    if(journal?.dirty() && !await journal.submit(data.id)){
+      const savedText=document.getElementById('bc-summary').value;
+      const savedTime=document.querySelector('#brokerJournal [data-past]').checked?document.querySelector('#brokerJournal [type=datetime-local]').value:null;
+      await loadBrokers();
+      openBrokerForm(data.id,'brokerJournal');
+      const field=document.getElementById('bc-summary');
+      field.value=savedText;field.dispatchEvent(new Event('input'));
+      if(savedTime){document.querySelector('#brokerJournal [data-past]').click();document.querySelector('#brokerJournal [type=datetime-local]').value=savedTime}
+      toast('המתווך נשמר. יש לבדוק את השיחה ולשמור אותה שוב.');return;
+    }
     toast('המתווך נוצר בהצלחה');
   }
   closeModal();
@@ -937,6 +961,7 @@ async function saveBroker(id){
 async function archiveBroker(id){
   const before = ALL_BROKERS.find(b=>b.id===id);
   if (!before || !canDeleteBroker()) return;
+  if(brokerJournal?.dirty()||brokerJournal?.isBusy()){toast('לפני ההעברה לארכיון יש לסיים ולשמור את השיחה');return}
   if (!confirm(`להעביר את ${before.full_name || before.first_name} לארכיון? העסקאות, ההתאמות והמסמכים יישמרו.`)) return;
   const { error } = await window.supabaseClient.from('brokers').update({
     is_archived: true, archived_at: new Date().toISOString(), archived_by: CURRENT_PROFILE.id

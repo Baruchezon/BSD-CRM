@@ -24,11 +24,16 @@
   function firstName(b){
     return (String(b.first_name||'').trim()||String(b.full_name||'').trim()).split(/\s+/)[0];
   }
-  function message(name,items){
-    const subject=items.length>1?items.slice(0,-1).join(', ')+' ו'+items.at(-1):items[0];
-    return 'שלום '+name+', מה נשמע?\n'+(subject?
-      'אשמח לעדכון קצר לגבי '+subject+'. יש התקדמות?':
-      'יש חדש לגבי העסקאות שהעברתי לך?');
+  function greeting(name,now=new Date()){
+  const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',hour:'2-digit',hourCycle:'h23'}).format(now));
+  const wish=hour<5?'':hour<12?'בוקר טוב':hour<16?'צהריים טובים':hour<18?'אחר צהריים טובים':'ערב טוב';
+  return name+(wish?', '+wish:'');
+}
+  function dealSubject(items){
+    return items.length>1?items.slice(0,-1).join(', ')+' ו'+items.at(-1):items[0]||'העסקאות';
+  }
+  function message(name,items,now=new Date()){
+    return 'שלום '+greeting(name,now)+', מה שלומך?\nאשמח לעדכון קצר לגבי '+dealSubject(items)+' שהעברתי לך לטיפול. יש התקדמות?\nתודה, ברוך';
   }
   function uniqueDeals(rows){
     const seen=new Set();
@@ -37,12 +42,17 @@
       seen.add(r.business_id);return true;
     });
   }
-  function channel(st){
+  function channel(st,auto=true,items=[]){
     const r=st?.record;
     if(!st?.ok||!r?.phone)return 'לא ניתן לאמת את פרטי הוואטסאפ. כדאי לבדוק את המספר בכרטיס.';
     if(r.opted_out)return 'הנמען ביקש להפסיק לקבל הודעות.';
     if(!st.configured||st.mode!=='live')return 'שליחה דרך 077 אינה פעילה כרגע.';
-    if(!r.window_open)return 'אפשר לשלוח את הנוסח הזה דרך 077 עד 24 שעות מההודעה האחרונה שהתקבלה מהמתווך. כרגע אפשר להשתמש בוואטסאפ האישי.';
+    if(!r.window_open){
+      if(!auto)return 'כדי לפנות דרך 077 בלי שיחה קודמת יש לבחור בנוסח המוכן. מלל חופשי זמין בוואטסאפ האישי או בתוך 24 שעות מתשובה.';
+      if(r.language!=='he')return 'התבנית לפנייה יזומה זמינה כרגע בעברית בלבד.';
+      if(!st.ready?.includes('bsd_broker_deal_status_he'))return 'התבנית לפנייה יזומה עדיין אינה זמינה אצל הספק. אפשר לבדוק שוב או לפתוח בוואטסאפ האישי.';
+      if(dealSubject(items).length>240||items.length>30)return 'יש לקצר את רשימת העסקאות כדי לשלוח תבנית דרך 077.';
+    }
     return '';
   }
   const pure={describe,firstName,message,uniqueDeals,channel};
@@ -116,7 +126,7 @@
       const text=input.value.trim();
       const tooLong=input.value.length>1600;
       const empty=!text||text===greeting.trim();
-      const reason=channel(st);
+      const reason=channel(st,auto,picked);
       const blocked=busy||loading||empty||tooLong||missing||!st?.ok||!st.record?.phone||st.record.opted_out;
       personal.disabled=blocked;
       api.disabled=blocked||!!reason||!W.enabled();
@@ -155,7 +165,7 @@
       field.value=describe(biz);
       tick.onchange=()=>{render();if(tick.checked&&!field.value.trim())field.focus()};
       field.oninput=render;
-      options.push({tick,field});list.append(div);
+      options.push({tick,field,businessId:row.business_id});list.append(div);
     }
     async function status(){
       loading=true;
@@ -176,9 +186,13 @@
     async function send(viaApi){
       if(busy||(viaApi?api:personal).disabled)return;
       const text=input.value.trim(),phone=st.record.phone;
+      const proactive=viaApi&&!st.record.window_open&&mode==='ready';
+      const picks=options.filter(o=>o.tick.checked);
+      if(proactive&&text!==message(name,picks.map(o=>o.field.value.trim()))){render();return}
       busy=true;render();
       try{
-        const ok=viaApi?await W.sendPackage(record,'text',{text,phone:'+'+phone}):await root.BSDLanguage.open(phone,text,record);
+        const extra=proactive?{business_ids:picks.map(o=>o.businessId),deal_subject:dealSubject(picks.map(o=>o.field.value.trim()))}:{};
+        const ok=viaApi?await W.sendPackage(record,proactive?'broker_followup':'text',{text,phone:'+'+phone,...extra}):await root.BSDLanguage.open(phone,text,record);
         if(ok)d.close();
         else if(viaApi)await status();
       }catch{root.alert('לא ניתן לאמת את הפעולה. יש לבדוק את השיחה לפני ניסיון נוסף.')}

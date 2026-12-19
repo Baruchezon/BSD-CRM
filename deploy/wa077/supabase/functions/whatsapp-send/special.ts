@@ -6,12 +6,17 @@ import {activationToken,digest,randomText,PENDING_ACTIVATION} from '../_shared/p
 import {saleFiles} from '../_shared/wa-files.ts';
 
 const fail=(error:string,status=409)=>({ok:false,error,status});
+function greeting(name:string,now=new Date()){
+  const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',hour:'2-digit',hourCycle:'h23'}).format(now));
+  const wish=hour<5?'':hour<12?'בוקר טוב':hour<16?'צהריים טובים':hour<18?'אחר צהריים טובים':'ערב טוב';
+  return name+(wish?', '+wish:'');
+}
 const signed='יש הסכם חתום';
 export async function specialSend(deps:any,t:any,b:any,prof:any,userId:string,jwt:string,now:Date){
  const {db,cfg,store}=deps, {record:r,conv,to}=t, requestId=String(b.client_request_id||'');
  const purpose=String(b.purpose),manager=['admin','manager'].includes(prof.role);
- if(!r||!UUID_RE.test(requestId)||!['portal','sale','signed','pdf','broker','vip','presentations','anonymous'].includes(purpose))return fail('bad_record',400);
- if(!manager&&!['sale','broker'].includes(purpose))return fail('forbidden_record',403);
+ if(!r||!UUID_RE.test(requestId)||!['portal','sale','signed','pdf','broker','vip','presentations','anonymous','broker_followup'].includes(purpose))return fail('bad_record',400);
+ if(!manager&&!['sale','broker','broker_followup'].includes(purpose))return fail('forbidden_record',403);
  if(r.is_archived)return fail('archived');
  if(b.confirmed_service!==true)return fail('no_consent',403);
  if(r.opt_out_at||await store.suppressed(to))return fail('opted_out',403);
@@ -27,6 +32,25 @@ export async function specialSend(deps:any,t:any,b:any,prof:any,userId:string,jw
  const base={to,conversation:conv,record,sentBy:userId,requestId,purpose};
  let code=activationToken(),files:any[]=[],account:any,lang=locked||b.language==='en'?'en':'he';
  const port=purpose==='portal';
+ if(purpose==='broker_followup'){
+   if(r.table!=='brokers'||(!manager&&prof.role!=='agent_authorized'))return fail('forbidden_record',403);
+   if(locked||r.language!=='he'||await deps.db.rpc('bsd_english_contact',{p_phone:to}).then((q:any)=>q.error||q.data!==false))return fail('english_only');
+   const template=TEMPLATES.bsd_broker_deal_status_he;
+   if(cfg.twilio.contentSids[template.name]!=='HX031cb86205e0043d4bdce0dd7e62ca5c')return fail('template_not_ready');
+   const {data:broker,error}=await db.from('brokers').select('first_name,full_name,created_by,handled_by,status,is_archived').eq('id',r.id).single();
+   if(error||!broker||broker.is_archived||broker.status!=='פעיל'||(!manager&&![broker.created_by,broker.handled_by].includes(userId)))return fail('forbidden_record',403);
+   const ids=b.business_ids;
+   if(!Array.isArray(ids)||ids.length>30||ids.some((id:unknown)=>typeof id!=='string'||!UUID_RE.test(id))||new Set(ids).size!==ids.length)return fail('bad_param',400);
+   const deals=db.from('broker_deal_transfers').select('business_id').eq('broker_id',r.id);
+   const links=await (ids.length?deals.in('business_id',ids):deals.limit(1));
+   if(links.error||links.data?.length!==(ids.length||1)||(!ids.length&&b.deal_subject!=='העסקאות'))return fail('forbidden_record',403);
+   const first=safeTextParam((broker.first_name?.trim()||broker.full_name?.trim()||'').split(/\s+/)[0],30);
+   const subject=safeTextParam(b.deal_subject,240);
+   if(!first||!subject||subject!==b.deal_subject||!/^[-\p{L}\p{M}\d '".,()׳״\/]+$/u.test(subject))return fail('bad_param',400);
+   const address=greeting(first,now);
+   if(b.text!==template.body.replace('{{1}}',address).replace('{{2}}',subject))return fail('stale_broker_preview');
+   return deliver(cfg,store,deps.fetch,{...base,kind:'template',template,values:[address,subject]},now);
+ }
  if(port){
   if(r.table!=='businesses'||r.agreement_status!==signed)return fail('signed_agreement_required');
   const a=await db.from('seller_portal_accounts').select('id,status,activation_token_hash').eq('business_id',r.id).maybeSingle();

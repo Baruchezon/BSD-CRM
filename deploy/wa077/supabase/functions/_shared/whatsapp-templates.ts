@@ -47,6 +47,30 @@ export const AGREEMENT_KIND_LABELS: Record<string, string> = {
 };
 
 export const TEMPLATES: Record<string, TemplateDef> = {
+  bsd_broker_deal_status_he: {
+  "name": "bsd_broker_deal_status_he",
+  "language": "he",
+  "body": "שלום {{1}}, מה שלומך?\nאשמח לעדכון קצר לגבי {{2}} שהעברתי לך לטיפול. יש התקדמות?\nתודה, ברוך",
+  "category": "UTILITY",
+  "audience": "any",
+  "description": "עדכון על עסקאות שהועברו למתווך",
+  "params": [
+    {
+      "key": "greeting",
+      "label": "ברכה",
+      "example": "דני, בוקר טוב",
+      "max": 55
+    },
+    {
+      "key": "deals",
+      "label": "עסקאות",
+      "example": "המאפייה",
+      "max": 240
+    }
+  ],
+  "footer": "",
+  "quickReplies": []
+},
   ...{
   "bsd_portal_requested_he": {
     "name": "bsd_portal_requested_he",
@@ -254,7 +278,7 @@ export const TEMPLATES: Record<string, TemplateDef> = {
 export const TEMPLATE_NAMES = Object.keys(TEMPLATES);
 
 export function renderTemplateText(def: TemplateDef, values: string[]): string {
-  return def.body.replace(/\{\{(\d+)\}\}/g, (_m, n) => values[Number(n) - 1] ?? '') + '\n' + def.footer;
+  return def.body.replace(/\{\{(\d+)\}\}/g, (_m, n) => values[Number(n) - 1] ?? '') + (def.footer?'\n'+def.footer:'');
 }
 
 // Payload for POST https://graph.facebook.com/<ver>/<WABA_ID>/message_templates
