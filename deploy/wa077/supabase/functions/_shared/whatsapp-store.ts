@@ -8,12 +8,13 @@ const SELECT: Record<RecordTable, string> = {
   leads: 'id,owner_language,full_name,first_name,phone,phone2,whatsapp_channel,is_archived,type,client_number,agreement_status,agreement_number,whatsapp_opt_in,whatsapp_opt_in_at,whatsapp_opt_out_at,whatsapp_marketing_opt_in',
   businesses: 'id,owner_language,owner_name,owner_phone,whatsapp_channel,is_archived,business_number,agreement_status,agreement_number,whatsapp_opt_in,whatsapp_opt_in_at,whatsapp_opt_out_at,whatsapp_marketing_opt_in',
   brokers: 'id,owner_language,full_name,first_name,phone,whatsapp_channel,is_archived,agreement_status,agreement_number,whatsapp_opt_in,whatsapp_opt_in_at,whatsapp_opt_out_at,whatsapp_marketing_opt_in',
+  training_leads: 'id,first_name,last_name,phone,whatsapp_channel,is_archived,whatsapp_opt_in,whatsapp_opt_in_at,whatsapp_opt_out_at,whatsapp_marketing_opt_in',
 };
 
 export function mapRecord(table: RecordTable, r: any): WaRecord {
   return {
     table, id: r.id, language:r.owner_language,
-    name: table === 'businesses' ? r.owner_name : (r.full_name || r.first_name || null),
+    name: table === 'businesses' ? r.owner_name : (table === 'training_leads' ? [r.first_name,r.last_name].filter(Boolean).join(' ') : (r.full_name || r.first_name || null)),
     phones: table === 'leads' ? [r.phone, r.phone2] : table === 'businesses' ? [r.owner_phone] : [r.phone],
     channel: r.whatsapp_channel === 'api' ? 'api' : 'personal', is_archived: !!r.is_archived,
     lead_type: table === 'leads' ? (r.type ?? null) : null,
