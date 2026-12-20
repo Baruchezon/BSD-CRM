@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612171337';
+    var PAGE_BUILD = '202612200910';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -705,7 +705,7 @@
 <div id="toastBox"></div>
 
 <script src="js/customer-language.js?v=202612190825"></script>
-<script src="js/config.js?v=2026121701"></script>
+<script src="js/config.js?v=202612200910"></script>
 <script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181945"></script>
@@ -3212,7 +3212,7 @@ async function decideAccessRequest(reqId, bizId, requestedBy, approve){
 async function loadAnonymousBusinesses(){
   const box = document.getElementById('anonBizGrid');
   box.innerHTML = 'טוען...';
-  const { data, error } = await window.supabaseClient.from('businesses_anonymous_card').select('*').order('updated_at', { ascending: false });
+  const { data, error } = await window.supabaseClient.from('businesses_anonymous_card').select('*').order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false });
   if (error){ box.innerHTML = `<span style="color:#a02c1d;">שגיאה: ${esc(error.message)}</span>`; return; }
   ALL_ANON_BIZ = data || [];
   await loadAnonBizFiles();
@@ -7344,7 +7344,7 @@ async function deleteBiz(id){
   if (!canCreateBusiness(CURRENT_PROFILE)){ const newBizBtn = document.querySelector('button[onclick="openBizForm(null)"]'); if (newBizBtn) newBizBtn.style.display = 'none'; }
   if (!canViewAnonymousBusinesses(CURRENT_PROFILE)){ document.getElementById('bizTabAnon').style.display = 'none'; }
   const restored = restoreBusinessPageCache();
-  const loaded = await loadBusinesses({ revalidate:true, preserveExisting:restored, skipUrlHandling:restored });
+  const loaded = await loadBusinesses({ revalidate:true, preserveExisting:restored, skipUrlHandling:restored, maxAgeMs:0 });
   if (restored) await maybeHandleUrlParams();
   if (!loaded) return;
   const anonParams = new URLSearchParams(location.search);
