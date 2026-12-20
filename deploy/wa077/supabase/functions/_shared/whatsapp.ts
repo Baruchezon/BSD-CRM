@@ -273,8 +273,8 @@ export function nextStatus(current: string | null | undefined, incoming: string)
 }
 
 // ---------- outbound core ----------
-export type RecordTable = 'leads' | 'businesses' | 'brokers';
-export const RECORD_TABLES: RecordTable[] = ['leads', 'businesses', 'brokers'];
+export type RecordTable = 'leads' | 'businesses' | 'brokers' | 'training_leads';
+export const RECORD_TABLES: RecordTable[] = ['leads', 'businesses', 'brokers', 'training_leads'];
 export interface WaRecord {
   language?: string;
   table: RecordTable; id: string; name: string | null; phones: (string | null)[];
@@ -357,6 +357,7 @@ export async function deliver(cfg: WaConfig, store: WaStore, f: typeof fetch, re
     lead_id: req.record?.table === 'leads' ? req.record.id : null,
     business_id: req.record?.table === 'businesses' ? req.record.id : null,
     broker_id: req.record?.table === 'brokers' ? req.record.id : null,
+    training_lead_id: req.record?.table === 'training_leads' ? req.record.id : null,
     media_filename: req.document?.filename ?? null, media_mime: req.document?.mime ?? (req.document ? 'application/pdf' : null),
     media_size: req.document?.size ?? null, storage_path: req.document?.storagePath ?? null,
     purpose: req.purpose ?? null, is_test: cfg.mode !== 'live', processing_status: 'done',
