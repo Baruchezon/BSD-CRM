@@ -131,7 +131,7 @@ function waOpenSendModal(opts){
     </div>`;
   document.body.appendChild(overlay);
 
-  document.getElementById('wa077Btn').onclick=async()=>{const table=opts.entityType==='business'?'businesses':opts.entityType==='broker'?'brokers':'leads';if(await window.BSDWhatsApp.sendPackage({table,id:opts.entityId},'text',{phone:'+'+phoneCheck.e164,text:document.getElementById('waMessageText').value}))waCloseOverlay()};
+  document.getElementById('wa077Btn').onclick=async()=>{const table=opts.entityType==='business'?'businesses':opts.entityType==='broker'?'brokers':opts.entityType==='training_lead'?'training_leads':'leads';if(await window.BSDWhatsApp.sendPackage({table,id:opts.entityId},'text',{phone:'+'+phoneCheck.e164,text:document.getElementById('waMessageText').value}))waCloseOverlay()};
   document.getElementById('waOpenBtn').addEventListener('click', async () => {
     const btn = document.getElementById('waOpenBtn');
     let finalText = document.getElementById('waMessageText').value;
