@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612140715';
+    var PAGE_BUILD = '202612200910';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -321,7 +321,7 @@
 <div id="toastBox"></div>
 
 <script src="js/customer-language.js?v=202612190825"></script>
-<script src="js/config.js?v=brand20261202"></script>
+<script src="js/config.js?v=202612200910"></script>
 <script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
@@ -805,7 +805,8 @@ async function renderY2026ReviewTable(){
     }
     return true;
   });
-  rows.sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
+  // Review list displays original received_at, not its later import date.
+  rows.sort((a,b) => (Date.parse(b.received_at) || Date.parse(b.created_at) || 0) - (Date.parse(a.received_at) || Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
   const eeWrap = document.getElementById('y2026ExistsElsewhereWrap');
   const eeLink = document.getElementById('y2026ExistsElsewhereLink');
   if (eeWrap) eeWrap.style.display = existsElsewhereCount > 0 ? 'block' : 'none';
