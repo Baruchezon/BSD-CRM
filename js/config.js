@@ -225,6 +225,8 @@ window.BSDDataCache = (() => {
   let persistence = Promise.resolve();
   const day = () => new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Jerusalem', year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date());
   const clone = value => JSON.parse(JSON.stringify(value));
+  // CRM list order is the original entry date, never the last edit.
+  const newestFirst = (a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id));
   function database(){
     if (!dbPromise) dbPromise = new Promise(resolve => {
       let settled = false;
@@ -329,7 +331,7 @@ window.BSDDataCache = (() => {
     // revalidate against Supabase so an empty or incomplete daily cache can
     // never become the final answer for the rest of the day. List screens
     // skip that read while listFresh() is still true.
-    if (cached && !options.forceRefresh) return { data:cached, error:null };
+    if (cached && !options.forceRefresh) return { data:cached.sort(newestFirst), error:null };
     if (pending.has(table)) return clone(await pending.get(table));
     const active = context, revision = revisions.get(table) || 0;
     const request = (async () => {
@@ -344,7 +346,7 @@ window.BSDDataCache = (() => {
         all.push(...(result.data || []));
         if ((result.data || []).length < 1000) break;
       }
-      all.sort((a,b) => new Date(b.updated_at) - new Date(a.updated_at));
+      all.sort(newestFirst);
       if (context === active && (revisions.get(table) || 0) === revision) {
         fetchedAt.set('rows:' + table, Date.now());
         set('rows:' + table, userId, all);
@@ -352,7 +354,7 @@ window.BSDDataCache = (() => {
       // A pre-write response cannot paint rows that were deleted meanwhile.
       if (context === active && (revisions.get(table) || 0) !== revision){
         const current = get('rows:' + table, userId);
-        if (current) return { data:current, error:null };
+        if (current) return { data:current.sort(newestFirst), error:null };
         return rows(table, userId, { forceRefresh:true });
       }
       // Rendering must not wait for the optional disk cache to finish writing.
@@ -389,8 +391,8 @@ window.BSDDataCache = (() => {
         if (context !== active) return;
         if (!result.error){
           const next = cached.filter(row => row.id !== id);
-          if (result.data) next.unshift(result.data);
-          set('rows:' + table, userId, next);
+          if (result.data) next.push(result.data);
+          set('rows:' + table, userId, next.sort(newestFirst));
         } else remove('rows:' + table, userId);
       } else remove('rows:' + table, userId);
     } else if (table === 'rpc'){
