@@ -4,7 +4,7 @@
 <script>
 (function(){
   try{
-    var PAGE_BUILD = '202612140715';
+    var PAGE_BUILD = '202612200930';
     window.PAGE_BUILD = PAGE_BUILD;
     var guardKey = 'bsd_ver_reload_guard:' + (location.pathname.split('/').pop() || 'index');
     function readGuard(){ try { return localStorage.getItem(guardKey); } catch(e){ try { return sessionStorage.getItem(guardKey); } catch(e2){ return 'storage-blocked'; } } }
@@ -729,7 +729,7 @@ function paint(){
     const count = liveRows().filter(row => UI.inChannel(row, button.dataset.channel)).length;
     button.textContent = (tabLabel[button.dataset.channel] || button.dataset.channel) + ' (' + count + ')';
   });
-  const list = visible().slice().sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  const list = visible().slice().sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
   const note = document.getElementById('leadNote');
   note.innerHTML = (websiteBuyerLeads
     ? `פניות קונים מטופס יצירת הקשר באתר (${Number(websiteBuyerLeads) || 0}) נשארות ב<a href="leads-hub.html">מסך הלידים</a>, לא ברשימה הזו.`

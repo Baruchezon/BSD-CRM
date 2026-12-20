@@ -14,7 +14,7 @@ async function load(){try{data=await api('admin_overview');render();status('');c
 const previewable=(account,business)=>!!account&&account.status==='active'&&!!business&&!business.is_archived&&business.agreement_status==='יש הסכם חתום';
 const statButton=(attr,label,value,hint)=>`<button type="button" ${attr}><span>${label}</span><b>${value}</b><small>${hint}</small></button>`;
 function render(){
- const accounts=data.accounts,active=accounts.filter(a=>a.status==='active');
+ const accounts=data.accounts.slice().sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id))),active=accounts.filter(a=>a.status==='active');
  const logins=accounts.reduce((n,a)=>n+a.login_count,0),downloads=accounts.reduce((n,a)=>n+a.download_count,0);
  $('stats').innerHTML=statButton('data-show-active','משתמשים פעילים',active.length,'לחצו להצגת המשתמשים ←')+statButton('data-show-logins','כניסות לפורטל',logins,'לחצו להצגת הכניסות ←')+statButton('data-show-downloads','הורדות קבצים',downloads,'לחצו להצגת ההורדות ←');
  const choices=accounts.filter(a=>previewable(a,a.business));
@@ -28,7 +28,7 @@ function render(){
  $('requests').innerHTML=data.requests.map(r=>`<div class="admin-row"><strong>${esc(r.business_name)} · ${esc(r.requester_name)}</strong><p>${esc(r.phone)} · ${esc(when(r.created_at))} · ${r.kind==='password'?'שכחתי סיסמה':r.kind==='username'?'שכחתי שם משתמש':'הודעה'}</p>${r.message?`<p>${esc(r.message)}</p>`:''}${r.status==='new'?`<button type="button" data-request="${esc(r.id)}">סמן כטופל</button>`:'<small>טופל</small>'}</div>`).join('')||'<p class="muted">אין פניות.</p>';
 }
 function showActive(){
- const active=data.accounts.filter(a=>a.status==='active');
+ const active=data.accounts.filter(a=>a.status==='active').sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
  $('dialogBody').innerHTML=`<h2>משתמשים פעילים (${active.length})</h2><div style="overflow:auto"><table data-active-users style="width:100%;border-collapse:collapse"><thead><tr>${['עסק','איש קשר','שם משתמש','מצב','נפתח','כניסה אחרונה','כניסות'].map(h=>`<th style="text-align:right;border-bottom:1px solid #dce4eb;padding:6px">${h}</th>`).join('')}</tr></thead><tbody>${active.map(a=>`<tr>${[a.business?.internal_name,a.business?.owner_name,a.username,stateLabel(a),when(a.created_at),a.last_login_at?when(a.last_login_at):'טרם נכנס',a.login_count].map((v,i)=>`<td style="padding:6px;border-bottom:1px solid #eef2f5"${i===2?' dir="ltr"':''}>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${active.length?'':'<p class="muted">אין משתמשים פעילים.</p>'}`;
  if(!$('dialog').open)$('dialog').showModal();
 }

@@ -4,7 +4,7 @@
 <script>
 (function(){
   try{
-    var PAGE_BUILD = '202610101234';
+    var PAGE_BUILD = '202612200930';
     window.PAGE_BUILD = PAGE_BUILD;
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -454,7 +454,7 @@ async function setViewMode(mode){
 
 async function loadBrokers(){
   const { data, error } = await window.supabaseClient
-    .from('brokers').select('*').eq('is_archived', false).order('updated_at', { ascending:false });
+    .from('brokers').select('*').eq('is_archived', false).order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false });
   if (error){ toast('שגיאה בטעינת מתווכים: ' + error.message); return; }
   ALL_BROKERS = data || [];
   await Promise.all([loadDocCounts(), loadMatchCounts(), loadReferredBizCounts()]);
@@ -462,7 +462,7 @@ async function loadBrokers(){
 }
 async function loadArchivedBrokers(){
   const { data, error } = await window.supabaseClient
-    .from('brokers').select('*').eq('is_archived', true).order('archived_at', { ascending:false });
+    .from('brokers').select('*').eq('is_archived', true).order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false });
   if (error){ toast('שגיאה בטעינת ארכיון מתווכים: ' + error.message); return; }
   ARCHIVED_BROKERS = data || [];
 }
@@ -513,6 +513,7 @@ function renderTable(){
     }
     return true;
   });
+  filtered.sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
 
   const body = document.getElementById('brokersBody');
   if (!filtered.length){

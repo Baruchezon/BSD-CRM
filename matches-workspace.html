@@ -4,7 +4,7 @@
 <script>
 (function(){
   try{
-    var PAGE_BUILD = '202612171337';
+    var PAGE_BUILD = '202612200930';
     window.PAGE_BUILD = PAGE_BUILD;
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -339,7 +339,7 @@
     <div class="sort-wrap">
       <label style="font-size:12px;color:var(--muted);font-weight:700;">סדר לפי:</label>
       <select id="sortModeSelect" class="ctrl-select">
-        <option value="recent">עדכון אחרון</option>
+        <option value="recent" selected>מהחדש ביותר לישן ביותר</option>
         <option value="name">שם (א-ת)</option>
         <option value="buyers">כמות קונים/עסקים</option>
       </select>
@@ -423,7 +423,7 @@ function buildStatStrip(){
 function applySortMode(list, nameFn, countFn){
   if (sortMode==='name') list.sort((a,b)=> (nameFn(a)||'').localeCompare(nameFn(b)||'','he'));
   else if (sortMode==='buyers') list.sort((a,b)=> countFn(b)-countFn(a));
-  else list.sort((a,b)=> new Date(b.lastActivity) - new Date(a.lastActivity));
+  else list.sort((a,b)=> (Date.parse((b.b || b.rec)?.created_at) || 0) - (Date.parse((a.b || a.rec)?.created_at) || 0) || String(b.bid || b.key).localeCompare(String(a.bid || a.key)));
 }
 // מסלול השלבים הגרפי - בנוי אך ורק מתוך m.status הקיים (STATUS_STEP_INDEX למטה הוא מיפוי-תצוגה
 // שנקבע ע"י ברוך ב-04.09.2026, לא נתון קיים ב-DB). "למי הועבר"/"תאריך" מוצגים רק על השלב הנוכחי
@@ -645,7 +645,7 @@ async function loadEverything(){
   const sb = window.supabaseClient;
   const results = await Promise.all([
     sb.from('leads').select('id,full_name,phone,phone2,email,client_number,agreement_status,created_by,handled_by,type,is_archived,created_at,updated_at,referred_by_agent_id,referred_by_agent_name,original_source,source,origin_entered_by_id,origin_entered_by_name').eq('type','buyer'),
-    sb.from('brokers').select('id,full_name,phone,email,city,looking_for,agreement_status,status,created_by,handled_by,is_archived'),
+    sb.from('brokers').select('id,full_name,phone,email,city,looking_for,agreement_status,status,created_by,handled_by,is_archived,created_at'),
     loadMatchingBusinesses(),
     sb.from('matches').select('*'),
     sb.from('profiles').select('id,full_name,role'),
@@ -883,7 +883,7 @@ function graphGroup(group){
   return {
     ...root, actions: root.href ? rootActions : '',
     count: group.matches.length,
-    matches: () => group.matches.slice().sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at)).map(m=>{
+    matches: () => group.matches.slice().sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id))).map(m=>{
       const {rec, isBroker} = counterpartyOf(m);
       const buyer = graphEntity(rec, isBroker ? 'broker' : 'buyer', isBroker ? m.broker_id : m.buyer_id);
       const business = graphEntity(ALL_BUSINESSES[m.business_id], 'business', m.business_id);
@@ -1101,7 +1101,7 @@ function renderByBusiness(){
       </div>
       <div class="tree-body">
         ${s.matches.length ? '' : `<div class="empty-state" style="padding:14px;">אין עדיין קונים מחוברים לעסק הזה. <button class="mini-btn" data-addbuyer="${s.bid}">➕ הוסף קונה</button> <button class="mini-btn" data-outreach="${s.bid}">📣 פנייה יזומה</button></div>`}
-        ${s.matches.sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at)).map(m=>{
+        ${s.matches.sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id))).map(m=>{
           return branchRowHtml(m, counterpartyLabelHtml(m));
         }).join('')}
         ${isOpen ? `<button type="button" class="mini-btn" data-toggle="biz:${s.bid}" aria-expanded="true">סגור ענף</button>` : ''}
@@ -1178,7 +1178,7 @@ function renderByBuyer(){
       </div>
       <div class="tree-body">
         ${s.matches.length || s.isBroker ? '' : `<div class="empty-state" style="padding:14px;">הקונה עדיין לא מחובר לאף עסק. <button class="mini-btn" data-addbiz="${s.id}">➕ חבר לעסק</button></div>`}
-        ${s.matches.sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at)).map(m=>{
+        ${s.matches.sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id))).map(m=>{
           const b = ALL_BUSINESSES[m.business_id];
           const bizLabel = (b?.business_number?`<span class="biz-number">#${esc(b.business_number.replace('BSD-B-',''))}</span> `:'') + esc(b?.internal_name||'—') + (typeof BSDOrigin !== 'undefined' ? BSDOrigin.html(b) : '');
           return branchRowHtml(m, bizLabel);

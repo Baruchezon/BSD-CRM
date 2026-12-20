@@ -5,7 +5,7 @@
 // בדיקת גרסה אוטומטית - עוקפת בעיות קאשינג של דפדפני מובייל (ראו הסבר ב-match-detail.html)
 (function(){
   try{
-    var PAGE_BUILD = '202610101234';
+    var PAGE_BUILD = '202612200930';
     window.PAGE_BUILD = PAGE_BUILD;
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -183,15 +183,15 @@ let searchTerm = "";
 async function loadEverything(){
   const sb = window.supabaseClient;
   const [{data: leads}, {data: businesses}, {data: matches}, {data: profiles}, {data: tasks}] = await Promise.all([
-    sb.from('leads').select('id,full_name,phone,phone2,client_number,agreement_status,created_by,handled_by,type').eq('type','buyer'),
-    sb.from('businesses').select('id,internal_name,business_number,field,agreement_status,created_by,handled_by'),
-    sb.from('matches').select('*'),
+    sb.from('leads').select('id,full_name,phone,phone2,client_number,agreement_status,created_by,handled_by,type,created_at').eq('type','buyer').order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false }),
+    sb.from('businesses').select('id,internal_name,business_number,field,agreement_status,created_by,handled_by,created_at').order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false }),
+    sb.from('matches').select('*').order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false }),
     sb.from('profiles').select('id,full_name,role'),
     sb.from('tasks').select('id,match_id,business_id,buyer_id,title,status,due_date,assigned_to').order('due_date',{ascending:true})
   ]);
-  ALL_LEADS = leads || [];
+  ALL_LEADS = (leads || []).sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
   (businesses||[]).forEach(b=> ALL_BUSINESSES[b.id]=b);
-  ALL_MATCHES = matches || [];
+  ALL_MATCHES = (matches || []).sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
   (profiles||[]).forEach(p=> ALL_PROFILES[p.id]=p);
   ALL_TASKS = tasks || [];
   render();
@@ -263,7 +263,8 @@ function renderByBusinesses(){
     if((b.internal_name||"").includes(q) || (b.business_number||"").includes(q)) return true;
     return myMatches.some(m=>{ const l=leadById(m.buyer_id); return l && (l.full_name||"").includes(q); });
   });
-  if(bizIds.length===0){ wrap.innerHTML = `<div class="empty-state">לא נמצאו עסקים עם התאמות תואמות לסינון.</div>`; return; }
+  bizIds.sort((a,b)=>((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)))(ALL_BUSINESSES[a],ALL_BUSINESSES[b]));
+   if(bizIds.length===0){ wrap.innerHTML = `<div class="empty-state">לא נמצאו עסקים עם התאמות תואמות לסינון.</div>`; return; }
 
   wrap.innerHTML = bizIds.map(bid=>{
     const b = ALL_BUSINESSES[bid];

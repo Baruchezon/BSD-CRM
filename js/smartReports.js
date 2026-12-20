@@ -294,7 +294,7 @@
 
   // ---------- דוחות שמורים ----------
   async function loadSaved(){
-    const { data, error } = await window.supabaseClient.from('smart_report_saved').select('id,title,request').order('last_run_at', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(20);
+    const { data, error } = await window.supabaseClient.from('smart_report_saved').select('id,title,request').order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false }).limit(20);
     const wrap = $('srSavedWrap'), box = $('srSaved');
     if (error || !data || !data.length) { wrap.hidden = true; box.innerHTML = ''; return; }
     wrap.hidden = false;

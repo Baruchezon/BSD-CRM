@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202610101234';
+    var PAGE_BUILD = '202612200930';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -222,12 +222,7 @@
     </select>
     <select id="fCreatedBy"><option value="all">כל מי שהזין</option></select>
     <select id="fSort">
-      <option value="updated_desc">עודכן לאחרונה</option>
-      <option value="created_desc">נוצר לאחרונה</option>
-      <option value="name_asc">שם (א-ת)</option>
-      <option value="city_asc">עיר (א-ת)</option>
-      <option value="created_by_asc">הוזן ע"י (א-ת)</option>
-      <option value="agreement_asc">סטטוס הסכם</option>
+      <option value="created_desc" selected>מהחדש ביותר לישן ביותר</option>
     </select>
   </div>
 
@@ -603,7 +598,7 @@ async function loadLeads(){
   let q = window.supabaseClient
     .from('leads')
     .select('*')
-    .order('updated_at', { ascending: false });
+    .order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false });
   // הסינון לפי created_by הוסר - RLS (leads_select) כבר מחזיר בשרת רק את מה שמותר.
   const { data, error } = await q;
   if (error){ toast('שגיאה בטעינת נתונים: ' + error.message); return; }
@@ -681,7 +676,7 @@ function renderTable(){
   const type = document.getElementById('fType').value;
   const agreement = document.getElementById('fAgreement').value;
   const createdBy = document.getElementById('fCreatedBy').value;
-  const sort = document.getElementById('fSort').value;
+  document.getElementById('fSort').value = 'created_desc';
 
   let rows = ALL_LEADS.filter(l=>{
     // Seller-type leads are not the businesses list. This screen is buyers and investors.
@@ -700,14 +695,7 @@ function renderTable(){
     return true;
   });
 
-  rows.sort((a,b)=>{
-    if (sort === 'name_asc') return (a.full_name||'').localeCompare(b.full_name||'', 'he');
-    if (sort === 'city_asc') return (a.city||'').localeCompare(b.city||'', 'he');
-    if (sort === 'created_desc') return new Date(b.created_at) - new Date(a.created_at);
-    if (sort === 'created_by_asc') return userName(a.created_by).localeCompare(userName(b.created_by), 'he');
-    if (sort === 'agreement_asc') return (a.agreement_status||'').localeCompare(b.agreement_status||'', 'he');
-    return new Date(b.updated_at) - new Date(a.updated_at);
-  });
+  rows.sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
 
   const body = document.getElementById('leadsBody');
   if (rows.length === 0){
@@ -1308,7 +1296,7 @@ async function loadLeadMatchesModule(leadId){
   const box = document.getElementById('leadMatchesModuleBox');
   if (!box) return;
   const lead = ALL_LEADS.find(l=>l.id===leadId);
-  const { data: matches, error } = await window.supabaseClient.from('matches').select('*').eq('buyer_id', leadId).order('updated_at',{ascending:false});
+  const { data: matches, error } = await window.supabaseClient.from('matches').select('*').eq('buyer_id', leadId).order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false });
   if (error){ box.innerHTML = `<span style="color:#a02c1d;">שגיאה בטעינת ההתאמות: ${esc(error.message)}</span>`; return; }
   const rows = matches || [];
   const bizIds = [...new Set(rows.map(m=>m.business_id))];

@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202610101234';
+    var PAGE_BUILD = '202612200930';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -351,7 +351,7 @@ async function loadUsers(){
 
 async function loadTasks(){
   const isAdmin = CURRENT_PROFILE && (CURRENT_PROFILE.role === 'admin' || CURRENT_PROFILE.role === 'manager');
-  let q = window.supabaseClient.from('tasks').select('*').order('due_date', { ascending: true });
+  let q = window.supabaseClient.from('tasks').select('*').order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false });
   if (!isAdmin && CURRENT_PROFILE){
     q = q.eq('assigned_to', CURRENT_PROFILE.id);
   }
@@ -457,6 +457,7 @@ function renderTable(){
     return true;
   });
 
+  rows.sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
   const body = document.getElementById('taskBody');
   if (rows.length === 0){ body.innerHTML = '<tr class="empty-row"><td colspan="7">אין משימות פתוחות</td></tr>'; return; }
 

@@ -23,7 +23,7 @@
     'id', 'internal_name', 'business_number', 'field', 'city', 'region', 'asking_price', 'status', 'agreement_status',
     'is_archived', 'listing_status', 'crm_stage', 'distribution_status', 'anon_card_active', 'anon_summary',
     'anon_display_name', 'anonymous_name', 'owner_name', 'owner_phone', 'owner_email', 'website', 'address',
-    'public_listing_active', 'public_listing_use_generic_copy', 'updated_at'
+    'public_listing_active', 'public_listing_use_generic_copy', 'updated_at', 'created_at'
   ].join(',');
   const labels = {
     agents: 'הפצה אנונימית לסוכנים מורשים', public: 'הפצה ציבורית באתר', anon: 'כרטיס אנונימי',
@@ -222,7 +222,7 @@
         grantsByBusiness.get(grant.business_id).push(grant);
       });
       const requested = new Set(requests.map(task => task.related_id));
-      businesses.sort((a, b) => Number(Boolean(a.is_archived)) - Number(Boolean(b.is_archived)) || (a.internal_name || '').localeCompare(b.internal_name || '', 'he'));
+      businesses.sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
       const channels = new Map();
       for (let i = 0; i < businesses.length; i += 12){
         await Promise.all(businesses.slice(i, i + 12).map(async b => {

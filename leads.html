@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612200910';
+    var PAGE_BUILD = '202612200930';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -1681,7 +1681,7 @@ async function loadLeadMatchesModule(leadId){
   const box = document.getElementById('leadMatchesModuleBox');
   if (!box) return;
   const lead = ALL_LEADS.find(l=>l.id===leadId);
-  const { data: matches, error } = await window.supabaseClient.from('matches').select('*').eq('buyer_id', leadId).order('updated_at',{ascending:false});
+  const { data: matches, error } = await window.supabaseClient.from('matches').select('*').eq('buyer_id', leadId).order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false });
   if (error){ box.innerHTML = `<span style="color:#a02c1d;">שגיאה בטעינת ההתאמות: ${esc(error.message)}</span>`; return; }
   const rows = matches || [];
   const bizIds = [...new Set(rows.map(m=>m.business_id))];

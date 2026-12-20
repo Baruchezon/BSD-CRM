@@ -318,7 +318,7 @@
     const out = [];
     for (let from = 0; ; from += 1000) {
       const { data, error } = await root.supabaseClient.from('valuation_requests').select('*')
-        .order('request_number', { ascending: false }).range(from, from + 999);
+        .order('created_at', { ascending:false, nullsFirst:false }).order('request_number', { ascending:false }).range(from, from + 999);
       if (error) throw error;
       out.push(...data);
       if (data.length < 1000) break;

@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612200910';
+    var PAGE_BUILD = '202612200930';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -5146,7 +5146,7 @@ async function loadBizMatchesModule(bizId){
   const box = document.getElementById('bizMatchesModuleBox');
   if (!box) return;
   const biz = ALL_BIZ.find(b=>b.id===bizId);
-  const { data: matches, error } = await window.supabaseClient.from('matches').select('*').eq('business_id', bizId).order('updated_at',{ascending:false});
+  const { data: matches, error } = await window.supabaseClient.from('matches').select('*').eq('business_id', bizId).order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false });
   if (error){ box.innerHTML = `<span style="color:#a02c1d;">שגיאה בטעינת ההתאמות: ${esc(error.message)}</span>`; return; }
   const rows = matches || [];
   const buyerIds = [...new Set(rows.map(m=>m.buyer_id))];
@@ -7383,7 +7383,7 @@ window.addEventListener('bsd:vip-publication-changed', event => {
   saveBusinessPageCache();
 });
 </script>
-<script src="js/business-distribution.js?v=202612020705"></script>
+<script src="js/business-distribution.js?v=202612200930"></script>
 <script src="js/business-public-photos.js?v=202611301345"></script>
 <script src="js/site-poster-generator.js?v=202611300850" defer></script>
 </body>
