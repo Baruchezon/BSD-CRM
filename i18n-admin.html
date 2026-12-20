@@ -5,7 +5,7 @@
 // בדיקת גרסה אוטומטית - זהה לשאר הדפים
 (function(){
   try{
-    var PAGE_BUILD = '202612111345';
+    var PAGE_BUILD = '202612200930';
     window.PAGE_BUILD = PAGE_BUILD;
     var guardKey = 'bsd_ver_reload_guard:' + (location.pathname.split('/').pop() || 'index');
     function readGuard(){ try { return localStorage.getItem(guardKey); } catch(e){ try { return sessionStorage.getItem(guardKey); } catch(e2){ return 'storage-blocked'; } } }
@@ -114,8 +114,8 @@ async function loadRefs(){
     sb.from('i18n_languages').select('*').order('sort_order'),
     sb.from('countries').select('*').order('sort_order'),
     sb.from('currencies').select('*').order('sort_order'),
-    sb.from('org_units').select('*').order('created_at'),
-    sb.from('profiles').select('id,full_name,email,role,status,country_code,ui_language,display_currency,org_unit_id,allowed_country_codes,i18n_beta').order('full_name')
+    sb.from('org_units').select('*').order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false }),
+    sb.from('profiles').select('id,full_name,email,role,status,country_code,ui_language,display_currency,org_unit_id,allowed_country_codes,i18n_beta,created_at').order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false })
   ]);
   for (const r of [l,c,cu,u,p]) if (r.error) throw r.error;
   D.languages=l.data; D.countries=c.data; D.currencies=cu.data; D.units=u.data; D.profiles=p.data;

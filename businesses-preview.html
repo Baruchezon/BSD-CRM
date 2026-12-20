@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202611100710';
+    var PAGE_BUILD = '202612200930';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -379,11 +379,7 @@
     </select>
     <select id="fCreatedBy"><option value="all">כל מי שהזין</option></select>
     <select id="fSort">
-      <option value="updated_desc">עודכן לאחרונה</option>
-      <option value="created_desc">נוצר לאחרונה</option>
-      <option value="price_desc">מחיר (גבוה לנמוך)</option>
-      <option value="name_asc">שם (א-ת)</option>
-      <option value="agreement_asc">סטטוס הסכם</option>
+      <option value="created_desc" selected>מהחדש ביותר לישן ביותר</option>
     </select>
   </div>
 
@@ -539,7 +535,7 @@ async function loadBusinesses(){
   let q = window.supabaseClient
     .from('businesses')
     .select('*')
-    .order('updated_at', { ascending: false });
+    .order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false });
   // הסינון לפי created_by הוסר - ה-RLS בבסיס הנתונים (has_full_business_access)
   // כבר מחזיר בדיוק את השורות שמותר לראות לכל תפקיד, כולל גישות ששוחררו.
   const { data, error } = await q;
@@ -873,7 +869,7 @@ function renderTable(){
   const field = document.getElementById('fField').value;
   const agreement = document.getElementById('fAgreement').value;
   const createdBy = document.getElementById('fCreatedBy').value;
-  const sort = document.getElementById('fSort').value;
+  document.getElementById('fSort').value = 'created_desc';
 
   let rows = ALL_BIZ.filter(b=>{
     if (status !== 'all' && b.status !== status) return false;
@@ -890,13 +886,7 @@ function renderTable(){
     return true;
   });
 
-  rows.sort((a,b)=>{
-    if (sort === 'price_desc') return (b.asking_price||0) - (a.asking_price||0);
-    if (sort === 'name_asc') return (a.internal_name||'').localeCompare(b.internal_name||'', 'he');
-    if (sort === 'created_desc') return new Date(b.created_at) - new Date(a.created_at);
-    if (sort === 'agreement_asc') return (a.agreement_status||'').localeCompare(b.agreement_status||'', 'he');
-    return new Date(b.updated_at) - new Date(a.updated_at);
-  });
+  rows.sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
 
   const body = document.getElementById('bizBody');
   if (rows.length === 0){
@@ -1875,7 +1865,7 @@ async function decideAccessRequest(reqId, bizId, requestedBy, approve){
 async function loadAnonymousBusinesses(){
   const box = document.getElementById('anonBizGrid');
   box.innerHTML = 'טוען...';
-  const { data, error } = await window.supabaseClient.from('businesses_anonymous_card').select('*').order('updated_at', { ascending: false });
+  const { data, error } = await window.supabaseClient.from('businesses_anonymous_card').select('*').order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false });
   if (error){ box.innerHTML = `<span style="color:#a02c1d;">שגיאה: ${esc(error.message)}</span>`; return; }
   ALL_ANON_BIZ = data || [];
   await loadAnonBizFiles();
@@ -2902,7 +2892,7 @@ async function loadBizMatchesModule(bizId){
   const box = document.getElementById('bizMatchesModuleBox');
   if (!box) return;
   const biz = ALL_BIZ.find(b=>b.id===bizId);
-  const { data: matches, error } = await window.supabaseClient.from('matches').select('*').eq('business_id', bizId).order('updated_at',{ascending:false});
+  const { data: matches, error } = await window.supabaseClient.from('matches').select('*').eq('business_id', bizId).order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false });
   if (error){ box.innerHTML = `<span style="color:#a02c1d;">שגיאה בטעינת ההתאמות: ${esc(error.message)}</span>`; return; }
   const rows = matches || [];
   const buyerIds = [...new Set(rows.map(m=>m.buyer_id))];

@@ -19,14 +19,14 @@
   const latest=new Map();for(const r of runs.data)if(!latest.has(r.business_id))latest.set(r.business_id,r);
   const flagged=await sb.from('businesses').select('id,business_number,internal_name,marketing_service_active').eq('marketing_service_active',true);
   const ids=[...new Set([...latest.keys(),...((flagged.data||[]).map(b=>b.id))])];
-  const biz=ids.length?await sb.from('businesses').select('id,business_number,internal_name').in('id',ids):{data:[]};
+  const biz=ids.length?await sb.from('businesses').select('id,business_number,internal_name,created_at').in('id',ids):{data:[]};
   const byId=new Map((biz.data||[]).map(b=>[b.id,b]));
   if(!ids.length){msg('עדיין אין דוחות שבועיים.');return;}
   const table=el('table',null,'mr-table'),head=el('tr');
   const cols=['מספר עסק','שם העסק','תקופת הדוח האחרון','פוסטים בתקופה','סטטוס PDF','העלאה לפורטל','אימות אחרון','תקלה פתוחה'];
   cols.forEach(c=>head.appendChild(el('th',c)));const thead=el('thead');thead.appendChild(head);table.appendChild(thead);
   const tb=el('tbody');
-  ids.map(id=>({b:byId.get(id)||{business_number:'',internal_name:''},r:latest.get(id)||null})).sort((x,y)=>String(x.b.business_number).localeCompare(String(y.b.business_number))).forEach(({b,r})=>{
+  ids.map(id=>({b:byId.get(id)||{business_number:'',internal_name:''},r:latest.get(id)||null})).sort((x,y)=>(Date.parse(y.b.created_at)||0)-(Date.parse(x.b.created_at)||0)||String(y.b.business_number).localeCompare(String(x.b.business_number))).forEach(({b,r})=>{
    const tr=el('tr');const cell=(i,text,cls)=>{const td=el('td',text,cls);td.dataset.label=cols[i];tr.appendChild(td);};
    const posts=r&&r.checks&&Number.isInteger(r.checks.posts_in_period)?r.checks.posts_in_period:'—';
    const pdf=r?(PDF[r.pdf_status]||[r.pdf_status||'—','']):['טרם הופק',''];const portal=r?(PORTAL[r.portal_status]||[r.portal_status||'—','']):['—',''];

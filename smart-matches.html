@@ -4,7 +4,7 @@
 <script>
 (function(){
   try{
-    var PAGE_BUILD = '202612140715';
+    var PAGE_BUILD = '202612200930';
     window.PAGE_BUILD = PAGE_BUILD;
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -203,8 +203,8 @@
         <label>תחום <select id="bizField" aria-label="תחום"><option value="">כל התחומים</option></select></label>
         <label id="bizStatusWrap">סטטוס <select id="bizStatus" aria-label="סטטוס"><option value="">כל הסטטוסים</option></select></label>
         <label>מיון <select id="bizSort" aria-label="מיון">
+          <option value="new" selected>מהחדש ביותר לישן ביותר</option>
           <option value="name">לפי שם</option>
-          <option value="new">לפי חדש</option>
           <option value="matches">לפי מספר התאמות</option>
         </select></label>
         <label class="sm-check"><input type="checkbox" id="bizGroup" checked> קיבוץ לפי תחום</label>
@@ -417,7 +417,7 @@ async function loadTargets(){
   try {
     const data = await callFn(false, 'options');
     if (!(data.engine_version >= 7) || !Array.isArray(data.businesses) || !Array.isArray(data.buyers)) throw new Error('מנוע ההתאמות בשרת עדיין מתעדכן');
-    TARGETS = { buyers: window.BSDSmartPick.sortRows(data.buyers), businesses: window.BSDSmartPick.sortRows(data.businesses) };
+    TARGETS = { buyers: window.BSDSmartPick.sortRows(data.buyers), businesses: window.BSDSmartPick.sortBusinesses(data.businesses, 'new') };
     input.disabled = false;
     document.getElementById('targetStatus').textContent = readyText();
     return true;
@@ -527,7 +527,7 @@ function showPicker(st){
   document.getElementById('targetSearch').value = (st && st.query) || '';
   document.getElementById('bizField').value = (st && st.field) || '';
   document.getElementById('bizStatus').value = (st && st.status) || '';
-  document.getElementById('bizSort').value = (st && st.sort) || 'name';
+  document.getElementById('bizSort').value = (st && st.sort) || 'new';
   document.getElementById('bizGroup').checked = !st || st.grouped !== false;
   syncFieldChips();
   document.getElementById('targetStatus').textContent = readyText();

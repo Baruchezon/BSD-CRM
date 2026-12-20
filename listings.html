@@ -255,7 +255,7 @@ async function loadListings(){
     console.error(error);
     return;
   }
-  ALL_LISTINGS = data || [];
+  ALL_LISTINGS = (data || []).sort((a,b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(b.id).localeCompare(String(a.id)));
   populateFilters();
   render();
 }
