@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612171337';
+    var PAGE_BUILD = '202612200910';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -335,7 +335,7 @@
 <div id="toastBox"></div>
 
 <script src="js/customer-language.js?v=202612190825"></script>
-<script src="js/config.js?v=2026121701"></script>
+<script src="js/config.js?v=202612200910"></script>
 <script src="js/agreement-actions.js?v=202612151700"></script>
 <script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
@@ -2234,10 +2234,10 @@ function renderArchiveLeadsTable(){
   // Buyer rows are the primary content. Do not even start optional requests
   // until they arrive: production Android logs showed simultaneous notes,
   // ratings and list calls turning a small authenticated read into a 48 second
-  // wait on mobile data. revalidate skips the network while the row cache is
-  // inside its short TTL; a stale cache is painted before that read returns.
+  // wait on mobile data. Paint the cache immediately, but revalidate on every
+  // entry so a newly received buyer or investor cannot be skipped by the TTL.
   if (new URLSearchParams(location.search).get('view') === 'archive') LEAD_VIEW_MODE = 'archive';
-  const loaded = await loadLeads({ revalidate:true, preserveExisting:restored, skipUrlHandling:restored });
+  const loaded = await loadLeads({ revalidate:true, preserveExisting:restored, skipUrlHandling:restored, maxAgeMs:0 });
   switchLeadTypeTab('all');
   if (restored) await maybeHandleUrlParams();
   restoreLeadsListFromHistory();
