@@ -145,3 +145,37 @@ test('a list started before deletion cannot restore the removed row',async()=>{
  assert.equal((await stale).data.length,0);
  assert.equal((await p.cache.rows('businesses','u1')).data.length,0);
 });
+
+
+test('CRM cache sorts by original creation after server reads, persisted reads, and edits',async()=>{
+ const e=environment(); const old={id:'old',created_at:'2026-09-01T00:00:00Z',updated_at:'2026-09-23T00:00:00Z'};
+ const recent={id:'recent',created_at:'2026-09-22T00:00:00Z',updated_at:'2026-09-22T00:00:00Z'};
+ for(const table of ['businesses','leads']) e.tables[table]=[old,recent].map(r=>({...r}));
+ let p=e.page();await p.start();
+ for(const table of ['businesses','leads']){
+  assert.deepEqual(Array.from((await p.cache.rows(table,'u1')).data,r=>r.id),['recent','old']);
+  await p.client.from(table).update({updated_at:'2026-09-24T00:00:00Z'}).eq('id','old');
+  assert.deepEqual(Array.from((await p.cache.rows(table,'u1')).data,r=>r.id),['recent','old']);
+  assert.equal(p.cache.shouldRevalidateList(table,'u1',{revalidate:true,maxAgeMs:0}),true);
+  e.tables[table].push({id:'latest',created_at:'2026-09-23T09:00:00Z',updated_at:'2026-09-23T09:00:00Z'});
+  assert.deepEqual(Array.from((await p.cache.rows(table,'u1',{forceRefresh:true})).data,r=>r.id),['latest','recent','old']);
+ }
+ await p.cache.flush();p=e.page();await p.start();
+ for(const table of ['businesses','leads'])assert.deepEqual(Array.from((await p.cache.rows(table,'u1')).data,r=>r.id),['latest','recent','old']);
+});
+
+test('primary lists keep the newest entry on top even when older records are edited',()=>{
+ const records=[{id:'old',created_at:'2026-09-01',updated_at:'2026-09-24'},{id:'latest',created_at:'2026-09-23',updated_at:'2026-09-23'}];
+ for(const path of ['businesses.html','leads.html','leads-hub.html']){
+  const html=fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
+  const render=html.slice(html.indexOf('function renderTable(){'));
+  const line=render.split('\n').find(l=>l.trim().startsWith('rows.sort('));
+  assert.ok(line,path);
+  const rows=records.map(r=>({...r}));vm.runInNewContext(line,{rows});assert.equal(rows[0].id,'latest',path);
+ }
+ const hub=fs.readFileSync(new URL('../leads-hub.html',import.meta.url),'utf8');
+ const review=hub.split('\n').find(l=>l.includes('rows.sort')&&l.includes('received_at'));
+ assert.ok(review);
+ const rows=[{id:'older',received_at:'2026-08-01',created_at:'2026-09-24'},{id:'newer',received_at:'2026-09-22',created_at:'2026-09-22'}];
+ vm.runInNewContext(review,{rows});assert.equal(rows[0].id,'newer');
+});
