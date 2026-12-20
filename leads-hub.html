@@ -1338,7 +1338,7 @@ function renderTable(){
                 ? `<a href="javascript:void(0)" onclick="openEdit('${r.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;">✏️ ערוך</a>`
                 : `<a href="javascript:void(0)" onclick="openReadOnly('${r.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;">👁️ צפייה (ליד של ${esc(userName(r.created_by))})</a>`)}
               <a href="javascript:void(0)" onclick="openNotesPanel('${tn}','${r.id}','${esc((r.internal_name||r.full_name||'רשומה').replace(/'/g,''))}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📝 ${esc(notesTooltip(r.id))}</a>
-              ${(editable && isWebsiteLead) ? `<a href="javascript:void(0)" onclick="openLeadAction('${r.id}','buyer')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">✅ העבר לקונה</a><a href="javascript:void(0)" onclick="openLeadAction('${r.id}','seller')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">✅ העבר למוכר</a>${canSendAgreement() ? `<a href="javascript:void(0)" onclick="openLeadAction('${r.id}',null,true)" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📄 שלח הסכם</a>` : ''}` : ''}
+              ${(editable && isWebsiteLead) ? `<a href="javascript:void(0)" onclick="openLeadAction('${r.id}','buyer')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">✅ העבר לקונה</a><a href="javascript:void(0)" onclick="openLeadAction('${r.id}','seller')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">✅ העבר למוכר</a>${canSendAgreement() ? `<a href="javascript:void(0)" onclick="sendAgreement('${r.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📄 שלח הסכם</a>` : ''}` : ''}
               ${(editable && canSendAgreement() && !isWebsiteLead) ? `<a href="javascript:void(0)" onclick="sendAgreement('${r.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📄 שלח הסכם</a>` : ''}
               ${editable ? `<a href="javascript:void(0)" onclick="deleteRecord('${r.id}')" style="display:block;color:#ffb4b4;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📁 העבר לארכיון</a>` : ''}
               ${leadCardTypeValue(r) === 'buyer' ? BSDBusinessAlertInvite.menuItem(r.id, CURRENT_PROFILE) : ''}
@@ -1604,24 +1604,41 @@ async function saveManualLead(){
   } finally { btn.disabled = false; }
 }
 
-async function sendAgreement(id){
-  if(!await BSDLanguage.hebrewOnly(tableName(),id))return;
+async function sendAgreement(id, chosenSide){
+  document.querySelectorAll('.bsd-forms-menu').forEach(m => m.style.display = 'none');
+  if (!canSendAgreement()){ toast('אין לך הרשאה לשלוח הסכם'); return; }
   const tn = tableName();
   const r = currentRows().find(x=>x.id===id);
   if (!r){ toast('רשומה לא נמצאה'); return; }
+  if (!canEditRecord(r.created_by)){ toast('אין לך הרשאה לשלוח הסכם לרשומה זו'); return; }
+  const side = chosenSide === 'buyer' || chosenSide === 'seller' ? chosenSide : leadCardTypeValue(r);
+  if (tn === 'leads' && !side){
+    openWebsiteLead(id);
+    document.getElementById('wlTransferTarget')?.focus();
+    toast('בחר קונה או מוכר בכרטיס הליד ולחץ «שלח הסכם». הליד יישאר ברשימת הלידים');
+    return;
+  }
+  // Open within the click, before asynchronous checks, so mobile popup blockers
+  // do not discard the agreement form.
+  const agreementWin = openAgreementTabPlaceholder();
+  if (!await BSDLanguage.hebrewOnly(tn,id)){
+    if (agreementWin && !agreementWin.closed) agreementWin.close();
+    return;
+  }
+  const prevStatus = r.agreement_status, prevSent = r.agreement_sent;
 
   if (r.agreement_status !== 'יש הסכם חתום'){
     const patch = { agreement_status: 'נשלח הסכם לחתימה' };
     if (tn === 'leads') patch.agreement_sent = true;
     const { error } = await window.supabaseClient.from(tn).update(patch).eq('id', id);
-    if (error){ toast('שגיאה בעדכון: ' + error.message); return; }
+    if (error){ if (agreementWin && !agreementWin.closed) agreementWin.close(); toast('שגיאה בעדכון: ' + error.message); return; }
   }
 
   const personName = CURRENT_TAB === 'business' ? (r.owner_name || '') : (r.full_name || [r.first_name,r.last_name].filter(Boolean).join(' ') || '');
   const phone = CURRENT_TAB === 'business' ? r.owner_phone : r.phone;
-  const bizField = CURRENT_TAB === 'business' ? (r.internal_name || '') : (CURRENT_TAB === 'seller' ? (r.business_name || '') : (r.requested_field || ''));
+  const bizField = CURRENT_TAB === 'business' ? (r.internal_name || '') : (side === 'seller' ? (r.business_name || '') : (r.requested_field || ''));
   const params = new URLSearchParams({
-    type: CURRENT_TAB === 'business' ? 'seller' : CURRENT_TAB,
+    type: CURRENT_TAB === 'business' ? 'seller' : side,
     recordId: id,
     recordTable: tn,
     name: personName,
@@ -1629,9 +1646,16 @@ async function sendAgreement(id){
     biz: bizField
   });
   if (tn === 'leads' && r.type) params.set('leadType', r.type);
-  window.open('https://baruchezon.github.io/bsd-contracts/bsd-admin-prep.html?' + params.toString(), '_blank');
+  if (tn === 'leads' && window.BSD_CONFIG?.WHATSAPP_API_UI === true) params.set('waApi', '1');
+  if (prevStatus !== 'יש הסכם חתום' && prevStatus !== 'נשלח הסכם לחתימה'){
+    params.set('prev', prevStatus || '');
+    params.set('prevSent', prevSent ? '1' : '0');
+  }
+  const agreementUrl = LEAD_CARD_AGREEMENT_PREP_URL + '?' + params.toString();
+  if (agreementWin && !agreementWin.closed) agreementWin.location.href = agreementUrl;
+  else window.open(agreementUrl, '_blank');
 
-  toast(r.agreement_status === 'יש הסכם חתום' ? 'נפתח ההסכם החתום ללא שינוי סטטוס' : 'נשלח הסכם — הרשומה עברה לרשימה הראשית');
+  toast('טופס ההסכם נפתח. הליד נשאר ברשימת הלידים');
   await loadAll();
 }
 
@@ -2030,7 +2054,7 @@ function renderWebsiteLeadConversationForm(r){
     <div class="modal-actions" style="flex-wrap:wrap;">
       <button type="button" class="btn btn-ghost" onclick="closeModal()">ביטול</button>
       <button type="button" class="btn btn-ghost" onclick="deleteRecord('${r.id}')" style="color:#a02c1d;">העבר לארכיון</button>
-      ${canSendAgreement() ? `<button type="button" class="btn btn-ghost" id="wlAgreementBtn" title="אופציונלי: מעביר כמו «שמור והעבר» וגם פותח את טופס ההסכם. שום הסכם לא יוצא עד ששולחים אותו מתוך הטופס." onclick="saveWebsiteLeadTransfer('${r.id}', { sendAgreement:true })">📄 שלח הסכם והעבר</button>` : ''}
+      ${canSendAgreement() ? `<button type="button" class="btn btn-ghost" id="wlAgreementBtn" title="פותח טופס הסכם עבור הליד בלי להעביר אותו לרשימת הקונים או העסקים. ההסכם יוצא רק כששולחים מתוך הטופס." onclick="sendAgreement('${r.id}', document.getElementById('wlTransferTarget').value)">📄 שלח הסכם</button>` : ''}
       <button type="button" class="btn btn-ghost" id="wlSaveOnlyBtn" onclick="saveLeadOnly('${r.id}')">שמור</button>
       <button type="button" class="btn btn-ghost" id="wlInProgressBtn" title="יוצר כרטיס מלא (עסק או קונה) שנמצא ב«לקוחות בטיפול»: לא מופיע ברשימה הראשית, באתר ובהתאמות עד שתעביר אותו" onclick="saveWebsiteLeadTransfer('${r.id}', { toInProgress:true })">⏳ שמור והעבר ללקוחות בטיפול</button>
       <button type="button" class="btn btn-navy" id="wlSaveBtn" onclick="saveWebsiteLeadTransfer('${r.id}')">שמור והעבר</button>
@@ -2577,7 +2601,7 @@ function openAgreementTabPlaceholder(){
   try {
     w.opener = null;
     w.document.title = 'טופס הסכם';
-    w.document.body.innerHTML = '<p dir="rtl" style="font-family:Arial,sans-serif;padding:24px;font-size:16px;">מעביר את הליד ופותח את טופס ההסכם...</p>';
+    w.document.body.innerHTML = '<p dir="rtl" style="font-family:Arial,sans-serif;padding:24px;font-size:16px;">פותח את טופס ההסכם...</p>';
   } catch(e){}
   return w;
 }
