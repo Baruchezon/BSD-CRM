@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612140715';
+    var PAGE_BUILD = '202612201530';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -235,6 +235,7 @@
 <script src="js/auth.js?v=202611181930"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/permissions.js?v=202608251215"></script>
+<script src="js/whatsapp-api.js?v=20261220training"></script>
 <script src="js/waSendModule.js?v=202612171853"></script>
 <script>
 let CURRENT_PROFILE = null;
@@ -317,7 +318,65 @@ function makeRegistrationNumber(){
   return 'BSD-TR-' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '-' + Math.floor(1000 + Math.random()*9000);
 }
 function trainingFormLink(token){
-  return location.origin + location.pathname.replace(/training-admin\.html$/, '') + 'training-form.html?token=' + token;
+  return 'https://baruchezon.github.io/BSD-CRM/training-form.html?token=' + encodeURIComponent(token);
+}
+
+async function sendTrainingForm077(id, phone, token){
+  const W=window.BSDWhatsApp;
+  const lead=ALL_LEADS.find(x=>x.id===id);
+  if(!W?.enabled()||!lead){ toast('שליחת 077 אינה זמינה'); return false; }
+  if(!lead.whatsapp_marketing_opt_in){ alert('התבנית המאושרת לטופס הרישום מחייבת הסכמה להודעות קורס. יש לתעד את הסכמת המתעניין בכרטיס ולשמור קודם.'); return false; }
+  try{
+    const record={table:'training_leads',id};
+    const st=await W.call('status',{record,phone});
+    if(!st.ok||!st.configured||!['live','dry_run'].includes(st.mode)||!st.ready?.includes('bsd_training_form'))throw Error(W.errorText(st.error||'template_not_ready'));
+    if(st.record?.opted_out)throw Error('המתעניין ביקש להפסיק לקבל הודעות');
+    if(st.mode==='dry_run'&&!st.test_allowed)throw Error('מצב בדיקה: המספר אינו מורשה לשליחה');
+    const target='+'+st.record.phone;
+    if(!confirm('לשלוח דרך 077 טופס רישום אישי אל '+target+'? יש לוודא שהנמען ביקש לקבל את הטופס.'))return false;
+    const res=await W.call('send_template',{record,phone:target,template:'bsd_training_form',url_target:trainingFormLink(token),confirmed_service:true,client_request_id:W.uuid()});
+    if(!res.ok||res.simulated||res.duplicate)throw Error(W.errorText(res.error||'send_failed'));
+    alert('הבקשה התקבלה אצל הספק. מצב המסירה יופיע בהיסטוריית 077 בכרטיס.');
+    return true;
+  }catch(e){alert(e.message||'השליחה נכשלה');return false}
+}
+
+async function sendTrainingBrochure077(id){
+  const lead=ALL_LEADS.find(x=>x.id===id);
+  if(!lead)return;
+  const text='שלום '+lead.first_name+',\n\nבהמשך להתעניינותך בהכשרת מתווכי העסקים של BSD, הנה הברושור:\n'+brochureLink()+'\n\nאפשר להשיב להודעה זו לכל שאלה.';
+  const ok=await window.BSDWhatsApp.sendPackage({table:'training_leads',id},'text',{phone:lead.phone,text});
+  if(ok){await window.supabaseClient.from('training_leads').update({brochure_sent_at:new Date().toISOString(),status:'נשלח ברושור'}).eq('id',id);await logEvent(id,'הברושור הועבר לספק דרך 077');await loadLeads()}
+}
+
+async function sendTrainingPdf077(id,signed=false){
+  const lead=ALL_LEADS.find(x=>x.id===id);
+  if(!lead)return;
+  let file;
+  if(signed){
+    if(!lead.form_pdf_path)return alert('אין טופס חתום בכרטיס');
+    const {data,error}=await window.supabaseClient.storage.from(BIZ_FILES_BUCKET).download(lead.form_pdf_path);
+    if(error||!data)return alert('הקובץ החתום אינו זמין');
+    file=new File([data],'טופס רישום חתום.pdf',{type:'application/pdf'});
+  }else{
+    const input=document.createElement('input');input.type='file';input.accept='application/pdf';
+    file=await new Promise(resolve=>{input.onchange=()=>resolve(input.files?.[0]||null);input.click()});
+  }
+  if(!file)return;
+  const ok=await window.BSDWhatsApp.sendPackage({table:'training_leads',id},'pdf',{phone:lead.phone,files:[file]});
+  if(ok)await logEvent(id,(signed?'טופס חתום':'קובץ PDF')+' הועבר לספק דרך 077');
+}
+
+async function renderTraining077History(id){
+  const box=document.getElementById('training077HistoryBox');
+  if(!box)return;
+  const {data,error}=await window.supabaseClient.from('whatsapp_messages')
+    .select('direction,message_type,message_text,status,created_at,delivered_at,read_at,error_message')
+    .eq('training_lead_id',id).order('created_at',{ascending:false}).limit(30);
+  if(error){box.textContent='לא ניתן לטעון את היסטוריית 077';return}
+  box.innerHTML=(data||[]).map(m=>'<div class="timeline-item"><div class="t-date">'+fmtDateTime(m.created_at)+'</div>'+
+    esc(m.direction==='inbound'?'התקבל':m.status==='read'?'נקרא':m.status==='delivered'?'נמסר':m.status==='failed'?'נכשל':m.status==='refused'?'נחסם':'נשלח לספק, ממתין לאישור מסירה')+
+    ' · '+esc((m.message_text||m.message_type||'').slice(0,120))+'</div>').join('')||'אין עדיין שליחות דרך 077';
 }
 
 async function logEvent(leadId, text){
@@ -679,7 +738,8 @@ function openSendBrochureModal(){
       <div class="field"><label>מספר טלפון <span style="color:#b00020;">*</span></label><input type="tel" id="br_phone" required placeholder="05X-XXXXXXX"></div>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" onclick="closeModal()">ביטול</button>
-        <button type="submit" class="btn btn-primary">📲 שלח ב-WhatsApp</button>
+        <button type="submit" class="btn btn-primary">📲 פתח בוואטסאפ האישי</button>
+        <button type="submit" class="btn btn-primary" data-channel="077">שלח דרך 077</button>
       </div>
     </form>
   `;
@@ -690,6 +750,7 @@ function openSendBrochureModal(){
 
 async function submitSendBrochure(e){
   e.preventDefault();
+  const via077=e.submitter?.dataset.channel==='077';
   const first_name = document.getElementById('br_first').value.trim();
   const last_name = document.getElementById('br_last').value.trim();
   const phone = document.getElementById('br_phone').value.trim();
@@ -698,20 +759,31 @@ async function submitSendBrochure(e){
 
   const { data, error } = await window.supabaseClient.from('training_leads').insert({
     first_name, last_name, phone,
-    status: 'נשלח ברושור',
+    status: via077 ? 'שיחה טלפונית' : 'נשלח ברושור',
     registration_number: makeRegistrationNumber(),
     form_token: randomToken(),
-    brochure_sent_at: new Date().toISOString(),
+    brochure_sent_at: via077 ? null : new Date().toISOString(),
     created_by: CURRENT_PROFILE.id
   }).select().single();
 
   if (error){ toast('שגיאה ביצירת הכרטיס: ' + error.message); return; }
 
   await logEvent(data.id, 'נפתח כרטיס');
-  await logEvent(data.id, 'נשלח ברושור ההכשרה ב-WhatsApp');
+  if(!via077)await logEvent(data.id, 'נפתח ברושור לשליחה בוואטסאפ האישי');
 
   const message = `שלום ${first_name},\n\nבהמשך להתעניינותך, מצורף הברושור של הכשרת מתווכי העסקים של BSD Business Brokers Israel - ההכשרה המעשית היחידה בארץ שמלווה אותך מהכשרה מקצועית ועד עסקה אמיתית בשטח.\n\n${brochureLink()}\n\nלאחר עיון בברושור אשמח לעמוד לרשותך לכל שאלה, ולהמשיך בתהליך ההרשמה.\n\nברוך איזון\nBSD Business Brokers Israel\n077-444-6707`;
 
+  if(via077){
+    closeModal();
+    await loadLeads();
+    const sent=await window.BSDWhatsApp.sendPackage({table:'training_leads',id:data.id},'text',{phone,text:message});
+    if(sent){
+      await window.supabaseClient.from('training_leads').update({status:'נשלח ברושור',brochure_sent_at:new Date().toISOString()}).eq('id',data.id);
+      await logEvent(data.id,'הברושור הועבר לספק דרך 077. מצב המסירה מופיע בשיחה');
+      await loadLeads();
+    }else toast('הכרטיס נשמר. הברושור לא נשלח דרך 077');
+    return;
+  }
   let waPhone = phone.replace(/\D/g,'');
   if (waPhone.startsWith('0')) waPhone = '972' + waPhone.slice(1);
   window.open('https://wa.me/' + waPhone + '?text=' + encodeURIComponent(message), '_blank');
@@ -801,10 +873,12 @@ function openSendFormModal(existingLeadId){
       <div class="field"><label>שם משפחה</label><input type="text" id="sf_last" value="${esc(lead ? (lead.last_name||'') : '')}"></div>
       <div class="field"><label>מספר טלפון <span style="color:#b00020;">*</span></label><input type="tel" id="sf_phone" required placeholder="05X-XXXXXXX" value="${esc(lead ? (lead.phone||'') : '')}"></div>
       <div class="field"><label>מחיר ההכשרה לפני מע"מ (₪)</label><input type="number" id="sf_price" value="${lead && lead.price_before_vat ? lead.price_before_vat : 2500}" min="0"></div>
+      <div class="field full"><label><input type="checkbox" id="sf_wa_consent" ${lead?.whatsapp_marketing_opt_in?'checked':''} ${lead?.whatsapp_opt_out_at?'disabled':''}> המתעניין ביקש לקבל את טופס ההכשרה דרך 077 והסכים להודעות בנושא</label></div>
       <div class="field" style="background:#f7f5ef;border-radius:8px;padding:10px 12px;font-size:.85rem;" id="sf_calc"></div>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" onclick="closeModal()">ביטול</button>
-        <button type="submit" class="btn btn-success">📤 ${lead ? 'שלח טופס' : 'צור ושלח'}</button>
+        <button type="submit" class="btn btn-success">📤 ${lead ? 'פתח טופס בוואטסאפ האישי' : 'צור ופתח בוואטסאפ האישי'}</button>
+        <button type="submit" class="btn btn-success" data-channel="077">שלח טופס דרך 077</button>
       </div>
     </form>
   `;
@@ -826,10 +900,13 @@ function updateSfCalc(){
 
 async function submitSendForm(e){
   e.preventDefault();
+  const via077=e.submitter?.dataset.channel==='077';
   const existingLeadId = e.target.dataset.leadId || null;
   const first_name = document.getElementById('sf_first').value.trim();
   const last_name = document.getElementById('sf_last').value.trim();
   const phone = document.getElementById('sf_phone').value.trim();
+  const consent=document.getElementById('sf_wa_consent').checked;
+  if(via077&&!consent){toast('יש לתעד את בקשת המתעניין והסכמתו לפני השליחה');return}
   if(!await BSDLanguage.allowsHebrew(phone))return;
   const price_before_vat = Number(document.getElementById('sf_price').value) || 0;
   if (!first_name || !phone){ toast('נא למלא שם פרטי וטלפון'); return; }
@@ -845,31 +922,44 @@ async function submitSendForm(e){
     const { error } = await window.supabaseClient.from('training_leads').update({
       first_name, last_name, phone,
       price_before_vat, vat_amount, price_with_vat,
-      status: 'נשלח טופס רישום',
+      ...(via077?{whatsapp_opt_in:consent,whatsapp_marketing_opt_in:consent,whatsapp_opt_in_at:consent&&!existing.whatsapp_opt_in_at?new Date().toISOString():existing.whatsapp_opt_in_at}:{}),
+       status: via077 ? (existing.status||'שיחה טלפונית') : 'נשלח טופס רישום',
       form_token: token,
       updated_at: new Date().toISOString()
     }).eq('id', existingLeadId);
     if (error){ toast('שגיאה בעדכון: ' + error.message); return; }
     leadId = existingLeadId;
-    await logEvent(leadId, `נשלח טופס רישום ב-WhatsApp (מחיר: ${price_before_vat.toLocaleString('he-IL')} ₪ + מע"מ)`);
+    if(!via077)await logEvent(leadId, 'נפתח טופס רישום בוואטסאפ האישי');
   } else {
     token = randomToken();
     const { data, error } = await window.supabaseClient.from('training_leads').insert({
       first_name, last_name, phone,
       price_before_vat, vat_amount, price_with_vat,
-      status: 'נשלח טופס רישום',
+      ...(via077?{whatsapp_opt_in:consent,whatsapp_marketing_opt_in:consent,whatsapp_opt_in_at:new Date().toISOString()}:{}),
+      status: via077 ? 'שיחה טלפונית' : 'נשלח טופס רישום',
       form_token: token, registration_number: makeRegistrationNumber(),
       created_by: CURRENT_PROFILE.id
     }).select().single();
     if (error){ toast('שגיאה ביצירת הכרטיס: ' + error.message); return; }
     leadId = data.id;
     await logEvent(leadId, 'נפתח כרטיס');
-    await logEvent(leadId, 'נשלח טופס רישום ב-WhatsApp');
+    if(!via077)await logEvent(leadId, 'נפתח טופס רישום בוואטסאפ האישי');
   }
 
   const link = trainingFormLink(token);
   const message = `שלום ${first_name},\n\nבהמשך להתעניינותך בהכשרת מתווכי העסקים של BSD Business Brokers Israel, מצורף קישור אישי לקבלת פרטי ההכשרה ולהשלמת טופס הרישום.\n\n${link}\n\nמחיר ההכשרה עבורך הוא ${price_before_vat.toLocaleString('he-IL')} ₪ בתוספת מע"מ (סה"כ ${price_with_vat.toLocaleString('he-IL')} ₪ כולל מע"מ).\n\nלאחר מעבר על פרטי ההכשרה ניתן למלא את הפרטים, לאשר ולחתום ישירות בטופס.\n\nBSD Business Brokers Israel`;
 
+  if(via077){
+    closeModal();
+    await loadLeads();
+    const sent=await sendTrainingForm077(leadId,phone,token);
+    if(sent){
+      await window.supabaseClient.from('training_leads').update({status:'נשלח טופס רישום'}).eq('id',leadId);
+      await logEvent(leadId,'טופס הרישום הועבר לספק דרך 077. יש לעקוב אחר מצב המסירה');
+      await loadLeads();
+    }else toast('הכרטיס נשמר. הטופס לא נשלח דרך 077');
+    return;
+  }
   let waPhone = phone.replace(/\D/g,'');
   if (waPhone.startsWith('0')) waPhone = '972' + waPhone.slice(1);
   window.open('https://wa.me/' + waPhone + '?text=' + encodeURIComponent(message), '_blank');
@@ -914,6 +1004,8 @@ async function openLeadCard(id){
         <div class="field"><label>סטטוס</label><select id="cf_status">${STATUS_OPTIONS.map(s=>`<option value="${s}" ${lead.status===s?'selected':''}>${s}</option>`).join('')}</select></div>
         <div class="field"><label>אופן תשלום</label><input type="text" id="cf_paymethod" value="${esc(lead.payment_method||'')}"></div>
         <div class="field full"><label>הערות אדמין</label><textarea id="cf_notes">${esc(lead.admin_notes||'')}</textarea></div>
+        <div class="field full"><label><input type="checkbox" id="cf_wa_consent" ${lead.whatsapp_marketing_opt_in?'checked':''} ${lead.whatsapp_opt_out_at?'disabled':''}> המתעניין הסכים לקבל מידע על ההכשרה בוואטסאפ 077</label>
+          <small>שליחת טופס הרישום היזומה דורשת הסכמה זו. תשובת ״הסר״ חוסמת שליחות נוספות.</small></div>
       </div>
 
       <div class="section-h">היסטוריית פעילות</div>
@@ -925,6 +1017,10 @@ async function openLeadCard(id){
         <button type="button" class="btn btn-success" onclick="openSendFormModal('${lead.id}')">📤 שלח טופס רישום</button>
         <button type="button" class="btn btn-ghost" onclick="resendBrochure('${lead.id}')">📄 שלח שוב ברושור</button>
         <button type="button" class="btn btn-ghost" onclick="resendWhatsapp('${lead.id}')">📲 שלח שוב טופס</button>
+        <button type="button" class="btn btn-success" onclick="sendTrainingForm077('${lead.id}',ALL_LEADS.find(x=>x.id==='${lead.id}')?.phone,ALL_LEADS.find(x=>x.id==='${lead.id}')?.form_token).then(ok=>{if(ok){logEvent('${lead.id}','טופס הרישום הועבר לספק דרך 077');renderTraining077History('${lead.id}')}})">שלח טופס דרך 077</button>
+        <button type="button" class="btn btn-ghost" onclick="sendTrainingBrochure077('${lead.id}').then(()=>renderTraining077History('${lead.id}'))">שלח ברושור דרך 077</button>
+        <button type="button" class="btn btn-ghost" onclick="sendTrainingPdf077('${lead.id}').then(()=>renderTraining077History('${lead.id}'))">שלח חומר PDF דרך 077</button>
+        ${lead.form_pdf_path ? `<button type="button" class="btn btn-ghost" onclick="sendTrainingPdf077('${lead.id}',true).then(()=>renderTraining077History('${lead.id}'))">שלח טופס חתום דרך 077</button>` : ''}
         <button type="button" class="btn btn-ghost" style="color:#128C4A;" onclick="waOpenSendModal({entityType:'training_lead', entityId:'${lead.id}', phone:'${esc(lead.phone||'')}', recipientName:'${esc([lead.first_name, lead.last_name].filter(Boolean).join(' ').replace(/'/g,''))}', templateKey:'training_candidate', ctx:{firstName:'${esc((lead.first_name||'').replace(/'/g,''))}'}, onLogged: () => waRenderHistory('training_lead','${lead.id}','trainingWaHistoryBox')})">שלח WhatsApp</button>
         <button type="button" class="btn btn-ghost" onclick="copyLink('${lead.id}')">🔗 העתק קישור</button>
         ${lead.form_pdf_path ? `<button type="button" class="btn btn-ghost" onclick="downloadTrainingPdf('${lead.id}')">📄 הורד PDF חתום</button>` : ''}
@@ -935,6 +1031,8 @@ async function openLeadCard(id){
 
       <div class="section-h">היסטוריית הודעות WhatsApp</div>
       <div id="trainingWaHistoryBox" style="font-size:.82rem;margin-bottom:10px;">טוען...</div>
+      <div class="section-h">מסירה דרך 077</div>
+      <div id="training077HistoryBox" class="timeline">טוען...</div>
 
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" onclick="closeModal()">ביטול</button>
@@ -947,6 +1045,7 @@ async function openLeadCard(id){
   document.getElementById('cardForm').dataset.leadId = id;
   document.getElementById('cardForm').addEventListener('submit', saveLeadCard);
   waRenderHistory('training_lead', id, 'trainingWaHistoryBox');
+  renderTraining077History(id);
 }
 
 function fieldRow(id,label,value,type='text'){
@@ -976,7 +1075,10 @@ async function saveLeadCard(e){
     price_before_vat, vat_amount, price_with_vat,
     status: newStatus,
     payment_method: document.getElementById('cf_paymethod').value.trim(),
-    admin_notes: document.getElementById('cf_notes').value.trim()
+    admin_notes: document.getElementById('cf_notes').value.trim(),
+    whatsapp_marketing_opt_in: !!document.getElementById('cf_wa_consent').checked && !lead.whatsapp_opt_out_at,
+    whatsapp_opt_in: !!document.getElementById('cf_wa_consent').checked && !lead.whatsapp_opt_out_at,
+    whatsapp_opt_in_at: document.getElementById('cf_wa_consent').checked && !lead.whatsapp_opt_in_at ? new Date().toISOString() : lead.whatsapp_opt_in_at
   };
 
   const { error } = await window.supabaseClient.from('training_leads').update(payload).eq('id', id);
