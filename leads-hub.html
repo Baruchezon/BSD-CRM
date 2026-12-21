@@ -83,7 +83,7 @@
   tbody tr.row-followup{background:#e0f2fe;}
   tbody tr.row-followup:hover{background:#cbe9fb;}
   tbody tr.row-followup td{color:#1c2333;}
-  select.call-status-select{border:1px solid #d8d3c4;border-radius:8px;padding:4px 4px;font-family:inherit;font-size:.74rem;background:#fff;max-width:120px;width:100%;}
+  select.call-status-select{border:1px solid #d8d3c4;border-radius:8px;padding:4px 4px;font-family:inherit;font-size:.74rem;background:#fff;max-width:160px;width:100%;}
   /* צמצום עמודות בטאבים ידניים/אתר כדי לפנות מקום ל«שיחה אחרונה» */
   table.call-cols td.c-narrow, table.call-cols th.c-narrow{padding-left:6px;padding-right:6px;}
   table.call-cols td.c-city{max-width:90px;white-space:normal;word-break:break-word;font-size:.8rem;}
@@ -293,10 +293,16 @@
     <input type="text" id="fSearch" oninput="renderTable()" aria-label="חיפוש ברשימת הלידים" placeholder="חיפוש לפי שם, טלפון, עיר או תחום">
     <select id="fCallStatus" aria-label="סינון לפי סטטוס שיחה" onchange="renderTable()" style="display:none;">
       <option value="">כל סטטוסי השיחה</option>
-      <option value="not_contacted">התקשר – טרם חזרנו</option>
+      <option value="not_contacted">אין שיחה מתועדת</option>
+      <option value="no_answer">אין מענה</option>
       <option value="awaiting_answer">ממתין לתשובה</option>
-      <option value="contacted_followup">נוצר קשר – ממתין לתשובה</option>
+      <option value="contact_established">נוצר קשר</option>
+      <option value="spoken">התקיימה שיחה</option>
+      <option value="contacted_followup">שוחחנו וממתינים לתשובה</option>
       <option value="meeting_set">תואמה פגישה</option>
+      <option value="meeting_held">התקיימה פגישה</option>
+      <option value="meeting_cancelled">פגישה בוטלה</option>
+      <option value="meeting_pending">מועד הפגישה עבר, יש לוודא שהתקיימה</option>
     </select>
   </div>
 
@@ -1221,8 +1227,8 @@ function leadHasConversationSummary(l){
 }
 // 20.10.2026 (בקשת ברוך): סטטוס שיחה - leads.lead_call_status. רק בטאבים «לידים ידניים» ו«לידים מהאתר».
 // לבן = התקשר – טרם חזרנו (ברירת מחדל), צהוב = ממתין לתשובה, תכלת בהיר = נוצר קשר – ממתין לתשובה, ירוק בהיר = תואמה פגישה.
-const LEAD_CALL_STATUSES = [['not_contacted','התקשר – טרם חזרנו'],['awaiting_answer','ממתין לתשובה'],['contacted_followup','נוצר קשר – ממתין לתשובה'],['meeting_set','תואמה פגישה']];
-const LEAD_CALL_ROW_CLASS = { awaiting_answer:'row-spoken', contacted_followup:'row-followup', meeting_set:'row-meeting' };
+const LEAD_CALL_STATUSES = [["not_contacted","אין שיחה מתועדת"],["no_answer","אין מענה"],["awaiting_answer","ממתין לתשובה"],["contact_established","נוצר קשר"],["spoken","התקיימה שיחה"],["contacted_followup","שוחחנו וממתינים לתשובה"],["meeting_set","תואמה פגישה"],["meeting_held","התקיימה פגישה"],["meeting_cancelled","פגישה בוטלה"],["meeting_pending","מועד הפגישה עבר, יש לוודא שהתקיימה"]];
+const LEAD_CALL_ROW_CLASS = { spoken:'row-followup', contact_established:'row-followup', no_answer:'row-spoken', meeting_held:'row-meeting', meeting_cancelled:'row-spoken', meeting_pending:'row-spoken', awaiting_answer:'row-spoken', contacted_followup:'row-followup', meeting_set:'row-meeting' };
 // last_call_at (timestamptz) -> dd.mm ; next_call_due (date 'YYYY-MM-DD') -> dd.mm
 function fmtDayMonth(v){
   if (!v) return '';
@@ -1270,14 +1276,15 @@ async function setLeadCallStatus(id, value, sel){
   const row = currentRows().find(x => x.id === id);
   const prev = row ? leadCallStatusValue(row) : LEAD_CALL_DEFAULT;
   if (sel) sel.disabled = true;
-  const { data, error } = await window.supabaseClient.from('leads').update({ lead_call_status: value }).eq('id', id).select('id,lead_call_status');
+  const { data, error } = await window.supabaseClient.from('leads').update({ lead_call_status: value }).eq('id', id).select('id,lead_call_status,handling_status,last_call_at,status,version');
   if (sel) sel.disabled = false;
   if (error || !data || !data.length || data[0].lead_call_status !== value){
     if (sel) sel.value = prev;
     toast('הסטטוס לא נשמר' + (error ? ': ' + error.message : ' (אין הרשאה לליד הזה)'));
     return;
   }
-  if (row) row.lead_call_status = value;
+  if (row) Object.assign(row, data[0]);
+  if (window.BSDDataCache && CURRENT_PROFILE) window.BSDDataCache.remove('leads-page', CURRENT_PROFILE.id);
   renderTable();
   toast('הסטטוס עודכן');
 }
@@ -1590,7 +1597,7 @@ async function saveManualLead(){
       created_by:CURRENT_PROFILE.id
     }).select('id,website_intake_stage').single();
     if (error) throw new Error(error.message);
-    if (!data || data.website_intake_stage !== 'new') throw new Error('שמירת הליד לא אושרה');
+    if (!data || !['new','contacted'].includes(data.website_intake_stage)) throw new Error('שמירת הליד לא אושרה');
     // 10.12.2026 (בקשת ברוך): נשארים באותה לשונית ובאותו מקום שבו היינו.
     const keepTab = CURRENT_TAB || 'manual';
     const keepScroll = window.BSDListReturn ? BSDListReturn.snapshotScroll() : null;
@@ -1917,7 +1924,7 @@ async function markContactedAndContinue(id){
   const nowIso = new Date().toISOString();
   const { error } = await window.supabaseClient.from('leads').update({
     website_intake_stage: 'contacted', status: 'שוחחתי, ממתין לסיווג',
-    intake_reviewed_at: nowIso, intake_reviewed_by: CURRENT_PROFILE ? CURRENT_PROFILE.id : null
+    last_call_at: nowIso, intake_reviewed_at: nowIso, intake_reviewed_by: CURRENT_PROFILE ? CURRENT_PROFILE.id : null
   }).eq('id', id);
   if (error){
     const box = document.getElementById('wlIntroError');
@@ -2401,7 +2408,7 @@ function leadCallStatusFieldHtml(r){
         ${leadCallStatusOptions(leadCallStatusValue(r))}
       </select>
       <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;align-items:center;font-size:.8rem;color:#665;">
-        <span>שיחה אחרונה: <b>${r.last_call_at ? esc(fmtDayMonth(r.last_call_at)) : '—'}</b></span>
+        <span>שיחה אחרונה: <b>${r.last_call_at ? esc(new Intl.DateTimeFormat('he-IL',{timeZone:'Asia/Jerusalem',dateStyle:'short'}).format(new Date(r.last_call_at))) : 'אין תאריך מתועד'}</b></span>
         <label for="wlNextCallDue" style="font-weight:700;">שיחה הבאה:</label>
         <input type="date" id="wlNextCallDue" data-orig="${esc(r.next_call_due || '')}" value="${esc(r.next_call_due || '')}" style="border:1px solid #d8d3c4;border-radius:8px;padding:6px 8px;font-family:inherit;font-size:16px;background:#fff;">
       </div>
