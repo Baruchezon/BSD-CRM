@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; form-action 'none'">
+<title>בדיקת הודעות לקונים</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="../css/record-actions.css">
+<link rel="stylesheet" href="../css/broker-followup.css?v=202612211940">
+<style>body{background:white;color:#142942;font:17px Arial;padding:12px}iframe{position:absolute;top:0;left:0;visibility:hidden;border:0}</style>
+<body>
+<h2>בדיקת הודעות לקונים</h2>
+<p>נתוני דמה בלבד. אין חיבור למערכת השליחה.</p>
+<div id="results"></div>
+<div id="card" hidden>
+  <div class="bsd-card-contacts" data-card-contacts></div>
+  <input id="phone" value="0500000000">
+  <input id="phone2" value="0520000000">
+  <select id="target"><option value="buyer">קונה</option><option value="seller">מוכר</option></select>
+</div>
+<script src="../js/record-actions.js"></script>
+<script src="../js/broker-followup.js?v=202612211940"></script>
+<script src="../js/buyer-followup.js?v=202612211940"></script>
+<script>
+const width=Number(location.search.slice(1)),widths=[360,768,1280];
+const el=s=>document.querySelector(s);
+if(!width){
+  const frames=new Map();
+  addEventListener('message',e=>{
+    const item=frames.get(e.source);
+    if(!item||e.origin!==location.origin)return;
+    item.p.textContent=item.w+' פיקסלים · '+(e.data===true?'עבר בהצלחה':'נכשל בשלב '+String(e.data).slice(0,80));
+    frames.delete(e.source);item.frame.remove();
+    if(!frames.size)document.title='הבדיקה הסתיימה';
+  });
+  for(const w of widths){
+    const p=document.createElement('p'),frame=document.createElement('iframe');
+    p.textContent=w+' פיקסלים · בבדיקה';frame.width=w;frame.height=740;frame.src='?'+w;
+    el('#results').append(p,frame);frames.set(frame.contentWindow,{w,p,frame});
+  }
+}else if(widths.includes(width)&&parent!==window){
+  (async()=>{
+    let stage='התחלה',live=false,empty=false,wrong=false,blocked=false;
+    const wait=()=>new Promise(r=>setTimeout(r,60));
+    const check=value=>{if(!value)throw Error(stage)};
+    const lead={id:'test',full_name:'דני בדיקה',phone:'0500000000'};
+    const sent=[];
+    window.BSDLanguage={open:async(...args)=>{sent.push(args);return true}};
+    window.BSDWhatsApp={
+      enabled:()=>true,
+      call:async(a,{record})=>({ok:a==='status'&&record.table==='leads'&&record.id===lead.id,configured:true,mode:'live',
+        record:{phone:wrong?'123':'972500000000',window_open:live,opted_out:blocked,language:'he'}}),
+      sendPackage:async(...args)=>{sent.push(args);return true}
+    };
+    window.supabaseClient={from(t){return {
+      select(){return this},eq(k,v){check(k==='buyer_id'&&v===lead.id);return this},order(){return this},
+      range(){return {data:empty||t!=='matches'?[]:[
+        {business_id:'1',buyer_id:lead.id,status:'תקציר נשלח'},
+        {business_id:'2',buyer_id:lead.id,material_sent_at:'2026-12-18'},
+        {business_id:'3',buyer_id:lead.id,status:'התאמה חדשה'}]}},
+      in(k,ids){check(t==='businesses');return {data:ids.map(id=>({id,internal_name:'סודי '+id,business_number:'12345',
+        anon_display_name:id==='1'?'המאפייה בצפון':'בית הקפה במרכז'}))}}
+    }}};
+    try{
+      const card=el('#card'),selector=el('#target');
+      card.hidden=false;
+      BSDRecordActions.bindContacts(card,['phone','phone2']);
+      BSDBuyerFollowup.bind(card,lead,'phone',selector);
+      const open=async()=>{el('.buyer-followup').click();await wait()};
+      const change=(node,value)=>{node.value=value;node.dispatchEvent(new Event('change'))};
+      const type=text=>{el('#bfw-text').value=text;el('#bfw-text').dispatchEvent(new Event('input'))};
+      stage='סוג הליד וטלפונים';
+      change(selector,'seller');check(!el('.buyer-followup'));
+      change(selector,'buyer');el('#phone2').dispatchEvent(new Event('input'));
+      check(document.querySelectorAll('.buyer-followup').length===1&&el('.bsd-contact-wa').style.display==='none');
+      stage='רשימת עסקים';await open();
+      const ticks=document.querySelectorAll('.bfw-deal input[type=checkbox]'),body=el('#bfw-text');
+      check(ticks.length===2&&el('[data-personal]').disabled&&el('.bfw').scrollWidth<=el('.bfw').clientWidth+1);
+      stage='בחירה ועריכה';
+      ticks[0].click();ticks[1].click();
+      check(body.value.includes('המאפייה')&&body.value.includes('בית הקפה')&&!/סודי|12345|בדיקה/.test(body.value));
+      ticks[0].click();check(!body.value.includes('קפה')&&el('[data-api]').disabled);
+      el('[data-edit]').click();check(!body.readOnly);type('מלל שלי');
+      el('[data-mode=ready]').click();el('[data-mode=free]').click();check(body.value==='מלל שלי');
+      stage='טיוטה אישית';el('[data-personal]').click();await wait();
+      check(sent.length===1&&sent[0][0]==='972500000000'&&sent[0][1]==='מלל שלי'&&sent[0][2].id===lead.id);
+      stage='שליחה דרך 077';live=true;await open();el('.bfw-deal input').click();
+      el('[data-api]').click();el('[data-api]').click();await wait();
+      check(sent.length===2&&sent[1][0].table==='leads'&&sent[1][1]==='text');
+      stage='ללא התאמות ובקשת הסרה';empty=true;blocked=true;await open();type('בדיקה');
+      check(!el('#bfw-text').readOnly&&el('[data-personal]').disabled&&el('[data-api]').disabled);
+      el('[data-close]').click();await wait();
+      stage='טלפון שגוי';blocked=false;wrong=true;await open();type('בדיקה');
+      check(el('[data-personal]').disabled&&el('[data-api]').disabled&&sent.length===2);
+      parent.postMessage(true,location.origin);
+    }catch(e){parent.postMessage(stage+' '+String(e.message).slice(0,35),location.origin)}
+  })();
+}
+</script></body></html>

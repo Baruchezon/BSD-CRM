@@ -68,24 +68,26 @@
       if(data.length<500)return uniqueDeals(rows);
     }
   }
-  async function open(b){
-    if(!b?.id||b.status!=='פעיל'||b.is_archived||document.querySelector('dialog.bfw'))return;
-    const W=root.BSDWhatsApp, record={table:'brokers',id:b.id};
+  async function open(b,buyer){
+    if(!b?.id||(!buyer&&b.status!=='פעיל')||b.is_archived||document.querySelector('dialog.bfw'))return;
+    const W=root.BSDWhatsApp, record={table:buyer?'leads':'brokers',id:b.id};
+    const compose=buyer?buyer.message:message;
+    const checking=buyer?'בודק את פרטי הקונה…':'בודק את פרטי המתווך…';
     const name=firstName(b);
-    if(!name||!b.phone){root.alert('יש להשלים שם פרטי וטלפון בכרטיס המתווך.');return}
+    if((!buyer&&!name)||!b.phone){root.alert(buyer?'יש להשלים טלפון בכרטיס הקונה.':'יש להשלים שם פרטי וטלפון בכרטיס המתווך.');return}
     const d=document.createElement('dialog');
     d.dir='rtl'; d.className='bfw';d.setAttribute('aria-labelledby','bfw-title');
     d.innerHTML=`
-    <header><div><h2 id="bfw-title">וואטסאפ למתווך</h2><strong></strong> · <bdi dir="ltr"></bdi></div>
+    <header><div><h2 id="bfw-title">${buyer?'וואטסאפ לקונה':'וואטסאפ למתווך'}</h2><strong></strong> · <bdi dir="ltr"></bdi></div>
     <button type="button" data-close aria-label="סגירה">✕</button></header>
     <section class="bfw-body">
       <div class="bfw-modes" role="group" aria-label="בחירת נוסח">
-        <button type="button" data-mode="ready" disabled>עדכון על עסקאות</button>
+        <button type="button" data-mode="ready" disabled>${buyer?'מעקב אחרי עסקים':'עדכון על עסקאות'}</button>
         <button type="button" data-mode="free" disabled>מלל חופשי</button>
       </div>
       <div class="bfw-grid">
-        <aside><strong>עסקאות שהועברו</strong>
-          <p>סמנו עסקאות להוספה. רק התיאור בשדה ייכנס להודעה.</p>
+        <aside><strong>${buyer?'עסקים שנשלחו לקונה':'עסקאות שהועברו'}</strong>
+          <p>${buyer?'בחרו עסקים ובדקו את התיאור האנונימי שיופיע בהודעה.':'סמנו עסקאות להוספה. רק התיאור בשדה ייכנס להודעה.'}</p>
           <div class="bfw-list"></div>
         </aside>
         <div class="bfw-compose">
@@ -96,7 +98,7 @@
         </div>
       </div>
     </section>
-    <footer><p role="status">בודק את פרטי המתווך…</p>
+    <footer><p role="status">${checking}</p>
       <div><button type="button" data-personal disabled>פתיחה בוואטסאפ האישי</button>
         <button type="button" data-api disabled>שליחה דרך 077</button>
         <button type="button" data-refresh>בדיקה חוזרת</button></div>
@@ -107,13 +109,14 @@
     const ready=el('[data-mode=ready]'),free=el('[data-mode=free]');
     el('header strong').textContent=b.full_name||[b.first_name,b.last_name].filter(Boolean).join(' ');
     el('header bdi').textContent=b.phone;
-    const greeting='שלום '+name+',\n';
+    const greeting=(buyer?'היי':'שלום')+(name?' '+name:'')+',\n';
     let mode='ready',draft=greeting,st=null,loading=true,busy=false,dealsError=false;
     const options=[];
     function render(){
       const auto=mode==='ready';
       const picked=options.filter(x=>x.tick.checked).map(x=>x.field.value.trim());
       const missing=auto&&picked.some(x=>!x);
+      const unselected=buyer&&auto&&!picked.length;
       const hasDeals=options.length>0;
       options.forEach(x=>{x.tick.disabled=busy;x.field.disabled=busy});
       ready.disabled=busy||!hasDeals;
@@ -121,23 +124,29 @@
       ready.setAttribute('aria-pressed',String(auto));free.setAttribute('aria-pressed',String(!auto));
       aside.hidden=!auto;
       edit.hidden=!auto;
+      edit.disabled=busy||loading||!!unselected||missing;
       input.readOnly=auto||busy;
-      if(auto)input.value=message(name,picked.filter(Boolean));
+      if(auto)input.value=compose(name,picked.filter(Boolean));
       const text=input.value.trim();
       const tooLong=input.value.length>1600;
       const empty=!text||text===greeting.trim();
-      const reason=channel(st,auto,picked);
-      const blocked=busy||loading||empty||tooLong||missing||!st?.ok||!st.record?.phone||st.record.opted_out;
+      const reason=buyer&&st?.ok&&st.record?.phone&&!st.record.opted_out&&!st.record.window_open
+        ?'אפשר לפתוח טיוטה בוואטסאפ האישי. שליחה דרך 077 זמינה בתוך 24 שעות מתשובת הקונה.'
+        :channel(st,auto&&!buyer,picked);
+      const blocked=busy||loading||!!unselected||empty||tooLong||missing||!st?.ok||!st.record?.phone||st.record.opted_out;
       personal.disabled=blocked;
       api.disabled=blocked||!!reason||!W.enabled();
       refresh.disabled=loading||busy;
       el('[data-close]').disabled=busy;
       el('.bfw-under span').textContent=input.value.length+' / 1600';
       note.textContent=missing?'צריך להוסיף תיאור קצר לכל עסקה שסומנה.':tooLong?'יש לקצר את הנוסח עד 1600 תווים.':
+        buyer&&dealsError?'טעינת היסטוריית השליחה נכשלה. אפשר לכתוב הודעה חופשית או לפתוח מחדש.':
+        buyer&&!hasDeals?'אין עסקים עם תיעוד שליחה בכרטיס הזה. אפשר לכתוב הודעה חופשית.':
+        unselected?'בחרו עסק אחד או יותר, או עברו למלל חופשי.':
         dealsError?'טעינת העסקאות נכשלה. אפשר לכתוב הודעה חופשית או לפתוח מחדש.':
         !hasDeals?'אין כרגע עסקאות שהועברו למתווך. אפשר לכתוב הודעה חופשית.':
         auto&&!picked.length?'בלי סימון תישלח שאלה כללית על העסקאות.':'';
-      info.textContent=loading?'בודק את פרטי המתווך…':busy?'מכין את ההודעה…':
+      info.textContent=loading?checking:busy?'מכין את ההודעה…':
         (reason||(!W.enabled()?'שליחה דרך 077 אינה פעילה.':'בוואטסאפ האישי ההודעה תיפתח כטיוטה. דרך 077 יידרש אישור לפני השליחה.'))+
         (st?.record?.language==='en'?' ההודעה לנמען תתורגם לאנגלית.':'');
     }
@@ -160,9 +169,9 @@
       div.innerHTML='<label><input type="checkbox"><span></span></label><input type="text" maxlength="75" placeholder="תיאור קצר להודעה">';
       const tick=div.querySelector('[type=checkbox]'),field=div.querySelector('[type=text]');
       const title=[biz.internal_name?.trim()||'עסקה',biz.business_number].filter(Boolean).join(' · ');
-      div.querySelector('span').textContent=title;
+      div.querySelector('span').textContent=title+(row.date?' · '+row.date:'');
       field.setAttribute('aria-label','תיאור קצר עבור '+title);
-      field.value=describe(biz);
+      field.value=buyer?buyer.description(biz,describe):describe(biz);
       tick.onchange=()=>{render();if(tick.checked&&!field.value.trim())field.focus()};
       field.oninput=render;
       options.push({tick,field,businessId:row.business_id});list.append(div);
@@ -186,7 +195,7 @@
     async function send(viaApi){
       if(busy||(viaApi?api:personal).disabled)return;
       const text=input.value.trim(),phone=st.record.phone;
-      const proactive=viaApi&&!st.record.window_open&&mode==='ready';
+      const proactive=!buyer&&viaApi&&!st.record.window_open&&mode==='ready';
       const picks=options.filter(o=>o.tick.checked);
       if(proactive&&text!==message(name,picks.map(o=>o.field.value.trim()))){render();return}
       busy=true;render();
@@ -201,11 +210,11 @@
     personal.onclick=()=>send(false);api.onclick=()=>send(true);
     document.body.append(d);d.showModal();
     aside.hidden=true;edit.hidden=true;
-    const [rows]=await Promise.all([getDeals(b.id).catch(()=>{dealsError=true;return []}),status()]);
+    const [rows]=await Promise.all([(buyer?buyer.getDeals:getDeals)(b.id).catch(()=>{dealsError=true;return []}),status()]);
     if(!d.open)return;
     rows.forEach(addDeal);
     if(!options.length){mode='free';input.value=draft}
     render();
   }
-  root.BSDBrokerFollowup={open};
+  root.BSDBrokerFollowup={open:b=>open(b),openBuyer:(b,options)=>open(b,options)};
 })(typeof window==='undefined'?null:window);

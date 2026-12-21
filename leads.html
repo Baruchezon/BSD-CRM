@@ -343,6 +343,9 @@
 <script src="js/auth.js?v=202611240635"></script>
 <script src="js/record-actions.js?v=202611260805"></script>
 <script src="js/whatsapp-api.js?v=202612171853"></script>
+<link rel="stylesheet" href="css/broker-followup.css?v=202612211940">
+<script src="js/broker-followup.js?v=202612211940"></script>
+<script src="js/buyer-followup.js?v=202612211940"></script>
 <script src="js/whatsapp-card.js?v=202612171853"></script>
 <script src="js/permissions.js?v=202611231240"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
@@ -1496,6 +1499,9 @@ function openLeadForm(id, forcedType, prefillData){
   document.getElementById('leadForm').dataset.leadType = type;
   document.getElementById('leadForm').addEventListener('submit', saveLead);
   BSDRecordActions.bindContacts(modal, ['phone', 'phone2', 'contact2_phone']);
+  if (lead && type === 'buyer' && lead.lead_side !== 'seller' && !isGrantOnlyViewer(lead)){
+    window.BSDBuyerFollowup?.bind(modal, lead, 'phone');
+  }
   if (lead && !isGrantOnlyViewer(lead) && window.mountBusinessAlertInvite) window.mountBusinessAlertInvite(lead);
   // בדיקת כפילות בזמן הקלדה - רק בהוספת קונה/ליד חדש (לא בעריכת רשומה קיימת)
   if (!lead){
