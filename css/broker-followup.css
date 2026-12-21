@@ -40,3 +40,5 @@ dialog.bfw::backdrop{background:#0b1a33a6}
   .bfw footer button:not([data-refresh]){flex:1 1 125px}
   .bfw footer button[data-refresh]{min-height:30px}
 }
+.bsd-card-contacts button.buyer-followup{min-height:44px;padding:8px 14px;border:0;border-radius:8px;background:#146c40;color:white;font:700 16px/1.3 Arial;cursor:pointer;touch-action:manipulation}
+.bsd-card-contacts button.buyer-followup:hover{background:#095432}
