@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612200930';
+    var PAGE_BUILD = '202612211945';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -101,6 +101,14 @@
   .side-buyer{background-color:#0B1B3A;color:#fff;}
   .side-unknown{background-color:#dcdcdc;color:#444;}
   .primary-name{font-weight:700;color:var(--navy);}
+  .lead-hub .lead-title-button.has-vip-signup{
+    display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;
+  }
+  .lead-vip-signup{
+    display:inline-block;box-sizing:border-box;max-width:100%;padding:4px 10px;
+    background:#ffcf46;color:#10223d;border:1px solid #ad7300;border-radius:9px;
+    font:800 1rem/1.35 Arial,sans-serif;white-space:normal;text-align:center;
+  }
   .sub-name{font-size:.75rem;color:#888;margin-top:2px;}
   .row-menu-btn{border:1.5px solid #d8d3c4;background:#f7f5ee;color:#333;cursor:pointer;font-size:1.1rem;font-weight:700;padding:2px 8px;border-radius:8px;line-height:1.3;box-shadow:0 1px 3px rgba(0,0,0,.15);}
   .row-menu-btn:hover{background:#eee8d8;}
@@ -592,14 +600,41 @@ function creatorColor(id){
   return null;
 }
 
+// The dashboard excludes test and archived subscriptions. Match only explicit
+// CRM links, never an invite, a shared phone number or a mention in notes.
+let vipSignupIds = null;
+async function loadVipSignupIds(){
+  if (!['admin','manager'].includes(CURRENT_PROFILE?.role)) return null;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
+  try {
+    const { data, error } = await window.supabaseClient
+      .rpc('dashboard_audience_details', { p_kind:'vip' }).abortSignal(controller.signal);
+    if (error || !Array.isArray(data?.rows)) return null;
+    return new Set(data.rows.filter(s => s.status === 'active' && s.crm_lead_id).map(s => s.crm_lead_id));
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+function hasVipSignup(row){
+  if (!row || row.__staged === 'business' || row.is_test || row.is_archived || row._anonymous || row._anon_scope) return false;
+  if (vipSignupIds !== null) return vipSignupIds.has(row.id);
+  // For users without roster access or if offline, show only direct signup events.
+  return row.source_src === 'business-alert-signup' || row.lead_side_source === 'alert_signup';
+}
+
 async function loadAll(){
   // "סוכן" (agent) = משתמש חיצוני שמקבל שירות מהמערכת, לא איש צוות BSD - רואה רק
   // את מה שהוא עצמו הכניס. שאר התפקידים (agent_authorized/manager/admin) רואים הכל,
   // ועריכה מוגבלת בהמשך לפי canEditRecord() (אדמין/מנהל או מי שהכניס את הליד).
-  const [{ data: allBizData, error: bizErr }, { data: allLeadData, error: leadErr }] = await Promise.all([
+  const [{ data: allBizData, error: bizErr }, { data: allLeadData, error: leadErr }, signupIds] = await Promise.all([
     window.BSDDataCache.rows('businesses', CURRENT_PROFILE.id, { forceRefresh:true }),
-    window.BSDDataCache.rows('leads', CURRENT_PROFILE.id, { forceRefresh:true })
+    window.BSDDataCache.rows('leads', CURRENT_PROFILE.id, { forceRefresh:true }),
+    loadVipSignupIds()
   ]);
+  vipSignupIds = signupIds;
   const ownOnly = CURRENT_PROFILE.role === 'agent';
   const bizData = (allBizData || []).filter(r => !ownOnly || r.created_by === CURRENT_PROFILE.id);
   const leadData = (allLeadData || []).filter(r => !ownOnly || r.created_by === CURRENT_PROFILE.id);
@@ -1183,7 +1218,9 @@ function leadNameWithBusinessLabel(personName, r){
   return label && personName !== '—' ? `${personName} (${label})` : personName;
 }
 function leadTitleButton(name, action, row){
-  return `<button type="button" class="primary-name lead-title-button" onclick="event.stopPropagation();${action}">${BSDLanguage.label(CURRENT_TAB==='y2026'?null:row,esc(name))}</button>`;
+  const signup = hasVipSignup(row);
+  const vip = signup ? '<span class="lead-vip-signup" dir="rtl">לקוח VIP נרשם למערכת</span>' : '';
+  return `<button type="button" class="primary-name lead-title-button${signup ? ' has-vip-signup' : ''}" onclick="event.stopPropagation();${action}">${BSDLanguage.label(CURRENT_TAB==='y2026'?null:row,esc(name))}${vip}</button>`;
 }
 function rowNameCell(r, action){
   if (CURRENT_TAB === 'business'){
@@ -1472,7 +1509,7 @@ function stagedRowHtml(r, callOn){
         <button type="button" class="row-menu-btn" data-record-menu onclick="BSDRecordActions.toggleMenu(event)" aria-expanded="false" aria-label="פעולות" title="פעולות">⋮</button>
         <div class="bsd-forms-menu" style="display:none;position:absolute;top:100%;right:0;margin-top:4px;background:#152645;border:1px solid rgba(255,255,255,.15);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.45);min-width:200px;z-index:70;overflow:hidden;">${menu}</div>
       </div>
-      <div class="lead-person">${leadTitleButton(label && label !== personName ? personName + ' (' + label + ')' : personName, `openStagedCard('${r.id}')`)}${BSDOrigin.html(r)}${BSDExposure.badge(r)}
+      <div class="lead-person">${leadTitleButton(label && label !== personName ? personName + ' (' + label + ')' : personName, `openStagedCard('${r.id}')`, r)}${BSDOrigin.html(r)}${BSDExposure.badge(r)}
         <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;"><span class="side-badge ${isBiz ? 'side-seller' : 'side-buyer'}">${isBiz ? 'מוכר עסק' : 'קונה עסק'}</span>${leadSourceBadge(r)}</div>
       </div>
     </div></td>
