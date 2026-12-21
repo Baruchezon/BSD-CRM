@@ -31,6 +31,14 @@ function buildPatch(lead:any,data:Record<string,string[]>,out:any){
   }
   if(text!==old)patch[f]=text;
  }
+ // Remove a full internal intake line only when its exact content already exists in a structured field.
+ // A source-bearing, uncertain or mixed research line must remain intact.
+ const safeIntakePrefix=/^(?:מהות הפנייה|מהות השיחה|סיכום שיחה|שיחה עם ברוך|הערת הקליטה|הלקוח מחפש|עסק מבוקש|העסק המבוקש|תחום מבוקש|מטרת הפנייה|בקשת הלקוח|התעניינות|פרטים מהשיחה|לפי ברוך|לפי הערות הכרטיס|לפי דברי הלקוח|לדבריו|לטענתו|נקבעה פגישה|תואמה פגישה|צעד הבא|המשך טיפול|תאריך מועדף שציין|סיווג:|נתונים שנמסרו|פרטי השיחה)/;
+ const structured=fields.map(f=>String(patch[f]??lead[f]??""));
+ for(const [i,line] of data.pre_research.entries()){
+  const clean=line.replace(/^[\s•●*–—-]+/u,"").trim();
+  if(clean.length>=20&&safeIntakePrefix.test(clean)&&!research.test(clean)&&!/ייתכן|יתכן|כנראה|לא מאומת/i.test(clean)&&structured.some(t=>t.includes(clean)))removed.add(i);
+ }
  if(removed.size)patch.pre_research=data.pre_research.filter((_,i)=>!removed.has(i)).join("\n").trim()||null;
  if(removedSecondary.size)patch.intake_conversation_notes=data.intake_conversation_notes.filter((_,i)=>!removedSecondary.has(i)).join("\n").trim()||null;
  const ev=data[out.status_source]?.[out.status_line];const quote=String(out.status_quote??"");
