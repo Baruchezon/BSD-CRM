@@ -1,0 +1,4 @@
+select cron.schedule('bsd-lead-intake-classification','* * * * *',$job$
+select net.http_post(url:='https://zcdlegcvfirwzitfxjcs.supabase.co/functions/v1/bsd-lead-intake-classifier',headers:=jsonb_build_object('Content-Type','application/json','x-bsd-classifier-key',(select decrypted_secret from vault.decrypted_secrets where name='BSD_LEAD_CLASSIFICATION_WORKER')),body:='{"limit":8}'::jsonb,timeout_milliseconds:=60000)
+where exists(select 1 from public.bsd_lead_classification_jobs where state in ('pending','retry') and attempts<3 or state='running' and started_at<now()-interval '5 minutes');
+$job$);
