@@ -367,7 +367,7 @@
 <div id="modalRoot"></div>
 <div id="toastRoot"></div>
 
-<script src="js/matches-graph.js?v=202612102300"></script>
+<script src="js/matches-graph.js?v=202612211925"></script>
 <script>
 let CURRENT_PROFILE = null;
 let ALL_LEADS = [], ALL_BROKERS = [], ALL_BUSINESSES = {}, ALL_MATCHES = [], ALL_PROFILES = {}, ALL_TASKS = [], ALL_ACTIVITY = [], ALL_OUTREACH = [];
@@ -917,7 +917,7 @@ function branchRowHtml(m, otherPartyLabel){
     </div>
     <div class="brn-facts">
       ${m.vip_email_sent_at ? `<span class="chip chip-blue" title="${esc(fmtDateTime(m.vip_email_sent_at))}">נשלח ללקוח VIP באימייל</span> · ` : ''}
-      מטפל: ${handler?esc(handler):'<span class="chip chip-red">ללא מטפל</span>'}
+      תאריך התאמה: ${esc(fmtDateTime(m.created_at))} · מטפל: ${handler?esc(handler):'<span class="chip chip-red">ללא מטפל</span>'}
       ${m.next_action_at?` · מעקב: <span class="${overdue?'overdue-flag':''}">${overdue?'⏰ ':''}${fmtDate(m.next_action_at)}</span>`:''}
       ${openTasks?` · ${openTasks} משימות פתוחות`:''}
     </div>

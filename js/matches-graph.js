@@ -33,6 +33,7 @@
           <div class="vip-map-node-name">
             ${entityName(other)}
             <span>${escape([other.label, other.reference].filter(Boolean).join(' · '))}</span>
+            <span class="match-created-date">תאריך התאמה: ${escape(formatDate(match.created_at))}</span>
             <span><b class="chip chip-${match.statusColor}">${escape(match.status || 'ללא סטטוס')}</b></span>
           </div>
           <div class="match-map-branch-actions">
