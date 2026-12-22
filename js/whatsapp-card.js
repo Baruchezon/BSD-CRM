@@ -22,7 +22,7 @@
   async function loadMessages(table, id, convId) {
     const col = table === 'leads' ? 'lead_id' : table === 'businesses' ? 'business_id' : 'broker_id';
     let q = window.supabaseClient.from('whatsapp_messages')
-      .select('id,direction,message_type,message_text,template_name,status,error_code,storage_path,media_filename,media_mime,media_size,processing_status,agreement_confirmed_at,received_at,sent_at,created_at,conversation_id,is_test')
+      .select('id,phone_e164,direction,message_type,message_text,template_name,status,error_code,storage_path,media_filename,media_mime,media_size,processing_status,agreement_confirmed_at,received_at,sent_at,created_at,conversation_id,is_test')
       .order('created_at', { ascending: false }).limit(60);
     q = convId && UUID.test(convId) ? q.or(`${col}.eq.${id},and(conversation_id.eq.${convId},direction.eq.inbound,lead_id.is.null,business_id.is.null,broker_id.is.null)`) : q.eq(col, id);
     const { data, error } = await q;
@@ -41,7 +41,7 @@
     } else if (m.direction === 'inbound' && m.processing_status === 'failed') doc = '<div class="bsd-wa-doc">⚠️ הקובץ לא נקלט</div>';
     else if (m.direction === 'inbound' && m.processing_status === 'pending' && m.media_filename) doc = '<div class="bsd-wa-doc">⏳ הקובץ בקליטה</div>';
     const text = m.message_text ? esc(m.message_text) : '';
-    const meta = `${esc(W_.fmtTime(W_.messageTime(m)))} ${m.direction === 'outbound' ? esc(W_.statusIcon(m.status)) : ''}${m.is_test ? ' · בדיקה' : ''}`;
+    const meta = (m.direction==='outbound'&&m.phone_e164?esc(W_.fmtPhone(m.phone_e164))+' · ':'')+`${esc(W_.fmtTime(W_.messageTime(m)))} ${m.direction === 'outbound' ? esc(W_.statusIcon(m.status)) : ''}${m.is_test ? ' · בדיקה' : ''}`;
     return `<div class="bsd-wa-msg ${who}">${text}${doc}<div class="bsd-wa-meta">${meta}</div></div>`;
   }
 
@@ -88,7 +88,7 @@
       <div class="bsd-wa-tl">${msgs.length ? msgs.map(m => msgHtml(m, rec)).join('') : '<div class="bsd-wa-meta">אין עדיין הודעות במספר 077 עם איש הקשר הזה</div>'}</div>
       ${!r.opted_out ? `<div class="bsd-wa-meta">${esc(wOpen ? labelFrom(r) : W_.windowState(null).label)}</div>
       <div class="bsd-wa-row" style="margin-top:6px;">
-        ${wOpen ? `<input type="text" class="bsd-wa-quick" placeholder="תשובה חופשית..." style="flex:1;min-width:160px;padding:7px;border:1px solid #d8d3c4;border-radius:8px;font-family:inherit;"><button type="button" class="btn btn-primary" data-act="send">שליחה</button>` : ''}
+        ${(wOpen||W_.isManager()) ? `<input type="text" class="bsd-wa-quick" placeholder="תשובה חופשית..." style="flex:1;min-width:160px;padding:7px;border:1px solid #d8d3c4;border-radius:8px;font-family:inherit;"><button type="button" class="btn btn-primary" data-act="send">שליחה</button>` : ''}
         ${r.language==='en'?'':'<button type="button" class="btn btn-ghost" data-act="template">📋 תבנית</button>'}
         ${r.language!=='en'&&rec.agreement_status === 'נשלח הסכם לחתימה' && W_.mayConfirm() ? '<button type="button" class="btn btn-ghost" data-act="remind">⏰ תזכורת חתימה</button>' : ''}
         ${r.conversation_id ? `<a class="btn btn-ghost" href="whatsapp-inbox.html?c=${encodeURIComponent(r.conversation_id)}">פתח בתיבת WhatsApp</a>` : ''}
@@ -116,15 +116,20 @@
         }
         if (act === 'send') {
           const inp = el.querySelector('.bsd-wa-quick'); const text = inp.value.trim(); if (!text) return;
-          b.disabled = true; const res = await W_.call('send_text', { record: { table, id }, text });
-          if (!res.ok) throw new Error(W_.errorText(res.error)); return render(el);
+          b.disabled=true;
+          try{ if(await W_.sendPackage({table,id},'text',{text,phone:r.phone?'+'+r.phone:undefined}))return render(el); }
+          finally{ b.disabled=false; }
+          return;
         }
         if (act === 'template') { if (await W_.templateDialog({ record: { table, id } })) render(el); return; }
         if (act === 'remind') {
           const d = prompt('תאריך שליחת ההסכם (dd.mm.yyyy):', new Date().toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Jerusalem' }).replace(/\//g, '.'));
           if (!d) return;
-          const res = await W_.call('send_template', { template: 'bsd_signing_reminder', confirmed_service:true, record: { table, id }, values: { sent_date: d.trim() } });
-          if (!res.ok) throw new Error(W_.errorText(res.error)); W_.toast('התזכורת נשלחה'); return render(el);
+          b.disabled=true;
+          const choice=await W_.pickRecipient({table,id},{title:'תזכורת חתימה',preview:d.trim(),heOnly:true});
+          if(!choice){b.disabled=false;return}
+          const res = await W_.call('send_template', { ...choice.target,template:'bsd_signing_reminder',values:{sent_date:d.trim()} });
+          if (!res.ok||res.duplicate) throw new Error(W_.errorText(res.duplicate?'duplicate':res.error)); W_.toast('התזכורת נשלחה'); return render(el);
         }
       } catch (e) { b.disabled = false; W_.toast(e.message || String(e)); }
     };

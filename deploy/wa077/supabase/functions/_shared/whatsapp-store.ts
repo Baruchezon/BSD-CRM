@@ -42,7 +42,8 @@ export function createStore(db: any): WaStore & Record<string, any> {
       return data || null;
     },
     async conversationOrNull(e164: string) {
-      const { data } = await db.from('whatsapp_conversations').select('id,phone_e164,record_table,record_id,last_inbound_at').eq('phone_e164', e164).maybeSingle();
+      const { data, error } = await db.from('whatsapp_conversations').select('id,phone_e164,record_table,record_id,last_inbound_at').eq('phone_e164', e164).maybeSingle();
+      if(error)throw Error('phone_check_failed');
       return data || null;
     },
     async conversation(e164: string, link?: { table: RecordTable; id: string } | null): Promise<Conversation> {

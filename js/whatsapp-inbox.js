@@ -90,7 +90,7 @@
       <div class="wa-msgs" id="waMsgs">${state.messages.map(m => bubble(m, c, rec)).join('') || '<div class="empty-msg">אין הודעות</div>'}</div>
       <div class="wa-win ${win.open ? 'open' : ''}">${esc(win.label)}</div>
       <div class="wa-reply">
-        ${win.open ? `<textarea id="waText" rows="2" placeholder="כתיבת הודעה..."></textarea>
+        ${(win.open || (c.record_id&&W.isManager())) ? `<textarea id="waText" rows="2" placeholder="כתיבת הודעה..."></textarea>
           <div class="wa-row"><button class="btn btn-primary" data-act="send">שליחה</button>
           <label class="btn btn-ghost">📎 קובץ<input type="file" id="waFile" hidden></label>` : '<div class="wa-row">'}
           ${W.isManager()&&c.record_id?`<button class="btn btn-ghost" data-act="signed">הסכם חתום</button>${c.record_table==='businesses'?'<button class="btn btn-ghost" data-act="portal">פורטל</button>':''}${c.record_table!=='brokers'?'<button class="btn btn-ghost" data-act="pdf">קישור למסמכי PDF</button>':''}`:''}
@@ -100,14 +100,23 @@
     const f = $('waFile'); if (f) f.onchange = () => sendFile(c, f);
   }
 
+  function inboxTarget(c){
+    return {record:{table:c.record_table,id:c.record_id},phone:'+'+c.phone_e164};
+  }
   async function sendFile(c, input) {
     const file = input.files && input.files[0]; if (!file) return;
     if(!W.isManager()||c.record_table==='brokers')return W.toast('יש לשלוח מתוך מסך התקצירים או תיק המכירה');
-    if(!confirm('לשלוח את '+file.name+' דרך 077 למספר '+W.fmtPhone(c.phone_e164)+'?'))return;
+    if(!c.record_id&&!confirm('לשלוח את '+file.name+' דרך 077 למספר '+W.fmtPhone(c.phone_e164)+'?'))return;
     if (file.size > 100 * 1024 * 1024) { W.toast('הקובץ גדול מדי'); return; }
     try {
-      const doc = await W.uploadForSend({ conversation_id: c.id }, file);
-      const r = await W.call('send_document', { conversation_id: c.id, document: { storage_path: doc.storage_path, filename: doc.filename } });
+      let target={conversation_id:c.id,phone:'+'+c.phone_e164};
+      if(c.record_id){
+        const choice=await W.pickRecipient(inboxTarget(c).record,{phone:target.phone,title:'קובץ',preview:file.name,window:true});
+        if(!choice)return;
+        target=choice.target;
+      }
+      const doc=await W.uploadForSend(target,file);
+      const r = await W.call('send_document', { ...target, document: { storage_path: doc.storage_path, filename: doc.filename } });
       if (!r.ok) throw new Error(W.errorText(r.error));
       await refresh(true);
     } catch (e) { W.toast(e.message); } finally { input.value = ''; }
@@ -127,10 +136,16 @@
           if (state.sending) return;
           const t = $('waText'); const text = t.value.trim(); if (!text) return;
           state.sending = true; b.disabled = true;
-          const r = await W.call('send_text', { conversation_id: c.id, text });
-          state.sending = false;
-          if (!r.ok) { b.disabled = false; throw new Error(W.errorText(r.error)); }
-          t.value = ''; return refresh(true);
+          try{
+            if(c.record_id){
+              const {record,phone}=inboxTarget(c);
+              if(!await W.sendPackage(record,'text',{phone,text}))return;
+            }else{
+              const r=await W.call('send_text',{conversation_id:c.id,phone:'+'+c.phone_e164,text});
+              if(!r.ok||r.duplicate)throw Error(W.errorText(r.duplicate?'duplicate':r.error));
+            }
+            t.value='';return refresh(true);
+          }finally{state.sending=false;b.disabled=false}
         }
         case 'signed': case 'portal': case 'pdf': {
           const record={table:c.record_table,id:c.record_id},phone='+'+c.phone_e164;
@@ -140,7 +155,7 @@
           }
           if(await W.sendPackage(record,b.dataset.act,{phone}))await refresh(true);return;
         }
-        case 'template': if (await W.templateDialog({ conversation_id: c.id })) await refresh(true); return;
+        case 'template': if (await W.templateDialog(inboxTarget(c))) await refresh(true); return;
         case 'link': {
           if (!confirm('לשייך את השיחה לכרטיס הזה?')) return;
           const { error } = await sb().rpc('wa_link_conversation', { p_conversation_id: c.id, p_table: b.dataset.t, p_record_id: b.dataset.r });
@@ -171,8 +186,8 @@
     clearInterval(state.timer);
     state.timer = setInterval(() => {
       if (document.hidden) return;
-      const typing = document.activeElement && document.activeElement.id === 'waText' && document.activeElement.value;
-      if (!typing && !document.querySelector('.bsd-wa-overlay')) refresh(true);
+      const typing = $('waText')?.value;
+      if (!typing && !state.sending && !document.querySelector('.bsd-wa-overlay,.wa077-recipient')) refresh(true);
     }, POLL_MS);
   }
 

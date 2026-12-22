@@ -3,7 +3,7 @@
 <title>Connect360 | בדיקת ממשק 077</title>
 <style>body{font:18px Arial;color:#122943;background:#f3f6f9;padding:16px}article{margin:auto;max-width:760px;padding:20px;background:white;border-radius:16px}p{line-height:1.55}iframe{position:absolute;left:0;top:0;visibility:hidden;border:0}</style>
 <body><article><h2>בדיקת שפת לקוח ו WhatsApp 077</h2><p>הבדיקה משתמשת בנתוני דמה בלבד. אין חיבור לשירות השליחה או לכרטיסי לקוחות.</p><section id="demo"></section><div id="results"></div></article>
-<script src="../js/customer-language.js?v=202612190751"></script><script src="../js/whatsapp-api.js?v=202612171853"></script><script>
+<script src="../js/customer-language.js?v=202612190751"></script><script src="../js/whatsapp-api.js?v=202612220845"></script><script>
 const widths=[360,768,1440],size=Number(location.search.slice(1)),results=document.getElementById('results');
 const demo=document.getElementById('demo');
 demo.innerHTML=BSDLanguage.picker('businesses',null);
@@ -26,7 +26,7 @@ if(!size){
  const W=window.BSDWhatsApp,calls=[];let language='he',open=true,stage='init';
  window.alert=()=>{};
  const check=v=>{if(!v)throw Error(stage)};
- W.call=async(a,p)=>{if(a==='status')return {ok:true,mode:'live',configured:true,record:{language,name:'בדיקת מסמכים',phone:'972500000000',window_open:open}};calls.push([a,p]);return {ok:true}};
+ W.call=async(a,p)=>{if(a==='status')return {ok:true,mode:'live',configured:true,record:{language,name:'בדיקת מסמכים',phone:p.phone?.slice(1)||'972500000000',corrected:!!p.phone,window_open:open}};calls.push([a,p]);return {ok:true}};
  const start=()=>W.sendPackage({table:'businesses',id:'10000000-0000-4000-8000-000000000001'},'portal');
  const pause=()=>new Promise(r=>setTimeout(r,40));
  try{
@@ -45,14 +45,25 @@ if(!size){
   stage='cancel';d.querySelector('[value=cancel]').click();check(await first===false&&!calls.length);
   stage='closed';open=false;const second=start();await pause();check(dialog().querySelector('button').disabled);
   dialog().querySelector('[value=cancel]').click();await second;
-  stage='send';open=true;const third=start();await pause();dialog().querySelector('select').value='en';dialog().querySelector('input').checked=true;dialog().querySelector('button').click();
+  stage='send';open=true;const third=start();await pause();dialog().querySelector('select').value='en';dialog().querySelector('input[type=checkbox]').checked=true;dialog().querySelector('button').click();
   check(await third&&calls.length===1&&calls[0][0]==='send_package'&&calls[0][1].language==='en'&&calls[0][1].phone==='+972500000000');
   stage='נעילת אנגלית';language='en';
   const fourth=start();await pause();
   const select=dialog().querySelector('select');
   check(select.disabled&&select.value==='en'&&dialog().scrollWidth<=dialog().clientWidth+1);
-  dialog().querySelector('input').checked=true;dialog().querySelector('button').click();
+  dialog().querySelector('input[type=checkbox]').checked=true;dialog().querySelector('button').click();
   check(await fourth&&calls.length===2&&calls[1][1].language==='en');
+  stage='תיקון ואישור מספר';language='he';
+  const fifth=start();await pause();
+  const tel=dialog().querySelector('input[type=tel]'),agree=dialog().querySelector('input[type=checkbox]');
+  const edit=value=>{tel.value=value;tel.dispatchEvent(new Event('input'))};
+  agree.checked=true;edit('05');
+  check(!agree.checked&&dialog().querySelector('[value=ok]').disabled);
+  edit('00972 50 000 0021');
+  await new Promise(r=>setTimeout(r,500));
+  check(!dialog().querySelector('[value=ok]').disabled&&dialog().querySelector('small').textContent.includes('972500000021'));
+  agree.checked=true;dialog().querySelector('[value=ok]').click();
+  check(await fifth&&calls.length===3&&calls[2][1].phone==='+972500000021'&&calls[2][1].confirmed_phone===calls[2][1].phone);
   parent.postMessage(true,location.origin);
  }catch(e){parent.postMessage(stage,location.origin)}
  })();

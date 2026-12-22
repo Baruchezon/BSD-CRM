@@ -119,8 +119,9 @@ export async function twilioPost(cfg: WaConfig, f: typeof fetch, form: URLSearch
 // already international (+ / 00), never guessed.
 export function toE164(raw: unknown): string | null {
   if (raw === null || raw === undefined) return null;
-  const s = String(raw).trim();
-  if (!s) return null;
+  if (typeof raw !== 'string' && typeof raw !== 'number') return null;
+  const s = String(raw).replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').trim();
+  if (!/^\+?[0-9().\p{Zs}\u2010-\u2015-]+$/u.test(s)) return null;
   const intl = s.startsWith('+') || s.startsWith('00');
   let d = s.replace(/\D/g, '');
   if (!d) return null;
@@ -276,6 +277,7 @@ export function nextStatus(current: string | null | undefined, incoming: string)
 export type RecordTable = 'leads' | 'businesses' | 'brokers' | 'training_leads';
 export const RECORD_TABLES: RecordTable[] = ['leads', 'businesses', 'brokers', 'training_leads'];
 export interface WaRecord {
+  manualDestination?: string; // authorized only by the manual request handler
   language?: string;
   table: RecordTable; id: string; name: string | null; phones: (string | null)[];
   channel: 'personal' | 'api'; is_archived: boolean; lead_type: string | null; client_number: string | null;
@@ -376,7 +378,8 @@ export async function deliver(cfg: WaConfig, store: WaStore, f: typeof fetch, re
     if(req.record.opt_out_at&&(!req.record.opt_in_at||Date.parse(req.record.opt_out_at)>=Date.parse(req.record.opt_in_at)))return refuse(403,'opted_out');
     if (req.record.is_archived) return refuse(409, 'archived');
     const phones = req.record.phones.map(toE164).filter(Boolean);
-    if (!phones.includes(to)) return refuse(403, 'phone_not_on_record');
+    if (req.conversation.phone_e164 !== to || (!phones.includes(to) &&
+        !(req.sentBy && req.record.manualDestination === to))) return refuse(403, 'phone_not_on_record');
   } else if (isTemplate) {
     return refuse(400, 'record_required_for_template');
   }

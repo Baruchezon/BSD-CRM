@@ -95,7 +95,7 @@ function waOpenSendModal(opts){
   overlay.id = 'waSendOverlay';
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(14,27,52,.55);display:flex;align-items:center;justify-content:center;z-index:500;padding:20px;';
 
-  if (!phoneCheck.valid){
+  if (!phoneCheck.valid && !window.BSDWhatsApp?.enabled()){
     overlay.innerHTML = `
       <div style="background:#fff;border-radius:14px;max-width:420px;width:100%;padding:26px;box-shadow:0 20px 60px rgba(0,0,0,.4);font-family:'Heebo','Rubik',sans-serif;direction:rtl;">
         <h3 style="margin:0 0 14px;color:#0e1b34;border-right:4px solid #c9a24b;padding-right:10px;">שלח WhatsApp</h3>
@@ -131,7 +131,8 @@ function waOpenSendModal(opts){
     </div>`;
   document.body.appendChild(overlay);
 
-  document.getElementById('wa077Btn').onclick=async()=>{const table=opts.entityType==='business'?'businesses':opts.entityType==='broker'?'brokers':opts.entityType==='training_lead'?'training_leads':'leads';if(await window.BSDWhatsApp.sendPackage({table,id:opts.entityId},'text',{phone:'+'+phoneCheck.e164,text:document.getElementById('waMessageText').value}))waCloseOverlay()};
+  if(!phoneCheck.valid)document.getElementById('waOpenBtn').disabled=true;
+  document.getElementById('wa077Btn').onclick=async()=>{const table=opts.entityType==='business'?'businesses':opts.entityType==='broker'?'brokers':opts.entityType==='training_lead'?'training_leads':'leads';if(await window.BSDWhatsApp.sendPackage({table,id:opts.entityId},'text',{phone:opts.phone||'',text:document.getElementById('waMessageText').value}))waCloseOverlay()};
   document.getElementById('waOpenBtn').addEventListener('click', async () => {
     const btn = document.getElementById('waOpenBtn');
     let finalText = document.getElementById('waMessageText').value;

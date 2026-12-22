@@ -213,7 +213,7 @@
 <div id="toastBox"></div>
 
 <script src="js/customer-language.js?v=202612190751"></script>
-<script src="js/config.js?v=2026121701"></script><script src="js/whatsapp-api.js?v=202612171853"></script>
+<script src="js/config.js?v=2026121701"></script><script src="js/whatsapp-api.js?v=202612220845"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611231240"></script>
@@ -922,12 +922,12 @@ async function sendWhatsapp(meetingId,via077=false){
     return;
   }
   let phone = document.getElementById('waPhone').value.replace(/\D/g,'');
-  if (!phone){ toast('יש להזין מספר טלפון'); return; }
+  if (!phone&&!via077){ toast('יש להזין מספר טלפון'); return; }
   if (phone.startsWith('0')) phone = '972' + phone.slice(1);
   if(via077){
     if(target==='other')return toast('ב 077 יש לבחור נמען מכרטיס קיים');
     const record=target==='biz'?{table:'businesses',id:BIZ.id}:{table:MATCH.broker_id?'brokers':'leads',id:BUYER.id};
-    if(await window.BSDWhatsApp.sendPackage(record,'text',{phone:'+'+phone,text:document.getElementById('waText').value}))closeModal();return;
+    if(await window.BSDWhatsApp.sendPackage(record,'text',{phone:document.getElementById('waPhone').value,text:document.getElementById('waText').value}))closeModal();return;
   }
   const text = encodeURIComponent(document.getElementById('waText').value);
   if(!await BSDLanguage.open(phone,decodeURIComponent(text)))return;
@@ -991,10 +991,10 @@ function appendAgreementSuggestion(){
 }
 async function sendQuickCheckin(via077=false){
   let phone = document.getElementById('ciPhone').value.replace(/\D/g,'');
-  if (!phone){ toast('יש להזין מספר טלפון'); return; }
+  if (!phone&&!via077){ toast('יש להזין מספר טלפון'); return; }
   if (phone.startsWith('0')) phone = '972' + phone.slice(1);
   const messageText = document.getElementById('ciText').value;
-  if(via077)return window.BSDWhatsApp.sendPackage({table:MATCH.broker_id?'brokers':'leads',id:BUYER.id},'text',{phone:'+'+phone,text:messageText});
+  if(via077)return window.BSDWhatsApp.sendPackage({table:MATCH.broker_id?'brokers':'leads',id:BUYER.id},'text',{phone:document.getElementById('ciPhone').value,text:messageText});
   if(!await BSDLanguage.open(phone,messageText))return;
   logAudit('send_whatsapp_checkin', { phone, message: messageText, agreement_status_at_send: BUYER?.agreement_status || null });
   closeModal();

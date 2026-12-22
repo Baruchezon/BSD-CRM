@@ -82,10 +82,7 @@
     const isBuyer=()=>!selector||selector.value==='buyer'||(!selector.value&&!lead.lead_side&&lead.website_inquiry_kind==='buyer');
     button.onclick=()=>{
       if(!isBuyer())return;
-      if(phone.value.replace(/\D/g,'')!==String(lead.phone||'').replace(/\D/g,'')){
-        root.alert('מספר הטלפון השתנה. יש לשמור את הכרטיס לפני פתיחת וואטסאפ.');return;
-      }
-      root.BSDBrokerFollowup.openBuyer(lead,{getDeals,message,description});
+      root.BSDBrokerFollowup.openBuyer(lead,{getDeals,message,description,draftPhone:phone.value});
     };
     function refresh(){
       const active=isBuyer();

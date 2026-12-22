@@ -1,3 +1,4 @@
+import {resolveRecipient,belongsElsewhere,cardNumbers} from './recipient.ts';
 import {englishText} from './language.ts';
 import {englishStored} from './english-pdf.ts';
 // whatsapp-send - every outbound WhatsApp from the CRM (Cloud API, +972 77-444-6707). NOT deployed.
@@ -88,12 +89,9 @@ export function createSendHandler(deps: SendDeps) {
       if (!r) return json(req, 404, { ok: false, error: 'record_not_found' });
       return r;
     };
-    const recordPhone = (r: WaRecord) => {
-      const phones = r.phones.map(toE164).filter((p): p is string => !!p);
-      const want = body?.phone ? toE164(body.phone) : null;
-      if(body?.phone && !want)return null;
-      return want ? (phones.includes(want) ? want : null) : (phones[0] || null);
-    };
+    const phoneError = (code:string) => json(req,
+      code==='bad_phone'?422:code==='phone_check_failed'?503:['opted_out','phone_not_on_record'].includes(code)?403:409,
+      {ok:false,error:code});
     async function englishPhone(phone:string){
       if(!deps.db?.rpc)return false;
       const {data,error}=await deps.db.rpc('bsd_english_contact',{p_phone:phone});
@@ -112,11 +110,13 @@ export function createSendHandler(deps: SendDeps) {
     }
     const target = async (): Promise<{ conv: Conversation; record: WaRecord | null; to: string } | Response> => {
       if (body?.conversation_id) {
+        if (body.record || body.confirmed_phone) return phoneError('phone_changed');
         const cid = String(body.conversation_id);
         if (!UUID_RE.test(cid)) return json(req, 400, { ok: false, error: 'bad_conversation' });
         if (!(await deps.access.conversation(jwt, cid))) return json(req, 403, { ok: false, error: 'forbidden_conversation' });
         const conv = await deps.store.conversationById(cid);
         if (!conv) return json(req, 404, { ok: false, error: 'conversation_not_found' });
+        if (Object.hasOwn(body,'phone') && toE164(body.phone)!==conv.phone_e164) return phoneError('phone_changed');
         const record = conv.record_table && conv.record_id ? await deps.store.record(conv.record_table, conv.record_id) : null;
         if(conv.record_id&&!record)return json(req,409,{ok:false,error:'record_not_found'});
         try{
@@ -129,11 +129,14 @@ export function createSendHandler(deps: SendDeps) {
       }
       const r = await loadRecord();
       if (r instanceof Response) return r;
-      const to = recordPhone(r);
-      if (!to) return json(req, 422, { ok: false, error: 'bad_phone' });
+      const result=await resolveRecipient(r,body,FULL.has(prof.role),deps,false);
+      if (!result.to) return phoneError(result.error || 'bad_phone');
+      const {to,corrected,record}=result;
       if(r.table==='brokers'&&deps.db&&(await deps.db.from('brokers').select('status').eq('id',r.id).single()).data?.status!=='פעיל')return json(req,403,{ok:false,error:'broker_blocked'});
-      const conv = await deps.store.conversation(to, { table: r.table, id: r.id });
-      return { conv, record: r, to };
+      // Avoid relinking a contact's existing inbox or moving history during a one-off send.
+      const conv = await deps.store.conversation(to, corrected ? null : { table: r.table, id: r.id });
+      if (!conv || conv.phone_e164!==to || (corrected && belongsElsewhere(conv,r))) return phoneError('phone_in_use');
+      return { conv, record, to };
     };
     const documentFrom = async (d: any, conv: Conversation) => {
       const path = String(d?.storage_path || '');
@@ -160,11 +163,14 @@ export function createSendHandler(deps: SendDeps) {
       if (body?.record) {
         const r = await loadRecord();
         if (r instanceof Response) return r;
-        const to = recordPhone(r);
-        const conv = to ? await deps.store.conversationOrNull(to) : null;
+        const result=await resolveRecipient(r,body,FULL.has(prof.role),deps,true);
+        if (!result.to && body.check_phone===true) return phoneError(result.error || 'bad_phone');
+        const to=result.to || null;
+        const conv = to ? (result.corrected ? result.conv : await deps.store.conversationOrNull(to)) : null;
         out.ready=Object.keys(cfg.twilio.contentSids);
         out.test_allowed=!!to&&cfg.testNumbers.includes(to);
-        out.record = { name:r.name, language:r.language, channel: r.channel, phone: to, opt_in: r.opt_in, opted_out: !!r.opt_out_at && (!r.opt_in_at || r.opt_out_at >= r.opt_in_at),
+        out.record = { name:r.name, language:result.record?.language || r.language,
+          card_phone:cardNumbers(r)[0] || null, corrected:!!result.corrected, channel: r.channel, phone: to, opt_in: r.opt_in, opted_out: !!r.opt_out_at && (!r.opt_in_at || r.opt_out_at >= r.opt_in_at),
           marketing_opt_in: r.marketing_opt_in, conversation_id: conv?.id ?? null, linked_here: conv?.record_table===r.table && conv?.record_id===r.id,
           window_open: windowOpen(conv?.last_inbound_at, now()), window_closes_at: windowClosesAt(conv?.last_inbound_at) };
       }

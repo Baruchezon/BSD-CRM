@@ -5,10 +5,15 @@ import vm from 'node:vm';
 const load=p=>readFileSync(new URL('../js/'+p+'.js',import.meta.url),'utf8');
 function make(){
  const document={addEventListener(){},body:{append(){}},createElement(){
-  const controls={'input[type=checkbox]':{parentElement:{append(){}}},'select':{parentElement:{},value:'he'},'button':{},small:{}};
-  return {style:{},querySelector:k=>controls[k],querySelectorAll:()=>[{},{}],showModal(){ctx.checked=controls.select;this.returnValue=controls.button.disabled?'cancel':'ok';this.onclose()},remove(){}}
+  const consent={},controls={'input[type=checkbox]':consent,'input[type=tel]':{},'select':{parentElement:{},value:'he'},
+   'button':{style:{}},small:{style:{}},'[data-preview]':{},'[value=cancel]':{},form:{}};
+  return {style:{},setAttribute(){},querySelector:k=>controls[k],close(){this.onclose()},remove(){},
+    showModal(){ctx.checked=controls.select;Promise.resolve().then(()=>{
+      if(controls.button.disabled)return this.close();
+      consent.checked=true;controls.form.onsubmit({preventDefault(){}});
+    })}}
  }};
- const ctx={document,crypto,alert(m){ctx.alertText=m},CURRENT_PROFILE:{id:'staff'},renderTable(){},ALL_BIZ:[{id:'one'}],ALL_LEADS:[{id:'one'}],ALL_BROKERS:[{id:'one'}]};
+ const ctx={document,crypto,clearTimeout,setTimeout,alert(m){ctx.alertText=m},CURRENT_PROFILE:{id:'staff'},renderTable(){},ALL_BIZ:[{id:'one'}],ALL_LEADS:[{id:'one'}],ALL_BROKERS:[{id:'one'}]};
  ctx.window=ctx;
  vm.runInNewContext(load('customer-language'),ctx);
  vm.runInNewContext(load('whatsapp-api'),ctx);

@@ -74,7 +74,7 @@
     const compose=buyer?buyer.message:message;
     const checking=buyer?'בודק את פרטי הקונה…':'בודק את פרטי המתווך…';
     const name=firstName(b);
-    if((!buyer&&!name)||!b.phone){root.alert(buyer?'יש להשלים טלפון בכרטיס הקונה.':'יש להשלים שם פרטי וטלפון בכרטיס המתווך.');return}
+    if(!buyer&&!name){root.alert(buyer?'יש להשלים טלפון בכרטיס הקונה.':'יש להשלים שם פרטי וטלפון בכרטיס המתווך.');return}
     const d=document.createElement('dialog');
     d.dir='rtl'; d.className='bfw';d.setAttribute('aria-labelledby','bfw-title');
     d.innerHTML=`
@@ -101,6 +101,7 @@
     <footer><p role="status">${checking}</p>
       <div><button type="button" data-personal disabled>פתיחה בוואטסאפ האישי</button>
         <button type="button" data-api disabled>שליחה דרך 077</button>
+        <button type="button" data-correct>תיקון מספר ל 077</button>
         <button type="button" data-refresh>בדיקה חוזרת</button></div>
     </footer>`;
     const el=s=>d.querySelector(s);
@@ -111,6 +112,7 @@
     el('header bdi').textContent=b.phone;
     const greeting=(buyer?'היי':'שלום')+(name?' '+name:'')+',\n';
     let mode='ready',draft=greeting,st=null,loading=true,busy=false,dealsError=false;
+    let selectedPhone=buyer?.draftPhone!=null&&buyer.draftPhone!==String(b.phone||'')?buyer.draftPhone:null;
     const options=[];
     function render(){
       const auto=mode==='ready';
@@ -130,11 +132,13 @@
       const text=input.value.trim();
       const tooLong=input.value.length>1600;
       const empty=!text||text===greeting.trim();
-      const reason=buyer&&st?.ok&&st.record?.phone&&!st.record.opted_out&&!st.record.window_open
+      const reason=st?.error?W.errorText(st.error):buyer&&st?.ok&&st.record?.phone&&!st.record.opted_out&&!st.record.window_open
         ?'אפשר לפתוח טיוטה בוואטסאפ האישי. שליחה דרך 077 זמינה בתוך 24 שעות מתשובת הקונה.'
         :channel(st,auto&&!buyer,picked);
       const blocked=busy||loading||!!unselected||empty||tooLong||missing||!st?.ok||!st.record?.phone||st.record.opted_out;
-      personal.disabled=blocked;
+      personal.disabled=blocked||selectedPhone!==null;
+      el('[data-correct]').disabled=loading||busy||!!st?.record?.opted_out;
+      el('header bdi').textContent=selectedPhone??b.phone??'';
       api.disabled=blocked||!!reason||!W.enabled();
       refresh.disabled=loading||busy;
       el('[data-close]').disabled=busy;
@@ -179,9 +183,9 @@
     async function status(){
       loading=true;
       try{
-        const result=await W.call('status',{record});
-        const number=String(b.phone).replace(/\D/g,'').replace(/^00/,'').replace(/^0/,'972').replace(/^9720/,'972');
-        st=result?.record?.phone===number?result:null;
+        const result=await W.call('status',{record,...(selectedPhone!==null?{phone:selectedPhone,check_phone:true}:{})});
+        const number=String(selectedPhone??b.phone).replace(/\D/g,'').replace(/^00/,'').replace(/^0/,'972').replace(/^9720/,'972');
+        st=result?.record?.phone===number?result:(result?.error?result:null);
         if(st?.record&&b.whatsapp_opt_out_at&&(!b.whatsapp_opt_in_at||Date.parse(b.whatsapp_opt_out_at)>=Date.parse(b.whatsapp_opt_in_at)))st.record.opted_out=true;
       }catch{st=null}
       loading=false;
@@ -191,6 +195,14 @@
     d.onclose=()=>d.remove();
     ready.onclick=()=>switchMode('ready'); free.onclick=()=>switchMode('free');edit.onclick=()=>switchMode('free',true);
     input.oninput=render;
+    el('[data-correct]').onclick=async()=>{
+      const value=root.prompt('מספר היעד לשליחה זו דרך 077 בלבד',selectedPhone??b.phone??'');
+      if(value===null)return;
+      const digits=W.normalize077(value);
+      if(!digits){info.textContent=W.errorText('bad_phone');return}
+      selectedPhone=digits===W.normalize077(b.phone)?null:'+'+digits;
+      const p=status();render();await p;render();
+    };
     refresh.onclick=async()=>{if(busy||loading)return;const p=status();render();await p;render()};
     async function send(viaApi){
       if(busy||(viaApi?api:personal).disabled)return;

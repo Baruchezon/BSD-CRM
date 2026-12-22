@@ -11,7 +11,7 @@
     not_configured: 'חיבור ה-WhatsApp העסקי עדיין לא הוגדר',
     record_not_on_api_channel: 'הכרטיס עדיין משויך לוואטסאפ האישי (054). מנהל יכול להעביר אותו ל-077',
     archived: 'הכרטיס בארכיון',
-    phone_not_on_record: 'המספר לא שייך לכרטיס',
+    phone_not_on_record: 'המספר אינו בכרטיס. רק מנהל יכול לאשר מספר אחר לשליחה זו.',
     dry_run_number_not_allowed: 'מצב בדיקה: אפשר לשלוח רק למספר הבדיקה של ברוך',
     window_closed_use_template: 'עברו 24 שעות מההודעה האחרונה של הלקוח. יש לבחור תבנית מאושרת',
     opted_out: 'הלקוח ביקש להסיר את עצמו. אין לשלוח לו הודעות',
@@ -30,7 +30,16 @@
     bad_url_target: 'הקישור לא תקין (מותר רק לאתרי BSD)',
     no_agreement_link_to_remind: 'לא נמצא הסכם שנשלח מ-077 לכרטיס הזה',
     bad_param: 'אחד השדות בתבנית חסר או לא תקין',
-    bad_phone: 'מספר הטלפון בכרטיס לא תקין',
+    bad_phone: 'יש להזין מספר תקין אחד. בישראל יש להתחיל באפס ובחו״ל יש להוסיף קידומת מדינה עם סימן פלוס.',
+    phone_changed:'המספר השתנה בזמן הבדיקה. יש לפתוח שוב את חלון השליחה ולבדוק את היעד.',
+    phone_in_use:'המספר משויך לכרטיס אחר. יש לבדוק את פרטי הנמען.',
+    confirm_phone:'יש לבדוק ולאשר את המספר המתוקן לפני השליחה.',
+    self_phone:'מספר היעד הוא קו השליחה של BSD. יש לבחור מספר של לקוח.',
+    phone_check_failed:'לא ניתן לבדוק את המספר כרגע. יש לנסות שוב.',
+    network:'לא התקבל אישור מהשרת. יש לבדוק בשיחה לפני ניסיון נוסף.',
+    bad_response:'לא התקבל אישור מהשרת. יש לבדוק בשיחה לפני ניסיון נוסף.',
+    uncertain:'אין אישור מהספק. יש לבדוק בשיחה לפני ניסיון נוסף.',
+    duplicate:'הבקשה כבר נקלטה. יש לבדוק בשיחה לפני ניסיון נוסף.',
     send_failed: 'השליחה נכשלה',
     document_not_found: 'הקובץ לא נמצא',
     document_too_large: 'הקובץ גדול מדי',
@@ -88,7 +97,18 @@
     return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
   }
 
-  const pure = { errorText, windowState, statusIcon, recordHref, fmtPhone, fmtTime, isPdf, isImage, messageTime, canConfirmAgreement,
+  function normalize077(raw) {
+    const value=String(raw??'').replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').trim();
+    if(!/^\+?[0-9().\p{Zs}\u2010-\u2015-]+$/u.test(value))return null;
+    const intl=value.startsWith('+')||value.startsWith('00');
+    let d=value.replace(/\D/g,'');
+    if(d.startsWith('00'))d=d.slice(2);
+    else if(!intl&&d.startsWith('0'))d='972'+d.slice(1);
+    d=d.replace(/^9720/,'972');
+    if(d.startsWith('972'))return /^972(5\d{8}|[2-489]\d{7}|7\d{8})$/.test(d)?d:null;
+    return intl&&/^[1-9]\d{7,14}$/.test(d)?d:null;
+  }
+  const pure = { normalize077, errorText, windowState, statusIcon, recordHref, fmtPhone, fmtTime, isPdf, isImage, messageTime, canConfirmAgreement,
     conversationTitle, editableParams, needsUrlTarget, uuid, KIND };
   if (typeof module !== 'undefined' && module.exports) { module.exports = pure; return; }
 
@@ -167,9 +187,10 @@
   function esc(s) { return s === undefined || s === null ? '' : String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function toast(msg) { if (typeof root.toast === 'function') root.toast(msg); else root.alert(msg); }
 
-  // Template picker (used by the inbox and the card). target = { conversation_id } or { record: {table,id} }.
+  // Template picker for linked conversations and cards. The chosen phone determines the upload folder.
   async function templateDialog(target, opts) {
     opts = opts || {};
+    if(!target.record) throw new Error(errorText("record_required_for_template"));
     const list = (await templates()).filter(t => !opts.only || opts.only.includes(t.name)).filter(t => t.name !== 'bsd_agreement_to_sign' && t.name !== 'bsd_agreement_signed_copy');
     const ov = document.createElement('div');
     ov.className = 'bsd-wa-overlay';
@@ -197,12 +218,19 @@
           const t = list.find(x => x.name === sel.value);
           const values = {};
           fields.querySelectorAll('[data-k]').forEach(el => { values[el.dataset.k] = el.value.trim(); });
-          const payload = Object.assign({ template: t.name, values, confirmed_service:true }, target);
-          const u = fields.querySelector('[data-url]'); if (u) payload.url_target = u.value.trim();
-          const f = fields.querySelector('[data-file]');
-          if (f) { if (!f.files[0]) throw new Error('יש לבחור קובץ'); payload.document = await uploadForSend(target, f.files[0]); }
+          if(!t)throw Error(errorText('template_not_ready'));
+          const url=fields.querySelector('[data-url]')?.value.trim();
+          const f=fields.querySelector('[data-file]'),file=f?.files[0];
+          if(f&&!file)throw Error('יש לבחור קובץ');
+          const choice=await root.BSDWhatsApp.pickRecipient(target.record,{
+            phone:target.phone,title:t.description,preview:t.body,heOnly:true,marketing:t.category==='MARKETING'
+          });
+          if(!choice){btn.disabled=false;return}
+          const payload = {template:t.name,values,...choice.target};
+          if(url)payload.url_target=url;
+          if(file)payload.document=await uploadForSend(choice.target,file);
           const r = await call('send_template', payload);
-          if (!r.ok) throw new Error(errorText(r.error));
+          if (!r.ok||r.duplicate) throw new Error(errorText(r.duplicate?'duplicate':r.error));
           toast(r.simulated ? 'נשלח בסימולציה (לא יצא בפועל)' : 'נשלח'); ov.remove(); resolve(r);
         } catch (e) { toast(e.message); btn.disabled = false; }
       };
@@ -235,50 +263,117 @@
  const titles={broker_followup:'בקשת עדכון על עסקאות',anonymous:'תקצירים אנונימיים בלבד למתווך',portal:'הפעלת פורטל בעל העסק',pdf:'מסמכי PDF',signed:'עותק ההסכם החתום',sale:'תיק מכירה',broker:'הסכם מתווך לחתימה',vip:'קישור לכניסת VIP ללא סיסמה',text:'הודעה',presentations:'מצגות אנונימיות'};
  const messages={stale_broker_preview:'הברכה או פרטי המתווך השתנו. יש לבדוק את התצוגה ולנסות שוב.',template_not_ready:'תבנית השירות עדיין לא זמינה. אפשר לשלוח לאחר שהלקוח יכתוב ל 077, או לבחור בערוץ אחר.',signed_agreement_required:'נדרש הסכם חתום בכרטיס העסק',portal_blocked:'חשבון הפורטל חסום או אינו זמין',vip_inactive:'אין חשבון VIP פעיל',broker_blocked:'כרטיס המתווך אינו פעיל',forbidden_document:'אין הרשאה לשלוח את הקבצים לנמען זה. יש לבדוק גם את סטטוס ההסכם.',sent_not_saved:'ההודעה הועברה לספק אך הקישור לא הופעל. יש לבדוק את הכרטיס לפני ניסיון נוסף.',duplicate:'בקשה קודמת כבר נקלטה. יש לבדוק את השיחה.',uncertain:'אין אישור מהספק. יש לבדוק בשיחה לפני ניסיון נוסף.'};
  const fail=code=>{throw Error(messages[code]||W.errorText(code))};
+ // Use the same destination for preflight, uploads and dispatch. No state survives closing this dialog.
+ W.pickRecipient=async function(record,opts={}){
+  const request=opts.request||W.call;
+  const initial=await request('status',{record});
+  if(!initial?.ok||!initial.record)fail(initial?.error||'phone_check_failed');
+  const saved=initial.record;
+  if(saved.opted_out)fail('opted_out');
+  if(!initial.configured||!['live','dry_run'].includes(initial.mode))fail('disabled');
+  if(document.querySelector?.('dialog.wa077-recipient[open]'))return null;
+  const d=document.createElement('dialog');
+  d.dir='rtl';d.className='wa077-recipient';
+  d.setAttribute('aria-label','אישור נמען בוואטסאפ 077');
+  d.style.cssText='max-width:min(450px,94vw);width:94vw;box-sizing:border-box;padding:20px;margin:auto;max-height:92dvh;overflow:auto;background:white;color:#142942;font:17px/1.45 Arial;border:none;border-radius:16px;box-shadow:0 12px 64px #0005;overflow-wrap:anywhere';
+  d.innerHTML='<form method="dialog" style="display:grid;gap:12px;grid-template-columns:minmax(0,1fr)">'+
+   '<strong>WhatsApp 077 · '+W.esc(opts.title||'שליחה')+'</strong>'+
+   '<div>'+W.esc(saved.name||'')+(saved.phone?' · בכרטיס <bdi dir="ltr">'+W.esc(W.fmtPhone(saved.phone))+'</bdi>':' · אין מספר תקין בכרטיס')+'</div>'+
+   '<label style="color:#142942;font:inherit">מספר לשליחה'+
+   '<input type="tel" dir="ltr" inputmode="tel" autocomplete="off" required placeholder="05X XXX XXXX" style="display:block;box-sizing:border-box;width:100%;padding:10px;border:1px solid #64748b;border-radius:9px;background:white;color:#142942;font:20px Arial;margin-top:4px"></label>'+
+   '<div data-preview style="white-space:pre-wrap;max-height:20dvh;overflow:auto;font-size:16px"></div>'+
+   '<label>שפת ההודעה <select style="min-height:44px;font:inherit"><option value="he">עברית</option><option value="en">English</option></select></label>'+
+   '<small role="status" style="font-size:16px"></small>'+
+   '<label style="font:inherit;color:#142942;cursor:pointer"><input type="checkbox" style="width:21px;height:21px;vertical-align:middle" required> '+(opts.marketing?'וידאתי שהמספר שייך ללקוח ושהסכים לקבל בו הודעות שיווקיות בנושא זה':'וידאתי שהמספר שייך ללקוח ושהוא ביקש לקבל בו את התוכן הזה')+'</label>'+
+   '<div style="display:flex;gap:10px;flex-wrap:wrap"><button type="submit" value="ok" disabled style="background:#096044;color:white;border:0;border-radius:10px;font:inherit;padding:12px 16px">שליחה דרך 077</button>'+
+   '<button type="button" value="cancel" style="padding:10px 16px;font:inherit;color:#142942;background:#f1f5f9;border:0;border-radius:10px">ביטול</button></div></form>';
+  const el=s=>d.querySelector(s),tel=el('input[type=tel]'),lang=el('select'),consent=el('input[type=checkbox]');
+  const send=el('button'),note=el('small'),preview=el('[data-preview]');
+  preview.textContent=opts.preview||'';preview.hidden=!preview.textContent;
+  tel.value=opts.phone==null?(saved.phone?'+'+saved.phone:''):String(opts.phone);
+  lang.parentElement.hidden=!opts.localized;
+  lang.value=saved.language==='en'||opts.language==='en'?'en':'he';
+  let checked=null,seq=0,timer,selection=null;
+  function show(msg,error=true){
+   send.disabled=error;send.style.opacity=error?'.55':'1';
+   note.style.color=error?'#96251c':'#07523c';note.textContent=msg;
+  }
+  function state(){
+   if(!checked)return;
+   const r=checked.record;
+   if(r.opted_out)return show(W.errorText('opted_out'));
+   if(!checked.configured||!['live','dry_run'].includes(checked.mode))return show(W.errorText('disabled'));
+   if(checked.mode==='dry_run'&&!checked.test_allowed)return show(W.errorText('dry_run_number_not_allowed'));
+   if(opts.heOnly&&r.language==='en')return show(W.errorText('english_only'));
+   if(opts.window&&!r.window_open)return show('למספר הזה אין שיחה פעילה ב 24 השעות האחרונות. אפשר לשלוח תבנית מאושרת או להמתין להודעה מהלקוח.');
+   if(opts.template&&!checked.ready?.includes(opts.template))return show(messages.template_not_ready);
+   if(opts.localized&&!r.window_open&&!checked.ready?.includes('bsd_'+(opts.portal?'portal_requested':'documents')+'_'+lang.value))return show(messages.template_not_ready);
+   const changed=r.corrected?'המספר תוקן לשליחה זו בלבד. הטלפון בכרטיס יישאר ללא שינוי. ':'';
+   const details=opts.portal?'קישור אישי ל 24 שעות. הגדרת סיסמה חדשה תחליף את הקודמת.':opts.localized?'קישור אישי לקבצים בתוקף לשעה.':'';
+   show(changed+'ההודעה תישלח למספר ⁦+'+r.phone+'⁩. '+details+(r.language==='en'?' הנמען באנגלית בלבד. יש לבדוק גם את התוכן בקבצים.':''),false);
+  }
+  function changed(immediate=false){
+   const rev=++seq;
+   clearTimeout(timer);checked=null;consent.checked=false;consent.disabled=true;
+   const value=tel.value;
+   const digits=W.normalize077(value);
+   if(!digits)return show(W.errorText('bad_phone'));
+   show('בודק את מספר היעד…');
+   const verify=async()=>{
+    try{
+     const st=digits===saved.phone?initial:await request('status',{record,phone:'+'+digits,check_phone:true,checked_card_phone:saved.phone||null});
+     if(seq!==rev||tel.value!==value)return;
+     if(!st?.ok)return show(W.errorText(st?.error||'phone_check_failed'));
+     if(st.record?.phone!==digits || (digits!==saved.phone && typeof st.record.corrected!=='boolean'))return show(W.errorText('phone_check_failed'));
+     checked=st;
+     lang.disabled=st.record.language==='en';
+     if(lang.disabled)lang.value='en';
+     consent.disabled=false;
+     state();
+    }catch{if(seq===rev)show(W.errorText('phone_check_failed'))}
+   };
+   if(immediate||digits===saved.phone)verify();else timer=setTimeout(verify,350);
+  }
+  tel.oninput=()=>changed();lang.onchange=()=>{consent.checked=false;state()};
+  return new Promise(resolve=>{
+   el('[value=cancel]').onclick=()=>d.close();
+   el('form').onsubmit=e=>{
+    e.preventDefault();
+    const r=checked?.record;
+    if(selection||!r||send.disabled||!consent.checked||W.normalize077(tel.value)!==r.phone)return;
+    const phone='+'+r.phone;
+    const target={record,phone,checked_card_phone:saved.phone||null,confirmed_service:true};
+    if(r.corrected)target.confirmed_phone=phone;
+    if(opts.marketing)target.confirmed_marketing=true;
+    selection={target,language:lang.value,status:checked};
+    send.disabled=true;d.close();
+   };
+   d.onclose=()=>{seq++;clearTimeout(timer);d.remove();resolve(selection)};
+   document.body.append(d);d.showModal();changed(true);
+  });
+ };
  W.sendPackage=async function(record,purpose,extras={}){
   const key=record.table+record.id;
   if(active.has(key))return false;
   active.add(key);
   try{
-   const st=await W.call('status',{record,...(extras.phone?{phone:extras.phone}:{})});
-   if(!st.ok)fail(st.error);
-   const r=st.record;
-   if(!r?.phone)fail('bad_phone');
-   if(r.opted_out)fail('opted_out');
-   if(!st.configured||!['live','dry_run'].includes(st.mode))fail('disabled');
-   if(st.mode==='dry_run'&&!st.test_allowed)fail('dry_run_number_not_allowed');
    const files=extras.files||[],names=extras.names||files.map(f=>f.name);
    if(['pdf','anonymous'].includes(purpose)&&(!files.length||files.length>12||files.some(f=>!f.size||f.size>16000000||f.type!=='application/pdf')))throw Error('יש לבחור עד 12 קובצי PDF תקינים עד 16 מגה לכל קובץ');
    if(purpose==='anonymous'&&!confirm('האם בדקת שכל התקצירים אנונימיים וללא פרטים מזהים או נתוני רווח?'))return false;
-   if(purpose==='text'&&!r.window_open)fail('window_closed_use_template');
    if(purpose==='text'&&extras.text?.length>1600)throw Error('ההודעה ארוכה מדי. יש לקצר עד 1600 תווים או לצרף מסמך');
    if(purpose==='text'&&!extras.text?.trim())throw Error('ההודעה ריקה');
-   if(purpose==='broker_followup'&&!st.ready?.includes('bsd_broker_deal_status_he'))fail('template_not_ready');
-   const localized=!['text','broker','vip','broker_followup'].includes(purpose);
-   const d=document.createElement('dialog');d.dir='rtl';
-   d.style.cssText='max-width:min(420px,94vw);width:94vw;box-sizing:border-box;padding:20px;max-height:90dvh;overflow:auto;background:white;color:#142942;font:17px/1.5 Arial;border:none;border-radius:16px;box-shadow:0 12px 64px #0005;overflow-wrap:anywhere';
-   d.innerHTML='<form method="dialog" style="display:grid;gap:14px"><strong>WhatsApp 077 · '+W.esc(titles[purpose])+'</strong><div>'+W.esc(r.name||'')+' <bdi dir="ltr">+'+W.esc(r.phone)+'</bdi></div><div style="white-space:pre-wrap;max-height:24vh;overflow:auto"></div><label>שפת ההודעה <select style="min-height:44px;font:inherit"><option value="he">עברית</option><option value="en">English</option></select></label><small></small><label><input style="width:20px;height:20px" type="checkbox" required> בדקתי את הנמען והתוכן והלקוח ביקש לקבל אותם בוואטסאפ</label><div style="display:flex;flex-wrap:wrap;gap:10px"><button value="ok" style="background:#096044;color:white;border:0;border-radius:10px;font:inherit;padding:12px 18px">שליחה דרך 077</button><button formnovalidate value="cancel" style="padding:10px 16px;font:inherit">ביטול</button></div></form>';
-   const lang=d.querySelector('select');
-   lang.parentElement.hidden=!localized;
-   if(r.language==='en'){
-     lang.value='en';lang.disabled=true;
-     if(['broker','vip','broker_followup'].includes(purpose))fail('english_only');
-     d.querySelector('input[type=checkbox]').parentElement.append(' · הנמען באנגלית בלבד. בדקתי גם תמונות, לוגו וחתימות בקבצים המצורפים.');
-   }
-   if(localized&&(extras.language==='en'||r.language==='en'))lang.value='en';
-   d.querySelectorAll('div')[1].textContent=extras.text||names.join('\n')||(extras.file_ids?extras.file_ids.length+' קבצים שנבחרו':'');
-   function state(){
-    const available=!localized||r.window_open||st.ready?.includes('bsd_'+(purpose==='portal'?'portal_requested':'documents')+'_'+lang.value);
-    d.querySelector('small').textContent=!available?messages.template_not_ready:purpose==='portal'?'קישור אישי ל 24 שעות. פתיחתו והגדרת סיסמה יחליפו את הסיסמה הקודמת.':localized?'קישור אישי לקבצים בתוקף לשעה.':'';
-    d.querySelector('button').disabled=!available;
-   }
-   lang.onchange=state;state();document.body.append(d);
-   const ok=await new Promise(resolve=>{d.onclose=()=>{d.remove();resolve(d.returnValue==='ok')};d.showModal()});
-   if(!ok)return false;
-   const target={record,phone:'+'+r.phone},client_request_id=W.uuid();
+   const choice=await W.pickRecipient(record,{
+    title:titles[purpose],phone:extras.phone,language:extras.language,
+    preview:extras.text||names.join('\n')||(extras.file_ids?extras.file_ids.length+' קבצים שנבחרו':''),
+    localized:!['text','broker','vip','broker_followup'].includes(purpose),portal:purpose==='portal',
+    heOnly:['broker','vip','broker_followup'].includes(purpose),window:purpose==='text',
+    template:purpose==='broker_followup'?'bsd_broker_deal_status_he':null
+   });
+   if(!choice)return false;
+   const {target,language}=choice,client_request_id=W.uuid();
    const documents=[];
    for(const f of files)documents.push(await W.uploadForSend(target,f));
-   const res=await W.call(purpose==='text'?'send_text':'send_package',{...target,client_request_id,purpose,confirmed_service:true,documents,language:lang.value,business_id:extras.business_id,business_ids:extras.business_ids,deal_subject:extras.deal_subject,file_ids:extras.file_ids,code:extras.code,text:extras.text});
+   const res=await W.call(purpose==='text'?'send_text':'send_package',{...target,client_request_id,purpose,confirmed_service:true,documents,language,business_id:extras.business_id,business_ids:extras.business_ids,deal_subject:extras.deal_subject,file_ids:extras.file_ids,code:extras.code,text:extras.text});
    if(!res.ok||res.simulated||res.duplicate)fail(res.duplicate?'duplicate':['bad_response','network'].includes(res.error)?'uncertain':res.error);
    alert('הבקשה התקבלה אצל הספק. אישור מסירה יופיע בשיחת 077 בכרטיס.');
    return true;

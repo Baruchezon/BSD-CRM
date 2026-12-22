@@ -216,10 +216,10 @@
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611181930"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
-<script src="js/whatsapp-api.js?v=202612191125"></script>
-<script src="js/broker-followup.js?v=202612191125"></script>
+<script src="js/whatsapp-api.js?v=202612220845"></script>
+<script src="js/broker-followup.js?v=202612220845"></script>
 <script src="js/broker-journal.js?v=202612191125"></script>
-<script src="js/whatsapp-card.js?v=202612171853"></script>
+<script src="js/whatsapp-card.js?v=202612220845"></script>
 <script src="js/permissions.js?v=202608251709"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/globalSearch.js?v=202612171853"></script>
@@ -455,16 +455,16 @@ async function sendAgreementForBroker(id){
     const name = String(fields.get('name')).trim();
     const storedPhone = String(fields.get('phone')).trim();
     const digits = storedPhone.replace(/\D/g, '');
-    const phone = digits.startsWith('0') ? '972' + digits.slice(1) : digits;
+    const via077=event.submitter?.hasAttribute('data-api077');
+    const phone = via077?window.BSDWhatsApp.normalize077(storedPhone):(digits.startsWith('0') ? '972' + digits.slice(1) : digits);
     if (!name){ errorBox.textContent = 'יש למלא את שם המתווך'; return; }
-    if (!/^\+?[0-9(). -]+$/.test(storedPhone) || !/^[1-9]\d{7,14}$/.test(phone)){
+    if (via077?!phone:(!/^\+?[0-9(). -]+$/.test(storedPhone) || !/^[1-9]\d{7,14}$/.test(phone))){
       errorBox.textContent = 'יש להזין מספר טלפון תקין לוואטסאפ'; return;
     }
     const terms = String(fields.get('terms')).trim();
     if (terms.split('\n').length > 15){
       errorBox.textContent = 'אפשר להזין עד 15 שורות בתנאים המיוחדים'; return;
     }
-    const via077=event.submitter?.hasAttribute('data-api077');
     if(via077&&!confirm('הכנת ההסכם תשמור את פרטי המתווך ותיצור קישור חדש. השליחה עצמה דורשת אישור נוסף. להמשיך?'))return;
     const tab = via077?null:window.open('about:blank', '_blank');
     if (!via077&&!tab){ errorBox.textContent = 'הדפדפן חסם את חלון הוואטסאפ. אפשר לפתוח חלונות קופצים ולנסות שוב.'; return; }
