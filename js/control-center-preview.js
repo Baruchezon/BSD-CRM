@@ -105,6 +105,7 @@
     if(error||!data?.user?.id)throw Error('נדרשת התחברות מחדש');
     const p=await db().from('profiles').select('role,status,full_name,email').eq('id',data.user.id).single();
     if(p.error||!permission(p.data))throw Error('אין הרשאת מנהל');
+    try { root.BSDNavigation?.setProfile(p.data); } catch (_) {} // navigation only
     actor=(p.data.full_name||p.data.email||'').trim();actorId=data.user.id;
   }
   const listFields='id,internal_name,agreement_status,public_listing_active,anon_card_active,public_listing_use_generic_copy,listing_status,crm_stage,distribution_status,anon_display_name,anon_summary,is_archived,owner_email,updated_at,created_at';

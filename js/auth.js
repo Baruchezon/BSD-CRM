@@ -162,6 +162,7 @@ async function requireAuth({returnToHubCards = false} = {}) {
     const navFormsAll = document.getElementById('navFormsAllLink');
     if (navFormsAll && profile.role !== 'admin' && profile.role !== 'manager') navFormsAll.style.display = 'none';
     renderToolsMenu(profile.role);
+    try { window.BSDNavigation?.setProfile(profile); } catch (_) {} // navigation only
     if (profile.role === 'agent_authorized') {
       const nav = document.querySelector('.bsd-header .nav-rows .nav');
       if (nav && !nav.querySelector('[data-agent-vip]')) {
@@ -206,6 +207,7 @@ async function requireAuth({returnToHubCards = false} = {}) {
         return;
       }
       renderToolsMenu(result.data.role);
+      try { window.BSDNavigation?.setProfile(result.data); } catch (_) {} // navigation only
       if (window.BSDSessionCache) window.BSDSessionCache.write(session, result.data);
       // If role or permissions changed, rotate the daily cache namespace now.
       // This prevents a stale privileged or empty dataset from surviving until
