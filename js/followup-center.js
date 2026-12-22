@@ -48,7 +48,7 @@ function localPhone(s,country){
  return /^(?:0[23489]\d{7}|0[57]\d{8})$/.test(d)?d:'';
 }
 function displayPhone(s,country){return localPhone(s,country)||String(s||'').trim()}
-function phoneInTitle(s){return [...new Set((String(s).match(/(?:\+?972[\s-]?|0)(?:\d[\s-]?){8,9}/g)||[]).map(normPhone).filter(Boolean))]}
+function phoneInTitle(s){return [...new Set((String(s).match(/(?:\+?972[\s-]?|0)(?:\d[\s-]?){8,9}/g)||[]).map(v=>normPhone(v)).filter(Boolean))]}
 function recipientFirstName(r){if(!r)return '';let raw=String(r.table==='businesses'?(r.owner_name||''):(r.first_name||r.full_name||'')).trim().replace(/^(?:מר|גב׳|גברת|ד״ר|ד"ר|פרופ׳|Mr\.?|Mrs\.?|Ms\.?|Dr\.?)\s+/iu,'');if(!raw||/^(?:ללא שם|לא ידוע|לא נמסר|unknown|no name|n\/a)(?:\s|$)/iu.test(raw))return '';let first=raw.split(/\s+/)[0].replace(/^[^\p{L}]+|[^\p{L}\p{M}]+$/gu,'');return /^[\p{L}\p{M}'’׳״-]+$/u.test(first)?first:''}
 function lead(x){return {...x,table:'leads',side:x.type==='seller'||x.lead_side==='seller'?'seller':'buyer',name:x.full_name||'ללא שם',subject:x.business_name||x.requested_field||x.intake_customer_wants||x.lead_business_label||'',summary:x.intake_conversation_summary||x.notes||'',number:x.client_number}}
 function business(x){return {...x,table:'businesses',side:'seller',name:x.owner_name||x.internal_name||'ללא שם',subject:x.internal_name||'',summary:x.notes||'',phone:x.owner_phone,phone2:x.contact2_phone,number:x.business_number}}
