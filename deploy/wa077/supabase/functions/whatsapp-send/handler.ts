@@ -152,6 +152,63 @@ export function createSendHandler(deps: SendDeps) {
     };
     const reply = (r: any) => json(req, r.status || (r.ok ? 200 : 400), r);
 
+
+    // Direct one-off service message to an unregistered number. Never create a customer
+    // card or override a known record, recipient opt-out or the provider's 24-hour rule.
+    if (action === 'direct_status' || action === 'send_direct') {
+      if (!FULL.has(prof.role)) return json(req,403,{ok:false,error:'forbidden_role'});
+      const to=toE164(body.phone);
+      if (!to || body.record || body.conversation_id) return phoneError('bad_phone');
+      if (to === '972774446707' || to === cfg.twilio.from) return phoneError('self_phone');
+      if (!deps.db || cfg.provider!=='twilio' || cfg.twilio.from!=='972774446707' ||
+          !credentialsPresent(cfg) || !['live','dry_run'].includes(cfg.mode))
+        return json(req,503,{ok:false,error:'disabled'});
+      if (cfg.mode==='dry_run' && !cfg.testNumbers.includes(to))return json(req,403,{ok:false,error:'dry_run_number_not_allowed'});
+      const allowedTemplates=['bsd_lead_followup','bsd_meeting_summary'];
+      let conv: Conversation|null;
+      let english=false;
+      try {
+        const {data,error}=await deps.db.rpc('wa_match_phone',{p_e164:to});
+        if(error || !Array.isArray(data)) return phoneError('phone_check_failed');
+        // Includes archived and otherwise inaccessible matches: no bypass of existing cards.
+        if(data.length) return phoneError('phone_in_use');
+        if(await deps.store.suppressed(to))return phoneError('opted_out');
+        conv=await deps.store.conversationOrNull(to);
+        if(conv&&(conv.record_id||!await deps.access.conversation(jwt,conv.id)))return phoneError('phone_in_use');
+        english=await englishPhone(to);
+      }catch{return phoneError('phone_check_failed')}
+      const open=windowOpen(conv?.last_inbound_at,now());
+      const templates=english?[]:allowedTemplates.filter(n=>!!cfg.twilio.contentSids[n]).map(n=>TEMPLATES[n]).filter(Boolean);
+      if(action==='direct_status')return json(req,200,{ok:true,phone:to,window_open:open,window_closes_at:windowClosesAt(conv?.last_inbound_at),templates:templates.map(t=>({name:t.name,description:t.description,body:t.body,params:t.params})),language:english?'en':'he'});
+      if(body.confirmed_service!==true || toE164(body.confirmed_phone)!==to) return json(req,403,{ok:false,error:'no_consent'});
+      if(!UUID_RE.test(String(body.client_request_id||'')))return json(req,400,{ok:false,error:'client_request_id_required'});
+      let kind:'text'|'template', def:TemplateDef|undefined, values:string[]|undefined, text:string|undefined;
+      if(body.template){
+        def=templates.find(t=>t.name===body.template);
+        if(!def)return json(req,409,{ok:false,error:'template_not_ready'});
+        kind='template';values=[];
+        for(const p of def.params){
+          const raw=body.values?.[p.key];
+          const val=typeof raw==='string'&&raw.trim().length<=p.max?safeTextParam(raw,p.max):null;
+          if(!val||(/date/.test(p.key)&&!/^\d{2}\.\d{2}\.20\d{2}$/.test(val)))return json(req,400,{ok:false,error:'bad_param'});
+          values.push(val);
+        }
+      }else{
+        if(!open)return json(req,409,{ok:false,error:'window_closed_use_template'});
+        if(typeof body.text!=='string'||body.text.length>1600)return json(req,400,{ok:false,error:'too_long'});
+        text=cleanFreeText(body.text,1600);
+        if(!text)return json(req,400,{ok:false,error:'empty_text'});
+        if(english&&/[\u0590-\u05ff]/.test(text))return json(req,409,{ok:false,error:'english_only'});
+        kind='text';
+      }
+      try {
+        const current=await deps.store.conversation(to,null);
+        if(!current||current.phone_e164!==to||current.record_id||!await deps.access.conversation(jwt,current.id))return phoneError('phone_in_use');
+        return reply(await deliver(cfg,deps.store,deps.fetch,{kind,to,conversation:current,record:null,sentBy:userId,
+          requestId:body.client_request_id,template:def,values,text,manualUnlinkedUtility:kind==='template',purpose:'manual_number_077'},now()));
+      }catch{return json(req,503,{ok:false,error:'uncertain'})}
+    }
+
     if(action==='delivery_status'){
       try{return reply(await deliveryStatus(deps,jwt,body,now))}
       catch{return json(req,503,{ok:false,error:'delivery_unavailable'})}
