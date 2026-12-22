@@ -311,6 +311,7 @@ export interface DeliverRequest {
   document?: { link: string; filename: string; storagePath?: string; mime?: string; size?: number };
   text?: string; caption?: string; replyTo?: string; privateLink?: boolean;
   purpose?: string;                   // free label kept in the log, e.g. agreement_to_sign
+  manualUnlinkedUtility?: boolean;     // only set by the authenticated admin direct-send handler after explicit consent
 }
 export interface DeliverResult { ok: boolean; status: number; error?: string; id?: string; provider_message_id?: string | null; message_status?: string; duplicate?: boolean; simulated?: boolean }
 
@@ -373,6 +374,7 @@ export async function deliver(cfg: WaConfig, store: WaStore, f: typeof fetch, re
   // 13.12.2026 (Baruch): an engagement agreement is a service message the client asked for. It may go out from 077
   // to any CRM card (no 054->API channel switch, no separate WhatsApp opt-in); opt-out / removal still block it.
   const agreementSend = isTemplate && !!def?.needsAgreementPermission;
+  const directUtility = isTemplate && req.manualUnlinkedUtility === true && !!req.sentBy && !req.record && !req.conversation.record_id && req.conversation.phone_e164 === to && def?.category === 'UTILITY' && ['bsd_lead_followup','bsd_meeting_summary'].includes(def.name) && !def.urlButton && !def.header;
   if (req.record) {
     if (req.record.channel !== 'api' && !agreementSend) return refuse(409, 'record_not_on_api_channel');
     if(req.record.opt_out_at&&(!req.record.opt_in_at||Date.parse(req.record.opt_out_at)>=Date.parse(req.record.opt_in_at)))return refuse(403,'opted_out');
@@ -380,7 +382,7 @@ export async function deliver(cfg: WaConfig, store: WaStore, f: typeof fetch, re
     const phones = req.record.phones.map(toE164).filter(Boolean);
     if (req.conversation.phone_e164 !== to || (!phones.includes(to) &&
         !(req.sentBy && req.record.manualDestination === to))) return refuse(403, 'phone_not_on_record');
-  } else if (isTemplate) {
+  } else if (isTemplate && !directUtility) {
     return refuse(400, 'record_required_for_template');
   }
   // ---- mode: dry_run sends only to the test numbers (Baruch's own phone) ----
@@ -390,12 +392,14 @@ export async function deliver(cfg: WaConfig, store: WaStore, f: typeof fetch, re
   const suppressed = await store.suppressed(to);
   if (suppressed) return refuse(403, 'opted_out');
   if (isTemplate) {
-    const r = req.record!;
-    const optedOut = !!r.opt_out_at && (!r.opt_in_at || Date.parse(r.opt_out_at) >= Date.parse(r.opt_in_at));
-    if (optedOut) return refuse(403, 'opted_out');
-    if (def!.category === 'MARKETING' && !r.marketing_opt_in) return refuse(403, 'no_marketing_consent');
-    if (def!.category === 'UTILITY' && cfg.requireOptInUtility && !r.opt_in && !inWindow && !agreementSend) return refuse(403, 'no_consent');
-    if (def!.needsAgreementPermission && r.agreement_status === 'יש הסכם חתום' && def!.name !== 'bsd_agreement_signed_copy') return refuse(409, 'already_signed');
+    const r = req.record;
+    if (r) {
+      const optedOut = !!r.opt_out_at && (!r.opt_in_at || Date.parse(r.opt_out_at) >= Date.parse(r.opt_in_at));
+      if (optedOut) return refuse(403, 'opted_out');
+      if (def!.category === 'MARKETING' && !r.marketing_opt_in) return refuse(403, 'no_marketing_consent');
+      if (def!.category === 'UTILITY' && cfg.requireOptInUtility && !r.opt_in && !inWindow && !agreementSend) return refuse(403, 'no_consent');
+      if (def!.needsAgreementPermission && r.agreement_status === 'יש הסכם חתום' && def!.name !== 'bsd_agreement_signed_copy') return refuse(409, 'already_signed');
+    } else if (!directUtility) return refuse(400, 'record_required_for_template');
     // ---- rate limits (business-initiated only) ----
     const t = now.getTime();
     if (!inWindow && await store.countOutbound({ sinceIso: new Date(t - 86400_000).toISOString(), templatesOnly: true }) >= cfg.dailyLimit) return refuse(429, 'rate_limited_daily');
