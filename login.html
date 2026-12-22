@@ -59,6 +59,8 @@
 function continueAfterLogin(){
   if (new URLSearchParams(location.search).get('next') === 'digital-card-hub'){
     location.replace('digital-cards.html?from=hub');
+  } else if (new URLSearchParams(location.search).get('next') === 'followup-center'){
+    location.replace('followup-center.html');
   } else {
     location.href = 'app.html';
   }
