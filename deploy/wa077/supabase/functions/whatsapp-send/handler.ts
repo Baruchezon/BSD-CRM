@@ -91,7 +91,7 @@ export function createSendHandler(deps: SendDeps) {
       return r;
     };
     const phoneError = (code:string) => json(req,
-      code==='bad_phone'?422:code==='phone_check_failed'?503:['opted_out','phone_not_on_record'].includes(code)?403:409,
+      code==='bad_phone'?422:['phone_check_failed','disabled'].includes(code)?503:['opted_out','phone_not_on_record','dry_run_number_not_allowed'].includes(code)?403:409,
       {ok:false,error:code});
     async function englishPhone(phone:string){
       if(!deps.db?.rpc)return false;
@@ -153,33 +153,45 @@ export function createSendHandler(deps: SendDeps) {
     const reply = (r: any) => json(req, r.status || (r.ok ? 200 : 400), r);
 
 
-    // Direct one-off service message to an unregistered number. Never create a customer
-    // card or override a known record, recipient opt-out or the provider's 24-hour rule.
+    // A direct service message never restores, links or sends on behalf of an archived card.
+    // Apply the same decision at search, preview and send, including opt-outs in the archive.
+    async function directBlock(to:string,matches:any[],conv:Conversation|null):Promise<string|null>{
+      if(!FULL.has(prof.role))return 'forbidden_role';
+      if(to==='972774446707'||to===cfg.twilio.from)return 'self_phone';
+      if(cfg.provider!=='twilio'||cfg.twilio.from!=='972774446707'||!credentialsPresent(cfg)||
+         !['live','dry_run'].includes(cfg.mode))return 'disabled';
+      if(cfg.mode==='dry_run'&&!cfg.testNumbers.includes(to))return 'dry_run_number_not_allowed';
+      if(matches.some(m=>m?.is_archived!==true))return 'phone_in_use';
+      if(conv&&(conv.phone_e164!==to||conv.record_id||!await deps.access.conversation(jwt,conv.id)))return 'phone_in_use';
+      if(await deps.store.suppressed(to))return 'opted_out';
+      for(const m of matches){
+        if(!RECORD_TABLES.includes(m.kind)||!UUID_RE.test(m.id)||!await deps.access.record(jwt,m.kind,m.id))return 'phone_in_use';
+        const r=await deps.store.record(m.kind,m.id);
+        if(!r||r.is_archived!==true||!cardNumbers(r).includes(to))return 'phone_check_failed';
+        if(r.opt_out_at&&!(Date.parse(r.opt_in_at)>Date.parse(r.opt_out_at)))return 'opted_out';
+      }
+      return null;
+    }
     if (action === 'direct_status' || action === 'send_direct') {
       if (!FULL.has(prof.role)) return json(req,403,{ok:false,error:'forbidden_role'});
       const to=toE164(body.phone);
       if (!to || body.record || body.conversation_id) return phoneError('bad_phone');
-      if (to === '972774446707' || to === cfg.twilio.from) return phoneError('self_phone');
-      if (!deps.db || cfg.provider!=='twilio' || cfg.twilio.from!=='972774446707' ||
-          !credentialsPresent(cfg) || !['live','dry_run'].includes(cfg.mode))
-        return json(req,503,{ok:false,error:'disabled'});
-      if (cfg.mode==='dry_run' && !cfg.testNumbers.includes(to))return json(req,403,{ok:false,error:'dry_run_number_not_allowed'});
+      if(!deps.db)return phoneError('phone_check_failed');
       const allowedTemplates=['bsd_lead_followup','bsd_meeting_summary'];
       let conv: Conversation|null;
-      let english=false;
+      let english=false,archivedOnly=false;
       try {
         const {data,error}=await deps.db.rpc('wa_match_phone',{p_e164:to});
         if(error || !Array.isArray(data)) return phoneError('phone_check_failed');
-        // Includes archived and otherwise inaccessible matches: no bypass of existing cards.
-        if(data.length) return phoneError('phone_in_use');
-        if(await deps.store.suppressed(to))return phoneError('opted_out');
         conv=await deps.store.conversationOrNull(to);
-        if(conv&&(conv.record_id||!await deps.access.conversation(jwt,conv.id)))return phoneError('phone_in_use');
+        const blocked=await directBlock(to,data,conv);
+        if(blocked)return phoneError(blocked);
+        archivedOnly=data.length>0;
         english=await englishPhone(to);
       }catch{return phoneError('phone_check_failed')}
       const open=windowOpen(conv?.last_inbound_at,now());
       const templates=english?[]:allowedTemplates.filter(n=>!!cfg.twilio.contentSids[n]).map(n=>TEMPLATES[n]).filter(Boolean);
-      if(action==='direct_status')return json(req,200,{ok:true,phone:to,window_open:open,window_closes_at:windowClosesAt(conv?.last_inbound_at),templates:templates.map(t=>({name:t.name,description:t.description,body:t.body,params:t.params})),language:english?'en':'he'});
+      if(action==='direct_status')return json(req,200,{ok:true,phone:to,archived_only:archivedOnly,window_open:open,window_closes_at:windowClosesAt(conv?.last_inbound_at),templates:templates.map(t=>({name:t.name,description:t.description,body:t.body,params:t.params})),language:english?'en':'he'});
       if(body.confirmed_service!==true || toE164(body.confirmed_phone)!==to) return json(req,403,{ok:false,error:'no_consent'});
       if(!UUID_RE.test(String(body.client_request_id||'')))return json(req,400,{ok:false,error:'client_request_id_required'});
       let kind:'text'|'template', def:TemplateDef|undefined, values:string[]|undefined, text:string|undefined;
@@ -226,7 +238,14 @@ export function createSendHandler(deps: SendDeps) {
       }
       const conv=await deps.store.conversationOrNull(to);
       const cid=conv&&await deps.access.conversation(jwt,conv.id)?conv.id:null;
-      return json(req,200,{ok:true,records,conversation_id:cid});
+      let direct;
+      if(!records.length&&FULL.has(prof.role)){
+        try{
+          const reason=await directBlock(to,data,conv);
+          direct={allowed:!reason,reason,archived_only:!reason&&data.length>0};
+        }catch{return phoneError('phone_check_failed')}
+      }
+      return json(req,200,{ok:true,records,conversation_id:cid,direct});
     }
     if(action==='broker_target'&&deps.db&&SHORT_CODE_RE.test(body.code)){
       const {data}=await deps.db.from('whatsapp_short_links').select('record_id').eq('code',body.code).eq('kind','agreement').eq('record_table','brokers').is('revoked_at',null).gt('expires_at',now().toISOString()).maybeSingle();

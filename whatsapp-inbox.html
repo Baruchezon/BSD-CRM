@@ -101,7 +101,8 @@
 .wac-new{width:min(510px,94vw);box-sizing:border-box;max-height:92dvh;overflow:auto;margin:auto}
 .wac-new::backdrop,.wa077-check::backdrop{background:#10203b99}
 .wac-new>div{justify-content:space-between}
-.wac-new input,.wac-new textarea{min-width:0;display:block;box-sizing:border-box;background:white;color:#162842;width:100%;border:1px solid #849db0;padding:11px;font:17px/1.5 Arial;border-radius:9px;margin:10px 0}
+.wac-new button:disabled{opacity:.55;cursor:default}.wac-new section button.btn-primary{width:100%;margin-top:10px}
+.wac-new input,.wac-new textarea,.wac-new select{min-width:0;display:block;box-sizing:border-box;background:white;color:#162842;width:100%;border:1px solid #849db0;padding:11px;font:17px/1.5 Arial;border-radius:9px;margin:10px 0}
 .wac-new form input{flex:1}.wac-new article button{width:100%;margin-top:6px}
 .wac-new label{display:block;margin-top:10px}.wac-new p{margin:8px 0}
 @media(max-width:600px){.wac-nav{display:grid;grid-template-columns:1fr 1fr;gap:6px}.wac-nav button{padding:8px}.wac-item{padding:12px}.wa-filters input{min-width:0}.wa-reply textarea{box-sizing:border-box}.wa-main{max-width:100%}.wa-top h2{font-size:18px}.wa-row{flex-wrap:wrap}}
@@ -182,7 +183,7 @@
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=202612221800"></script>
 <script src="js/whatsapp-api.js?v=202612222020"></script><script src="js/wa-tracking.js?v=202612221800"></script>
-<script src="js/wa-center.js?v=202612222020"></script><script src="js/whatsapp-inbox.js?v=202612221800"></script>
+<script src="js/wa-center.js?v=202612222315"></script><script src="js/whatsapp-inbox.js?v=202612221800"></script>
 <script>
 let CURRENT_PROFILE = null;
 function toast(msg){
