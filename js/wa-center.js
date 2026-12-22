@@ -41,7 +41,13 @@
        const {records,conversation_id,partial}=await lookup(input.value.trim());
        if(n!==seq)return;
        results.textContent=partial?'חלק ממקורות החיפוש לא נטענו. אפשר לנסות לפי מספר מלא.':'';
-       if(!records.length&&!conversation_id&&!partial)results.textContent='אין כרטיס או שיחה זמינים. אפשר לחפש את הלקוח לפי שם ולתקן את המספר, או להוסיף ליד במערכת.';
+       const digits=W.normalize077(input.value.trim());
+       if(!records.length&&!conversation_id&&!partial)results.textContent=digits&&W.isManager()?'לא נמצא לקוח רשום. אפשר לשלוח למספר ישירות.':'אין כרטיס או שיחה זמינים.';
+       if(digits&&!records.length&&!partial&&W.isManager()){
+         const direct=document.createElement('button');direct.type='button';direct.className='btn btn-primary';
+         direct.textContent='שליחה למספר חופשי';
+         direct.onclick=()=>selectDirect(digits);results.append(direct);
+       }
        if(conversation_id){
          const b=document.createElement('button');b.className='btn btn-ghost';b.textContent='פתיחת השיחה הקיימת ומענה';
          b.onclick=()=>{d.close();open(conversation_id)};results.append(b);
@@ -53,6 +59,67 @@
        }
      }catch(e){if(n===seq)results.textContent=e.message}
    };
+
+   async function selectDirect(digits){
+     const n=++seq;
+     panel.textContent='בודק את המספר ואת אפשרויות השליחה…';
+     const st=await W.call('direct_status',{phone:'+'+digits});
+     if(n!==seq)return;
+     if(!st?.ok||st.phone!==digits){panel.textContent=W.errorText(st?.error||'phone_check_failed');return}
+     results.replaceChildren();
+     panel.innerHTML='<b>שליחה למספר ללא כרטיס</b><p>יעד: '+phone(digits)+'</p>'+
+       '<p role="status"></p><label>סוג הודעה<select aria-label="סוג הודעה" style="width:100%"></select></label>'+
+       '<section data-fields></section><p data-preview style="white-space:pre-wrap"></p>'+
+       '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:22px;height:22px;flex:none"> וידאתי את המספר והנמען ביקש לקבל הודעה זו</label>'+
+       '<button type="button" class="btn btn-primary" disabled>שליחה דרך 077</button>';
+     const note=panel.querySelector('[role=status]'),sel=panel.querySelector('select'),fields=panel.querySelector('[data-fields]'),preview=panel.querySelector('[data-preview]'),confirm=panel.querySelector('input[type=checkbox]'),go=panel.querySelector('button');
+     const choices=st.templates||[];
+     if(st.window_open)sel.add(new Option('הודעה חופשית','text'));
+     for(const t of choices)sel.add(new Option(t.description,t.name));
+     note.textContent=st.window_open?'אפשר לכתוב הודעה חופשית.':'אין הודעה נכנסת ביממה האחרונה. אפשר לשלוח תבנית שירות מאושרת בלבד.';
+     function valid(){
+       const entries=Array.from(fields.querySelectorAll('input,textarea'));
+       go.disabled=!confirm.checked||!sel.value||!entries.length||entries.some(el=>!el.value.trim());
+       const t=choices.find(t=>t.name===sel.value);
+       preview.textContent=t?t.body.replace(/\{\{(\d+)\}\}/g,(_,num)=>entries[Number(num)-1]?.value.trim()||'['+(t.params[Number(num)-1]?.label||'')+']'):(entries[0]?.value||'');
+     }
+     function draw(){
+       fields.replaceChildren();confirm.checked=false;
+       if(sel.value==='text'){
+         const label=document.createElement('label');label.textContent='תוכן ההודעה';
+         const area=document.createElement('textarea');area.rows=4;area.maxLength=1600;area.placeholder='כתוב הודעה';label.append(area);fields.append(label);
+       }else{
+         const t=choices.find(t=>t.name===sel.value);
+         for(const param of t?.params||[]){
+           const label=document.createElement('label');label.textContent=param.label;
+           const entry=document.createElement('input');entry.type='text';entry.maxLength=param.max;entry.dataset.k=param.key;entry.placeholder=param.example||'';
+           label.append(entry);fields.append(label);
+         }
+       }
+       valid();
+     }
+     sel.onchange=draw;fields.oninput=valid;confirm.onchange=valid;draw();
+     if(!sel.options.length){note.textContent='אין תבנית מתאימה למספר זה. ניתן לשלוח לאחר שהנמען יכתוב ל 077.';return}
+     let busy=false;
+     const requestId=W.uuid();
+     go.onclick=async()=>{
+       if(busy||n!==seq||!confirm.checked||go.disabled)return;
+       const payload={phone:'+'+digits,confirmed_phone:'+'+digits,confirmed_service:true,client_request_id:requestId};
+       if(sel.value==='text')payload.text=fields.querySelector('textarea').value.trim();
+       else{payload.template=sel.value;payload.values=Object.fromEntries(Array.from(fields.querySelectorAll('input')).map(e=>[e.dataset.k,e.value.trim()]));}
+       busy=true;Array.from(panel.querySelectorAll('input,textarea,select,button')).forEach(el=>el.disabled=true);input.disabled=true;
+       note.textContent='שולח וממתין לאישור מהספק…';
+       const reply=await W.call('send_direct',payload);
+       if(reply?.ok&&!reply.simulated&&!reply.duplicate){
+         d.close();await update();return;
+       }
+       const uncertain=reply?.duplicate||['uncertain','network','bad_response'].includes(reply?.error);
+       note.textContent=W.errorText(reply?.duplicate?'duplicate':reply?.error||'send_failed')+(uncertain?' בדוק במעקב מסירה לפני ניסיון נוסף.':'');
+       input.disabled=false;
+       // New request only after a fresh lookup, never quietly retry an uncertain message.
+     };
+   }
+
    async function select(r){
      const n=++seq,record={table:r.table,id:r.id};
      panel.textContent='בודק את אפשרויות השליחה…';
