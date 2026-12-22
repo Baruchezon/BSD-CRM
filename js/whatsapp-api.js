@@ -21,6 +21,7 @@
     rate_limited_daily: 'הגעתם למכסת ההודעות היומית',
     rate_limited_user: 'יותר מדי הודעות בדקה. נסו שוב בעוד רגע',
     record_required_for_template: 'יש לשייך את השיחה לכרטיס לפני שליחת תבנית',
+    client_request_id_required: 'חסר מזהה שליחה. יש לפתוח מחדש את מסך ההודעה',
     forbidden_agreement: 'אין לך הרשאה לשלוח הסכמים',
     forbidden_record: 'אין לך הרשאה לכרטיס הזה',
     forbidden_conversation: 'אין לך הרשאה לשיחה הזו',
@@ -123,7 +124,7 @@
   }
   function isManager() { const p = profile(); return !!p && (p.role === 'admin' || p.role === 'manager'); }
   function mayConfirm() { const p = profile(); return !!p && p.status === 'active' && (p.role === 'admin' || p.role === 'manager' || p.can_send_agreement === true); }
-  const SEND_ACTIONS = new Set(['send_template', 'send_agreement', 'send_text', 'send_document']);
+  const SEND_ACTIONS = new Set(['send_template', 'send_agreement', 'send_text', 'send_document', 'send_direct']);
 
   async function call(action, payload) {
     const sb = root.supabaseClient;
