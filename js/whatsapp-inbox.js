@@ -12,10 +12,13 @@
   const state = { list: [], openId: null, messages: [], filter: 'all', search: '', timer: null, sending: false };
   const $ = id => document.getElementById(id);
 
+  let center,listSeq=0,threadSeq=0;
   async function loadList() {
+    const seq=++listSeq;
     const { data, error } = await sb().from('whatsapp_conversation_list')
-      .select('id,phone_e164,profile_name,record_table,record_id,record_label,record_kind_label,ambiguous,candidates,last_message_at,last_message_preview,last_direction,last_inbound_at,unread_count')
+      .select('id,phone_e164,profile_name,record_table,record_id,record_label,record_kind_label,ambiguous,candidates,last_message_at,last_message_preview,last_direction,last_inbound_at,unread_count,last_read_at')
       .order('last_message_at', { ascending: false, nullsFirst: false }).limit(300);
+    if(seq!==listSeq)return;
     if (error) { $('waList').innerHTML = `<div class="empty-msg">שגיאה בטעינה: ${esc(error.message)}</div>`; return; }
     state.list = data || [];
     renderList();
@@ -37,23 +40,40 @@
   }
 
   async function openConv(id, keepScroll) {
+    const rev=++threadSeq;
+    if(state.openId!==id)$('waThread').textContent='טוען שיחה…';
     state.openId = id;
+    if(!state.list.some(x=>x.id===id)){
+      const {data}=await sb().from('whatsapp_conversation_list').select('*').eq('id',id).maybeSingle();
+      if(rev!==threadSeq||state.openId!==id)return;
+      if(data)state.list.push(data);
+    }
     const c = state.list.find(x => x.id === id);
     if (!c) { $('waThread').innerHTML = '<div class="empty-msg">השיחה לא נמצאה או שאין לך הרשאה אליה</div>'; return; }
     const { data, error } = await sb().from('whatsapp_messages')
-      .select('id,direction,message_type,message_text,template_name,status,error_code,error_message,storage_path,media_filename,media_mime,media_size,processing_status,agreement_confirmed_at,received_at,sent_at,created_at,sent_by,is_test,button_payload')
-      .eq('conversation_id', id).order('created_at', { ascending: true }).limit(500);
+      .select('id,direction,message_type,message_text,template_name,status,error_code,error_message,storage_path,media_filename,media_mime,media_size,processing_status,agreement_confirmed_at,phone_e164,received_at,sent_at,delivered_at,read_at,failed_at,created_at,sent_by,is_test,button_payload')
+      .eq('conversation_id', id).order('created_at', { ascending: false }).limit(500);
+    if(rev!==threadSeq||state.openId!==id)return;
     if (error) { $('waThread').innerHTML = `<div class="empty-msg">שגיאה: ${esc(error.message)}</div>`; return; }
-    state.messages = (data || []).filter(m => m.status !== 'refused');
+    const messages = (data || []).filter(m => m.status !== 'refused').reverse();
     let rec = null;
     if (c.record_id) {
       const r = await sb().from(c.record_table).select('id,agreement_status').eq('id', c.record_id).maybeSingle();
       rec = r.data;
     }
+    if(rev!==threadSeq||state.openId!==id)return;
+    state.messages=messages;
+    const box=$('waMsgs');
+    if(keepScroll&&box&&($('waText')?.value||$('waLinkSearch')?.value||$('waThread').contains(document.activeElement))){
+      const bottom=box.scrollHeight-box.scrollTop-box.clientHeight<24;
+      box.innerHTML=messages.map(m=>bubble(m,c,rec)).join('');
+      if(bottom)box.scrollTop=box.scrollHeight;
+      return;
+    }
     renderThread(c, rec, keepScroll);
-    if (c.unread_count) {
-      await sb().rpc('wa_mark_conversation_read', { p_conversation_id: id });
-      c.unread_count = 0; renderList();
+    if(c.unread_count&&!document.hidden&&!keepScroll&&state.openId===id&&!document.querySelector('dialog[open],.bsd-wa-overlay')) {
+      const {error}=await sb().rpc('wa_mark_conversation_read', { p_conversation_id: id });
+      if(!error){c.unread_count=0;window.dispatchEvent(new Event('wa077read'))}
     }
     renderList();
   }
@@ -72,7 +92,7 @@
     const tpl = m.template_name ? `<div class="wa-tpl">תבנית: ${esc(m.template_name)}</div>` : '';
     const err = m.status === 'failed' ? `<div class="wa-err">${esc(m.error_message || m.error_code || '')}</div>` : '';
     return `<div class="bubble-row ${mine ? 'mine' : 'theirs'}"><div><div class="bubble ${mine ? 'mine' : 'theirs'}">${tpl}${esc(m.message_text || '')}${media}${err}</div>
-      <div class="bubble-time">${esc(W.fmtTime(W.messageTime(m)))} ${mine ? esc(W.statusIcon(m.status)) : ''}${m.is_test ? ' · בדיקה' : ''}</div></div></div>`;
+      <div class="bubble-time">${mine&&W.delivery ? W.delivery.line(m) : esc(W.fmtTime(W.messageTime(m)))} ${mine&&!W.delivery ? esc(W.statusIcon(m.status)) : ''}${m.is_test ? ' · בדיקה' : ''}</div></div></div>`;
   }
 
   function renderThread(c, rec, keepScroll) {
@@ -82,6 +102,7 @@
         ${c.ambiguous ? '⚠️ כמה כרטיסים במערכת עם המספר הזה. יש לבחור לאיזה כרטיס לשייך:' : '❓ השיחה לא משויכת לכרטיס.'}
         ${(c.candidates || []).map(k => `<button class="btn btn-ghost" data-act="link" data-t="${esc(k.table)}" data-r="${esc(k.id)}">${esc(W.KIND[k.table] || k.table)} · ${esc(String(k.id).slice(0, 8))}</button>`).join('')}
         <div class="wa-row"><input id="waLinkSearch" placeholder="חיפוש כרטיס לפי שם או טלפון..."><button class="btn btn-ghost" data-act="search">חיפוש</button></div><div id="waLinkResults"></div></div>`;
+    const old=$('waMsgs'),atEnd=old&&old.scrollHeight-old.scrollTop-old.clientHeight<24;
     const prev = $('waMsgs') ? $('waMsgs').scrollTop : 0;
     $('waThread').innerHTML = `
       <div class="wa-head"><div><b>${esc(W.conversationTitle(c))}</b> <span class="wa-time">${esc(W.fmtPhone(c.phone_e164))}${c.profile_name && c.record_label ? ' · ' + esc(c.profile_name) : ''}</span></div>
@@ -90,13 +111,13 @@
       <div class="wa-msgs" id="waMsgs">${state.messages.map(m => bubble(m, c, rec)).join('') || '<div class="empty-msg">אין הודעות</div>'}</div>
       <div class="wa-win ${win.open ? 'open' : ''}">${esc(win.label)}</div>
       <div class="wa-reply">
-        ${(win.open || (c.record_id&&W.isManager())) ? `<textarea id="waText" rows="2" placeholder="כתיבת הודעה..."></textarea>
-          <div class="wa-row"><button class="btn btn-primary" data-act="send">שליחה</button>
+        ${(win.open || (c.record_id&&W.isManager())) ? `<textarea id="waText" maxlength="1600" rows="2" placeholder="כתיבת הודעה..."></textarea>
+          <div class="wa-row"><button class="btn btn-primary" data-act="send">שליחה דרך 077</button>
           <label class="btn btn-ghost">📎 קובץ<input type="file" id="waFile" hidden></label>` : '<div class="wa-row">'}
           ${W.isManager()&&c.record_id?`<button class="btn btn-ghost" data-act="signed">הסכם חתום</button>${c.record_table==='businesses'?'<button class="btn btn-ghost" data-act="portal">פורטל</button>':''}${c.record_table!=='brokers'?'<button class="btn btn-ghost" data-act="pdf">קישור למסמכי PDF</button>':''}`:''}
           <button class="btn btn-ghost" data-act="template" ${c.record_id ? '' : 'disabled title="יש לשייך לכרטיס קודם"'}>📋 תבנית מאושרת</button></div>
       </div>`;
-    const box = $('waMsgs'); box.scrollTop = keepScroll ? prev : box.scrollHeight;
+    const box = $('waMsgs'); box.scrollTop = keepScroll&&!atEnd ? prev : box.scrollHeight;
     const f = $('waFile'); if (f) f.onchange = () => sendFile(c, f);
   }
 
@@ -181,13 +202,13 @@
   async function refresh(keepScroll) {
     await loadList();
     if (state.openId) await openConv(state.openId, keepScroll);
+    else if(center)await center.board();
   }
   function poll() {
     clearInterval(state.timer);
     state.timer = setInterval(() => {
       if (document.hidden) return;
-      const typing = $('waText')?.value;
-      if (!typing && !state.sending && !document.querySelector('.bsd-wa-overlay,.wa077-recipient')) refresh(true);
+      if (!state.sending && !document.querySelector('.bsd-wa-overlay,dialog[open]')) refresh(true);
     }, POLL_MS);
   }
 
@@ -222,14 +243,16 @@
 
     W.injectStyles();
     if (!W.enabled()) { $('waMain').innerHTML = '<div class="empty-msg">תיבת ה-WhatsApp העסקי (077) עדיין לא הופעלה.</div>'; return; }
-    $('waList').addEventListener('click', ev => { const r = ev.target.closest('.wa-conv'); if (r) { history.replaceState(null, '', '?c=' + r.dataset.id); openConv(r.dataset.id); } });
+    center=window.initWaCenter(state,openConv,refresh);
+    $('waList').addEventListener('click', ev => { const r = ev.target.closest('.wa-conv'); if (r) { if(state.openId!==r.dataset.id&&$('waText')?.value&&!confirm('לעזוב את השיחה ולוותר על הטיוטה?'))return; if(state.openId===r.dataset.id&&$('waText')?.value)return; center.open(r.dataset.id); } });
     $('waThread').addEventListener('click', onThreadClick);
     $('waSearch').addEventListener('input', e => { state.search = e.target.value; renderList(); });
     document.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => {
       state.filter = b.dataset.filter; document.querySelectorAll('[data-filter]').forEach(x => x.classList.toggle('on', x === b)); renderList(); }));
     await loadList();
     const want = new URLSearchParams(location.search).get('c');
-    if (want && /^[0-9a-f-]{36}$/i.test(want)) await openConv(want);
+    if (want && /^[0-9a-f-]{36}$/i.test(want)) await center.open(want);
+    else await center.board();
     const st = await W.call('status');
     if (st && st.mode && st.mode !== 'live') $('waMode').textContent = st.mode === 'dry_run' ? 'מצב בדיקה: שליחה רק למספר הבדיקה' : st.mode === 'simulate' ? 'מצב סימולציה: שום הודעה לא יוצאת' : 'השליחה כבויה';
     poll();

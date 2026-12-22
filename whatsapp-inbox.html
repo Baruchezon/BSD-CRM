@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612221058';
+    var PAGE_BUILD = '202612221800';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -84,7 +84,28 @@
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
 <link rel="manifest" href="manifest-connect360.json?v=brand20261202">
 <meta name="apple-mobile-web-app-title" content="Connect360">
-</head>
+<style>
+#waMain [hidden],.wac-new [hidden]{display:none!important}
+.wa-grid>*,.wa-grid,.wa-msgs,.bubble-row>div{min-width:0;overflow-wrap:anywhere}
+.wac-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wac-row small{margin-inline-start:auto;font:15px Arial;color:#3f5467}
+.wac-nav{margin-bottom:16px}
+.wac-nav button,.wac-new button,.wac-item button{cursor:pointer;font:700 16px Arial;min-height:44px;padding:10px 16px;border-radius:11px;white-space:normal}
+.wac-nav button,.wac-new .btn-ghost,.wac-item .btn-ghost{background:white;border:1px solid #97acbd;color:#163252}
+.wac-nav button[aria-pressed=true]{background:#15365a;color:white;border-color:#15365a}
+#waNew,.wac-new .btn-primary{background:#076447;color:white;border:1px solid #076447}
+.wac-item,.wac-new{background:white;color:#162842;border:1px solid #ccd7df;border-radius:15px;padding:16px;font:17px/1.55 Arial;overflow-wrap:anywhere}
+.wac-item{margin-bottom:12px;box-shadow:0 2px 6px #1329430c}
+.wac-text{white-space:pre-wrap;margin:9px 0;padding:10px 14px;background:#eff6f5;border-radius:12px;direction:rtl;unicode-bidi:plaintext}
+.wac-badge{background:#9e1529;color:white;border-radius:14px;padding:2px 10px;font-size:14px}
+.wac-new{width:min(510px,94vw);box-sizing:border-box;max-height:92dvh;overflow:auto;margin:auto}
+.wac-new::backdrop,.wa077-check::backdrop{background:#10203b99}
+.wac-new>div{justify-content:space-between}
+.wac-new input,.wac-new textarea{min-width:0;display:block;box-sizing:border-box;background:white;color:#162842;width:100%;border:1px solid #849db0;padding:11px;font:17px/1.5 Arial;border-radius:9px;margin:10px 0}
+.wac-new form input{flex:1}.wac-new article button{width:100%;margin-top:6px}
+.wac-new label{display:block;margin-top:10px}.wac-new p{margin:8px 0}
+@media(max-width:600px){.wac-nav{display:grid;grid-template-columns:1fr 1fr;gap:6px}.wac-nav button{padding:8px}.wac-item{padding:12px}.wa-filters input{min-width:0}.wa-reply textarea{box-sizing:border-box}.wa-main{max-width:100%}.wa-top h2{font-size:18px}.wa-row{flex-wrap:wrap}}
+</style></head>
 <body>
 
 <div class="bsd-header">
@@ -133,7 +154,15 @@
 
 <div class="wrap" id="waMain">
   <div class="wa-top"><h2>💬 WhatsApp העסקי · 077-444-6707 <span class="unread-badge" id="waUnreadTotal"></span></h2><button type="button" class="btn btn-ghost" id="waArchive" hidden>בדיקת הסכמים בדרייב</button><span id="waMode"></span></div>
-  <div class="wa-grid">
+  <nav class="wac-row wac-nav" aria-label="ניהול הודעות">
+    <button type="button" id="waNew">הודעה חדשה</button>
+    <button type="button" data-wa-view="received">תשובות</button>
+    <button type="button" data-wa-view="delivery">מעקב מסירה</button>
+    <button type="button" data-wa-view="chats">שיחות</button>
+  </nav>
+  <a id="waWaiting" hidden href="?view=delivery" style="display:block;background:#fff2cf;color:#802810;font:700 16px/1.5 Arial;border-radius:12px;margin:10px 0;padding:12px"></a>
+  <section id="waBoard">טוען…</section>
+  <div class="wa-grid" hidden>
     <aside class="wa-side">
       <div class="wa-filters">
         <input type="search" id="waSearch" placeholder="חיפוש לפי שם, טלפון או הודעה...">
@@ -151,9 +180,9 @@
 
 <script src="js/config.js?v=2026121701"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
-<script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=202612221058"></script>
-<script src="js/whatsapp-api.js?v=202612220845"></script>
-<script src="js/whatsapp-inbox.js?v=202612220845"></script>
+<script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=202612221800"></script>
+<script src="js/whatsapp-api.js?v=202612221800"></script><script src="js/wa-tracking.js?v=202612221800"></script>
+<script src="js/wa-center.js?v=202612221800"></script><script src="js/whatsapp-inbox.js?v=202612221800"></script>
 <script>
 let CURRENT_PROFILE = null;
 function toast(msg){

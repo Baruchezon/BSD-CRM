@@ -22,7 +22,7 @@
   async function loadMessages(table, id, convId) {
     const col = table === 'leads' ? 'lead_id' : table === 'businesses' ? 'business_id' : 'broker_id';
     let q = window.supabaseClient.from('whatsapp_messages')
-      .select('id,phone_e164,direction,message_type,message_text,template_name,status,error_code,storage_path,media_filename,media_mime,media_size,processing_status,agreement_confirmed_at,received_at,sent_at,created_at,conversation_id,is_test')
+      .select('id,phone_e164,direction,message_type,message_text,template_name,status,error_code,storage_path,media_filename,media_mime,media_size,processing_status,agreement_confirmed_at,received_at,sent_at,delivered_at,read_at,failed_at,created_at,conversation_id,is_test')
       .order('created_at', { ascending: false }).limit(60);
     q = convId && UUID.test(convId) ? q.or(`${col}.eq.${id},and(conversation_id.eq.${convId},direction.eq.inbound,lead_id.is.null,business_id.is.null,broker_id.is.null)`) : q.eq(col, id);
     const { data, error } = await q;
@@ -41,7 +41,7 @@
     } else if (m.direction === 'inbound' && m.processing_status === 'failed') doc = '<div class="bsd-wa-doc">⚠️ הקובץ לא נקלט</div>';
     else if (m.direction === 'inbound' && m.processing_status === 'pending' && m.media_filename) doc = '<div class="bsd-wa-doc">⏳ הקובץ בקליטה</div>';
     const text = m.message_text ? esc(m.message_text) : '';
-    const meta = (m.direction==='outbound'&&m.phone_e164?esc(W_.fmtPhone(m.phone_e164))+' · ':'')+`${esc(W_.fmtTime(W_.messageTime(m)))} ${m.direction === 'outbound' ? esc(W_.statusIcon(m.status)) : ''}${m.is_test ? ' · בדיקה' : ''}`;
+    const meta = m.direction==='outbound'&&W_.delivery ? W_.delivery.line(m) : (m.direction==='outbound'&&m.phone_e164?esc(W_.fmtPhone(m.phone_e164))+' · ':'')+`${esc(W_.fmtTime(W_.messageTime(m)))} ${m.direction === 'outbound' ? esc(W_.statusIcon(m.status)) : ''}${m.is_test ? ' · בדיקה' : ''}`;
     return `<div class="bsd-wa-msg ${who}">${text}${doc}<div class="bsd-wa-meta">${meta}</div></div>`;
   }
 
@@ -129,7 +129,7 @@
           const choice=await W_.pickRecipient({table,id},{title:'תזכורת חתימה',preview:d.trim(),heOnly:true});
           if(!choice){b.disabled=false;return}
           const res = await W_.call('send_template', { ...choice.target,template:'bsd_signing_reminder',values:{sent_date:d.trim()} });
-          if (!res.ok||res.duplicate) throw new Error(W_.errorText(res.duplicate?'duplicate':res.error)); W_.toast('התזכורת נשלחה'); return render(el);
+          if (!res.ok||res.duplicate) throw new Error(W_.errorText(res.duplicate?'duplicate':res.error)); W_.toast('הבקשה התקבלה אצל הספק'); return render(el);
         }
       } catch (e) { b.disabled = false; W_.toast(e.message || String(e)); }
     };

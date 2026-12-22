@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612221058';
+    var PAGE_BUILD = '202612221800';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -340,13 +340,13 @@
 <script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
-<script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=202612221058"></script>
+<script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=202612221800"></script>
 <script src="js/record-actions.js?v=202611260805"></script>
-<script src="js/whatsapp-api.js?v=202612220845"></script>
+<script src="js/whatsapp-api.js?v=202612221800"></script><script src="js/wa-tracking.js?v=202612221800"></script>
 <link rel="stylesheet" href="css/broker-followup.css?v=202612211940">
 <script src="js/broker-followup.js?v=202612220845"></script>
 <script src="js/buyer-followup.js?v=202612220845"></script>
-<script src="js/whatsapp-card.js?v=202612220845"></script>
+<script src="js/whatsapp-card.js?v=202612221800"></script>
 <script src="js/permissions.js?v=202611231240"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/push.js?v=202610051500"></script>

@@ -1,3 +1,4 @@
+import {deliveryStatus} from './delivery.ts';
 import {resolveRecipient,belongsElsewhere,cardNumbers} from './recipient.ts';
 import {englishText} from './language.ts';
 import {englishStored} from './english-pdf.ts';
@@ -151,6 +152,25 @@ export function createSendHandler(deps: SendDeps) {
     };
     const reply = (r: any) => json(req, r.status || (r.ok ? 200 : 400), r);
 
+    if(action==='delivery_status'){
+      try{return reply(await deliveryStatus(deps,jwt,body,now))}
+      catch{return json(req,503,{ok:false,error:'delivery_unavailable'})}
+    }
+    if(action==='find_recipient'){
+      const to=toE164(body.phone);
+      if(!to||!deps.db)return phoneError('bad_phone');
+      const {data,error}=await deps.db.rpc('wa_match_phone',{p_e164:to});
+      if(error||!Array.isArray(data))return phoneError('phone_check_failed');
+      const records=[];
+      for(const m of data.filter((v:any)=>!v.is_archived).slice(0,30)){
+        if(!RECORD_TABLES.includes(m.kind)||!await deps.access.record(jwt,m.kind,m.id))continue;
+        const r=await deps.store.record(m.kind,m.id);
+        if(r&&!r.is_archived&&cardNumbers(r).includes(to))records.push({table:r.table,id:r.id,name:r.name,phone:to});
+      }
+      const conv=await deps.store.conversationOrNull(to);
+      const cid=conv&&await deps.access.conversation(jwt,conv.id)?conv.id:null;
+      return json(req,200,{ok:true,records,conversation_id:cid});
+    }
     if(action==='broker_target'&&deps.db&&SHORT_CODE_RE.test(body.code)){
       const {data}=await deps.db.from('whatsapp_short_links').select('record_id').eq('code',body.code).eq('kind','agreement').eq('record_table','brokers').is('revoked_at',null).gt('expires_at',now().toISOString()).maybeSingle();
       if(!data||!await deps.access.record(jwt,'brokers',data.record_id))return json(req,403,{ok:false,error:'forbidden_record'});

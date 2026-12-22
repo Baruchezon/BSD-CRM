@@ -39,15 +39,59 @@
 .c360-extra-bar{background:#142644;padding:8px 14px;border-bottom:2px solid #c9a24b}.c360-extra-bar>.c360-navhead{max-width:1200px;margin:auto}
 @media(max-width:1150px){.c360-nav-ready>.c360-navhead{order:3;flex:0 0 100%}.c360-nav-ready>#headerUserInfo{margin-inline-start:auto!important}.c360-navhead{flex-wrap:wrap}}
 @media(max-width:600px){.c360-nav-ready,.c360-extra-bar{padding:7px 8px!important;gap:7px!important}.c360-nav-ready .brand::before{width:88px!important;height:45px!important}.c360-nav-ready>#headerUserInfo{font-size:.75rem!important;max-width:calc(100% - 100px)}.c360-navhead{gap:6px}.c360-quick,.c360-secondary{flex:0 0 100%;gap:5px}.c360-navhead a,.c360-navhead button{font-size:13px!important;min-height:44px;padding:5px 4px!important}.c360-secondary>a{font-size:12px!important}.c360-open-menu{font-size:12px!important;padding:5px 8px!important}.c360-drawer{width:min(340px,94vw)}}
+.c360-navhead a.c360-wa{position:relative;min-width:44px;background:#096347!important;color:white!important;border-color:#83d8bc!important}
+.c360-navhead a.c360-wa[hidden],.c360-wa b:empty{display:none!important}
+.c360-wa b{position:absolute;top:-6px;left:-5px;min-width:20px;line-height:20px;border-radius:14px;background:#b80f28;color:#fff;font-size:13px}
+.c360-wa b.wa-late{right:-5px;left:auto;color:#271602;background:#ffbe39}
 @media print{.c360-extra-bar,.c360-navhead,.c360-drawer,.c360-backdrop{display:none!important}}
 `;
   function make(tag, className, text) {
     const el = document.createElement(tag); if (className) el.className = className; if (text) el.textContent = text; return el;
   }
   function makeLink(href, label) { const a = make('a', '', label); a.href = href; return a; }
+  function waBadge(allowed){
+    if(!state.wa)return;
+    const {wa,unread,late}=state;
+    const on=allowed&&window.BSD_CONFIG?.WHATSAPP_API_UI===true;
+    wa.hidden=!on;
+    if(!on){
+      clearInterval(state.waTimer);state.waTimer=null;
+      unread.textContent=late.textContent='';return;
+    }
+    if(state.waTimer)return;
+    async function update(){
+      if(wa.hidden||document.hidden||!window.supabaseClient)return;
+      try{
+        const sb=window.supabaseClient;
+        const [replies,pending]=await Promise.all([
+          sb.from('whatsapp_conversation_list').select('unread_count').gt('unread_count',0),
+          sb.from('whatsapp_messages').select('id',{count:'exact',head:true}).eq('direction','outbound').eq('is_test',false)
+            .in('status',['sending','accepted','sent','uncertain']).lte('created_at',new Date(Date.now()-120000).toISOString())
+        ]);
+        if(wa.hidden)return;
+        const total=(replies.data||[]).reduce((s,c)=>s+Number(c.unread_count||0),0);
+        unread.textContent=replies.error?'?':total?String(total):'';
+        late.textContent=pending.count?'!':'';
+        const notice=document.getElementById('waWaiting');
+        if(notice){
+          notice.hidden=!pending.count;
+          notice.textContent='הודעות שחלפו שתי דקות ועדיין אין להן אישור מסירה ('+pending.count+'). לחצו למעקב מסירה';
+        }
+        wa.title='וואטסאפ 077 · '+(replies.error?'לא ניתן לעדכן את מספר התשובות':total+' הודעות שלא נקראו')+
+          (pending.count?' · '+pending.count+' ללא אישור מסירה מעל שתי דקות':'');
+        wa.setAttribute('aria-label',wa.title);
+      }catch{unread.textContent='?'}
+    }
+    if(!state.waListening){
+      window.addEventListener('wa077read',update);
+      document.addEventListener('visibilitychange',update);state.waListening=true;
+    }
+    update();state.waTimer=setInterval(update,30000);
+  }
   function permissions() {
     if (!state) return;
     const active = profile && profile.status === 'active';
+    waBadge(active && profile.role!=='viewer');
     for (const a of state.gated) {
       a.hidden = !(active && (a.dataset.c360Role === 'admin' ? profile.role === 'admin' : ['admin','manager'].includes(profile.role)));
     }
@@ -76,7 +120,11 @@
     }
     // Only original top-level navigation links are eligible, never links inside settings/tools.
     const original = navs.flatMap(n=>Array.from(n.children)).filter(n=>n.tagName==='A');
-    state={gated:[]};
+    const wa=makeLink('whatsapp-inbox.html?view=received','077');
+    wa.className='c360-wa';wa.hidden=true;
+    const unread=make('b','wa-unread',''),late=make('b','wa-late','');
+    wa.append(unread,late);secondary.append(wa);
+    state={gated:[],wa,unread,late};
     const find = p => original.find(a=>page(a)===p && !a.getAttribute('href').startsWith('javascript:'));
     for (const [path,label] of [...quickLinks,...secondaryLinks]) {
       let a=find(path); if (!a) { a=makeLink(path,label); if (path==='followup-center.html'||path==='control-center.html') { a.dataset.c360Role=path==='followup-center.html'?'admin':'staff'; a.hidden=true; state.gated.push(a); } }

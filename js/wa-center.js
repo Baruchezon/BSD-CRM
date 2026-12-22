@@ -1,0 +1,168 @@
+(function(W){
+ 'use strict';
+ const $=id=>document.getElementById(id), esc=W.esc;
+ const phone=p=>'<bdi dir="ltr">'+esc(W.fmtPhone(p))+'</bdi>';
+ const name=r=>[r.full_name||r.owner_name||[r.first_name,r.last_name].filter(Boolean).join(' '),r.internal_name].filter(Boolean).join(' · ');
+ const types={leads:['full_name'],businesses:['owner_name','internal_name'],brokers:['full_name'],training_leads:['first_name','last_name']};
+ async function lookup(q){
+   const number=W.normalize077(q);
+   if(number){
+     const r=await W.call('find_recipient',{phone:'+'+number});
+     if(!r.ok)throw Error(W.errorText(r.error));
+     return r;
+   }
+   const terms=q.replace(/[^\p{L}\p{N} ]/gu,' ').trim().split(/\s+/).filter(Boolean);
+   if(terms.join('').length<2||!/\p{L}/u.test(q))throw Error('יש להזין שם או מספר טלפון מלא ותקין');
+   const results=await Promise.all(Object.entries(types).map(async([table,fields])=>{
+     const col=table==='businesses'?'owner_phone':'phone';
+     let query=window.supabaseClient.from(table).select(['id',...fields,col].join(','));
+     if(table!=='brokers')query=query.eq('is_archived',false);
+     for(const term of terms)query=query.or(fields.map(f=>f+'.ilike.%'+term+'%').join(','));
+     const {data,error}=await query.limit(15);
+     return {error,records:(data||[]).map(r=>({table,id:r.id,name:name(r),phone:W.normalize077(r[col])}))};
+   }));
+   return {records:results.flatMap(r=>r.records),partial:results.some(r=>r.error)};
+ }
+ function compose(open,update){
+   const d=document.createElement('dialog');d.dir='rtl';d.className='wac-new';
+   d.setAttribute('aria-label','הודעה חדשה דרך 077');
+   d.innerHTML='<div class="wac-row"><strong>הודעה חדשה דרך 077</strong><button type="button" class="btn btn-ghost">סגירה</button></div>'+
+     '<form class="wac-row"><input type="search" maxlength="90" placeholder="שם לקוח או מספר טלפון מלא" aria-label="שם או מספר טלפון" required><button class="btn btn-primary">חיפוש</button></form>'+
+     '<article role="status"></article><section></section>';
+   const results=d.querySelector('article'),panel=d.querySelector('section'),input=d.querySelector('input');
+   let seq=0;
+   d.querySelector('button').onclick=()=>d.close();
+   d.onclose=()=>{++seq;d.remove()};
+   input.oninput=()=>{++seq;results.replaceChildren();panel.replaceChildren()};
+   d.querySelector('form').onsubmit=async ev=>{
+     ev.preventDefault();
+     const n=++seq;panel.replaceChildren();results.textContent='מחפש…';
+     try{
+       const {records,conversation_id,partial}=await lookup(input.value.trim());
+       if(n!==seq)return;
+       results.textContent=partial?'חלק ממקורות החיפוש לא נטענו. אפשר לנסות לפי מספר מלא.':'';
+       if(!records.length&&!conversation_id&&!partial)results.textContent='אין כרטיס או שיחה זמינים. אפשר לחפש את הלקוח לפי שם ולתקן את המספר, או להוסיף ליד במערכת.';
+       if(conversation_id){
+         const b=document.createElement('button');b.className='btn btn-ghost';b.textContent='פתיחת השיחה הקיימת ומענה';
+         b.onclick=()=>{d.close();open(conversation_id)};results.append(b);
+       }
+       for(const r of records){
+         const b=document.createElement('button');b.className='btn btn-ghost';
+         b.innerHTML=esc(r.name||'ללא שם')+' · '+esc(W.KIND[r.table]||'')+' '+phone(r.phone);
+         b.onclick=()=>select(r);results.append(b);
+       }
+     }catch(e){if(n===seq)results.textContent=e.message}
+   };
+   async function select(r){
+     const n=++seq,record={table:r.table,id:r.id};
+     panel.textContent='בודק את אפשרויות השליחה…';
+     const initial=await W.call('status',{record}).catch(()=>null);
+     if(n!==seq)return;
+     if(!initial?.ok||!initial.record){panel.textContent=W.errorText(initial?.error||'phone_check_failed');return}
+     const saved=initial.record;
+     if(saved.opted_out){panel.textContent=W.errorText('opted_out');return}
+     results.replaceChildren();
+     panel.innerHTML='<b>'+esc(r.name||saved.name)+'</b><label>מספר לשליחה זו בלבד<input dir="ltr" type="tel" autocomplete="off"></label>'+
+       '<p role="status"></p><textarea rows="4" maxlength="1600" aria-label="תוכן ההודעה" placeholder="מה לכתוב ללקוח?" hidden></textarea>'+
+       '<div class="wac-row"><button type="button" class="btn btn-primary" hidden>המשך לאישור ושליחה</button>'+
+       '<button type="button" class="btn btn-ghost" hidden>בחירת תבנית מאושרת</button></div>';
+     const tel=panel.querySelector('input'),note=panel.querySelector('p'),body=panel.querySelector('textarea'),[go,tpl]=panel.querySelectorAll('button');
+     tel.value=(r.phone||saved.phone)?'+'+(r.phone||saved.phone):'';
+     const invite=document.createElement('button');invite.className='btn btn-ghost';invite.type='button';invite.hidden=true;
+     invite.textContent='העתקת קישור לפתיחת שיחה עם 077';
+     invite.onclick=async()=>{
+       const url='https://wa.me/972774446707';
+       try{await navigator.clipboard.writeText(url);invite.textContent='הקישור הועתק. הלקוח יוכל לכתוב ל 077'}catch{window.prompt('קישור לפתיחת שיחה עם 077',url)}
+     };
+     panel.append(invite);
+     let timer,rev=0,verified;
+     function check(immediate){
+       const i=++rev,digits=W.normalize077(tel.value);
+       clearTimeout(timer);verified=null;go.hidden=body.hidden=tpl.hidden=invite.hidden=true;
+       if(!digits){note.textContent=W.errorText('bad_phone');return}
+       note.textContent='בודק את היעד…';
+       timer=setTimeout(async()=>{
+         if(n!==seq)return;
+         const st=digits===saved.phone?initial:await W.call('status',{record,phone:'+'+digits,check_phone:true,checked_card_phone:saved.phone||null}).catch(()=>null);
+         if(i!==rev||n!==seq)return;
+         const dest=st?.record;
+         if(!st?.ok||dest?.phone!==digits){note.textContent=W.errorText(st?.error||'phone_check_failed');return}
+         if(dest.opted_out||!st.configured||!['live','dry_run'].includes(st.mode)){note.textContent=W.errorText(dest.opted_out?'opted_out':'disabled');return}
+         verified=digits;
+         const allow=dest.window_open;
+         go.hidden=body.hidden=!allow;
+         tpl.hidden=dest.language==='en';invite.hidden=!!allow;
+         note.textContent=allow?'אפשר לכתוב הודעה חופשית עד '+W.delivery.time(dest.window_closes_at):
+           'אין הודעה נכנסת ביממה האחרונה. אפשר לשלוח רק תבנית מאושרת בכפוף להסכמה.';
+         if(!allow&&dest.language==='en')note.textContent='אין כרגע תבנית ידנית באנגלית. אפשר לכתוב לאחר קבלת הודעה מהלקוח.';
+         else if(!allow&&!dest.opt_in)note.textContent+=' בכרטיס חסרה הסכמה להודעות שירות. תזכורת להסכם קיים נבדקת בנפרד.';
+       },immediate?0:350);
+     }
+     tel.oninput=()=>check(false);check(true);
+     async function submit(template){
+       if(!verified||verified!==W.normalize077(tel.value))return;
+       if(!template&&!body.value.trim()){body.focus();return}
+       const target={record,phone:'+'+verified};
+       // The common final confirmation validates the actual destination again, including corrections.
+       d.onclose=null;d.hidden=true;d.close();
+       try{
+         const sent=template?await W.templateDialog(target):await W.sendPackage(record,'text',{phone:target.phone,text:body.value.trim()});
+         if(sent){d.remove();await update();return}
+       }catch(e){W.toast(e.message)}
+       d.hidden=false;d.onclose=()=>{++seq;d.remove()};d.showModal();check(true);
+     }
+     go.onclick=()=>submit(false);tpl.onclick=()=>submit(true);
+   }
+   document.body.append(d);d.showModal();
+ }
+ window.initWaCenter=function(state,openConv,refresh){
+   let view='',seq=0,limit=60;
+   const list=$('waBoard'),grid=document.querySelector('#waMain .wa-grid');
+   function setView(v,cid,replace=true){
+     ++seq;view=v;limit=60;state.openId=null;
+     grid.hidden=v!=='chats';list.hidden=!grid.hidden;
+     if(grid.hidden)$('waThread').innerHTML='<div class="empty-msg">בחרו שיחה מהרשימה</div>';
+     for(const b of document.querySelectorAll('[data-wa-view]'))b.setAttribute('aria-pressed',String(v===b.dataset.waView));
+     if(replace)history.replaceState(null,'',cid?'?c='+encodeURIComponent(cid):'?view='+v);
+   }
+   async function open(id){
+     setView('chats',id);await openConv(id);
+     if(state.openId===id&&window.innerWidth<=820)$('waThread').scrollIntoView({block:'start'});
+   }
+   async function board(){
+     if(view==='chats')return;
+     const n=++seq,incoming=view==='received';
+     const {data,error}=await window.supabaseClient.from('whatsapp_messages')
+       .select('id,conversation_id,phone_e164,direction,message_type,message_text,template_name,status,error_code,created_at,received_at,sent_at,delivered_at,read_at,failed_at,media_filename,is_test')
+       .eq('direction',incoming?'inbound':'outbound').eq('is_test',false)
+       .order('created_at',{ascending:false}).order('id',{ascending:false}).range(0,limit);
+     if(n!==seq)return;
+     if(error){list.textContent='טעינת ההודעות נכשלה. יש לרענן את הרשימה.';return}
+     const rows=data||[];
+     list.innerHTML=rows.slice(0,limit).map(m=>{
+       const c=state.list.find(c=>c.id===m.conversation_id);
+       const unread=incoming&&c?.unread_count>0&&(!c.last_read_at||Date.parse(m.created_at)>Date.parse(c.last_read_at));
+       return '<article class="wac-item"><div class="wac-row"><strong>'+esc(c?.record_label||c?.profile_name||'מספר ללא שם')+' '+phone(m.phone_e164)+'</strong>'+
+         (unread?'<b class="wac-badge">חדש</b>':'')+'<small>'+esc(W.delivery.time(m.received_at||m.created_at))+'</small></div>'+
+         '<div class="wac-text">'+esc(m.message_text||m.media_filename||m.template_name||'הודעת מדיה')+'</div>'+
+         (incoming?'':W.delivery.line(m))+(m.conversation_id?'<button type="button" data-wa-chat="'+esc(m.conversation_id)+'" class="btn btn-ghost">פתיחת שיחה ומענה</button>':'')+'</article>';
+     }).join('')||'<div class="empty-msg">'+(incoming?'אין הודעות נכנסות':'אין הודעות יוצאות')+'</div>';
+     if(rows.length>limit)list.insertAdjacentHTML('beforeend','<button class="btn btn-ghost" data-wa-more>הודעות קודמות</button>');
+   }
+   list.onclick=e=>{
+     const id=e.target.closest('[data-wa-chat]')?.dataset.waChat;
+     if(id)open(id);
+     else if(e.target.closest('[data-wa-more]')){limit+=60;board()}
+   };
+   for(const b of document.querySelectorAll('[data-wa-view]'))b.onclick=()=>{
+     if(view===b.dataset.waView){refresh(true);return}
+     if($('waText')?.value&&!confirm('לעזוב את השיחה ולוותר על הטיוטה?'))return;
+     setView(b.dataset.waView);list.textContent='טוען…';refresh(false);
+   };
+   $('waNew').onclick=()=>compose(open,()=>refresh(true));
+   const q=new URLSearchParams(location.search),id=q.get('c'),v=q.get('view');
+   setView(id?'chats':v==='delivery'||v==='chats'?v:'received',id,false);
+   if(v==='new'&&!id)$('waNew').click();
+   return {board,open};
+ };
+})(window.BSDWhatsApp);

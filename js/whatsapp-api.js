@@ -58,9 +58,10 @@
   }
   const STATUS_ICON = { sending: '🕓', accepted: '✓', sent: '✓', delivered: '✓✓', read: '✓✓ נקרא', failed: '⚠️ נכשל', refused: '⛔ נחסם', uncertain: '❔', simulated: '🧪 סימולציה', received: '' };
   function statusIcon(s) { return STATUS_ICON[s] ?? ''; }
-  const KIND = { leads: 'קונה / ליד', businesses: 'בעל עסק', brokers: 'מתווך' };
+  const KIND = { leads: 'קונה / ליד', businesses: 'בעל עסק', brokers: 'מתווך', training_leads:'הכשרה' };
   function recordHref(table, id) {
     if (!table || !id) return null;
+    if(table==='training_leads')return 'training-admin.html';
     const e = encodeURIComponent(id);
     return table === 'businesses' ? 'businesses.html?open=' + e : table === 'leads' ? 'leads.html?open=' + e : 'brokers.html';
   }
@@ -135,6 +136,7 @@
       const r = await fetch(fnUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, apikey: cfg().SUPABASE_PUBLISHABLE_KEY },
         body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({ ok: false, error: 'bad_response' }));
+      if(r.ok&&action.startsWith('send_'))root.BSDWhatsApp?.delivery?.afterSend(j);
       return Object.assign({ httpStatus: r.status }, j);
     } catch (e) { return { ok: false, error: 'network', detail: e && e.message }; }
   }
@@ -192,6 +194,7 @@
     opts = opts || {};
     if(!target.record) throw new Error(errorText("record_required_for_template"));
     const list = (await templates()).filter(t => !opts.only || opts.only.includes(t.name)).filter(t => t.name !== 'bsd_agreement_to_sign' && t.name !== 'bsd_agreement_signed_copy');
+    if(!list.length)throw Error('אין כרגע תבנית מאושרת מתאימה לנמען');
     const ov = document.createElement('div');
     ov.className = 'bsd-wa-overlay';
     ov.innerHTML = `<div class="bsd-wa-dialog" role="dialog" aria-modal="true"><h3>שליחת תבנית מאושרת</h3>
@@ -209,6 +212,7 @@
         + (needsUrlTarget(t) ? `<label>קישור יעד (אתר BSD בלבד)<input data-url="1" dir="ltr" placeholder="https://www.bsd-bbi.co.il/..."></label>` : '')
         + (t.header === 'DOCUMENT' ? `<label>קובץ PDF לצירוף<input type="file" data-file="1" accept="application/pdf"></label>` : '');
     };
+    if(list.some(t=>t.name==='bsd_lead_followup'))sel.value='bsd_lead_followup';
     sel.addEventListener('change', draw); draw();
     return new Promise(resolve => {
       ov.querySelector('.bsd-wa-cancel').onclick = () => { ov.remove(); resolve(null); };
@@ -223,7 +227,10 @@
           const f=fields.querySelector('[data-file]'),file=f?.files[0];
           if(f&&!file)throw Error('יש לבחור קובץ');
           const choice=await root.BSDWhatsApp.pickRecipient(target.record,{
-            phone:target.phone,title:t.description,preview:t.body,heOnly:true,marketing:t.category==='MARKETING'
+            phone:target.phone,title:t.description,preview:t.body.replace(/\{\{(\d+)\}\}/g,(_,num)=>{
+              const param=t.params[Number(num)-1],value=values[param?.key];
+              return param?.options?.[value]||value||'['+(param?.label||'פרטי הכרטיס')+']';
+            }),heOnly:true,marketing:t.category==='MARKETING',manualTemplate:t.name
           });
           if(!choice){btn.disabled=false;return}
           const payload = {template:t.name,values,...choice.target};
@@ -231,7 +238,7 @@
           if(file)payload.document=await uploadForSend(choice.target,file);
           const r = await call('send_template', payload);
           if (!r.ok||r.duplicate) throw new Error(errorText(r.duplicate?'duplicate':r.error));
-          toast(r.simulated ? 'נשלח בסימולציה (לא יצא בפועל)' : 'נשלח'); ov.remove(); resolve(r);
+          toast(r.simulated ? 'נשלח בסימולציה (לא יצא בפועל)' : 'הבקשה התקבלה אצל הספק'); ov.remove(); resolve(r);
         } catch (e) { toast(e.message); btn.disabled = false; }
       };
     });
@@ -305,6 +312,11 @@
    if(!checked.configured||!['live','dry_run'].includes(checked.mode))return show(W.errorText('disabled'));
    if(checked.mode==='dry_run'&&!checked.test_allowed)return show(W.errorText('dry_run_number_not_allowed'));
    if(opts.heOnly&&r.language==='en')return show(W.errorText('english_only'));
+   if(opts.manualTemplate&&opts.manualTemplate!=='bsd_signing_reminder'){
+     if(opts.marketing&&!r.marketing_opt_in)return show(W.errorText('no_marketing_consent'));
+     if(!opts.marketing&&!r.opt_in&&r.channel!=='api')return show('אין בכרטיס הסכמה להודעות שירות. אפשר לבקש מהלקוח לכתוב ל 077 כדי להשיב לו.');
+     if(opts.marketing&&r.channel!=='api')return show(W.errorText('record_not_on_api_channel'));
+   }
    if(opts.window&&!r.window_open)return show('למספר הזה אין שיחה פעילה ב 24 השעות האחרונות. אפשר לשלוח תבנית מאושרת או להמתין להודעה מהלקוח.');
    if(opts.template&&!checked.ready?.includes(opts.template))return show(messages.template_not_ready);
    if(opts.localized&&!r.window_open&&!checked.ready?.includes('bsd_'+(opts.portal?'portal_requested':'documents')+'_'+lang.value))return show(messages.template_not_ready);
@@ -375,7 +387,7 @@
    for(const f of files)documents.push(await W.uploadForSend(target,f));
    const res=await W.call(purpose==='text'?'send_text':'send_package',{...target,client_request_id,purpose,confirmed_service:true,documents,language,business_id:extras.business_id,business_ids:extras.business_ids,deal_subject:extras.deal_subject,file_ids:extras.file_ids,code:extras.code,text:extras.text});
    if(!res.ok||res.simulated||res.duplicate)fail(res.duplicate?'duplicate':['bad_response','network'].includes(res.error)?'uncertain':res.error);
-   alert('הבקשה התקבלה אצל הספק. אישור מסירה יופיע בשיחת 077 בכרטיס.');
+   if(!W.delivery||!res.id)alert('הבקשה התקבלה אצל הספק. אישור מסירה יופיע בשיחת 077 בכרטיס.');
    return true;
   }catch(error){alert(error.message);return false}finally{active.delete(key)}
  };
