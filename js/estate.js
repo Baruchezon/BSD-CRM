@@ -2325,6 +2325,7 @@
     if (asset) {
       loadGallery(r.id);
       window.EstateReports?.bind({root,sb,asset:r,visuals:visualsFor(r.id),admin:admin(),edit:edit()});
+      window.EstateQA?.bind({root,sb,asset:r,facts:facts(r.id),visuals:visualsFor(r.id),edit:edit()});
       window.EstateFiles?.bind({root,sb,t,asset:r,visuals:visualsFor(r.id),edit:edit(),auto:requestTour}).catch(()=>{});
       requestTour=false;
     }
