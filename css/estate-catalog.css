@@ -198,3 +198,109 @@
     color: #123b2c;
   }
 }
+
+#estate .survey-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: clamp(13px, 1.4vw, 17px);
+  font-variant-numeric: tabular-nums;
+}
+#estate .survey-table th,
+#estate .survey-table td {
+  text-align: center;
+  padding: 9px 3px;
+  border-bottom: 1px solid var(--line);
+}
+#estate .survey-table th {
+  color: var(--g);
+}
+#estate .survey-table tr:last-child td {
+  font-weight: bold;
+}
+#estate .survey-item {
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+  break-inside: avoid;
+}
+#estate #estate-trace:empty {
+  display: none;
+}
+@media print {
+  #estate .survey {
+    break-inside: auto !important;
+    display: block !important;
+  }
+  #estate .survey-table th {
+    color: #163f32;
+  }
+  #estate .survey-table {
+    break-inside: avoid;
+  }
+  #estate .survey-item {
+    padding: 6px 0;
+  }
+  #estate .survey-item .er {
+    margin-bottom: 2px;
+  }
+}
+
+@media print {
+  #estate .survey,
+  #estate .card:has(#researchState) {
+    break-before: page;
+  }
+  #estate .survey .survey-item {
+    padding: 4px 0;
+    font-size: 12px;
+    line-height: 1.28;
+  }
+  #estate .survey .survey-item small {
+    font-size: 11px;
+  }
+  #estate .survey .survey-item .tag {
+    padding: 1px 5px;
+    font-size: 11px;
+  }
+  #estate .survey .survey-table th,
+  #estate .survey .survey-table td {
+    padding: 4px;
+  }
+  #estate .survey .survey-item .er {
+    min-height: auto;
+    line-height: 1.3;
+  }
+  #estate .survey h2 {
+    margin-bottom: 8px;
+  }
+}
+
+#estate .survey-data {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media screen and (max-width: 720px) {
+  #estate .survey-data {
+    grid-template-columns: 1fr;
+  }
+}
+@media print {
+  #estate .survey-data {
+    gap: 6px 18px;
+  }
+  #estate .survey-data .survey-item {
+    line-height: 1.4;
+  }
+}
+
+@media print {
+  #estate .survey .survey-repeated {
+    display: none;
+  }
+  #estate .survey {
+    zoom: 0.89;
+  }
+  #estate .survey-item .er {
+    gap: 5px;
+  }
+}

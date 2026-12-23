@@ -68,7 +68,7 @@
       if(data.length<500)return uniqueDeals(rows);
     }
   }
-  async function open(b,buyer){
+  async function open(b,buyer,estate){
     if(!b?.id||(!buyer&&b.status!=='פעיל')||b.is_archived||document.querySelector('dialog.bfw'))return;
     const W=root.BSDWhatsApp, record={table:buyer?'leads':'brokers',id:b.id};
     const compose=buyer?buyer.message:message;
@@ -118,7 +118,7 @@
       const auto=mode==='ready';
       const picked=options.filter(x=>x.tick.checked).map(x=>x.field.value.trim());
       const missing=auto&&picked.some(x=>!x);
-      const unselected=buyer&&auto&&!picked.length;
+      const unselected=(buyer||estate)&&auto&&!picked.length;
       const hasDeals=options.length>0;
       options.forEach(x=>{x.tick.disabled=busy;x.field.disabled=busy});
       ready.disabled=busy||!hasDeals;
@@ -175,7 +175,7 @@
       const title=[biz.internal_name?.trim()||'עסקה',biz.business_number].filter(Boolean).join(' · ');
       div.querySelector('span').textContent=title+(row.date?' · '+row.date:'');
       field.setAttribute('aria-label','תיאור קצר עבור '+title);
-      field.value=buyer?buyer.description(biz,describe):describe(biz);
+      field.value=estate?row.label:buyer?buyer.description(biz,describe):describe(biz);
       tick.onchange=()=>{render();if(tick.checked&&!field.value.trim())field.focus()};
       field.oninput=render;
       options.push({tick,field,businessId:row.business_id});list.append(div);
@@ -212,7 +212,7 @@
       if(proactive&&text!==message(name,picks.map(o=>o.field.value.trim()))){render();return}
       busy=true;render();
       try{
-        const extra=proactive?{business_ids:picks.map(o=>o.businessId),deal_subject:dealSubject(picks.map(o=>o.field.value.trim()))}:{};
+        const extra=proactive?{...(estate?{code:'estate_transfer'}:{}),business_ids:picks.map(o=>o.businessId),deal_subject:dealSubject(picks.map(o=>o.field.value.trim()))}:{};
         const ok=viaApi?await W.sendPackage(record,proactive?'broker_followup':'text',{text,phone:'+'+phone,...extra}):await root.BSDLanguage.open(phone,text,record);
         if(ok)d.close();
         else if(viaApi)await status();
@@ -222,11 +222,11 @@
     personal.onclick=()=>send(false);api.onclick=()=>send(true);
     document.body.append(d);d.showModal();
     aside.hidden=true;edit.hidden=true;
-    const [rows]=await Promise.all([(buyer?buyer.getDeals:getDeals)(b.id).catch(()=>{dealsError=true;return []}),status()]);
+    const [rows]=await Promise.all([estate?Promise.resolve(estate):(buyer?buyer.getDeals:getDeals)(b.id).catch(()=>{dealsError=true;return []}),status()]);
     if(!d.open)return;
     rows.forEach(addDeal);
     if(!options.length){mode='free';input.value=draft}
     render();
   }
-  root.BSDBrokerFollowup={open:b=>open(b),openBuyer:(b,options)=>open(b,options)};
+  root.BSDBrokerFollowup={open:b=>open(b),openEstate:(b,rows)=>open(b,null,rows),openBuyer:(b,options)=>open(b,options)};
 })(typeof window==='undefined'?null:window);

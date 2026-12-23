@@ -172,7 +172,7 @@
 
   <div id="brokersModuleBox" style="display:none;">
     <div class="toolbar">
-      <h2>🧑‍💼 מתווכים / סוכנים</h2>
+      <h2 id="beHeading">🧑‍💼 מתווכים / סוכנים</h2>
       <div class="add-btns">
         <button type="button" class="btn btn-ghost" id="viewArchiveBtn" onclick="setViewMode('archive')">📁 ארכיון</button>
         <button type="button" class="btn btn-ghost" id="newBrokerAgreementBtn" onclick="sendAgreementForBroker(null)" hidden>הסכם מתווך חדש</button>
@@ -183,7 +183,7 @@
 
     <div class="filters">
       <input type="text" id="fSearch" placeholder="חיפוש לפי שם, משרד, טלפון או אימייל">
-      <select id="fStatus">
+      <select id="beFilter" aria-label="תחום התיווך"></select><select id="fStatus">
         <option value="all">כל הסטטוסים</option>
         <option value="פעיל">פעיל</option>
         <option value="חסום">חסום</option>
@@ -217,7 +217,16 @@
 <script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=menu20261223v4"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
 <script src="js/whatsapp-api.js?v=202612221800"></script><script src="js/wa-tracking.js?v=202612221800"></script>
-<script src="js/broker-followup.js?v=202612220845"></script>
+<style>
+.be-box,.be-log{padding:12px;border-radius:12px;background:#eff7f3;color:#133d30;border:1px solid #b6d5c9}
+.be-log:empty{display:none}.be-log h4{margin:9px 0}.be-badge{border-radius:10px;padding:3px 9px;background:#d7eee2;color:#0c4534;font-weight:bold}
+.be-tags,.be-add{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.be-tags label{display:flex!important;align-items:center;gap:5px;margin:0;padding:5px 8px;background:white;border-radius:8px}
+.be-tags input{width:17px!important;height:17px;accent-color:#135842}
+.be-log summary{cursor:pointer;margin:12px 0;font-weight:bold}.be-entry{border-top:1px solid #c9dcd3;padding:10px 0;overflow-wrap:anywhere}
+.be-link{color:#115742;font-weight:bold;text-decoration:underline}.be-add>*{flex:1 1 160px;min-width:0}.be-add textarea,.be-add small{flex-basis:100%}
+</style>
+<script src="js/broker-followup.js?v=estate26"></script><script src="js/broker-estate.js?v=estate26"></script>
 <script src="js/broker-journal.js?v=202612191125"></script>
 <script src="js/whatsapp-card.js?v=202612221800"></script>
 <script src="js/permissions.js?v=202608251709"></script>
@@ -266,9 +275,9 @@ function renderBackBar(){
   const from = params.get('from');
   const backBar = document.getElementById('backBar');
   if (!from){ backBar.style.display = 'none'; return; }
-  const map = { 'leads-hub': 'leads-hub.html', 'app': 'app.html', 'businesses': 'businesses.html', 'leads': 'leads.html', 'matches-workspace': 'matches-workspace.html' };
+  const map = { 'estate':'real-estate.html', 'leads-hub': 'leads-hub.html', 'app': 'app.html', 'businesses': 'businesses.html', 'leads': 'leads.html', 'matches-workspace': 'matches-workspace.html' };
   const target = map[from] || 'app.html';
-  backBar.innerHTML = `<a href="${esc(target)}">← חזרה</a>`;
+  backBar.innerHTML = `<a href="${esc(target)}">← חזרה${from==='estate'?' לנדל״ן':''}</a>`;
   backBar.style.display = 'block';
 }
 
@@ -648,6 +657,7 @@ function renderTable(){
   const fActivity = document.getElementById('fActivity').value;
 
   let filtered = list.filter(b => {
+    if(!BrokerEstate.include(b))return false;
     if (fStatus!=='all' && b.status!==fStatus) return false;
     if (fAgreement!=='all' && (b.agreement_status||'אין הסכם')!==fAgreement) return false;
     const dealCount = SENT_BUSINESS_COUNT_BY_BROKER ? (SENT_BUSINESS_COUNT_BY_BROKER[b.id] || 0) : null;
@@ -655,7 +665,7 @@ function renderTable(){
     if (fActivity==='without' && dealCount!==0) return false;
     if (search){
       const name = (b.full_name || [b.first_name,b.last_name].filter(Boolean).join(' ')).toLowerCase();
-      const hay = [name, b.first_name, b.last_name, b.office_name, b.phone, b.email, b.city, b.looking_for, b.notes, b.status];
+      const hay = [name, b.first_name, b.last_name, b.office_name, b.phone, b.email, b.city,b.short_note,b.looking_for, b.notes,b.status,...(b.mandate_categories||[]),BrokerEstate.badge(b).replace(/<[^>]*>/g," ")];
       // 10.12.2026: כל מילה בכל סדר + טלפון בלי תלות במקפים/972 (js/bsd-search.js)
       if (window.BSDSearch && BSDSearch.listMatch){ if (!BSDSearch.listMatch(search, hay, [b.phone])) return false; }
       else if (!hay.filter(Boolean).join(' ').toLowerCase().includes(search)) return false;
@@ -694,7 +704,7 @@ function renderTable(){
         ${b.agreement_status === 'יש הסכם חתום' && hasPendingBrokerAgreement(b) ? '<span class="agr-badge agr-sent">הסכם נוסף ממתין לחתימה</span>' : ''}
         ${b.is_archived ? '<span class="agr-badge agr-none">בארכיון</span>' : !active ? statusBadgeHtml(b.status) : ''}
       </div>
-      <div class="broker-meta">
+      <div class="broker-meta">${BrokerEstate.badge(b)}</div><div class="broker-meta">
         ${b.office_name ? `<span>${esc(b.office_name)}</span>` : ''}
         ${b.phone ? `<a dir="ltr" href="tel:${esc(b.phone)}">${esc(b.phone)}</a>` : ''}
         ${b.email ? `<a dir="ltr" href="mailto:${esc(b.email)}">${esc(b.email)}</a>` : ''}
@@ -745,12 +755,13 @@ function openBrokerForm(id, section){
         ${fieldRow('office_name','שם החברה או המשרד', b?.office_name)}
         ${fieldRow('city','עיר מגורים', b?.city)}
         ${fieldRow('address','כתובת', b?.address)}
-        <div class="section-h">אודות</div>
+        ${BrokerEstate.form(b)}<div class="section-h">אודות</div>
         ${textareaRow('short_note','כמה מילים עליו', b?.short_note, 50)}
         <div class="field full" style="background:#f7f0ff;border:1px solid #e0cdfa;border-radius:8px;padding:10px 12px;">
           <label style="font-weight:700;color:#5a2f9e;">🔎 מה המתווך מחפש</label>
           <textarea id="looking_for" style="min-height:80px;">${esc(b?.looking_for||'')}</textarea>
         </div>
+        ${b?'<section class="field full be-log" id="beLog" tabindex="-1"></section>':''}
         <section class="field full bc-card" id="brokerJournal" tabindex="-1" aria-label="יומן שיחות"></section>
         <div class="section-h">הסכם ועמלות</div>
         <div class="field full"><div class="agr-note">${b?.cooperation_pct != null
@@ -794,7 +805,7 @@ function openBrokerForm(id, section){
   if (!editable) modal.querySelectorAll('input, select, textarea').forEach(el => { el.disabled = true; });
   brokerJournal=window.BSDBrokerJournal.mount(document.getElementById('brokerJournal'),b,editable,userName);
   document.getElementById('brokerForm').onsubmit=e=>{e.preventDefault()};
-  if (b){ loadBrokerTransfers(b.id); loadBrokerDocLog(b.id); loadBrokerReferredBiz(b.id); loadBrokerMatches(b.id); loadBrokerAgreementHistory(b.id); }
+  if (b){ BrokerEstate.load(b,editable); loadBrokerTransfers(b.id); loadBrokerDocLog(b.id); loadBrokerReferredBiz(b.id); loadBrokerMatches(b.id); loadBrokerAgreementHistory(b.id); }
   if (section){
     const target = document.getElementById(section);
     target?.focus();
@@ -910,6 +921,7 @@ async function saveBroker(id){
   }
 
   const payload = {
+    ...BrokerEstate.values(),
     ...(!id?{owner_language:document.getElementById('owner_language').value}:{}),
     first_name, last_name, full_name: `${first_name} ${last_name}`,
     phone, email: email || null,
@@ -997,6 +1009,7 @@ document.getElementById('overlay').addEventListener('click', (e) => { if (e.targ
 
 (async function init(){
   CURRENT_PROFILE = await requireAuth();
+  BrokerEstate.setup();
   renderBackBar();
   const headerEl = document.getElementById('headerUserInfo');
   if (headerEl && CURRENT_PROFILE) headerEl.textContent = CURRENT_PROFILE.full_name || CURRENT_PROFILE.email;

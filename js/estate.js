@@ -177,15 +177,389 @@
       scenarioTitle: t("שם התרחיש", "Scenario name", "Όνομα σεναρίου"),
     };
   }
+  const technicalLabels = {
+    siteArea: ["שטח המגרש", "Lot area", "Εμβαδόν οικοπέδου"],
+    registeredArea: [
+      "שטח חלקה רשום",
+      "Registered parcel",
+      "Καταχωρισμένη έκταση",
+    ],
+    buildableArea: [
+      "שטח נטו לאחר הפקעות",
+      "Net after expropriation",
+      "Καθαρή γη",
+    ],
+    currentMain: [
+      "שטח עיקרי קיים",
+      "Existing primary area",
+      "Υφιστάμενο κύριο",
+    ],
+    currentService: ["שטח שירות קיים", "Existing service area", "Βοηθητικό"],
+    basement: ["מתוך התוספת במרתף", "Of which basement", "Υπόγειο"],
+    currentUnits: ["יחידות קיימות", "Existing units", "Υπάρχουσες μονάδες"],
+    extraUnits: ["תוספת יחידות מבוקשת", "Proposed units", "Πρόσθετες μονάδες"],
+    floors: ["חלוקה לפי קומות", "Floor schedule", "Ανά όροφο"],
+    perUnit: [
+      "שטח דירה לפי מספר וקומה",
+      "Apartment area per unit and floor",
+      "Ανά διαμέρισμα",
+    ],
+    balcony: ["מרפסות", "Balconies", "Μπαλκόνια"],
+    safeRoom: ["ממ״דים", "Safe rooms", "Ασφαλή δωμάτια"],
+    parkingCount: ["חניות והצמדות", "Parking and attachments", "Στάθμευση"],
+    storage: ["מחסנים", "Storage", "Αποθήκες"],
+    landTerms: [
+      "תכסית, קווי בניין, צפיפות וגובה",
+      "Coverage, setbacks, density and height",
+      "Κάλυψη και ύψος",
+    ],
+    restriction: [
+      "זיקות, הפקעות ומגבלות",
+      "Easements and restrictions",
+      "Περιορισμοί",
+    ],
+    allowedArea: [
+      "זכויות לפי תוכנית תקפה",
+      "Rights under effective plan",
+      "Δικαιώματα",
+    ],
+    unitBreakdown: [
+      "יחידה מסחרית, קומה ושימוש מותר",
+      "Commercial unit, floor and use",
+      "Επαγγελματική μονάδα",
+    ],
+    grossArea: ["שטח ברוטו", "Gross area", "Μικτό εμβαδόν"],
+    netArea: ["שטח נטו", "Net area", "Καθαρό εμβαδόν"],
+    rentable: ["שטח להשכרה", "Leasable area", "Ενοικιάσιμο"],
+    sharedArea: ["שטחים משותפים", "Common areas", "Κοινόχρηστα"],
+    frontage: [
+      "חזית, גובה ונגישות",
+      "Frontage, height, accessibility",
+      "Πρόσοψη και πρόσβαση",
+    ],
+    oldFiling: ["השוואת גרסאות", "Filing comparison", "Σύγκριση εκδόσεων"],
+    scope: [
+      "קומה, מספר יחידה ובסיס מדידה",
+      "Floor, unit and measurement basis",
+      "Όροφος και μονάδα",
+    ],
+  };
+  const numericMetrics = [
+    "siteArea",
+    "registeredArea",
+    "buildableArea",
+    "currentMain",
+    "currentService",
+    "basement",
+    "currentUnits",
+    "extraUnits",
+    "grossArea",
+    "netArea",
+    "rentable",
+    "sharedArea",
+    "mainArea",
+    "serviceArea",
+  ];
+  function requiredSurvey(p) {
+    const common = ["registeredArea", "siteArea", "allowedArea"];
+    if (p.type === "land")
+      return [...common, "buildableArea", "landTerms", "restriction"];
+    if (["industrial", "retail", "office"].includes(p.type))
+      return [
+        ...common,
+        "unitBreakdown",
+        "grossArea",
+        "netArea",
+        "rentable",
+        "sharedArea",
+        "storage",
+        "parkingCount",
+        "frontage",
+      ];
+    if (["renewal", "homeType"].includes(p.type))
+      return [
+        ...common,
+        "currentUnits",
+        "currentMain",
+        "currentService",
+        "perUnit",
+        "floors",
+        "balcony",
+        "safeRoom",
+        "parkingCount",
+        "storage",
+        ...(p.type === "renewal"
+          ? ["extraUnits", "mainArea", "serviceArea"]
+          : []),
+      ];
+    return [...common, "netArea", "grossArea", "restriction"];
+  }
+  function surveyCard(p, ev, lookup, id) {
+    const all = (k) => ev.filter((x) => x.payload.metric === k);
+    const one = (k) => (all(k).length === 1 ? all(k)[0].payload : null);
+    const val = (k) => {
+      const x = one(k);
+      if (
+        !x ||
+        !["verified", "pending"].includes(C.grade(x)) ||
+        !/^\d{1,9}(?:\.\d{1,2})?$/.test(x.value.trim())
+      )
+        return null;
+      return Math.round(Number(x.value) * 100);
+    };
+    const fmt = (x) =>
+      x === null
+        ? "…"
+        : "<bdi>" +
+          (x / 100).toLocaleString("en-US", { maximumFractionDigits: 2 }) +
+          "</bdi>";
+    const plus = (...xs) =>
+      xs.some((x) => x === null) ? null : xs.reduce((a, b) => a + b, 0);
+    const missed = requiredSurvey(p).filter(
+      (k) => !all(k).some((x) => C.grade(x.payload) !== "missing"),
+    );
+    const requested = [
+      "currentMain",
+      "currentService",
+      "mainArea",
+      "serviceArea",
+    ];
+    const has = requested.some((k) => one(k));
+    let body = "";
+    const counts = ["currentUnits", "extraUnits"].map(val);
+    if (
+      counts.every((x) => x !== null) &&
+      (!one("currentUnits").url ||
+        one("currentUnits").url !== one("extraUnits").url ||
+        one("currentUnits").asof !== one("extraUnits").asof)
+    )
+      counts[1] = null;
+    const cad = lookup?.cad;
+    if (cad?.area)
+      body += row(
+        tag("pending") +
+          esc(L("registeredArea")) +
+          " · " +
+          esc(cad.area) +
+          " m² · " +
+          esc(dt(cad.updated)),
+      );
+    if (counts.some((x) => x !== null)) {
+      body += row(
+        tag(counts.every((x) => x !== null) ? "calculated" : "pending") +
+          L("currentUnits") +
+          " " +
+          fmt(counts[0]) +
+          " · " +
+          L("extraUnits") +
+          " " +
+          fmt(counts[1]) +
+          " · " +
+          t("אם יבוצע", "If built", "Μετά") +
+          " " +
+          fmt(plus(...counts)),
+      );
+    }
+    if (has) {
+      const [m, s, a, b] = requested.map(val);
+      const compatible = (ks) => {
+        const rec = ks.map(one);
+        return (
+          rec.every(
+            (x) =>
+              x?.asof && x.url && ["verified", "pending"].includes(C.grade(x)),
+          ) && new Set(rec.map((x) => x.asof + "|" + x.url)).size === 1
+        );
+      };
+      const tableRow = (label, x, y, total) =>
+        "<tr><th>" +
+        label +
+        "</th><td>" +
+        fmt(x) +
+        "</td><td>" +
+        fmt(y) +
+        "</td><td>" +
+        fmt(total) +
+        "</td></tr>";
+      const main = compatible(["currentMain", "mainArea"]) ? plus(m, a) : null;
+      const service = compatible(["currentService", "serviceArea"])
+        ? plus(s, b)
+        : null;
+      body +=
+        '<table class="survey-table"><thead><tr><th>m²</th><th>' +
+        t("קיים", "Current", "Τωρινό") +
+        "</th><th>" +
+        t("תוספת מבוקשת", "Requested", "Αίτηση") +
+        "</th><th>" +
+        t("אם יבוצע", "If built", "Σύνολο") +
+        "</th></tr></thead><tbody>" +
+        tableRow(t("עיקרי", "Primary", "Κύριο"), m, a, main) +
+        tableRow(t("שירות", "Service", "Βοηθητικό"), s, b, service) +
+        tableRow(
+          t("סה״כ", "Total", "Σύνολο"),
+          compatible(requested.slice(0, 2)) ? plus(m, s) : null,
+          compatible(requested.slice(2)) ? plus(a, b) : null,
+          compatible(requested) ? plus(main, service) : null,
+        ) +
+        "</tbody></table>" +
+        small(
+          t(
+            "הסיכומים מחושבים מאותו מסמך ותאריך בלבד. שטחי שירות כלולים בסכום. אין להסיק ממנו שטח של דירה או יתרת זכויות.",
+            "Totals require one document and date. Service areas are included. Unit sizes require separate evidence.",
+            "Σύνολα μόνο από κοινή πηγή και ημερομηνία.",
+          ),
+        );
+    }
+    const items = ev.filter(
+      (x) =>
+        Object.hasOwn(technicalLabels, x.payload.metric) ||
+        ["mainArea", "serviceArea"].includes(x.payload.metric),
+    );
+    body +=
+      '<div class="survey-data">' +
+      items
+        .map((x) => {
+          const v = x.payload;
+          return (
+            '<div class="survey-item ' +
+            (["mainArea", "serviceArea"].includes(v.metric)
+              ? "survey-repeated"
+              : "") +
+            '">' +
+            row(tag(C.grade(v)) + "<strong>" + esc(x.title) + "</strong>") +
+            esc([v.scope, v.value, v.notes].filter(Boolean).join(" · ")) +
+            small(ext(v.url, v.source || "") + " " + esc(dt(v.asof))) +
+            "</div>"
+          );
+        })
+        .join("") +
+      "</div>";
+    if (missed.length)
+      body += small(L("missing") + " · " + missed.map(L).join(" · "));
+    if (items.some((x) => C.grade(x.payload) !== "verified"))
+      body =
+        note(
+          t(
+            "חלק מהנתונים ממתינים לאימות. גם סיכומים המבוססים עליהם הם טיוטה.",
+            "Pending data and dependent totals are provisional.",
+            "Εκκρεμεί επιβεβαίωση στοιχείων.",
+          ),
+        ) + body;
+    return (
+      '<section class="card stack survey">' +
+      head(
+        t("שטחים וחלוקת הנכס", "Areas and layout", "Εμβαδά και κατανομή"),
+        id ? add("evidence", id) : "",
+      ) +
+      body +
+      "</section>"
+    );
+  }
+  async function directory(history = []) {
+    const old = [
+      ...new Set(
+        history
+          .map((x) => x.payload?.agentId)
+          .filter((x) =>
+            /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x),
+          ),
+      ),
+    ];
+    const request = sb
+      .from("brokers")
+      .select(
+        "id,full_name,first_name,last_name,phone,office_name,broker_scope,status,is_archived",
+      );
+    const { data, error } = await (
+      old.length
+        ? request.or(
+            "broker_scope.in.(estate,both),id.in.(" + old.join(",") + ")",
+          )
+        : request.in("broker_scope", ["estate", "both"])
+    ).order("full_name");
+    if (error) {
+      toast(
+        t(
+          "לא ניתן לטעון את רשימת המתווכים",
+          "Broker directory unavailable",
+          "Μη διαθέσιμος κατάλογος",
+        ),
+      );
+      return [];
+    }
+    return data.map((x) => ({
+      kind: "agent",
+      id: x.id,
+      title:
+        x.full_name || [x.first_name, x.last_name].filter(Boolean).join(" "),
+      payload: {
+        phone: x.phone,
+        agency: x.office_name,
+        available:
+          x.status === "פעיל" &&
+          !x.is_archived &&
+          ["estate", "both"].includes(x.broker_scope),
+      },
+    }));
+  }
+  async function brokerTrace(id) {
+    const box = $("estate-trace");
+    if (!box) return;
+    const { data, error } = await sb
+      .from("broker_property_log")
+      .select("broker_id,event_date,event,channel,material,brokers(full_name)")
+      .eq("asset_id", id)
+      .order("event_date", { ascending: false })
+      .order("recorded_at", { ascending: false });
+    if (!box.isConnected) return;
+    if (error) {
+      box.innerHTML = small(L("missing"));
+      return;
+    }
+    const names = {
+      assigned: "טיפול",
+      transferred: "העברה",
+      document: "חומר שנשלח",
+      returned: "הוחזר",
+      closed: "הסתיים",
+    };
+    if (data?.length)
+      box.innerHTML = card(
+        head(L("agent")) +
+          data
+            .map((x) =>
+              row(
+                btn(
+                  "broker",
+                  esc(x.brokers?.full_name || L("agent")),
+                  "btn",
+                  x.broker_id,
+                ) +
+                  esc(
+                    join([
+                      dt(x.event_date),
+                      names[x.event],
+                      x.channel,
+                      x.material,
+                    ]),
+                  ),
+              ),
+            )
+            .join(""),
+      );
+  }
+
   const labelCache = new Map();
   const L = (k) => {
       if (!labelCache.has(lang)) labelCache.set(lang, labels());
       const dict = labelCache.get(lang);
-      return Object.hasOwn(D.dictionary, k)
-        ? t(...D.dictionary[k])
-        : Object.hasOwn(dict, k)
-          ? dict[k]
-          : k;
+      return Object.hasOwn(technicalLabels, k)
+        ? t(...technicalLabels[k])
+        : Object.hasOwn(D.dictionary, k)
+          ? t(...D.dictionary[k])
+          : Object.hasOwn(dict, k)
+            ? dict[k]
+            : k;
     },
     ic = (k) =>
       '<svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#' +
@@ -305,6 +679,7 @@
       out.push(...batch);
       if (batch.length < 200) break;
     }
+    out.push(...(await directory(out)));
     if (!locked) {
       textCache = new WeakMap();
       records = out;
@@ -378,10 +753,15 @@
       "</a></aside><main><header>" +
       btn(
         "menu",
-        ic("menu") + '<span class="estate-menu-label">' + t("תפריט", "Menu", "Μενού") + "</span>",
+        ic("menu") +
+          '<span class="estate-menu-label">' +
+          t("תפריט", "Menu", "Μενού") +
+          "</span>",
         "mobile",
       ) +
-      '<div class="estate-brandhead"><img class="estate-brandmark mobile" src="connect360-brand.svg?v=brand20261223v3" alt="Connect 360, Powered by BSD"><b class="estate-unit">' + t("BSD נדל״ן", "BSD Real Estate", "BSD Ακίνητα") + '</b></div>' +
+      '<div class="estate-brandhead"><img class="estate-brandmark mobile" src="connect360-brand.svg?v=brand20261223v3" alt="Connect 360, Powered by BSD"><b class="estate-unit">' +
+      t("BSD נדל״ן", "BSD Real Estate", "BSD Ακίνητα") +
+      "</b></div>" +
       '<a href="app.html" class="to360">' +
       ic("briefcase-business") +
       t("חזרה לקונקט 360", "Back to Connect360", "Πίσω στο Connect360") +
@@ -834,7 +1214,9 @@
           field("refDate", p.refDate || C.today(), "date", true) +
           S(
             "agentId",
-            rows("agent").map((r) => r.id),
+            rows("agent")
+              .filter((r) => r.payload.available || r.id === p.agentId)
+              .map((r) => r.id),
             p.agentId,
             false,
             (x) => find(x).title + " · " + (find(x).payload.phone || ""),
@@ -842,18 +1224,14 @@
           F("referrer") +
           F("refPhone", "tel"),
       ) +
-      '<div id="quickAgent" hidden>' +
-      small(
-        t(
-          "אפשר להוסיף מתווך חדש כאן עם שם וטלפון",
-          "Add a new broker here by name and phone",
-          "Νέος μεσίτης με όνομα και τηλέφωνο",
-        ),
+      '<div id="quickAgent" hidden><a href="brokers.html?from=estate" target="_blank" rel="noopener">' +
+      t(
+        "הוספה או סיווג בקונקט 360",
+        "Manage in Connect360",
+        "Διαχείριση στο Connect360",
       ) +
-      cols(
-        F("newAgent", "text", false, L("agent")) +
-          F("newPhone", "tel", false, L("phone")),
-      ) +
+      "</a>" +
+      btn("reloadBrokers", ic("refresh-cw") + L("agent")) +
       "</div>" +
       head(L("plan")) +
       cols(
@@ -921,9 +1299,8 @@
         "f_refPhone",
       ).parentElement.hidden = !ref;
       $("f_referrer").required = !!ref;
-      $("quickAgent").hidden = !broker || !!$("agentId").value;
-      $("f_newAgent").required = $("f_newPhone").required =
-        !$("quickAgent").hidden;
+      $("quickAgent").hidden = !broker;
+      $("agentId").required = broker;
     }
     $("record").addEventListener("change", sync);
     sync();
@@ -955,31 +1332,6 @@
     }
     return true;
   }
-  async function quickBroker(data) {
-    if (data.origin === "agent" && !data.agentId) {
-      const same = rows("agent").find(
-        (r) =>
-          r.payload.phone &&
-          r.payload.phone.replace(/\D/g, "").replace(/^972/, "0") ===
-            data.newPhone.replace(/\D/g, "").replace(/^972/, "0"),
-      );
-      if (same && D.norm(same.title) !== D.norm(data.newAgent))
-        throw Error("broker");
-      const broker =
-        same ||
-        (await save(
-          "agent",
-          data.newAgent.trim(),
-          { phone: data.newPhone, city: "" },
-          null,
-        ));
-      data.agentId = broker.id;
-      dirty = true;
-    }
-    delete data.newAgent;
-    delete data.newPhone;
-  }
-
   const desc = (r) => {
     if (["asset", "investor", "agent"].includes(r.kind)) return summaryOf(r);
     const p = r.payload;
@@ -1339,7 +1691,17 @@
     if (kind === "evidence")
       html +=
         small(esc(find(aid)?.title)) +
-        S("metric", ["general", "mainArea", "serviceArea"], "general") +
+        S(
+          "metric",
+          [
+            "general",
+            "mainArea",
+            "serviceArea",
+            ...Object.keys(technicalLabels).filter((x) => x !== "scope"),
+          ],
+          "general",
+        ) +
+        F("scope") +
         F("value", "area") +
         S(
           "grade",
@@ -1400,8 +1762,15 @@
         }
         if (
           kind === "evidence" &&
+          ["currentUnits", "extraUnits"].includes(data.metric) &&
+          data.value &&
+          !/^\d{1,7}$/.test(data.value.trim())
+        )
+          return toast(L("currentUnits"));
+        if (
+          kind === "evidence" &&
           data.grade === "verified" &&
-          data.metric !== "general" &&
+          numericMetrics.includes(data.metric) &&
           !/^\d{1,9}(?:\.\d{1,2})?$/.test(data.value.trim())
         )
           return toast(
@@ -1448,7 +1817,6 @@
             );
             return;
           }
-          await quickBroker(data);
         }
         const s = await save(kind, title, data, assetId, r?.id);
         if (kind === "asset") {
@@ -1565,6 +1933,7 @@
         related(r) +
         extra,
     );
+    if (asset) brokerTrace(r.id).catch(() => {});
   }
   function sums(e) {
     const ids = [...new Set(e.map((r) => r.asset_id))],
@@ -1630,7 +1999,7 @@
             : ""),
       ) +
       '<div class="value" dir="auto">' +
-      esc(p.value || p.notes || "") +
+      esc(join([p.scope, p.value || p.notes || ""])) +
       "</div>" +
       small(
         (p.source ? ext(p.url, p.source) : esc(p.url || "")) +
@@ -1938,6 +2307,8 @@
             x.id !== latest(r)?.id,
         );
       return (
+        '<div id="estate-trace"></div>' +
+        surveyCard(p, facts(r.id), latest(r)?.payload, r.id) +
         researchCard(p, latest(r)?.payload || { state: "queued" }, r.id) +
         (versions.length
           ? "<details><summary>" +
@@ -2286,7 +2657,7 @@
     const a = data.asset,
       p = a.payload,
       ev = data.rows;
-    let count = ev.filter((r) => C.grade(r.payload) !== "verified").length;
+
     let control = row(
       btn(
         "print",
@@ -2330,7 +2701,11 @@
       "</div></div>" +
       pics;
     const first = ev
-      .filter((r) => C.grade(r.payload) !== "verified")
+      .filter(
+        (r) =>
+          C.grade(r.payload) !== "verified" &&
+          (!data.lookup || !Object.hasOwn(technicalLabels, r.payload.metric)),
+      )
       .map(
         (r) =>
           row(tag(C.grade(r.payload)) + "<b>" + esc(r.title) + "</b>") +
@@ -2367,10 +2742,12 @@
         sums(ev)
           .map((x) => factLine(x, true))
           .join("") +
-        (count
+        (first
           ? head(t("להשלמת הבדיקה", "Open checks", "Εκκρεμότητες")) + first
           : "") +
-        (data.lookup ? researchCard(p, data.lookup) : "") +
+        (data.lookup
+          ? surveyCard(p, ev, data.lookup) + researchCard(p, data.lookup)
+          : "") +
         cautions +
         '<section class="sources card">' +
         head(
@@ -2382,8 +2759,15 @@
         ) +
         small(esc(a.title) + " · " + dt(data.date)) +
         legend() +
-        ([...ev, ...sums(ev)].map((r) => factLine(r, true)).join("") ||
-          tag("missing")) +
+        ([
+          ...ev.filter(
+            (x) =>
+              !data.lookup || !Object.hasOwn(technicalLabels, x.payload.metric),
+          ),
+          ...sums(ev),
+        ]
+          .map((r) => factLine(r, true))
+          .join("") || tag("missing")) +
         "</section>",
     );
   }
@@ -2790,6 +3174,13 @@
     segment = k;
     focus = id;
     const r = id && find(id);
+    if (k === "agent" || k === "broker" || r?.kind === "agent") {
+      location.assign(
+        "brokers.html?from=estate" +
+          (id ? "&open=" + encodeURIComponent(id) : ""),
+      );
+      return true;
+    }
     if (k === "home") home();
     else if (k === "newHome" && edit()) form("asset", null, null, "IL", true);
     else if (k === "log" && edit()) logForm(id);
@@ -2875,6 +3266,23 @@
     }
     const k = b.dataset.act,
       id = b.dataset.id;
+    if (k === "reloadBrokers") {
+      operate(async () => {
+        const cards = await directory(records);
+        if (locked || !$("agentId")) return;
+        const current = $("agentId").value;
+        records = records.filter((x) => x.kind !== "agent").concat(cards);
+        $("agentId").innerHTML = options(
+          cards
+            .filter((r) => r.payload.available || r.id === current)
+            .map((x) => x.id),
+          current,
+          L("agent"),
+          (v) => find(v).title,
+        );
+      });
+      return;
+    }
     if (k === "rerun" && edit()) {
       operate(() => runResearch(find(id)));
       return;
@@ -3013,7 +3421,9 @@
     });
     await readAll();
     if (locked) return;
-    go("home");
+    const incoming = new URLSearchParams(location.search).get("asset");
+    if (find(incoming)?.kind === "asset") go("open", incoming);
+    else go("home");
     async function validate() {
       if (locked || document.hidden) return;
       try {

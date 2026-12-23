@@ -41,9 +41,14 @@ export async function specialSend(deps:any,t:any,b:any,prof:any,userId:string,jw
    if(error||!broker||broker.is_archived||broker.status!=='פעיל'||(!manager&&![broker.created_by,broker.handled_by].includes(userId)))return fail('forbidden_record',403);
    const ids=b.business_ids;
    if(!Array.isArray(ids)||ids.length>30||ids.some((id:unknown)=>typeof id!=='string'||!UUID_RE.test(id))||new Set(ids).size!==ids.length)return fail('bad_param',400);
+   if(b.code==='estate_transfer'){
+     // These are handoff IDs, checked with the caller's estate permissions.
+     if(!ids.length || !await deps.access.estateTransfers(jwt,r.id,ids))return fail('forbidden_record',403);
+   }else{
    const deals=db.from('broker_deal_transfers').select('business_id').eq('broker_id',r.id);
    const links=await (ids.length?deals.in('business_id',ids):deals.limit(1));
    if(links.error||links.data?.length!==(ids.length||1)||(!ids.length&&b.deal_subject!=='העסקאות'))return fail('forbidden_record',403);
+   }
    const first=safeTextParam((broker.first_name?.trim()||broker.full_name?.trim()||'').split(/\s+/)[0],30);
    const subject=safeTextParam(b.deal_subject,240);
    if(!first||!subject||subject!==b.deal_subject||!/^[-\p{L}\p{M}\d '".,()׳״\/]+$/u.test(subject))return fail('bad_param',400);

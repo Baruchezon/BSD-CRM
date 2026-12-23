@@ -25,6 +25,7 @@ Deno.serve(async (req) => {
  return createSendHandler({
   db:service, cfg, store, fetch, origins,
   access: {
+    estateTransfers: (jwt: string, broker: string, entries: string[]) => rpcBool(jwt, 'broker_estate_followup_allowed', { p_broker: broker, p_entries: entries }),
     record: (jwt, table, id) => rpcBool(jwt, 'wa_record_access', { p_table: table, p_id: id }),
     conversation: (jwt, id) => rpcBool(jwt, 'wa_conversation_access', { p_conversation_id: id }),
     storagePath: (jwt, path) => rpcBool(jwt, 'wa_storage_path_access', { p_path: path }),
