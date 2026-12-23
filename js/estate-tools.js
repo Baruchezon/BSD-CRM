@@ -449,7 +449,18 @@
       ? { length, sides, value }
       : null;
   }
-  function measure({ root, sb, t, esc, img, v, editable, lang, code, onPrint }) {
+  function measure({
+    root,
+    sb,
+    t,
+    esc,
+    img,
+    v,
+    editable,
+    lang,
+    code,
+    onPrint,
+  }) {
     if (!measurable(v)) return;
     const width = img.naturalWidth,
       height = img.naturalHeight;
@@ -465,7 +476,7 @@
     const metresLabel = t("מ׳", "m", "μ."),
       areaLabel = t("מ״ר", "m²", "τ.μ."),
       areaText = t("שטח", "Area", "Εμβαδόν"),
-      lenText = t("אורך", "Length", "Μήκος"),
+      lenText = t("מרחק", "Length", "Μήκος"),
       calText = t("כיול", "Calibrate", "Κλίμακα");
     const fmt = (x) =>
       x.toLocaleString("en-US", {
@@ -484,10 +495,16 @@
       "</bdi> · " +
       esc(v.title) +
       "</b>" +
-      (onPrint?btn("Sheet",t("תצוגה והדפסה · PDF","Preview · Print · PDF","Προβολή · PDF")):"")+
+      (onPrint
+        ? btn(
+            "Sheet",
+            t("תצוגה והדפסה · PDF", "Preview · Print · PDF", "Προβολή · PDF"),
+          )
+        : "") +
       btn("Close", t("סגירה", "Close", "Κλείσιμο")) +
       "</div>" +
       '<div class="etWorkspace"><div class="etPaper"><div class="etButtons">' +
+      btn("Pan", t("הזזה", "Pan", "Μετακίνηση")) +
       btn("Plus", "＋") +
       btn("Minus", "−") +
       btn("Fit", t("התאמה למסך", "Fit", "Προσαρμογή")) +
@@ -495,11 +512,22 @@
       "</div>" +
       '<canvas id="etDrawing"></canvas><div id="etGuide" role="status"></div></div>' +
       '<div class="etPanel"><div class="etButtons">' +
-      btn("Cal", calText) +
       btn("Area", areaText) +
       btn("Len", lenText) +
+      btn("Cal", calText) +
       "</div>" +
-      '<div id="etScale"><label>' +
+      '<div id="etCount" role="status"></div>' +
+      '<div class="etButtons">' +
+      btn("Finish", t("סגירת שטח", "Close outline", "Κλείσιμο σχήματος")) +
+      btn("Clear", t("מדידה חדשה", "New measurement", "Νέα μέτρηση")) +
+      "</div>" +
+      '<div id="etScale"><div id="etHelp"></div><label id="etSideBox">' +
+      t(
+        "צלע לכיול (מסומנת בכתום)",
+        "Reference side (orange)",
+        "Γνωστή πλευρά",
+      ) +
+      '<select id="etSide"></select></label><label>' +
       t(
         "המרחק הידוע במטרים",
         "Known distance in metres",
@@ -507,6 +535,8 @@
       ) +
       '<input id="etRef" dir="ltr" type="text" inputmode="decimal" placeholder="5.00"></label>' +
       btn("Apply", t("אישור כיול", "Set scale", "Ορισμός κλίμακας")) +
+      btn("Return", t("חזרה לסימון", "Back to drawing", "Επιστροφή")) +
+      '<div id="etWarning" role="alert"></div>' +
       "</div>" +
       '<div id="etBasis"></div><div id="etOutput" aria-live="polite"></div>' +
       '<div id="etCheck"><label>' +
@@ -516,10 +546,6 @@
         "Έλεγχος με δεύτερο γνωστό μήκος",
       ) +
       '<input id="etCompare" dir="ltr" inputmode="decimal" autocomplete="off"></label><strong id="etError"></strong></div>' +
-      '<div class="etButtons">' +
-      btn("Finish", t("סגירת שטח", "Close outline", "Κλείσιμο σχήματος")) +
-      btn("Clear", t("מדידה חדשה", "New measurement", "Νέα μέτρηση")) +
-      "</div>" +
       (editable
         ? '<div id="etStore"><label>' +
           t("שם המדידה", "Name", "Όνομα") +
@@ -545,7 +571,10 @@
     dlg.showModal();
     const cv = $("Drawing"),
       ctx = cv.getContext("2d");
-    let mode = "cal",
+    let mode = "area",
+      calibrating = false,
+      reference = [],
+      pan = false,
       cal = [],
       pts = [],
       metres = 0,
@@ -572,12 +601,16 @@
     const inside = ([x, y]) => x >= 0 && x <= width && y >= 0 && y <= height;
     const xy = (e) => {
       let r = cv.getBoundingClientRect();
-      return [e.clientX - r.left, e.clientY - r.top];
+      return [
+        ((e.clientX - r.left) * w) / r.width,
+        ((e.clientY - r.top) * h) / r.height,
+      ];
     };
     function draw() {
       const ratio = Math.min(devicePixelRatio || 1, 3);
-      w = cv.clientWidth;
-      h = cv.clientHeight;
+      const bounds = cv.getBoundingClientRect();
+      w = bounds.width;
+      h = bounds.height;
       if (!w || !h) return;
       const W = Math.round(w * ratio),
         H = Math.round(h * ratio);
@@ -626,9 +659,44 @@
           ctx.fillText(i + 1, x + 17, y - 11);
         });
       }
-      path(cal, "#ae5010", false);
+      if (!calibrating) path(cal, "#ae5010", false);
       path(pts, "#006e67", mode === "area" && closed);
-      if (hover && !closed && inside(world(hover))) {
+      if (calibrating) path(reference, "#ae5010", false);
+      if (!calibrating && !metres && pts.length >= 2) {
+        const side = Number($("Side").value) || 0;
+        const a = screen(pts[side] || pts[0]),
+          b = screen(pts[(side + 1) % pts.length]);
+        ctx.save();
+        ctx.strokeStyle = "#c15500";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([7, 4]);
+        ctx.beginPath();
+        ctx.moveTo(...a);
+        ctx.lineTo(...b);
+        ctx.stroke();
+        ctx.restore();
+      }
+      const active = calibrating ? reference : pts;
+      if (
+        hover &&
+        !pan &&
+        !move &&
+        (calibrating ? active.length < 2 : !closed) &&
+        inside(world(hover))
+      ) {
+        if (active.length) {
+          ctx.save();
+          ctx.setLineDash([6, 5]);
+          ctx.lineWidth = 1.8;
+          ctx.strokeStyle = calibrating ? "#ae5010" : "#006e67";
+          ctx.beginPath();
+          ctx.moveTo(...screen(active.at(-1)));
+          ctx.lineTo(...hover);
+          if (!calibrating && mode === "area" && active.length >= 2)
+            ctx.lineTo(...screen(active[0]));
+          ctx.stroke();
+          ctx.restore();
+        }
         const [x, y] = hover;
         ctx.strokeStyle = "#094997";
         ctx.lineWidth = 1;
@@ -641,6 +709,7 @@
       }
     }
     function changeZoom(f, anchor = [w / 2, h / 2]) {
+      if (move) return;
       const z = Math.max(1, Math.min(40, zoom * f)),
         k = z / zoom;
       dx = (anchor[0] - w / 2) * (1 - k) + dx * k;
@@ -660,11 +729,71 @@
       "wheel",
       (e) => {
         e.preventDefault();
-        changeZoom(Math.exp(-e.deltaY * 0.0018), xy(e));
+        if (pan || e.ctrlKey || e.metaKey)
+          changeZoom(Math.exp(-e.deltaY * 0.0018), xy(e));
       },
       { passive: false },
     );
-    const calc = () => geometry(pts, mode, cal, metres);
+    const calc = () => (calibrating ? null : geometry(pts, mode, cal, metres));
+    // Validate the polygon in drawing coordinates even before a scale is known.
+    const validShape = () =>
+      !!geometry(
+        pts,
+        mode,
+        [
+          [0, 0],
+          [10, 0],
+        ],
+        10,
+      );
+    const setPan = (value) => {
+      pan = value;
+      move = null;
+      hover = null;
+      cv.dataset.pan = String(pan);
+      cv.style.cursor = "";
+      $("Pan").setAttribute("aria-pressed", String(pan));
+      $("Pan").textContent = pan
+        ? t("חזרה לסימון", "Draw", "Σχεδίαση")
+        : t("הזזה", "Pan", "Μετακίνηση");
+    };
+    const panel = dlg.querySelector(".etPanel");
+    const message = (text) => {
+      $("Warning").textContent = text;
+    };
+    function sides() {
+      const box = $("Side"),
+        selected = box.value;
+      const n =
+        mode === "area" && pts.length >= 3
+          ? pts.length
+          : pts.length >= 2
+            ? 1
+            : 0;
+      if (box.options.length !== n) {
+        box.replaceChildren();
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % pts.length;
+          box.add(
+            new Option(
+              t("נקודות ", "Points ", "Σημεία ") +
+                (i + 1) +
+                " " +
+                t("עד", "to", "έως") +
+                " " +
+                (j + 1),
+              String(i),
+            ),
+          );
+        }
+        if (selected !== "" && Number(selected) < n) box.value = selected;
+      }
+    }
+    $("Side").onchange = () => {
+      $("Ref").value = "";
+      message("");
+      draw();
+    };
     function accuracy() {
       const g = calc(),
         num = Number($("Compare").value.trim().replace(",", "."));
@@ -682,71 +811,119 @@
           : "";
     }
     $("Compare").oninput = accuracy;
+    $("Ref").oninput = () => message("");
     function ui() {
       accuracy();
-      const init = mode === "cal",
-        area = mode === "area",
-        a = init ? cal : pts,
+      const area = mode === "area",
+        active = calibrating ? reference : pts,
         g = calc();
-      $("Scale").hidden = !init;
-      $("Apply").disabled = cal.length !== 2 || dist(...cal) < 5;
-      $("Undo").disabled = !a.length;
-      $("Finish").hidden = !area || closed;
-      $("Finish").disabled = !g;
-      $("Clear").hidden = init;
-      for (const [key, m] of [
-        ["Cal", "cal"],
-        ["Area", "area"],
-        ["Len", "length"],
-      ]) {
-        $(key).disabled = init && m !== "cal";
-        $(key).setAttribute("aria-pressed", mode === m);
-      }
-      $("Guide").textContent = init
-        ? cal.length < 2
-          ? t(
-              "סמנו את שני קצותיו של קו שמידתו ידועה",
-              "Mark both ends of a known dimension",
-              "Σημειώστε γνωστή διάσταση",
-            )
-          : dist(...cal) < 5
-            ? t(
-                "בחרו קו ארוך יותר",
-                "Select a longer line",
-                "Επιλέξτε μακρύτερη γραμμή",
-              )
-            : t(
-                "הזינו את אורך הקו במטרים ואשרו",
-                "Enter the distance in metres",
-                "Εισαγάγετε το μήκος σε μέτρα",
-              )
-        : closed
-          ? t(
-              "אפשר לגרור נקודה לתיקון הסימון",
-              "Drag a point to adjust",
-              "Σύρετε για διόρθωση",
-            )
-          : area
-            ? t(
-                "סמנו פינות לפי הסדר וסגרו בנקודה הראשונה",
-                "Mark corners in order and return to the first",
-                "Σημειώστε τις γωνίες με τη σειρά",
-              )
-            : t(
-                "סמנו שתי נקודות למדידת אורך",
-                "Select two endpoints",
-                "Επιλέξτε δύο σημεία",
-              );
-      $("Basis").innerHTML = init
-        ? ""
-        : calText +
-          " · <bdi>" +
-          metres +
+      const enough = calibrating ? reference.length === 2 : pts.length >= 2;
+      $("Undo").disabled = saving || !active.length;
+      $("Finish").hidden = calibrating || !area || closed || pts.length < 3;
+      $("Clear").hidden = calibrating || !pts.length;
+      $("Scale").hidden = !calibrating && (!!metres || !enough);
+      $("SideBox").hidden = calibrating || !area || !enough;
+      if (!calibrating && !metres) sides();
+      $("Output").hidden =
+        !g &&
+        !calibrating &&
+        enough &&
+        !metres &&
+        (!area || pts.length < 3 || validShape());
+      $("Return").hidden = !calibrating;
+      $("Apply").textContent = calibrating
+        ? t("אישור כיול", "Set scale", "Ορισμός κλίμακας")
+        : t(
+            "חישוב לפי האורך הידוע",
+            "Use known length",
+            "Χρήση γνωστού μήκους",
+          );
+      $("Help").textContent = calibrating
+        ? t(
+            "לחצו על שני קצוות של קו שמידתו ידועה. סימון המדידה נשמר בזמן הכיול.",
+            "Click both ends of a known dimension. Your outline stays in place.",
+            "Επιλέξτε τα άκρα γνωστής διάστασης.",
+          )
+        : t(
+            "לחישוב במטרים הזינו אורך ידוע מהשרטוט או לחצו על כיול לסימון קו אחר.",
+            "Enter a known dimension or select Calibrate to mark a separate line.",
+            "Εισαγάγετε γνωστό μήκος ή ορίστε άλλη κλίμακα.",
+          );
+      $("Count").textContent = calibrating
+        ? t("כיול", "Calibration", "Κλίμακα") +
+          " · " +
+          reference.length +
+          " / 2"
+        : (area ? areaText : lenText) +
+          " · " +
+          t("נקודות", "Points", "Σημεία") +
           " " +
-          metresLabel +
-          "</bdi> · " +
-          dist(...cal).toFixed(1) +
-          " px";
+          pts.length +
+          (closed ? " ✓" : "");
+      for (const [key, on] of [
+        ["Cal", calibrating],
+        ["Area", area && !calibrating],
+        ["Len", !area && !calibrating],
+      ]) {
+        $(key).setAttribute("aria-pressed", !pan && on);
+      }
+      $("Guide").textContent = pan
+        ? t(
+            "גררו להזזה. לחצו על חזרה לסימון כדי למדוד.",
+            "Drag to pan. Choose Draw to resume.",
+            "Σύρετε και επιστρέψτε στη σχεδίαση.",
+          )
+        : calibrating
+          ? reference.length < 2
+            ? t(
+                "כיול · לחצו על שני קצות הקו הידוע",
+                "Calibration · Click both endpoints",
+                "Κλίμακα · Επιλέξτε άκρα",
+              )
+            : t(
+                "הזינו את המרחק הידוע במטרים ואשרו",
+                "Enter the known distance in metres",
+                "Εισαγάγετε γνωστό μήκος",
+              )
+          : closed
+            ? !metres
+              ? t(
+                  "הסימון הושלם. לחישוב במטרים נדרש אורך ידוע.",
+                  "Outline ready. Set a known length for metric results.",
+                  "Ορίστε γνωστό μήκος.",
+                )
+              : t(
+                  "גררו נקודה לתיקון או בחרו מדידה חדשה",
+                  "Drag a point to adjust or start a new measurement",
+                  "Σύρετε σημείο ή ξεκινήστε νέα μέτρηση",
+                )
+            : area
+              ? pts.length >= 3
+                ? t(
+                    "להמשך לחצו בפינה הבאה. לסיום לחצו בנקודה הראשונה.",
+                    "Click the next corner or return to point 1 to close.",
+                    "Επόμενη γωνία ή κλείσιμο στο σημείο 1.",
+                  )
+                : t(
+                    "לחצו פעם אחת בכל פינה לפי הסדר",
+                    "Click once on each corner in order",
+                    "Επιλέξτε τις γωνίες με τη σειρά",
+                  )
+              : t(
+                  "לחצו על נקודת ההתחלה ועל נקודת הסיום",
+                  "Click the start and end points",
+                  "Επιλέξτε αρχή και τέλος",
+                );
+      $("Basis").innerHTML = calibrating
+        ? ""
+        : metres
+          ? calText +
+            " · " +
+            val(metres) +
+            " · " +
+            dist(...cal).toFixed(1) +
+            " px"
+          : t("טרם בוצע כיול", "Scale not set", "Χωρίς κλίμακα");
       $("Output").innerHTML = g
         ? "<strong>" +
           (area ? areaText : lenText) +
@@ -773,17 +950,29 @@
                 .join("") +
               "</div>"
             : "")
-        : !init && pts.length >= (area ? 3 : 2)
+        : !calibrating && pts.length >= (area ? 3 : 2) && !validShape()
           ? t(
-              "סימון לא תקין. בדקו חפיפה או חציית קווים.",
+              "הקווים מצטלבים או חופפים. תקנו נקודה.",
               "Check for crossings or overlaps.",
               "Ελέγξτε το περίγραμμα.",
             )
-          : t(
-              "גרירה להזזה, גלגלת או כפתורים להגדלה",
-              "Drag to pan. Scroll or use zoom buttons.",
-              "Σύρετε για μετακίνηση και μεγεθύνετε.",
-            );
+          : calibrating
+            ? t(
+                "בחרו קו ארוך באותו מבט ובאותו קנה מידה.",
+                "Choose a long line in the same view and scale.",
+                "Επιλέξτε μεγάλη διάσταση στην ίδια κλίμακα.",
+              )
+            : !metres
+              ? t(
+                  "אפשר לסמן כעת ולכייל בהמשך. תוצאה במטרים תוצג רק לאחר הכיול.",
+                  "Draw first or calibrate now. Metric results require a scale.",
+                  "Σχεδιάστε και μετά ορίστε την κλίμακα.",
+                )
+              : t(
+                  "לחיצה מוסיפה נקודה. להזזת השרטוט בחרו הזזה.",
+                  "Click to add a point. Choose Pan to move the drawing.",
+                  "Κλικ για προσθήκη σημείου.",
+                );
       if (editable) {
         $("Store").hidden = !g || !closed;
         $("Save").disabled = stored || saving;
@@ -805,117 +994,241 @@
             "Απόρριψη μέτρησης;",
           ),
         ));
-    function start(next) {
-      if (!discard()) return;
-      if (next === "cal") {
-        cal = [];
-        metres = 0;
-        $("Ref").value = "";
+    function leaveCal() {
+      calibrating = false;
+      reference = [];
+      $("Ref").value = "";
+      message("");
+    }
+    function start(next, clear = false) {
+      if (saving) return;
+      if ((clear || next !== mode) && !discard()) return;
+      setPan(false);
+      leaveCal();
+      panel.scrollTop = 0;
+      if (clear || next !== mode) {
+        mode = next;
+        pts = [];
+        closed = false;
+        $("Compare").value = "";
+        changed();
+        if (editable) $("Label").value = "";
       }
-      mode = next;
-      pts = [];
-      closed = false;
-      $("Compare").value = "";
-      changed();
-      if (editable) $("Label").value = "";
       ui();
     }
     $("Area").onclick = () => start("area");
     $("Len").onclick = () => start("length");
-    $("Cal").onclick = () => start("cal");
-    $("Clear").onclick = () => start(mode);
+    $("Clear").onclick = () => start(mode, true);
+    $("Pan").onclick = () => {
+      setPan(!pan);
+      ui();
+    };
+    $("Cal").onclick = () => {
+      if (saving) return;
+      setPan(false);
+      leaveCal();
+      calibrating = true;
+      panel.scrollTop = 0;
+      ui();
+    };
+    $("Return").onclick = () => {
+      setPan(false);
+      leaveCal();
+      ui();
+    };
     $("Apply").onclick = () => {
+      if (saving) return;
+      const i = Number($("Side").value) || 0;
+      const basis = calibrating
+        ? reference
+        : [pts[i], pts[(i + 1) % pts.length]];
+      if (basis.length !== 2 || !basis.every(Boolean))
+        return message(
+          t(
+            "סמנו שתי נקודות על השרטוט",
+            "Select two points",
+            "Επιλέξτε δύο σημεία",
+          ),
+        );
+      if (dist(...basis) < 5)
+        return message(
+          t(
+            "הקו קצר מדי לכיול. בחרו קו ארוך יותר.",
+            "Select a longer line.",
+            "Επιλέξτε μεγαλύτερο μήκος.",
+          ),
+        );
       const raw = $("Ref").value.trim().replace(",", ".");
-      if (!/^\d+(?:\.\d+)?$/.test(raw) || +raw < 0.0001 || +raw > 1e6) {
-        $("Msg").textContent = t(
-          "הזינו מרחק חיובי במטרים",
-          "Enter a positive length in metres",
-          "Εισαγάγετε θετικό μήκος",
+      if (!/^(?:\d+|\d*\.\d+)$/.test(raw) || +raw < 0.0001 || +raw > 1e6) {
+        message(
+          t(
+            "הזינו אורך חיובי במטרים",
+            "Enter a positive length in metres",
+            "Εισαγάγετε θετικό μήκος",
+          ),
+        );
+        $("Ref").focus();
+        return;
+      }
+      cal = structuredClone(basis);
+      metres = +raw;
+      setPan(false);
+      leaveCal();
+      changed();
+      $("Compare").value = "";
+      panel.scrollTop = 0;
+      ui();
+    };
+    $("Ref").onkeydown = (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        $("Apply").click();
+      }
+    };
+    $("Finish").onclick = () => {
+      if (saving || calibrating) return;
+      if (!validShape()) {
+        $("Guide").textContent = t(
+          "השטח אינו תקין. בדקו קווים מצטלבים או חופפים.",
+          "Check crossing or overlapping lines.",
+          "Ελέγξτε το περίγραμμα.",
         );
         return;
       }
-      metres = +raw;
-      start("area");
-    };
-    $("Ref").onkeydown = (e) => {
-      if (e.key === "Enter") $("Apply").click();
-    };
-    $("Finish").onclick = () => {
-      if (!saving && calc()) {
-        closed = true;
-        ui();
-      }
+      setPan(false);
+      closed = true;
+      ui();
     };
     $("Undo").onclick = () => {
       if (saving) return;
-      changed();
-      if (!(mode === "area" && closed)) (mode === "cal" ? cal : pts).pop();
-      $("Compare").value = "";
-      closed = false;
+      setPan(false);
+      message("");
+      if (calibrating) reference.pop();
+      else {
+        changed();
+        if (!(mode === "area" && closed)) pts.pop();
+        $("Compare").value = "";
+        closed = false;
+        if (!metres) $("Ref").value = "";
+      }
       ui();
     };
+    // In marking mode a press always belongs to a drawing coordinate. Only Pan may change the view.
+    function addPoint(point, hit) {
+      if (saving) return draw();
+      if (!inside(point)) {
+        $("Guide").textContent = t(
+          "לחצו בתוך גבולות השרטוט",
+          "Click within the drawing",
+          "Επιλέξτε μέσα στο σχέδιο",
+        );
+        return draw();
+      }
+      if (calibrating) {
+        if (reference.length === 2) {
+          if (hit < 0)
+            message(
+              t(
+                "הקו סומן. הזינו את אורכו או בטלו נקודה.",
+                "Enter the known length or undo a point.",
+                "Εισαγάγετε το μήκος.",
+              ),
+            );
+          return draw();
+        }
+        if (hit < 0) reference.push(point);
+        message("");
+        ui();
+        return;
+      }
+      if (closed) return draw();
+      if (hit === 0 && mode === "area" && validShape()) {
+        closed = true;
+        ui();
+        return;
+      }
+      if (hit >= 0 || pts.length >= 256) return draw();
+      pts.push(point);
+      changed();
+      message("");
+      if (mode === "length" && pts.length === 2) closed = true;
+      ui();
+    }
     cv.onpointerdown = (e) => {
-      if (!e.isPrimary || e.button !== 0 || saving) return;
-      const a = mode === "cal" ? cal : pts,
+      if (!e.isPrimary || e.button !== 0 || saving || move) return;
+      e.preventDefault();
+      const active = calibrating ? reference : pts,
         pt = xy(e);
       let hit = -1,
-        r = e.pointerType === "touch" ? 14 : 7;
-      a.forEach((p, i) => {
-        const d = dist(screen(p), pt);
-        if (d < r) {
-          r = d;
-          hit = i;
-        }
-      });
-      move = { id: e.pointerId, pt, hit, dx, dy, drag: false };
+        r = e.pointerType === "touch" ? 13 : 6;
+      if (!pan)
+        active.forEach((p, i) => {
+          const d = dist(screen(p), pt);
+          if (d < r) {
+            r = d;
+            hit = i;
+          }
+        });
+      move = {
+        id: e.pointerId,
+        pt,
+        point: world(pt),
+        hit,
+        dx,
+        dy,
+        drag: false,
+        pan,
+        threshold: e.pointerType === "touch" ? 9 : 5,
+      };
+      if (pan) cv.style.cursor = "grabbing";
       cv.setPointerCapture(e.pointerId);
     };
+    function dragTo(pt) {
+      if (!move.drag && dist(pt, move.pt) <= move.threshold) return;
+      move.drag = true;
+      if (move.pan) {
+        dx = move.dx + pt[0] - move.pt[0];
+        dy = move.dy + pt[1] - move.pt[1];
+        draw();
+      } else if (move.hit >= 0 && inside(world(pt))) {
+        (calibrating ? reference : pts)[move.hit] = world(pt);
+        if (!calibrating) {
+          changed();
+          if (!metres) $("Ref").value = "";
+        }
+        message("");
+        ui();
+      }
+    }
     cv.onpointermove = (e) => {
       if (!e.isPrimary) return;
       hover = xy(e);
-      if (!move || move.id !== e.pointerId) {
-        draw();
-        return;
-      }
-      if (dist(hover, move.pt) > 3) move.drag = true;
-      if (!move.drag) return;
-      if (move.hit < 0) {
-        dx = move.dx + hover[0] - move.pt[0];
-        dy = move.dy + hover[1] - move.pt[1];
-        draw();
-      } else if (inside(world(hover))) {
-        (mode === "cal" ? cal : pts)[move.hit] = world(hover);
-        changed();
-        ui();
-      }
+      cv.style.cursor = pan
+        ? move
+          ? "grabbing"
+          : "grab"
+        : inside(world(hover))
+          ? "crosshair"
+          : "default";
+      if (move?.id === e.pointerId) dragTo(hover);
+      else if (!pan) draw();
     };
     cv.onpointerup = (e) => {
-      if (!move || move.id !== e.pointerId) return;
-      const { drag, hit } = move;
+      if (move?.id !== e.pointerId) return;
+      dragTo(xy(e));
+      const done = move;
       move = null;
       hover = null;
-      if (drag || closed || saving) return draw();
-      const point = world(xy(e));
-      if (!inside(point)) return;
-      if (hit === 0 && mode === "area" && calc()) {
-        closed = true;
-        return ui();
-      }
-      if (hit >= 0) return;
-      if (mode === "cal") {
-        if (cal.length === 2) return;
-        cal.push(point);
-      } else if (pts.length < 256) {
-        pts.push(point);
-        if (mode === "length" && pts.length === 2) closed = true;
-      }
-      changed();
-      ui();
+      if (done.pan) cv.style.cursor = "grab";
+      if (done.pan || (done.hit >= 0 && done.drag)) return draw();
+      addPoint(done.point, done.hit);
     };
-    cv.onpointercancel = () => {
-      move = null;
-      hover = null;
-      draw();
+    cv.onpointercancel = cv.onlostpointercapture = (e) => {
+      if (move?.id === e.pointerId) {
+        move = null;
+        hover = null;
+        draw();
+      }
     };
     cv.onpointerleave = () => {
       hover = null;
@@ -951,6 +1264,8 @@
           "</span>";
         button.onclick = () => {
           if (!discard()) return;
+          setPan(false);
+          leaveCal();
           mode = row.mode;
           $("Compare").value = "";
           cal = structuredClone(row.calibration);
@@ -960,6 +1275,7 @@
           stored = true;
           if (editable) $("Label").value = row.label;
           $("Msg").textContent = row.label;
+          panel.scrollTop = 0;
           fit();
           ui();
         };
@@ -1042,17 +1358,60 @@
         }
       };
     }
-    if(onPrint)$("Sheet").onclick=()=>{
-       if(pts.length && (!closed || !calc())){
-         $("Msg").textContent=t("סיימו את הסימון לפני ההדפסה","Finish the measurement first","Ολοκληρώστε τη μέτρηση");
-         $("Msg").scrollIntoView({block:"nearest"});return;
-       }
-       onPrint(closed && calc()?{width,height,points:structuredClone(pts),calibration:structuredClone(cal),metres,mode,
-          label:$("Label")?.value?.trim()|| (mode==="area"?areaText:lenText),draft:!stored}:null);
-    };
+    if (onPrint)
+      $("Sheet").onclick = () => {
+        if (calibrating || (pts.length && !metres)) {
+          message(
+            t(
+              "יש להשלים כיול לפני הדפסת המדידה",
+              "Calibrate before printing",
+              "Ορίστε κλίμακα",
+            ),
+          );
+          $("Warning").scrollIntoView({ block: "nearest" });
+          return;
+        }
+        if (pts.length && (!closed || !calc())) {
+          $("Msg").textContent = t(
+            "סיימו את הסימון לפני ההדפסה",
+            "Finish the measurement first",
+            "Ολοκληρώστε τη μέτρηση",
+          );
+          $("Msg").scrollIntoView({ block: "nearest" });
+          return;
+        }
+        onPrint(
+          closed && calc()
+            ? {
+                width,
+                height,
+                points: structuredClone(pts),
+                calibration: structuredClone(cal),
+                metres,
+                mode,
+                label:
+                  $("Label")?.value?.trim() ||
+                  (mode === "area" ? areaText : lenText),
+                draft: !stored,
+              }
+            : null,
+        );
+      };
     const observer = new ResizeObserver(draw);
     observer.observe(cv);
     dlg.oncancel = (e) => {
+      if (pan) {
+        e.preventDefault();
+        setPan(false);
+        ui();
+        return;
+      }
+      if (calibrating) {
+        e.preventDefault();
+        leaveCal();
+        ui();
+        return;
+      }
       if (!discard()) e.preventDefault();
     };
     $("Close").onclick = () => {
@@ -1066,6 +1425,7 @@
     });
     cleanup.observe(root, { childList: true });
     dlg.onclose = () => dlg.remove();
+    setPan(false);
     ui();
     restore();
   }

@@ -206,3 +206,107 @@ html[dir="rtl"] #estate .etPaper {
 #estate .rulerSheet .etPanel button[aria-pressed="true"] {
   opacity: 1;
 }
+#estate .rulerSheet .etWorkspace {
+  grid-template-rows: minmax(0, 1fr);
+}
+#estate .rulerSheet .etPaper {
+  user-select: none;
+  overscroll-behavior: contain;
+}
+#estate .rulerSheet .etPanel {
+  overscroll-behavior: contain;
+}
+#estate .rulerSheet #etGuide {
+  flex: none;
+  min-height: 3em;
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#estate #etDrawing[data-pan="true"] {
+  cursor: grab;
+}
+#estate #etDrawing[data-pan="true"]:active {
+  cursor: grabbing;
+}
+#estate #etPan[aria-pressed="true"] {
+  color: #092d22;
+  background: #edcc88;
+}
+#estate #etPan {
+  min-width: 102px;
+}
+#estate #etCount {
+  font-weight: bold;
+  color: var(--g);
+}
+#estate #etHelp {
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+#estate #etWarning {
+  color: #ffdb91;
+  font-weight: bold;
+}
+#estate #etScale {
+  background: #062119;
+  padding: 10px;
+  border-radius: 10px;
+}
+#estate #etScale label,
+#estate #etScale select,
+#estate #etReturn {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+#estate #etReturn {
+  display: flex;
+}
+#estate #etScale input,
+#estate #etScale select {
+  min-height: 40px;
+}
+#estate #etFinish {
+  background: var(--g);
+  color: #112d24;
+  font-weight: bold;
+}
+#estate .rulerSheet .etButtons:empty,
+#estate .rulerSheet .etButtons:has(#etFinish[hidden] + #etClear[hidden]) {
+  display: none;
+}
+#estate .etPaper .etButtons button {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+#estate .etPaper .etButtons {
+  flex-wrap: nowrap;
+}
+@media (max-width: 760px) {
+  #estate .etPaper .etButtons button {
+    font-size: 13px;
+    padding: 5px 4px;
+  }
+  #estate .etPaper #etPan {
+    min-width: 82px;
+  }
+  #estate .rulerSheet #etGuide {
+    font-size: 13px;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  #estate .rulerSheet .etWorkspace {
+    grid-template-rows: 54% 46%;
+  }
+}
+@media (max-width: 370px) {
+  #estate .etPaper .etButtons button {
+    font-size: 12px;
+    padding: 4px 2px;
+  }
+  #estate .etPaper #etPan {
+    min-width: 70px;
+  }
+}
