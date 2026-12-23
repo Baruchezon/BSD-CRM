@@ -1118,17 +1118,7 @@
       ic("briefcase-business") +
       t("חזרה לקונקט 360", "Back to Connect360", "Πίσω στο Connect360") +
       "</a>" +
-      '<div class="omni">' +
-      ic("search") +
-      '<input type="search" autocomplete="off" id="omni" aria-label="' +
-      t("חיפוש בכל הנדל״ן", "Search real estate", "Αναζήτηση") +
-      '" placeholder="' +
-      t(
-        "חיפוש בכל הנדל״ן · שם, טלפון, עיר או סטטוס",
-        "Search all records",
-        "Αναζήτηση παντού",
-      ) +
-      '"><div id="hits" hidden></div></div>' +
+      '<div class="omni" style="display:block"><div id="globalSearch"></div></div>' +
       '<span class="push desktop">' +
       esc(profile.full_name || "") +
       " · " +
@@ -1351,69 +1341,10 @@
     });
     return str;
   }
-  function searchAll(q) {
-    const test = D.query(q);
-    return records
-      .filter(
-        (r) =>
-          !["referral", "research"].includes(r.kind) && test(r, searchText(r)),
-      )
-      .sort(
-        (a, b) =>
-          Number(!["asset", "investor", "agent"].includes(a.kind)) -
-          Number(!["asset", "investor", "agent"].includes(b.kind)),
-      );
-  }
-  function hit(r) {
-    return line(
-      r,
-      esc(
-        join([
-          L(r.kind),
-          r.payload.city,
-          r.payload.phone,
-          find(r.payload.investorId)?.title,
-          named(find(r.asset_id)),
-        ]),
-      ),
-    );
-  }
-  function allHits(q) {
-    const res = searchAll(q);
-    frame(
-      t("תוצאות חיפוש", "Results", "Αποτελέσματα") + " · " + res.length,
-      card(head(esc(q)) + (res.map(hit).join("") || none())),
-    );
-    $("omni").value = q;
-  }
   function globalSearch() {
-    const input = $("omni"),
-      menu = $("hits");
-    let timer;
-    input.oninput = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (!input.isConnected) return;
-        const q = input.value.trim();
-        menu.hidden = !q;
-        if (!q) return;
-        const res = searchAll(q);
-        menu.innerHTML =
-          btn("allhits", L("all") + " · " + res.length, "btn", q) +
-          (res.slice(0, 8).map(hit).join("") || none());
-      }, 100);
-    };
-    input.onkeydown = (e) => {
-      if (e.key === "Enter" && input.value.trim()) {
-        e.preventDefault();
-        go("allhits", input.value.trim());
-      }
-    };
-    input.onfocus = input.oninput;
+    // The very same authorized RPC and UI used on every Connect360 page.
+    window.BSDGlobalSearch.mount($("globalSearch"));
   }
-  document.addEventListener("pointerdown", (e) => {
-    if ($("hits") && !e.target.closest(".omni")) $("hits").hidden = true;
-  });
   function filters(base, k) {
     if (!["asset", "investor"].includes(base)) return "";
     const keys = [
@@ -2287,6 +2218,7 @@
     const actions = row(
       (canEdit ? btn("edit", ic("pen-line") + L("edit"), "btn", r.id) : "") +
         (asset ? copyCode(r) : "") +
+        (["asset","investor"].includes(r.kind) ? btn("meetingSheet", t("דף לפגישה · צפייה והדפסה","Meeting sheet · preview and print","Δελτίο συνάντησης"),"btn",r.id) : "") +
         (asset && r.reference_code
           ? btn(
               "anonymous",
@@ -3613,7 +3545,6 @@
     if (k === "home") home();
     else if (k === "newHome" && edit()) form("asset", null, null, "IL", true);
     else if (k === "log" && edit()) logForm(id);
-    else if (k === "allhits") allHits(id);
     else if (k === "access" && admin()) {
       frame(L(k), "…");
       access().catch(() => toast(savingError()));
@@ -3695,6 +3626,11 @@
     }
     const k = b.dataset.act,
       id = b.dataset.id;
+    if (k === "meetingSheet") {
+      const r=find(id);
+      if (r && ["asset","investor"].includes(r.kind)) window.BSDGlobalSearch.openMeeting({kind:"estate_"+r.kind,id:r.id,title:r.title});
+      return;
+    }
     if (k === "anonymous") {
       const a = find(id);
       if (a?.kind === "asset" && /^RE[0-9]{4,}$/.test(a.reference_code))
@@ -3854,7 +3790,6 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       root.classList.remove("open");
-      if ($("hits")) $("hits").hidden = true;
     }
   });
   try {
@@ -3877,14 +3812,17 @@
     });
     await readAll();
     if (locked) return;
-    const requestAsset = new URLSearchParams(location.search).get("asset");
+    const searchParams = new URLSearchParams(location.search);
+    const requestRecord = searchParams.get("record");
+    const requestAsset = searchParams.get("asset");
     const incoming =
       rows("asset").find(
         (x) =>
           x.reference_code && x.reference_code === requestAsset?.toUpperCase(),
       )?.id || requestAsset;
-    if (find(incoming)?.kind === "asset") go("open", incoming);
-    else go("home");
+    if (requestRecord && find(requestRecord)) go("open", requestRecord);
+    else if (find(incoming)?.kind === "asset") go("open", incoming);
+    else { go("home"); if(requestRecord) toast(t("הרשומה אינה זמינה או שההרשאה השתנתה","Record unavailable or access changed","Η εγγραφή δεν είναι διαθέσιμη")); }
     async function validate() {
       if (locked || document.hidden) return;
       try {

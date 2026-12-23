@@ -68,22 +68,31 @@ table.ws .wl{border-bottom:1.3px solid #64748b;height:7.5mm}
 .foot{position:absolute;bottom:5mm;left:10mm;right:10mm;display:flex;justify-content:space-between;align-items:center;
   font-size:14pt;color:#334155;border-top:1px solid #cbd5e1;padding-top:2px;line-height:1.15}
 .pg{font-weight:800;color:#1e3a8a}
+@media screen{html{background:#e8edf3}.page{margin:12px auto;box-shadow:0 2px 12px #cbd5e1}}
+@media screen and (max-width:820px){.page{width:100%;height:auto;min-height:0;overflow:visible;padding:12px 12px 16px}.body{overflow:visible;display:block}.hdr{flex-wrap:wrap}.hdr .slogan{white-space:normal}.hdr .meta{white-space:normal;text-align:right}.open{grid-template-columns:1fr 1fr}.open .c.wide{grid-column:1/-1}.open .c{display:block}.open .val{overflow-wrap:anywhere}.foot{position:static;flex-wrap:wrap;margin-top:12px}.free{min-height:40mm}.facts th,.ws th{white-space:normal;width:33%}}
+@media print{.page{margin:0;box-shadow:none}}
 </style>
 <script>
 // Keep each page inside its A4 sheet without shrinking text: drop the least important lines (class "trim") from the end.
 function fitPages(){
+  restorePages();
   document.querySelectorAll('.page .body').forEach(function(body){
     var guard = 40;
     while (guard-- > 0 && body.scrollHeight > body.clientHeight + 1){
-      var items = body.querySelectorAll('.trim');
+      var items = Array.from(body.querySelectorAll('.trim')).filter(function(x){return !x.hidden});
       if (!items.length) break;
-      items[items.length - 1].remove();
+      var current=items[items.length-1];current.hidden=true;current.dataset.fitHidden='1';
     }
     var free = body.querySelector('.free.p1');
-    if (free && free.getBoundingClientRect().height < 26 * 3.78) free.remove();
+    if (free && free.getBoundingClientRect().height < 26 * 3.78){free.hidden=true;free.dataset.fitHidden='1'}
   });
 }
-window.addEventListener('load', fitPages);
+function restorePages(){document.querySelectorAll('[data-fit-hidden]').forEach(function(x){x.hidden=false;delete x.dataset.fitHidden})}
+function screenFit(){if(window.innerWidth>820)fitPages();else restorePages()}
+window.addEventListener('load',screenFit);
+window.addEventListener('resize',screenFit);
+window.addEventListener('beforeprint',fitPages);
+window.addEventListener('afterprint',screenFit);
 </script>
 </head>
 <body>

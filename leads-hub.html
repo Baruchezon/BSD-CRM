@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612221800';
+    var PAGE_BUILD = '202612230645';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -350,7 +350,7 @@
 <script src="js/archiveModule.js?v=20260930delete1"></script>
 <script src="js/leadLifecycle.js?v=202610221200"></script>
 <script src="js/crmStage.js?v=202610221200"></script>
-<script src="js/globalSearch.js?v=202612171853"></script>
+<script src="js/globalSearch.js?v=202612230645"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/phoneCalls.js?v=202610142200"></script>
@@ -1992,6 +1992,7 @@ function renderWebsiteLeadConversationForm(r){
   modal.innerHTML = `
     ${BSDLanguage.picker('leads',r,canEditRecord(r.created_by))}
     <h3>כרטיס ליד — ${esc(personName)} ${leadSideBadge(r, { editable:false })}</h3>
+    ${canEditRecord(r.created_by) ? `<button type="button" class="btn btn-primary" style="margin:4px 0 12px" onclick="BSDGlobalSearch.openMeeting({kind:'lead',id:'${r.id}'})">דף לפגישה · צפייה והדפסה</button>` : ''}
     <div class="bsd-card-contacts" data-card-contacts></div>
     <div style="font-size:.76rem;color:#777;margin-bottom:14px;display:flex;gap:12px;flex-wrap:wrap;">
       <span>מקור: <b>${esc(r.source || 'לא ידוע')}</b></span>

@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612221800';
+    var PAGE_BUILD = '202612230645';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -130,6 +130,10 @@
   .archive-strip-actions .btn{padding:2px 8px;font-size:.75rem;line-height:1.4;height:26px;}
   .archive-strip-empty{height:36px;line-height:36px;text-align:center;color:#999;background:#fff;border:1px solid #e6e1d4;border-radius:8px;}
 
+  body.search-direct-card #overlay.open{background:#eef2f7;padding:12px;}
+  body.search-direct-card #overlay.open #modalBox{max-width:1080px;width:100%;min-height:calc(100vh - 24px);box-shadow:none;}
+  body.search-direct-card .wrap{visibility:hidden;}
+  @media(max-width:640px){body.search-direct-card #overlay.open{padding:0}body.search-direct-card #overlay.open #modalBox{min-height:100vh}}
   .overlay{position:fixed;inset:0;background:rgba(14,27,52,.55);display:none;align-items:flex-start;justify-content:center;overflow-y:auto;z-index:50;padding:40px 20px;}
   .overlay.open{display:flex;}
   .modal{background:#fff;border-radius:14px;max-width:640px;width:100%;padding:28px;box-shadow:0 20px 60px rgba(0,0,0,.4);}
@@ -353,7 +357,7 @@
 <script src="js/standaloneRecording.js?v=20261012-1"></script>
 <script src="js/notesRecording.js?v=2"></script>
 <script src="js/searchSelect.js?v=202608281530"></script>
-<script src="js/globalSearch.js?v=202612171853"></script>
+<script src="js/globalSearch.js?v=202612230645"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
@@ -364,9 +368,11 @@
 <script src="js/listReturn.js?v=202611092100"></script>
 <script src="js/business-alert-invite.js?v=2026121701"></script>
 <script src="js/meetingPrepContent.js?v=202611100710"></script>
-<script src="js/meetingPrepForm.js?v=202611271230"></script>
-<script src="js/meetingPrepSheet.js?v=202611291845"></script>
+<script src="js/meetingPrepForm.js?v=202612230645"></script>
+<script src="js/meetingPrepSheet.js?v=202612230645"></script>
 <script>
+const SEARCH_CARD_MODE = new URLSearchParams(location.search).get("from") === "search";
+let SEARCH_CARD_HANDLED = false;
 let ALL_LEADS = [];
 let ARCHIVED_LEADS = [];
 function clientNumberBadge(l){
@@ -481,6 +487,12 @@ function hideLeadOverlay(){
   if (box) box.innerHTML = '';
 }
 function closeModal(){
+  if (SEARCH_CARD_MODE && SEARCH_CARD_HANDLED){
+    hideLeadOverlay();
+    if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) history.back();
+    else location.assign('app.html');
+    return;
+  }
   const st = history.state;
   const back = !leadSuppressHistoryBack && st && st.bsdCardType === 'lead';
   hideLeadOverlay();
@@ -489,6 +501,12 @@ function closeModal(){
 }
 
 function enterLeadCardHistory(id){
+  if (SEARCH_CARD_MODE && id){
+    SEARCH_CARD_HANDLED = true;
+    document.body.classList.add('search-direct-card');
+    history.replaceState({bsdCardType:'lead',recordId:id,bsdFrom:'search'},'',location.pathname+'?card='+encodeURIComponent(id)+'&from=search');
+    return;
+  }
   if (!window.BSDListReturn) return;
   const fromHub = BSDListReturn.cameFromHub(location.search) || (history.state && history.state.bsdFrom === 'leads-hub');
   const fromSmart = BSDListReturn.cameFromSmartMatches(location.search) || (history.state && history.state.bsdFrom === 'smart-matches');
@@ -888,7 +906,7 @@ async function loadLeads(options={}){
 
 async function maybeHandleUrlParams(){
   const params = new URLSearchParams(location.search);
-  const openId = params.get('open');
+  const openId = params.get('open') || (SEARCH_CARD_MODE && !SEARCH_CARD_HANDLED ? params.get('card') : null);
   if (openId){
     let lead = ALL_LEADS.find(l => l.id === openId);
     if (!lead){
@@ -897,6 +915,7 @@ async function maybeHandleUrlParams(){
       if (lead) ALL_LEADS.push(lead);
     }
     if (lead) openLeadForm(lead.id);
+    else if (SEARCH_CARD_MODE) { toast('הכרטיס לא נמצא או שאינו זמין לך',true); return; }
     // מסירים את open= מה-URL מיד אחרי שהשתמשנו בו: אחרת בכל loadLeads() הבא
     // (למשל אחרי שמירה מוצלחת, ש-saveLead קורא לה) maybeHandleUrlParams רץ שוב,
     // עדיין רואה open=<id> באותו URL, ופותח את אותו הטופס מחדש - לולאה אינסופית
@@ -1359,6 +1378,7 @@ function openLeadForm(id, forcedType, prefillData){
   modal.innerHTML = `
     <h3>${lead ? 'עריכת' : 'הוספת'} ${typeLabel}${lead ? ' · ' + esc(lead.full_name || [lead.first_name,lead.last_name].filter(Boolean).join(' ') || 'ללא שם') : ''}</h3>
     <div class="bsd-card-contacts" data-card-contacts></div>
+    ${lead && !isGrantOnlyViewer(lead) ? `<button type="button" class="btn btn-primary" style="margin:8px 0" onclick="BSDMeetingSheet.openFromLead(ALL_LEADS.find(l=>l.id==='${lead.id}')||ARCHIVED_LEADS.find(l=>l.id==='${lead.id}')).catch(e=>toast(e.message,true))">דף לפגישה · צפייה והדפסה</button>` : ''}
     ${(lead && isGrantOnlyViewer(lead)) ? `<div style="background:#eef4fb;border:1px solid #cddcef;border-radius:8px;padding:10px 12px;font-size:.82rem;color:#1a3d8f;margin-bottom:10px;">🔓 <b>שוחרר אליי</b> — צפייה בלבד, ללא אפשרות עריכה, מחיקה או שחרור לאחרים.</div>` : ''}
     ${lead ? agreementBanner(lead.agreement_status, lead.agreement_number, 'leads', lead.id, lead.agreement_pdf_path, lead.agreement_pdf_uploaded_at, lead.agreement_pdf_uploaded_by) : ''}
     ${lead && type === 'buyer' ? '<div id="anonReceivedBox" style="margin-bottom:10px;"></div>' : ''}

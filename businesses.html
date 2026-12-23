@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612221800';
+    var PAGE_BUILD = '202612230645';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -718,12 +718,12 @@
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/push.js?v=202610051500"></script>
 <script src="js/searchSelect.js?v=202612102300"></script>
-<script src="js/globalSearch.js?v=202612171853"></script>
+<script src="js/globalSearch.js?v=202612230645"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/standaloneRecording.js?v=20261012-1"></script>
 <script src="js/meetingPrepContent.js?v=202611100710"></script>
-<script src="js/meetingPrepForm.js?v=202611271230"></script>
-<script src="js/meetingPrepSheet.js?v=202611291845"></script>
+<script src="js/meetingPrepForm.js?v=202612230645"></script>
+<script src="js/meetingPrepSheet.js?v=202612230645"></script>
 <script src="js/meetingSummaryBox.js?v=202611291845"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
 <script src="js/saleFileModule2.js?v=202612171853"></script>
@@ -2318,6 +2318,7 @@ function openBizForm(id){
     ${biz ? BSDOrigin.html(biz) : ''}
     <h3>${biz ? 'עריכת עסק' : 'עסק חדש'}${biz?.internal_name ? ` <span class="biz-name-big">${esc(biz.internal_name)}</span>` : ''}${biz?.business_number ? ` <span class="biz-number-badge">${esc(biz.business_number)}</span>` : ''}</h3>
     <div class="bsd-card-contacts" data-card-contacts></div>
+    ${biz ? `<button type="button" class="btn btn-primary" style="margin:8px 0" onclick="BSDMeetingSheet.openFromBusiness(ALL_BIZ.find(b=>b.id==='${biz.id}')||ARCHIVED_BIZ.find(b=>b.id==='${biz.id}')).catch(e=>toast(e.message,true))">דף לפגישה · צפייה והדפסה</button>` : ''}
     ${biz ? agreementBanner(biz.agreement_status, biz.agreement_number, 'businesses', biz.id, biz.agreement_pdf_path, biz.agreement_pdf_uploaded_at, biz.agreement_pdf_uploaded_by) : ''}
 
     <div id="bizFormError" style="display:none;background:#fdeceb;border:1px solid #e08a80;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:.85rem;color:#8a2c1f;"></div>

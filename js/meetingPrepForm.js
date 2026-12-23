@@ -179,10 +179,11 @@
     el('bsdPrepClose').onclick = closePrep;
     el('bsdPrepPrint').onclick = () => {
       refresh();
+      const html = '<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BSD פגישה</title><style>' + printStyles + '</style><body>' + el('bsdPrepPaper').innerHTML + '</body></html>';
+      if (window.BSDMeetingSheet && window.BSDMeetingSheet.openHtml) { window.BSDMeetingSheet.openHtml(html); return; }
       const w = window.open('', '_blank');
       if (!w) { el('bsdPrepStatus').textContent = 'יש לאפשר חלון קופץ להדפסה'; return; }
-      w.document.write('<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><title>BSD פגישה</title><style>' + printStyles + '</style><body>' + el('bsdPrepPaper').innerHTML + '</body></html>');
-      w.document.close(); w.focus(); w.print();
+      w.document.write(html); w.document.close(); w.focus(); w.print();
     };
     el('bsdPrepSave').onclick = async () => {
       const e = edits();

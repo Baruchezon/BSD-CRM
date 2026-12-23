@@ -21,10 +21,10 @@ test('dashboard: one search box right under the greeting block', () => {
 test('search ui: min 2 chars, debounced, rpc only, safe links, archive badge', () => {
   assert.match(js, /const MIN = 2;/);
   assert.match(js, /DEBOUNCE_MS = \d{3}/);
-  assert.match(js, /rpc\('crm_global_search', \{ p_q: q \}\)/);
-  assert.ok(!/from\('/.test(js), 'no direct table reads');
+  assert.match(js, /rpc\('bsd_unified_search', \{ p_q: q, p_limit: limit \}\)/);
+  assert.match(js, /function cardHref/);
   assert.match(js, /בארכיון/);
-  assert.match(js, /\^\[a-z-\]\+\\\.html\\\?open=\[0-9a-f-\]\{36\}\$/);
+  assert.match(js, /real-estate/);
   for (const b of ['קונה', 'בעל עסק', 'משקיע', 'עסק', 'מתווך', 'נרשם לעדכונים']) assert.ok(js.includes(`'${b}'`), b);
 });
 

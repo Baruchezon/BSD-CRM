@@ -7,7 +7,7 @@
 // the card summaries and the seller's call notes; an unknown field stays empty with handwriting lines. Each value
 // keeps the place it came from (data.sources, not printed) so it can be checked.
 (function (root) {
-  const TEMPLATE_VERSION = "202611291845";
+  const TEMPLATE_VERSION = "202612230645";
   const SKIP_SECTION = /לברר|לבירור|לא אומת|לסייג|שאלות|משימות|מה חסר|חסר לנו|פתוחים/;
   const STAFF_SPEAKERS = ["ברוך", "יוסי", "אלדד", "רומן", "דנה", "אדם", "נציג", "מתווך", "סוכן"];
   const META = /קריאה בלבד|לא נשלח|לא נוצר|לא נפתח|נרשם על סמך|שעון ישראל|תועד מ|מפי ברוך|הנתונים נמסרו על ידי|הכרטיס|התמלול|הוקלט/;
@@ -672,19 +672,48 @@
       .eq("id", id).maybeSingle());
   }
   function printHtml(html) {
-    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const tab = window.open(url, "_blank");
-    if (!tab) return;
-    const start = async () => {
-      try {
-        if (tab.document.fonts && tab.document.fonts.ready) await tab.document.fonts.ready;
-        if (tab.fitPages) tab.fitPages();
-        tab.focus();
-        tab.print();
-      } catch (ignore) { /* the sheet is still open to print */ }
+    // A real in-page preview survives async data loading and mobile popup blockers.
+    const old = document.getElementById('bsdMeetingSheetPreview');
+    if (old) old.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'bsdMeetingSheetPreview';
+    overlay.dir = 'rtl';
+    overlay.setAttribute('role','dialog');
+    overlay.setAttribute('aria-label','תצוגת דף הכנה לפגישה');
+    overlay.setAttribute('aria-modal','true');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:1000010;background:#e8edf3;display:flex;flex-direction:column;font-family:Arial,sans-serif;color:#172554';
+    const toolbar = document.createElement('div');
+    toolbar.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:12px;background:#10233f;color:#fff;flex:none';
+    const title = document.createElement('strong'); title.textContent = 'דף הכנה לפגישה';
+    const button = (label, fn, color) => { const b=document.createElement('button'); b.type='button'; b.textContent=label; b.style.cssText='border:0;border-radius:9px;padding:10px 15px;font:700 16px Arial;cursor:pointer;background:'+color+';color:#10233f'; b.onclick=fn; return b; };
+    const frame = document.createElement('iframe');
+    frame.title = 'תצוגה מקדימה של דף הפגישה';
+    frame.style.cssText = 'border:0;width:100%;flex:1;min-height:0;background:white';
+    const msg=document.createElement('span'); msg.setAttribute('role','status'); msg.textContent='טוען תצוגה…';
+    const close = () => { overlay.remove(); document.removeEventListener('keydown', escape); };
+    const escape = e => { if(e.key==='Escape'){e.preventDefault();close();} };
+    const print = button('הדפסה / שמירה כ PDF', () => {
+      try { frame.contentWindow.focus(); frame.contentWindow.print(); }
+      catch(e) { msg.textContent='ההדפסה לא נפתחה. השתמש בפתיחה בחלון נפרד.'; }
+    }, '#e6c86a');
+    const separate = button('פתח בחלון נפרד', () => {
+      const url = URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+      const w = window.open(url,'_blank');
+      if (!w) msg.textContent='הדפדפן חסם פתיחת חלון; אפשר להדפיס כאן.';
+      setTimeout(()=>URL.revokeObjectURL(url),120000);
+    }, '#fff');
+    print.disabled=true;
+    frame.onload = async () => {
+      try { if (frame.contentDocument.fonts && frame.contentDocument.fonts.ready) await frame.contentDocument.fonts.ready; } catch (_) {}
+      if (!overlay.isConnected) return;
+      print.disabled=false; msg.textContent='מוכן לצפייה ולהדפסה';
     };
-    tab.addEventListener ? tab.addEventListener("load", start) : setTimeout(start, 400);
+    toolbar.append(title,print,separate,button('סגור',close,'#fff'),msg);
+    overlay.append(toolbar,frame);
+    document.body.appendChild(overlay);
+    document.addEventListener('keydown',escape);
+    frame.srcdoc=html;
+    return overlay;
   }
   async function openSheet(data) {
     printHtml(renderHtml(await templateText(), { ...data, logo_src: logoUrl() }));
@@ -715,6 +744,26 @@
     const calls = await callsFor(lead.id, lead.phone || (business && business.owner_phone));
     await openSheet(buildMeetingSheet({ business, lead, meetings, calls, now: new Date(), logoSrc: logoUrl() }));
   }
+  function simpleMeetingHtml(title, fields, sections) {
+    const lines = fields.filter(([,v])=>v!==undefined&&v!==null&&String(v).trim()!=='').map(([label,value])=>'<tr><th>'+esc(label)+'</th><td>'+esc(value)+'</td></tr>').join('');
+    const details = sections.filter(([,v])=>v&&String(v).trim()).map(([label,value])=>'<h2>'+esc(label)+'</h2><p>'+esc(value)+'</p>').join('');
+    return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>דף לפגישה</title><style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{margin:0 auto;padding:16px;max-width:210mm;color:#172554;background:white;font:14pt/1.5 Arial,sans-serif}h1{font-size:18pt}h2{font-size:16pt;margin-top:18px}table{border-collapse:collapse;width:100%}th,td{padding:6px 8px;border:1px solid #cbd5e1;text-align:right;vertical-align:top;overflow-wrap:anywhere}th{width:30%;background:#eef2f7}p{white-space:pre-wrap;overflow-wrap:anywhere}.lines{min-height:45mm;background:repeating-linear-gradient(white,white 8mm,#b0b5bf 8.1mm,white 8.3mm)}@media print{body{padding:0}tr{break-inside:avoid}}</style></head><body><h1>דף הכנה לפגישה | '+esc(title)+'</h1><table>'+lines+'</table>'+details+'<h2>החלטות והמשך טיפול</h2><div class="lines"></div><p>המידע מבוסס על השדות הקיימים בכרטיס. נתונים חסרים לא הושלמו.</p></body></html>';
+  }
+  async function openFromLead(lead) {
+    if (!lead || !lead.id) throw Error('יש לפתוח כרטיס שמור');
+    if (lead.type === 'seller') return openFromSeller(lead);
+    const meetings=await meetingsFor('buyer_id',lead.id);
+    const calls=await callsFor(lead.id,lead.phone);
+    return printHtml(simpleMeetingHtml(lead.full_name || [lead.first_name,lead.last_name].filter(Boolean).join(' '),
+      [['סוג כרטיס',lead.type==='partner'?'משקיע / שותף':'קונה או ליד'],['טלפון',phoneLabel(lead.phone)],['דוא״ל',lead.email],['עיר',lead.city],['תחום מבוקש',lead.requested_field],['אזור מבוקש',lead.requested_area],['סטטוס',lead.status],['הסכם',lead.agreement_status]],
+      [['מה הלקוח מחפש',lead.intake_customer_wants],['מהות השיחה',lead.intake_conversation_summary],['פרטים חשובים',lead.intake_important_details],['הערות',lead.notes],['פגישות קודמות',meetings.map(m=>[dateHe(m.meeting_date),m.summary_text||m.notes].filter(Boolean).join(' · ')).join('\n')],['סיכומי שיחות',calls.map(c=>[dateHe(c.started_at),c.ai_gist].filter(Boolean).join(' · ')).join('\n')]]));
+  }
+  async function openFromEstate(record) {
+    if (!record || !record.id || !['asset','investor'].includes(record.kind)) throw Error('נדרש כרטיס נכס או רוכש שמור');
+    const p=record.payload||{};
+    const labels={city:'עיר',street:'רחוב',house:'מספר',zone:'אזור',block:'גוש',parcel:'חלקה',phone:'טלפון',email:'דוא״ל',status:'סטטוס',areas:'אזורים מבוקשים',budget:'תקציב',price:'מחיר מבוקש',rent:'שכירות',currency:'מטבע'};
+    return printHtml(simpleMeetingHtml(record.title,[['סוג כרטיס',record.kind==='asset'?'נכס נדל״ן':'רוכש / משקיע'],['קוד נכס',record.reference_code],...Object.entries(labels).map(([key,label])=>[label,p[key]])],[['הערות',p.notes],['תנאים',p.terms],['מקור מידע',p.source]]));
+  }
   async function loadLinkedBusiness(lead) {
     if (!lead || !root.supabaseClient) return findLinkedBusiness(lead, []);
     const db = root.supabaseClient;
@@ -729,7 +778,7 @@
   }
 
   const api = {
-    TEMPLATE_VERSION, fill, blankData, buildMeetingSheet, renderHtml, findLinkedBusiness, openFromBusiness, openFromSeller,
+    TEMPLATE_VERSION, fill, blankData, buildMeetingSheet, renderHtml, findLinkedBusiness, openFromBusiness, openFromSeller, openFromLead, openFromEstate, openHtml:printHtml,
     _internal: { splitSentences, clipAtBoundary, unitsFrom, stripTranscript, phoneLabel }
   };
   root.BSDMeetingSheet = api;

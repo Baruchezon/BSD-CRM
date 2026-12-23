@@ -16,14 +16,20 @@
     'נרשם לעדכונים': ['#fde4f1', '#be185d'],
     'מתעניין בהכשרה': ['#fff1cc', '#a16207'],
   };
-  const KIND_ICON = { lead: '👤', review: '📋', business: '🏢', broker: '🤝', subscriber: '📬', training: '🎓' };
+  const KIND_ICON = { estate_asset:'🏠', estate_investor:'👤', estate_report:'📄', estate_evidence:'📋', lead: '👤', review: '📋', business: '🏢', broker: '🤝', subscriber: '📬', training: '🎓' };
 
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
   function safeHref(h) {
-    if (/^[a-z-]+\.html\?open=[0-9a-f-]{36}$/i.test(String(h || ''))) return h;
+    if (/^real-estate\.html\?record=[0-9a-f-]{36}$/i.test(String(h || ''))) return h;
+    if (/^(?:leads|businesses|brokers|site-buyers|training-admin|leads-hub)\.html\?open=[0-9a-f-]{36}$/i.test(String(h || ''))) return h;
     return /^leads-hub\.html\?open=[0-9a-f-]{36}&tab=y2026$/i.test(String(h || '')) ? h : '#';
+  }
+
+  function cardHref(h) {
+    h = safeHref(h);
+    return h.startsWith('leads.html?open=') || h.startsWith('businesses.html?open=') ? h + '&from=search' : h;
   }
 
   function injectStyle() {
@@ -71,6 +77,14 @@
 .gs-menu .gs-menu-note{padding:10px 16px;color:#b9c3d8;font-size:.8rem;border-top:1px solid rgba(255,255,255,.08)}
 .gs-menu .gs-menu-ok{color:#86efac}
 .gs-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+.gs-presence{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 0;font-size:.76rem}
+.gs-presence span{padding:3px 7px;border-radius:7px;background:#f1f3f6;color:#4b5563;font-weight:700}
+.gs-presence .yes{background:#dcfce7;color:#166534}
+.gs-open-label{display:inline-block;color:#1d4ed8;font-size:.82rem;margin-top:6px;font-weight:800}
+.gs-row .gs-sub{white-space:normal;overflow-wrap:anywhere}
+.gs-meeting{border:1px solid #d4d9e6;background:#f8fafc;color:#17346c;border-radius:10px;padding:7px 10px;margin:4px 0 6px;font-weight:700;cursor:pointer;font-family:inherit}
+#estate .gs-wrap{margin:0;z-index:70}#estate .gs-inner{padding:2px 10px;text-align:right}#estate .gs-shell{border-radius:14px;box-shadow:none}#estate .gs-inner{border-radius:11px}#estate .gs-icon{width:30px;height:30px;border-radius:9px}#estate .gs-input{padding:8px 2px;font-size:.92rem;color:#0e1b34}#estate .gs-hint{display:none}#estate .gs-panel{min-width:min(480px,calc(100vw - 24px));inset-inline-start:auto;inset-inline-end:0;direction:rtl}#estate .gs-link{color:#0e1b34}
+@media(max-width:760px){#estate .gs-panel{position:fixed;inset-inline:12px;top:var(--gs-top,112px);max-height:65vh;min-width:0}.gs-link{gap:8px;padding:9px}.gs-badges{max-width:30%}}
 .gs-linked{font-size:.74rem;font-weight:700;color:#7c2d12;background:#fff1e6;border:1px solid #f6d3b8;border-radius:12px;padding:3px 10px;text-decoration:none;white-space:normal;overflow-wrap:anywhere;max-width:100%;box-sizing:border-box;line-height:1.45}
 .gs-linked:hover{background:#ffe2cc}
 .gs-badge.fz{background:#fde68a;color:#78350f}
@@ -136,8 +150,8 @@
     const list = Array.isArray(r.linked) ? r.linked : [];
     if (!list.length) return '';
     return '<div class="gs-links">' + list.map(x => {
-      const h = safeHref(x && x.href);
-      const label = 'גם: ' + (x.title || '') + ' (' + (x.where || '') + ')';
+      const h = cardHref(x && x.href);
+      const label = 'כרטיס מקושר: ' + (x.title || '') + ' (' + (x.where || '') + ')';
       return h === '#' ? `<span class="gs-linked">${esc(label)}</span>`
         : `<a class="gs-linked" data-gs-linked="1" href="${esc(h)}" title="${esc(label)}">🔗 ${esc(label)}</a>`;
     }).join('') + '</div>';
@@ -149,17 +163,24 @@
   function whereHtml(r) {
     return r.matched_in && !r.fuzzy ? `<span class="gs-where">נמצא ${esc(r.matched_in)}</span>` : '';
   }
+  function presenceHtml(r) {
+    if (!r.presence) return '';
+    return '<div class="gs-presence">' + [['business','כרטיס עסק'],['buyer','ברשימת הקונים'],['lead','ברשימת הלידים']].map(([key,label]) =>
+      '<span class="' + (r.presence[key] ? 'yes' : '') + '">' + label + ': ' + (r.presence[key] ? 'קיים' : 'לא נמצא') + '</span>'
+    ).join('') + '</div>';
+  }
+  function supportsMeeting(r) { return ['lead','business','estate_asset','estate_investor'].includes(r.kind); }
   function rowHtml(r, i, q) {
-    const badges = [badgeHtml(r.badge)];
+    const badges = [badgeHtml(r.division === 'estate' ? 'נדל״ן' : 'Connect360'), badgeHtml(r.badge)];
     if (r.fuzzy) badges.push('<span class="gs-badge fz">אולי התכוונת</span>');
     else if (r.extra_badge) badges.push(`<span class="gs-badge extra">${esc(r.extra_badge)}</span>`);
     if (r.is_archived) badges.push('<span class="gs-badge arch">בארכיון</span>');
     return `<div class="gs-row" id="gsResult${i}" role="option" aria-selected="false">
-      <a class="gs-link" href="${esc(safeHref(r.href))}">
+      <a class="gs-link" href="${esc(cardHref(r.href))}">
       <span class="gs-kind" aria-hidden="true">${KIND_ICON[r.kind] || '🔎'}</span>
-      <span class="gs-main"><div class="gs-title">${hl(r.title, q)} <span class="gs-location">(${esc(r.list_location || "מיקום לא אומת")})</span></div><div class="gs-sub">${whereHtml(r)}${hl(r.subtitle || '', q)}</div></span>
+      <span class="gs-main"><div class="gs-title">${hl(r.title, q)} <span class="gs-location">(${esc(r.list_location || "מיקום לא אומת")})</span></div><div class="gs-sub">${whereHtml(r)}${hl(r.subtitle || '', q)}</div>${presenceHtml(r)}<span class="gs-open-label">פתח כרטיס מקורי</span></span>
       <span class="gs-badges">${badges.join('')}</span></a>
-      <button type="button" class="gs-more" data-gs-more="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="פעולות עבור ${esc(r.title)}" title="פעולות">⋮</button>${linkedHtml(r)}</div>`;
+      <button type="button" class="gs-more" data-gs-more="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="פעולות עבור ${esc(r.title)}" title="פעולות">⋮</button>${supportsMeeting(r) ? `<div class="gs-links"><button type="button" class="gs-meeting" data-gs-meeting="${i}">דף לפגישה · צפייה והדפסה</button></div>` : ''}${linkedHtml(r)}</div>`;
   }
 
   // ───── תפריט שלוש נקודות על כל תוצאה (26.11.2026, בקשת ברוך) ─────
@@ -383,6 +404,35 @@
     }
     menuBtn = null;
   }
+  let sheetLoader;
+  function loadMeetingSheet() {
+    if (window.BSDMeetingSheet && window.BSDMeetingSheet.openFromLead) return Promise.resolve(window.BSDMeetingSheet);
+    if (!sheetLoader) sheetLoader = new Promise((resolve,reject) => {
+      const script = document.createElement('script');
+      script.src = 'js/meetingPrepSheet.js?v=202612230645';
+      script.onload = () => window.BSDMeetingSheet ? resolve(window.BSDMeetingSheet) : reject(Error('לא ניתן לטעון את דף הפגישה'));
+      script.onerror = () => { sheetLoader = null; reject(Error('לא ניתן לטעון את דף הפגישה')); };
+      document.head.appendChild(script);
+    });
+    return sheetLoader;
+  }
+  async function openMeeting(r) {
+    if (!supportsMeeting(r)) return;
+    try {
+      const profile = await getProfile();
+      if (!profile || profile.status !== 'active') throw Error('נדרשת התחברות פעילה');
+      const table = r.kind === 'lead' ? 'leads' : r.kind === 'business' ? 'businesses' : 'estate_records';
+      const {data:rec,error} = await window.supabaseClient.from(table).select('*').eq('id',r.id).maybeSingle();
+      if (error || !rec) throw Error('הכרטיס לא נמצא או שאין הרשאה לצפות בו');
+      if (r.kind === 'lead' && ['buyer','partner'].includes(rec.type) && profile.role !== 'admin' && rec.created_by !== profile.id && rec.handled_by !== profile.id)
+        throw Error('כרטיס זה הועבר לצפייה בלבד');
+      if (table === 'estate_records' && (rec.archived || 'estate_' + rec.kind !== r.kind)) throw Error('הכרטיס אינו זמין');
+      const sheet = await loadMeetingSheet();
+      if (r.kind === 'business') await sheet.openFromBusiness(rec);
+      else if (r.kind === 'lead') await sheet.openFromLead(rec);
+      else await sheet.openFromEstate(rec);
+    } catch(e) { toast('דף הפגישה לא נפתח: ' + (e.message || e)); }
+  }
   function placeMenu() {
     if (!menuEl || !menuBtn) return;
     const rect = menuBtn.getBoundingClientRect();
@@ -430,8 +480,9 @@
     if (menuEl !== el) return; // נסגר או נפתח תפריט אחר בינתיים
     el.querySelectorAll('.gs-menu-note').forEach(n => n.remove());
 
-    const href = safeHref(r.href);
+    const href = cardHref(r.href);
     if (href !== '#') el.appendChild(item('📂 פתח כרטיס', () => { location.href = href; }));
+    if (supportsMeeting(r)) el.appendChild(item('דף לפגישה · צפייה והדפסה', () => openMeeting(r)));
 
     const canAgreement = ['lead', 'business', 'broker'].includes(r.kind);
     if (canAgreement && rec) {
@@ -504,11 +555,11 @@
       <div class="gs-shell"><div class="gs-inner">
         <span class="gs-icon" aria-hidden="true">🔎</span>
         <input id="gsInput" class="gs-input" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search"
-          placeholder="שם, טלפון, מייל, מספר כרטיס, עיר או תחום" aria-label="חיפוש בכל המערכת" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="gsPanel">
+          placeholder="חפש אדם, עסק או נכס לפי שם, טלפון, קוד או עיר" aria-label="חיפוש בכל המערכת" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="gsPanel">
         <button type="button" class="gs-clear" id="gsClear" title="ניקוי" aria-label="ניקוי">✕</button>
       </div></div>
       <div class="gs-panel" id="gsPanel" role="listbox"></div>
-      <div class="gs-hint">חיפוש בכל המערכת: לידים, קונים, עסקים, מתווכים ועוד · כל מילה בכל סדר · ביטוי מדויק במירכאות, למשל "איזון תעשיות" · ליד כל תוצאה כתוב איפה היא רשומה · לחיצה על ⋮ ליד תוצאה = שליחת הסכם, כרטיס ביקור, וואטסאפ וחיוג</div>
+      <div class="gs-hint">Connect360 ונדל״ן · סוג הכרטיס, מיקומו וקישורים לרשומות מקושרות · לפי ההרשאות שלך</div>
     </div>`;
     const wrap = host.querySelector('#gsWrap');
     const input = host.querySelector('#gsInput');
@@ -521,7 +572,7 @@
       input.setAttribute('aria-expanded', 'false');
       setActive(-1);
     };
-    const openPanel = () => { wrap.classList.add('open'); input.setAttribute('aria-expanded', 'true'); };
+    const openPanel = () => { wrap.style.setProperty('--gs-top', Math.min(window.innerHeight-170,Math.round(wrap.getBoundingClientRect().bottom+8))+'px'); wrap.classList.add('open'); input.setAttribute('aria-expanded', 'true'); };
     const setActive = i => {
       const rows = panel.querySelectorAll('.gs-row');
       active = Math.max(-1, Math.min(i, rows.length - 1));
@@ -557,11 +608,11 @@
     };
     async function run(q, my) {
       try {
-        const { data, error } = await window.supabaseClient.rpc('crm_global_search', { p_q: q, p_limit: limit });
-        if (my !== seq) return;
+        const { data, error } = await window.supabaseClient.rpc('bsd_unified_search', { p_q: q, p_limit: limit });
+        if (my !== seq || !host.isConnected) return;
         if (error) throw error;
         const located = await addLocations(data || []);
-        if (my !== seq) return;
+        if (my !== seq || !host.isConnected) return;
         paint(q, located);
       } catch (e) {
         if (my !== seq) return;
@@ -587,7 +638,7 @@
       else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1); }
       else if (e.key === 'Enter') {
         const pick = results[active >= 0 ? active : 0];
-        if (pick && wrap.classList.contains('open')) { e.preventDefault(); const h = safeHref(pick.href); if (h !== '#') location.href = h; }
+        if (pick && wrap.classList.contains('open')) { e.preventDefault(); const h = cardHref(pick.href); if (h !== '#') location.href = h; }
       } else if (e.key === 'Escape') { close(); }
     });
     panel.addEventListener('click', e => {
@@ -603,6 +654,13 @@
         return;
       }
       const more = e.target.closest('[data-gs-more]');
+      const meeting = e.target.closest('[data-gs-meeting]');
+      if (meeting) {
+        e.preventDefault(); e.stopPropagation();
+        const r = results[Number(meeting.dataset.gsMeeting)];
+        if (r) { meeting.disabled=true; openMeeting(r).finally(()=>{if(meeting.isConnected) meeting.disabled=false;}); }
+        return;
+      }
       if (!more) return;
       e.preventDefault();
       e.stopPropagation();
@@ -615,7 +673,8 @@
       input.dispatchEvent(new Event('input'));
       input.focus();
     });
-    document.addEventListener('click', e => { if (!wrap.contains(e.target) && !(menuEl && menuEl.contains(e.target))) close(); });
+    const outside = e => { if (!host.isConnected) { document.removeEventListener('click',outside); return; } if (!wrap.contains(e.target) && !(menuEl && menuEl.contains(e.target))) close(); };
+    document.addEventListener('click', outside);
   }
 
   // ───── «לא נמצא במסך הזה» (13.12.2026, בקשת ברוך) ─────
@@ -636,7 +695,7 @@
     host.appendChild(box);
     elseTimer = setTimeout(async () => {
       try {
-        const { data, error } = await window.supabaseClient.rpc('crm_global_search', { p_q: q, p_limit: 40 });
+        const { data, error } = await window.supabaseClient.rpc('bsd_unified_search', { p_q: q, p_limit: 40 });
         if (my !== elseSeq || !box.isConnected) return;
         if (error) throw error;
         const rows = (data || []).filter(r => !r.fuzzy);
@@ -647,7 +706,7 @@
           ? `אין תוצאה במסך הזה · ${rows.length === 1 ? 'נמצאה תוצאה אחת' : 'נמצאו ' + (rows.length >= 40 ? '40+' : rows.length) + ' תוצאות'} במקומות אחרים במערכת:`
           : `לא נמצאה התאמה מדויקת ל«${esc(q)}» · אולי התכוונת:`;
         box.innerHTML = `<div class="gs-else-h">${head}</div>` + list.slice(0, 8).map(r => {
-          const h = safeHref(r.href);
+          const h = cardHref(r.href);
           return `<a href="${esc(h)}"><span class="gs-else-t">${hl(r.title, q)}</span>`
             + `<span class="gs-else-l">(${esc(r.location || '')})</span>${whereHtml(r)}</a>`;
         }).join('') + (list.length > 8 ? `<div class="gs-else-more">ועוד ${list.length - 8} - לכל התוצאות השתמש בחיפוש הכללי בראש המסך</div>` : '');
@@ -658,7 +717,7 @@
     }, 350);
   }
 
-  window.BSDGlobalSearch = { mount, elsewhere };
+  window.BSDGlobalSearch = { mount, elsewhere, openMeeting, cardHref, presenceHtml };
   function auto() { const host = document.getElementById('globalSearch'); if (host) mount(host); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', auto); else auto();
 })();
