@@ -205,6 +205,7 @@
     currentUnits: ["יחידות קיימות", "Existing units", "Υπάρχουσες μονάδες"],
     extraUnits: ["תוספת יחידות מבוקשת", "Proposed units", "Πρόσθετες μονάδες"],
     floors: ["חלוקה לפי קומות", "Floor schedule", "Ανά όροφο"],
+    comparable: ["עסקת השוואה סגורה","Closed comparable sale","Συγκρίσιμη πώληση"],
     perUnit: [
       "שטח דירה לפי מספר וקומה",
       "Apartment area per unit and floor",
@@ -2051,7 +2052,13 @@
           ],
           "general",
         ) +
-        F("scope") +
+        '<div class="stack" id="erSale" hidden>' +
+        F("saleId","text",false,t("מזהה עסקה במקור","Transaction ID","Κωδικός")) +
+        F("saleDate","date",false,t("מועד העסקה","Sale date","Ημερομηνία")) +
+        F("salePrice","number",false,t("מחיר בפועל","Closed price","Τιμή")+" · "+esc(find(aid)?.payload.currency||"")) +
+        F("saleArea","number",false,t("שטח להשוואה במ״ר","Area in m²","Εμβαδόν")) +
+        F("comparableConfirmed","check",false,t("בדקתי שהעסקה נסגרה ושהשטח, השימוש והמטבע מתאימים להשוואה","I checked comparability and currency","Επιβεβαίωση στοιχείων")) +
+        '</div>' + F("scope") +
         F("value", "area") +
         S(
           "grade",
@@ -2078,6 +2085,18 @@
     );
     const f = $("record");
     if (extended) configureForm(kind, p);
+    if (kind === "evidence") {
+      const sale = $("erSale");
+      const changeSale = () => {
+        sale.hidden = f.elements.metric.value !== "comparable";
+        for (const input of sale.querySelectorAll("input")) {
+          input.disabled = sale.hidden;
+          input.required = !sale.hidden && input.type !== "checkbox";
+        }
+      };
+      f.elements.metric.addEventListener("change",changeSale);
+      changeSale();
+    }
     f.onsubmit = (e) => {
       e.preventDefault();
       operate(async () => {
@@ -2092,6 +2111,13 @@
           (el) => (data[el.name] = el.checked),
         );
         if (extended && !validateCatalog(kind, data)) return;
+        if(kind === "evidence" && data.metric === "comparable"){
+          data.saleCurrency=find(aid)?.payload.currency;
+          if (!(+data.salePrice>0 && +data.saleArea>0 && data.saleId.trim() && data.saleDate && data.saleDate<=C.today() && data.saleCurrency) ||
+              (data.grade==="verified" && (!data.comparableConfirmed || !data.asof || data.asof<data.saleDate)))
+            return toast(t("בדקו מחיר, שטח, תאריכים ואישור התאמה","Check sale details","Ελέγξτε τα στοιχεία"));
+          data.value=[data.saleId,data.saleDate,data.salePrice+" "+data.saleCurrency,data.saleArea+" מ״ר"].join(" · ");
+        }
         if (
           !title ||
           (data.url && !/^https:\/\/[^/]/i.test(data.url)) ||
@@ -2285,7 +2311,7 @@
       actions +
         (asset ? '<section class="card estateFiles" id="estateFiles"></section>' : "") +
         card(
-          (photo(p) ? photo(p) + small(esc(p.credit)) : "") +
+          (!window.EstateReports && photo(p) ? photo(p) + small(esc(p.credit)) : "") +
             (r.kind === "evidence" ? tag(C.grade(p)) : "") +
             (asset ? sourceLink(p) : "") +
             cols(items) +
@@ -2298,6 +2324,7 @@
     );
     if (asset) {
       loadGallery(r.id);
+      window.EstateReports?.bind({root,sb,asset:r,visuals:visualsFor(r.id),admin:admin(),edit:edit()});
       window.EstateFiles?.bind({root,sb,t,asset:r,visuals:visualsFor(r.id),edit:edit(),auto:requestTour}).catch(()=>{});
       requestTour=false;
     }

@@ -1,0 +1,260 @@
+(() => {
+  'use strict';
+  const names={summary:'תקציר מנהלים',rights:'זכויות ותכנון',plans:'שרטוטים ושטחים',market:'חקר שוק ועסקאות השוואה',valuation:'הערכת שווי',finance:'ניתוח כלכלי ומימון',risk:'כדאיות וסיכונים',gaps:'סתירות ומסמכים חסרים',investors:'משקיעים מתאימים',decision:'המלצה להמשך טיפול'};
+  const states={queued:'בתור',running:'בהפקה',waiting:'בהמתנה',done:'נשמר בדרייב',draft:'טיוטה בדרייב',missing:'חסרים נתונים',failed:'נכשל'};
+  const valid=id=>/^[a-zA-Z0-9_-]{10,150}$/.test(id||'');
+  const live=r=>['queued','running','waiting'].includes(r.state);
+  const complete=r=>['done','draft'].includes(r.state)&&valid(r.drive_id);
+  const fmt=v=>new Date(v).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Jerusalem'});
+  function el(parent,tag,text='',cls=''){
+    const o=document.createElement(tag);
+    if(cls)o.className=cls;
+    if(text)o.textContent=text;
+    if(tag==='button')o.type='button';
+    if(tag==='a'){o.target='_blank';o.rel='noopener noreferrer'}
+    parent.append(o);return o;
+  }
+  function bind({root,sb,asset,visuals,admin,edit}){
+    const parent=root.querySelector('#estateFiles');
+    if(!parent)return;
+    const photos=document.createElement('div'),box=document.createElement('section');
+    photos.className='er-photos';box.className='card er-reports';
+    box.dir=photos.dir='rtl';box.lang='he';
+    parent.before(photos,box);
+    const bar=el(box,'div','','er-bar');
+    el(bar,'h2','הפקת דוחות לנכס');
+    const health=el(bar,'span','בודק חיבור לדרייב…','er-health');
+    const renew=el(bar,'button','חידוש חיבור Google','btn');
+    renew.hidden=true;
+    renew.onclick=async()=>{
+      const w=window.open('about:blank','_blank');
+      if(!w){note.textContent='יש לאפשר פתיחת חלון לחיבור גוגל';return}
+      w.opener=null;w.document.body.dir='rtl';w.document.body.textContent='מתחבר לשרת BSD…';
+      renew.disabled=true;
+      try{
+        const session=(await sb.auth.getSession()).data?.session;
+        if(!session||!box.isConnected)throw Error();
+        const r=await fetch('https://bsd-sale-file-builder.onrender.com/api/connect360/estate/google/start',{method:'POST',headers:{Authorization:'Bearer '+session.access_token},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(25000)});
+        if(!r.ok)throw Error();
+        const u=new URL((await r.json()).url);
+        if(u.origin!=='https://accounts.google.com')throw Error();
+        w.location.replace(u.href);
+        note.textContent='בחרו בחשבון הבעלים של תיקיית העסקאות ואשרו גישה. לאחר מכן חזרו לכאן ולחצו על רענון מצב.';
+      }catch{
+        w.close();note.textContent='לא ניתן להתחיל חיבור לדרייב. יש לבדוק את חיבור המנהל לשרת ולנסות שוב.';
+      }finally{renew.disabled=false}
+    };
+    const tools=el(box,'div','','er-do'),toggle=el(tools,'label'),all=el(toggle,'input');
+    all.type='checkbox';el(toggle,'span','בחירת הכול');
+    const summary=el(tools,'small'),generate=el(tools,'button','הפקת דוחות','primary');
+    tools.hidden=!admin;
+    const note=el(box,'p','','er-note');note.setAttribute('role','status');
+    const rows=new Map();
+    const selection=()=>[...rows].filter(([,r])=>r.check.checked).map(([k])=>k);
+    let active=false,submitting=false,ready=false,timer,reading=false,reload=false,requestId;
+    function sync(){
+      const n=selection().length,busy=active||submitting||!ready;
+      all.checked=n===rows.size;all.indeterminate=n>0&&n<rows.size;
+      all.disabled=busy;generate.disabled=busy||!n;
+      for(const r of rows.values())r.check.disabled=busy;
+      summary.textContent=n+' מתוך '+rows.size+' נבחרו';
+      generate.textContent=submitting?'שומר בקשה…':active?'הפקה בתור':n?'הפקת דוחות ('+n+')':'הפקת דוחות';
+    }
+    for(const [k,name] of Object.entries(names)){
+      if(!admin&&k==='investors')continue;
+      const row=el(box,'div','','er-line'),title=el(row,'label'),check=el(title,'input');
+      check.type='checkbox';check.hidden=!admin;check.onchange=()=>{requestId=null;sync()};
+      el(title,'span',name);
+      rows.set(k,{check,status:el(row,'div','טוען…','er-status'),links:el(row,'div','','er-links'),reason:el(row,'small','','er-reason')});
+    }
+    all.onchange=()=>{requestId=null;for(const r of rows.values())r.check.checked=all.checked;sync()};
+    sync();
+    const bottom=el(box,'div','','er-bar'),history=el(box,'details'),oldTitle=el(history,'summary'),old=el(history,'div');
+    const refresh=el(bottom,'button','רענון מצב','btn'),folderLink=el(bottom,'a','תיקיית הדוחות בדרייב');
+    folderLink.hidden=true;refresh.onclick=()=>update();
+    const urls=[];
+    const cleanup=new MutationObserver(()=>{
+      if(!box.isConnected){clearTimeout(timer);urls.forEach(u=>URL.revokeObjectURL(u));cleanup.disconnect()}
+    });
+    cleanup.observe(root,{childList:true,subtree:true});
+    async function media(id){
+      if(!valid(id))throw Error();
+      const base=new URL(window.BSD_CONFIG.CONNECTED_DOCUMENTS_API_URL);
+      if(base.origin!=='https://bsd-sale-file-builder.onrender.com')throw Error();
+      const session=(await sb.auth.getSession()).data?.session;
+      if(!session||!box.isConnected)throw Error();
+      const res=await fetch(new URL('/api/connect360/estate/'+encodeURIComponent(asset.id)+'/media/'+id,base),{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
+      if(!res.ok||!box.isConnected)throw Error();
+      return res.blob();
+    }
+    function links(target,r){
+      const id=r.drive_id,url='https://drive.google.com/file/d/'+id+'/view';
+      const view=el(target,'a','צפייה');view.href=url;
+      view.onclick=async e=>{
+        if(e.metaKey||e.ctrlKey||e.shiftKey)return;
+        const tab=window.open('about:blank','_blank');
+        if(!tab)return;
+        e.preventDefault();tab.opener=null;tab.document.body.dir='rtl';tab.document.body.textContent='טוען את הקובץ מדרייב…';
+        try{
+          const b=await media(id);if(b.type!=='application/pdf')throw Error();
+          const u=URL.createObjectURL(b);tab.location.replace(u);setTimeout(()=>URL.revokeObjectURL(u),240000);
+        }catch{if(!tab.closed)tab.location.replace(url)}
+      };
+      const print=el(target,'button','הדפסה');
+      print.onclick=async()=>{
+        const w=window.open('about:blank','_blank');
+        if(!w){note.textContent='יש לאפשר פתיחת חלון או לבחור הדפסה מתוך הצפייה בדרייב';return}
+        w.opener=null;w.document.body.dir='rtl';w.document.body.textContent='טוען PDF מגוגל דרייב…';
+        try{
+          const b=await media(id);
+          if(b.type!=='application/pdf'||w.closed)throw Error();
+          const pdf=URL.createObjectURL(b);
+          const frame=el(w.document.body,'iframe');
+          w.document.body.firstChild.remove();
+          frame.style='border:0;position:fixed;inset:0;width:100%;height:100%';
+          frame.onload=()=>{try{frame.contentWindow.focus();frame.contentWindow.print()}catch{w.location.replace(url)}};
+          frame.src=pdf;setTimeout(()=>URL.revokeObjectURL(pdf),180000);
+        }catch{if(!w.closed)w.location.replace(url);note.textContent='אפשר להדפיס דרך סמל המדפסת בתצוגת דרייב'}
+      };
+      const save=el(target,'a','הורדת PDF');save.href='https://drive.google.com/uc?export=download&id='+id;
+      save.onclick=async e=>{
+        e.preventDefault();
+        try{
+          const b=await media(id);if(b.type!=='application/pdf')throw Error();
+          const u=URL.createObjectURL(b),a=document.createElement('a');
+          a.href=u;a.download=(asset.reference_code||'BSD')+' '+names[r.report]+(r.state==='draft'?' טיוטה':'')+'.pdf';a.click();
+          setTimeout(()=>URL.revokeObjectURL(u),60000);
+        }catch{if(box.isConnected)location.assign(save.href)}
+      };
+    }
+    let photoKey='',loading=false;
+    async function gallery(f,connected){
+      const sources=(f?.inventory||[]).filter(x=>x.section===4&&valid(x.id)&&/\.(jpe?g|png|webp|avif)$/i.test(x.name)).slice(0,3);
+      if(!box.isConnected)return;
+      const key=JSON.stringify([!!connected,sources.map(x=>[x.id,x.modified]),f?.sections?.[4]]);
+      if(photoKey===key)return;
+      if(loading){setTimeout(()=>{if(box.isConnected)gallery(f,connected).catch(()=>{})},500);return}
+      loading=true;photoKey=key;
+      try{
+        const p=asset.payload,items=[],photo=/^data:image\/(?:jpeg|webp|png|avif);base64,[a-zA-Z0-9+/=]+$/;
+        const add=async(src,title)=>{
+          if(items.length>=3||!src||items.some(x=>x.src===src))return;
+          const img=new Image();img.src=src;
+          try{await img.decode();items.push({src,img,title})}catch{}
+        };
+        const local=async()=>{
+          if(photo.test(p.photo))await add(p.photo,p.credit||'תמונת הנכס');
+          if(photo.test(p.secondPhoto))await add(p.secondPhoto,p.secondCredit||'תמונה נוספת');
+          for(const v of visuals.filter(x=>['photo','satellite','render'].includes(x.category)).slice(0,3)){
+            if(items.length>=3)break;
+            const {data}=await sb.from('estate_visuals').select('image').eq('asset_id',asset.id).eq('id',v.id).single();
+            if(photo.test(data?.image))await add(data.image,v.title);
+          }
+        };
+        function show(){
+          if(!box.isConnected)return;
+          photos.replaceChildren();
+          for(const {img,title} of items){
+            const fig=el(photos,'figure');fig.append(img);img.alt=title;img.tabIndex=0;img.setAttribute('role','button');
+            el(fig,'figcaption',title.split('https://')[0].replace(/ · $/,''));
+            img.onclick=()=>{
+              const dialog=el(root,'dialog','','er-zoom');
+              el(dialog,'button','סגירה ×','btn').onclick=()=>dialog.close();
+              dialog.append(img.cloneNode());dialog.onclose=()=>dialog.remove();dialog.showModal();
+            };
+            img.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();img.click()}};
+          }
+          if(items.length<2){
+            const hint=el(photos,'small',items.length?'חסרה תמונה נוספת של הנכס':'אין עדיין תמונות זמינות של הנכס');
+            if(valid(f?.sections?.[4]))el(hint,'a','הוספת תמונות בדרייב').href='https://drive.google.com/drive/folders/'+f.sections[4];
+          }
+        }
+        await local();show();
+        if(connected&&sources.length){
+          const fallback=items.splice(0);
+          for(const x of sources){
+            try{
+              const blob=await media(x.id);if(!box.isConnected)return;
+              if(!/^image\/(jpeg|png|webp|avif)$/.test(blob.type))continue;
+              const u=URL.createObjectURL(blob);urls.push(u);await add(u,x.name.replace(/\.[^.]+$/,''));
+            }catch{photoKey=''}
+          }
+          for(const x of fallback)if(items.length<3&&!items.some(i=>i.title.includes('אופק')&&x.title.includes('אופק')||i.title.includes('לוויין')&&x.title.includes('לוויין')))items.push(x);
+          show();
+        }
+      }finally{loading=false}
+    }
+    function paint(data,f,h){
+      const fresh=h?.checked_at&&Date.now()-Date.parse(h.checked_at)<180000;
+      const connected=fresh&&h.status==='DRIVE_CONNECTED';
+      const ok=connected&&(!edit||!!f?.folder&&!f?.issue);
+      health.textContent=!fresh?'מצב החיבור לא אומת':h.status==='DRIVE_AUTH_REQUIRED'?'נדרש חידוש הרשאת Google בשרת':!connected?'דרייב אינו זמין':ok?'דרייב מחובר · '+fmt(h.checked_at):'דרייב מחובר · יש לבדוק את הסנכרון';
+      health.classList.toggle('bad',!ok);
+      renew.hidden=!(admin&&h?.status==='DRIVE_AUTH_REQUIRED');
+      if(valid(f?.sections?.[5])){folderLink.href='https://drive.google.com/drive/folders/'+f.sections[5];folderLink.hidden=false}
+      gallery(f,connected).catch(()=>{});
+      const pending=data.find(live);
+      active=!!pending;
+      const batch=data.filter(x=>x.batch===(pending||data[0])?.batch);
+      const finished=batch.filter(x=>!live(x)).length;
+      note.textContent=(batch.length?'בקשה אחרונה · נשמרו '+batch.filter(complete).length+' מתוך '+batch.length+' · הסתיימו '+finished+' בקשות. ':'')+
+        (active?(!connected?'הבקשה שמורה ותמשיך עם חידוש החיבור.':'אפשר לסגור את הכרטיס. התור ימשיך ברקע.'):admin?'כל דוח נשמר בנפרד בדרייב. הפקה חוזרת שומרת גרסה נוספת.':'הפקת דוחות זמינה למנהל.');
+      const older=[];old.replaceChildren();
+      for(const [k,r] of rows){
+        const list=data.filter(x=>x.report===k),last=list[0],pdf=list.find(complete);
+        r.status.dataset.status=last?.state||'';
+        r.status.textContent=last?(live(last)&&!connected?'ממתין לדרייב':states[last.state]):'טרם הופק';
+        if(last)el(r.status,'small',fmt(last.updated_at));
+        r.reason.textContent=last?.reason||'';r.reason.hidden=!last?.reason;
+        r.links.replaceChildren();
+        if(pdf){
+          if(pdf!==last)el(r.links,'small','גרסה קודמת · '+fmt(pdf.updated_at));
+          links(r.links,pdf);
+        }
+        older.push(...list.filter(x=>complete(x)&&x!==pdf));
+      }
+      history.hidden=!older.length;oldTitle.textContent='גרסאות קודמות ('+older.length+')';
+      for(const r of older){
+        const wrap=el(old,'div','','er-hist er-bar');
+        el(wrap,'span',names[r.report]+' · '+states[r.state]+' · '+fmt(r.updated_at));
+        links(el(wrap,'div','','er-links'),r);
+      }
+      ready=true;sync();
+    }
+    async function update(){
+      if(!box.isConnected)return;
+      if(reading){reload=true;return}
+      reading=true;clearTimeout(timer);refresh.disabled=true;
+      try{
+        const jobs=[];
+        for(let start=0;;start+=200){
+          const r=await sb.from('estate_report_jobs').select('id,batch,seq,report,state,reason,drive_id,updated_at,created_at').eq('asset_id',asset.id).order('created_at',{ascending:false}).order('seq').range(start,start+199);
+          if(r.error)throw r.error;
+          jobs.push(...r.data);
+          if(r.data.length<200)break;
+        }
+        const [files,h]=await Promise.all([edit?sb.from('estate_deal_files').select('folder,sections,inventory,issue').eq('asset_id',asset.id).maybeSingle():{},sb.from('estate_report_health').select('status,checked_at').maybeSingle()]);
+        if(box.isConnected)paint(jobs,files.data,h.data);
+      }catch{
+        ready=false;sync();health.textContent='מצב לא זמין';note.textContent='לא ניתן לאמת את מצב הדוחות. מנסה שוב אוטומטית.';
+      }finally{
+        reading=false;refresh.disabled=false;
+        if(box.isConnected)timer=setTimeout(update,reload?100:active?5000:45000);reload=false;
+      }
+    }
+    generate.onclick=async()=>{
+      if(!admin||!ready||submitting||active||!selection().length)return;
+      submitting=true;sync();requestId||=crypto.randomUUID();
+      try{
+        const r=await sb.rpc('queue_estate_reports',{deal:asset.id,picked:selection(),request_id:requestId});
+        if(r.error||r.data!==requestId)throw Error();
+        requestId=null;for(const x of rows.values())x.check.checked=false;
+        ready=false;await update();
+      }catch{
+        note.textContent='קליטת הבקשה לא אומתה. יש לרענן מצב לפני ניסיון נוסף.';
+      }finally{submitting=false;sync()}
+    };
+    gallery(null,false).catch(()=>{});update();
+  }
+  window.EstateReports={bind};
+})();
