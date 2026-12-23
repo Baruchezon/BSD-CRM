@@ -67,9 +67,49 @@ const groups=[
  ['היתרים ובקשות','היתרים חתומים, בקשות, החלטות ועדה, הקלות, התנגדויות ותנאים שטרם הושלמו',['היתר','בקשה','ועדה','החלטה','אגרות','תנאים']],
  ['טופס 4 ואכלוס','אישורי אכלוס, טופס 4 ותעודות גמר',['טופס 4','תעודת גמר','אכלוס']],
  ['בעלות והערות','מסמכי רישום המצויים בתיק, זיקות הנאה והערות לפי הרשאת העיון',['משכנת','הערת אזהרה','בעלות','חכירה','זיקת הנאה']],
- ['עסקאות בגובמאפ ואימות ברשות המסים','נתוני השוואה פומביים בסביבת הנכס, אם נמצאים בתיק',['מחיר למ','השוואה','עסקאות','תאריך עסקה']],
+ ['עסקאות רשות המסים דרך גרסאות לעם','נתוני השוואה פומביים בסביבת הנכס, אם נמצאים בתיק',['מחיר למ','השוואה','עסקאות','תאריך עסקה']],
  ['היטלים ומגבלות','מידע על היטל השבחה, חיובי פיתוח, שימור, צווי הריסה וחריגות בנייה ככל שמותר למסור',['השבחה','שימור','חריגות','הריסה','עתיקות']]
 ];
+const localDate=s=>/^\d{4}-\d\d-\d\d/.test(s)?s.slice(0,10).split('-').reverse().join('.'):'לא אומת';
+function paintRegisters(box,d,saved=false){
+ const text=(parent,t)=>el(parent,'p',t);
+ const url=(parent,name,v)=>{if(/^https:\/\/www\.over\.org\.il\/(?:api|versions)\//.test(v))link(parent,name,v)};
+ el(box,'strong','גרסאות לעם · '+localDate(d.at)+' · גוש וחלקה '+d.key.replace(/-0-/,'/'));
+ if(!saved)for(const t of d.notes)text(box,t);
+ if(d.issues.length)el(box,'p','לא התקבל מידע תקין בחלק מהבדיקות · '+d.issues.join(' · '),'az-warn');
+ if(d.snapshot||d.scope){
+  el(box,'p','מועד העותק '+localDate(d.snapshot)+' · העסקה האחרונה במאגר '+localDate(d.last)+' · המקור אינו חיבור ישיר לרשות המסים.','az-warn');
+  url(box,'מקור נתוני רשות המסים',window.EstateRegisters.source);
+  link(box,'כניסה למאגר הרשמי','https://www.gov.il/he/service/real_estate_information/');
+  const show=(rows,title,open)=>{
+   if(!rows.length)return;
+   const g=group(box,title+' · '+rows.length);g.open=open;
+   for(const v of rows){
+    const r=el(g,'div','','az-doc'),c=el(r,'div');
+    el(c,'strong',[v.address,localDate(v.date),v.nature].filter(Boolean).join(' · '));
+    el(c,'div',[v.id,v.area?fmt(v.area)+' מ״ר':'שטח חסר',v.share?'חלק נמכר '+fmt(v.share*100)+'%':'חלק נמכר לא ידוע'].join(' · '),'az-caption');
+    el(r,'b',fmt(v.amount)+' ₪',v.share===1?'':'az-warn');
+   }
+  };
+  show(d.history,'עסקאות בחלקה לפי גוש, חלקה ותת חלקה',!saved);
+  show(d.nearby,'עסקאות בסביבה · '+d.scope,false);
+  text(box,'עסקה חלקית מוצגת במחיר שדווח לחלק הנמכר. כתובות הרחוב מבוססות על הצלבה גאוגרפית. אין להסיק מכאן מחיר לנכס כולו.');
+ }
+ if(d.plans.length){
+  const g=group(box,'מינהל התכנון · '+d.plans.length+' תוכניות לבדיקת תחולה');
+  text(g,'חפיפה במפה אינה קובעת זכויות. יש לבדוק תקנון, תשריט ותנאים מול הוועדה.');
+  for(const x of d.plans){
+   const t=[x.number,x.name,x.status].filter(Boolean).join(' · ');
+   if(/^https:\/\/mavat\.iplan\.gov\.il\/SV4\/[\d/]+$/.test(x.url))link(el(g,'div'),t,x.url);else text(g,t);
+  }
+ }
+ if(d.filtered||d.truncated)text(box,'מוצג מדגם מסונן. ייתכנו תוצאות נוספות במקור.');
+ const details=group(box,'מקורות ואימות · '+d.checks.length+' תשובות');
+ url(details,'פרטי החלקה',d.parcelUrl);
+ for(const x of d.checks)url(el(details,'div'),x.label+(x.count==null?'':x.count?' · '+x.count:' · אין רשומות תואמות במקור'),x.url);
+ text(details,'מידע חסר או תוצאה ריקה אינם שוללים זכויות, מגבלות או חובות.');
+}
+window.EstateRegisterView=paintRegisters;
 function bind(ctx){
  const {root,sb,asset,save,edit,today,tasks,onOpen,onEvidence}=ctx,box=root.querySelector('#estateAuthority');if(!box)return;
  const p=asset.payload,s=asset.authority?.summary||{},q=Number(ctx.research?.revision)===asset.rev?ctx.research:null;
@@ -102,6 +142,33 @@ function bind(ctx){
  button(top,'בדיקות ובקשות',()=>openPanel(ask),true);
  button(top,'שווי ודוח אפס',()=>openPanel(zero),true);
  function openPanel(x){x.open=true;x.scrollIntoView({block:'start',behavior:'instant'})}
+ const checksView=group(box,'נתוני רשויות ועסקאות ללא הפקת דוח');
+ const choicesBar=el(checksView,'div','','az-row'),answer=el(checksView,'div');answer.setAttribute('aria-live','polite');
+ el(checksView,'small','קריאה בלבד. אין יצירת מסמך, הזמנה בתשלום או שינוי בכרטיס.','az-caption');
+ async function retrieve(indices){
+  openPanel(checksView);
+  if(checksView.dataset.pending)return;
+  answer.replaceChildren();
+  const block=b||q?.cad?.block,parcel=h||q?.cad?.parcel;
+  if(!digits(block)||!digits(parcel)||asset.authorityConflict||['ambiguous','conflict'].includes(q?.state)){
+   el(answer,'p','נדרש זיהוי חד משמעי של גוש וחלקה. יש לרענן את נתוני המפה ולוודא את הכתובת.','az-warn');return;
+  }
+  checksView.dataset.pending='1';
+  const buttons=[...choicesBar.querySelectorAll('button'),taxLookup];
+  buttons.forEach(v=>v.disabled=true);
+  el(answer,'p','בודק התאמת חלקה ומקורות ציבוריים…');
+  try{
+   const d=await window.EstateRegisters.lookup({...p,block,parcel},indices);
+   answer.replaceChildren();paintRegisters(answer,d);
+  }catch(e){
+   answer.replaceChildren();el(answer,'p',e.message==='mismatch'?'זיהוי החלקה אינו תואם. נתונים לא הוצגו.':'המאגר לא החזיר תשובה תקינה. אפשר לנסות שוב.','az-warn');
+   link(answer,'פתיחה ברשות המסים',sales);
+  }finally{delete checksView.dataset.pending;buttons.forEach(v=>v.disabled=false)}
+ }
+ const taxLookup=button(top,'עסקאות רשות המסים',()=>retrieve([6]),true);
+ button(choicesBar,'עסקאות בחלקה ובסביבה',()=>retrieve([6]));
+ button(choicesBar,'תכנון, רישום ומגבלות',()=>retrieve([0,1,5,7]));
+ button(choicesBar,'בדיקת כל המקורות הארציים הזמינים',()=>retrieve([0,1,5,6,7]));
  const docs=group(box,'מסמכים מהדרייב וקישורים לרשויות'),list=el(docs,'div');
  const sources=el(docs,'div','','az-row');
  for(const [title,url] of [['גוש וחלקה','https://www.gov.il/apps/mapi/parcel_address/parcel_address.html'],['מפת החלקה',plot],['תיק בניין',building],['תב״ע',planned],['מידע לזכויות',rights],['בקשות והיתרים',applications],['נסח טאבו',register],['בית משותף',gov+'service/common_house_files/'],['עסקאות רשות המסים',sales],['מינהל התכנון','https://mavat.iplan.gov.il/'],['תוכניות רמ״י','https://apps.land.gov.il/TabaSearch/']])link(sources,title,url);
@@ -192,8 +259,12 @@ function bind(ctx){
   if(!doc){
    for(const i of picks){
     const block=el(evidence,'article');el(block,'h3',groups[i][0]);
-    const pieces=[[s.planning],[s.rights,s.conditions,s.metro],[s.building],[s.permits,s.history],[],[s.registry],[s.samples?.length?s.samples.length+' עסקאות מדוח השמאי זמינות בלשונית שווי ודוח אפס':s.marketSamples?.length?s.marketSamples.length+' עסקאות ממקור משני, טרם אומתו ברשות המסים':''],[]][i].filter(Boolean);
+    const pieces=[[s.planning],[s.rights,s.footprint,s.conditions,s.verification,s.metro],[s.building],[s.permits,s.history],[],[s.registry],[s.samples?.length?s.samples.length+' עסקאות מדוח השמאי זמינות בלשונית שווי ודוח אפס':s.marketSamples?.length?s.marketSamples.length+' עסקאות ממקור משני, טרם אומתו ברשות המסים':''],[]][i].filter(Boolean);
     for(const text of pieces)el(block,'p',text);
+    if(i===1)for(const [url,title] of [[s.measuredPlan,'מפת המדידה בתיק הבניין'],[s.waterPermit,'היתר חתום למאגר המים']]){
+     if(/^https:\/\/archive\.gis-net\.co\.il\/Rehovot\/Pirsumim\/\d+\/[a-f0-9-]+\.pdf$/i.test(url||''))link(el(block,'div'),title,url);
+    }
+    if(i===1&&s.waterRequest&&re&&digits(s.waterRequest))link(block,'בקשת ההיתר למאגר המים בעירייה',request(s.waterRequest));
     if(i===1)el(block,'p','יתרת בנייה לא נקבעה. יש להצליב תוכניות תקפות, מגבלות, שטחים בהיתר ומדידה של הקיים.','az-warn');
     if(i===0){
      for(const [url,label] of [[s.cityInfo,'דף המידע העירוני לחלקה'],[s.planningMap,'מפת התחולה המתוקנת'],[s.zoningRules,'תקנון מעודכן']]){

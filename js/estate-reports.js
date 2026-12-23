@@ -39,7 +39,7 @@
     el(collect,'p','סימון חומרים בלבד מבצע איסוף ללא הפקת דוח. החיפוש נשלח לשרת וממשיך גם לאחר סגירת הכרטיס.');
     const buttons=el(collect,'div','','er-bar'),allData=el(buttons,'button','כל החומרים','btn'),clearData=el(buttons,'button','ניקוי בחירה','btn');
     const grid=el(collect,'div');Object.assign(grid.style,{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(230px,100%),1fr))',gap:'12px',padding:'14px 0'});
-    for(const title of ['תב״ע ותקנונים','תשריטים וזכויות','תיק בניין ושרטוטים','היתרים ובקשות','טופס 4 ואכלוס','בעלות והערות בתיק','עסקאות בגובמאפ ובתיק','היטלים ומגבלות','איתור חומר ישן בדרייב']){
+    for(const title of ['תב״ע ותקנונים','תשריטים וזכויות','תיק בניין ושרטוטים','היתרים ובקשות','טופס 4 ואכלוס','בעלות והערות בתיק','עסקאות רשות המסים דרך גרסאות לעם','היטלים ומגבלות','איתור חומר ישן בדרייב']){
       const l=el(grid,'label'),input=el(l,'input');input.type='checkbox';input.onchange=()=>{requestId=null;sync()};
       Object.assign(l.style,{display:'flex',gap:'9px',alignItems:'center',fontSize:'18px'});
       Object.assign(input.style,{width:'22px',height:'22px'});el(l,'span',title);sourceList.push(input);
@@ -214,6 +214,10 @@
       if(coverage?.notes?.length&&coverage.revision===asset.rev){
         el(output,'strong','תוצאות האיסוף · '+fmt(coverage.at));
         for(const line of coverage.notes)el(output,'div',line);
+        if(coverage.registers&&window.EstateRegisterView){
+          const detail=el(output,'details');el(detail,'summary','פירוט מקורות ותוצאות האיסוף');
+          window.EstateRegisterView(detail,coverage.registers,true);
+        }
         if(coverage.sales?.length){
           const detail=el(output,'details');el(detail,'summary','עסקאות לבדיקת התאמה בגובמאפ · ללא אימות מרשות המסים');
           for(const v of coverage.sales)el(detail,'p',[v.address,fmt(v.date),v.area+' מ״ר',Number(v.amount).toLocaleString('he-IL')+' ₪','מזהה '+v.id].join(' · '));
