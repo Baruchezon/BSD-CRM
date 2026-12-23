@@ -126,8 +126,16 @@ function bind(ctx){
    }
   }
  }
- if(edit)files.addEventListener('driveSnapshot',e=>inventory(e.detail.f,e.detail.connected));
+ if(edit)files.addEventListener('driveSnapshot',e=>{
+   inventory(e.detail.f,e.detail.connected);
+   const reports=(e.detail.f?.inventory||[]).filter(v=>+v.section===5&&id(v.id)&&/דוח אפס/.test(v.name)&&/\.pdf$/i.test(v.name)).sort((a,b)=>String(b.modified).localeCompare(String(a.modified)));
+   let pdf=top.querySelector('.az-pdf');
+   if(!reports.length){pdf?.remove();return}
+   if(!pdf){pdf=link(top,'דוח אפס בדרייב · טיוטה',file(reports[0].id));pdf.className='az-pdf'}
+   pdf.href=file(reports[0].id);
+  });
  else el(list,'p','גישה למסמכים פרטיים בהתאם להרשאות הכרטיס');
+ if(edit&&id(s.appraisal))link(top,'דוח השמאי המקורי',file(s.appraisal));
  const analysis=group(box,'ממצאי התכנון, הרישוי והרישום');
  const evidence=el(analysis,'div');
  const ask=group(box,'בחירת בדיקות והכנת בקשה לרשות');
@@ -182,9 +190,16 @@ function bind(ctx){
       if(re)link(row,label,entry+'#taba/'+key);
       if(ns){el(row,'b',label);for(const [path,title] of [['takanonim','תקנון'],['tabot','תשריט']])link(row,title,'https://apps.land.gov.il/IturTabotData/'+path+'/merkaz/'+key+'.pdf')}
      }
+     const mapEntries=new Map((s.plans||[]).filter(([url])=>/^https:\/\/mavat\.iplan\.gov\.il\//.test(url)));
      for(const v of q?.entries||[]){
       const text=[v.number,v.name,v.status].filter(Boolean).join(' · ');
-      if(/^https:\/\/mavat\.iplan\.gov\.il\//.test(v.url))link(block,text,v.url);else el(block,'p',text)
+      if(/^https:\/\/mavat\.iplan\.gov\.il\//.test(v.url))mapEntries.set(v.url,text);else el(block,'p',text)
+     }
+     if(mapEntries.size){
+      const national=group(block,'מינהל התכנון · '+mapEntries.size+' תוצאות במפה');
+      national.open=true;
+      el(national,'p','התוצאות לפי מיקום. ייתכנו תוכניות משיקות, תוכניות מופקדות וחפיפה לרשימת הוועדה. יש לבדוק תחולה ותוקף בכל מסמך.');
+      for(const [url,text] of mapEntries)link(el(national,'div'),text,url);
      }
     }
     if(i===3)for(const [v,t] of s.requests||[])link(block,t,request(v));
@@ -198,17 +213,17 @@ function bind(ctx){
    if(id(s.appraisal))link(evidence,'דוח המקור של השמאי',file(s.appraisal));
   }
   if(!edit)return;
-  const msg=el(evidence,'p','מחפש אסמכתאות בתיק…');const hits=new Set();
+  const msg=el(evidence,'p','מחפש אסמכתאות בתיק…');const hits=new Set(),seenText=new Set();
   for(const i of picks){
    if(seq!==version||!box.isConnected)return;
    try{
     const {data,error}=await sb.rpc('estate_search_pages',{deal:asset.id,words:groups[i][2],...(doc?{source_file:doc.id}:{})});
     if(error||!Array.isArray(data))throw Error();
-    const rows=data.filter(x=>id(x.file_id)&&(!doc||doc.id===x.file_id)&&!hits.has(x.file_id+x.part)).slice(0,3);
+    const rows=data.filter(x=>id(x.file_id)&&(!doc||doc.id===x.file_id)&&!hits.has(x.file_id+x.part)&&!seenText.has(x.excerpt)).slice(0,3);
     if(!rows.length)continue;
-    const g=group(evidence,groups[i][0]+' · קטעים לבדיקה');g.open=!!doc;
+    const g=group(evidence,rows[0].part==='סיכום קריאה במסמך'?'סיכום המסמך והפניות':groups[i][0]+' · קטעים לבדיקה');g.open=!!doc;
     for(const x of rows){
-     hits.add(x.file_id+x.part);link(g,x.title+' · '+x.part,file(x.file_id));el(g,'p',x.excerpt);
+     if(seenText.has(x.excerpt))continue;seenText.add(x.excerpt);hits.add(x.file_id+x.part);link(g,x.title+' · '+x.part,file(x.file_id));el(g,'p',x.excerpt);
     }
    }catch{msg.textContent='חיפוש הטקסט לא הושלם. אפשר לפתוח את המסמכים בדרייב.';return}
   }
