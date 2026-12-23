@@ -723,6 +723,15 @@
               filter.value !== n.parentElement.dataset.category),
         );
     const print = root.querySelector("[data-act=print]");
+    const itemFor = n => {
+      const visual=visualsFor(id).find(x=>x.id===n.dataset.art);
+      const p=find(id)?.payload||{},img=n.querySelector("img");
+      const isMain=n.dataset.art==="main";
+      const type=visual?visualKinds()[visual.category]:L("photo");
+      return {img,v:visual,title:n.getAttribute("aria-label"),source:visual?visual.source:(isMain?p.credit:p.secondCredit),
+      info:visual?join([type,visualStates()[visual.status],visual.sheet,dt(visual.issued)]):type};
+    };
+    const paper=(!print&&window.EstatePrint)?window.EstatePrint.bind({root,sb,t,lang,nodes,filter,itemFor,code:codeOf(find(id)),toast}):null;
     if (print) print.disabled = true;
     let fail = false;
     for (const n of nodes) {
@@ -748,6 +757,7 @@
           img,
           v,
           editable: edit(),
+          onPrint:paper ? mark=>paper.open([n],mark) : null,
           lang,
           code: codeOf(find(id)),
         });
@@ -769,6 +779,7 @@
         root.append(box);
         box.querySelector(".artScroll").append(img.cloneNode(true));
         const [zoom, close] = box.querySelectorAll("button");
+        if(paper)close.before(paper.button([n]));
         if (measure) {
           const control = measure.cloneNode(true);
           control.onclick = () => {

@@ -449,7 +449,7 @@
       ? { length, sides, value }
       : null;
   }
-  function measure({ root, sb, t, esc, img, v, editable, lang, code }) {
+  function measure({ root, sb, t, esc, img, v, editable, lang, code, onPrint }) {
     if (!measurable(v)) return;
     const width = img.naturalWidth,
       height = img.naturalHeight;
@@ -484,6 +484,7 @@
       "</bdi> · " +
       esc(v.title) +
       "</b>" +
+      (onPrint?btn("Sheet",t("תצוגה והדפסה · PDF","Preview · Print · PDF","Προβολή · PDF")):"")+
       btn("Close", t("סגירה", "Close", "Κλείσιμο")) +
       "</div>" +
       '<div class="etWorkspace"><div class="etPaper"><div class="etButtons">' +
@@ -1041,6 +1042,14 @@
         }
       };
     }
+    if(onPrint)$("Sheet").onclick=()=>{
+       if(pts.length && (!closed || !calc())){
+         $("Msg").textContent=t("סיימו את הסימון לפני ההדפסה","Finish the measurement first","Ολοκληρώστε τη μέτρηση");
+         $("Msg").scrollIntoView({block:"nearest"});return;
+       }
+       onPrint(closed && calc()?{width,height,points:structuredClone(pts),calibration:structuredClone(cal),metres,mode,
+          label:$("Label")?.value?.trim()|| (mode==="area"?areaText:lenText),draft:!stored}:null);
+    };
     const observer = new ResizeObserver(draw);
     observer.observe(cv);
     dlg.oncancel = (e) => {
@@ -1060,5 +1069,5 @@
     ui();
     restore();
   }
-  window.EstateTools = { report, measure, measurable };
+  window.EstateTools = { report, measure, measurable, geometry };
 })();

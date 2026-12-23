@@ -1,0 +1,166 @@
+#estate .epBatch,
+#estate .epOptions,
+#estate .epNav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#estate .epBatch {
+  padding: 10px;
+  border-radius: 12px;
+  background: #081915;
+}
+#estate .epBatchGo {
+  margin-inline-start: auto;
+}
+#estate .epChoice {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  margin: 6px 9px;
+  padding: 4px;
+  font-size: 16px;
+  color: var(--ink);
+}
+#estate .epChoice input {
+  width: 21px;
+  height: 21px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--g);
+}
+#estate .epSingle {
+  margin: 6px 4px;
+  color: var(--g);
+}
+#estate .epDialog[open] {
+  width: min(1410px, 98vw);
+  height: 96dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#estate .epDialog .epPDF {
+  background: var(--g);
+  color: #08281d;
+  font-weight: 700;
+}
+#estate .epDialog .epOptions {
+  padding: 5px 12px;
+}
+#estate .epOptions select {
+  width: auto;
+  font-size: 15px;
+}
+#estate .epNotice,
+#estate .epStatus {
+  font-size: 15px;
+  color: var(--g);
+  padding: 0 12px 6px;
+}
+#estate .epStatus:empty {
+  display: none;
+}
+#estate .epView {
+  direction: ltr;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  background: #243d36;
+  padding: 6px;
+}
+#estate .epPage {
+  margin: auto;
+  box-shadow: 0 3px 10px #0006;
+}
+#estate .epNav {
+  padding: 6px;
+  justify-content: center;
+}
+#estate .epPosition {
+  min-width: 58px;
+  text-align: center;
+}
+#estate .epDialog .etBar,
+#estate .epDialog .epOptions,
+#estate .epDialog .epNav {
+  flex-shrink: 0;
+}
+@media (max-width: 720px), (max-height: 540px) {
+  #estate .epDialog[open] {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+  }
+  #estate .epDialog .epOptions,
+  #estate .epNav,
+  #estate .epDialog .etBar {
+    padding: 4px;
+    gap: 4px;
+  }
+  #estate .epDialog button,
+  #estate .epDialog a,
+  #estate .epDialog select {
+    font-size: 14px;
+    padding: 5px 7px;
+    min-height: 36px;
+  }
+  #estate .epChoice,
+  #estate .epNotice,
+  #estate .epStatus {
+    font-size: 14px;
+    margin: 0;
+  }
+  #estate .epBatchGo {
+    margin: 0;
+    width: 100%;
+  }
+  #estate .epDialog .etBar b {
+    font-size: 13px;
+  }
+  #estate .epPosition {
+    min-width: 44px;
+  }
+}
+@media print {
+  #estate .epDialog,
+  #estate .epChoice,
+  #estate .epBatch,
+  #estate .epSingle {
+    display: none !important;
+  }
+}
+#epPrintPages {
+  display: none;
+}
+@media print {
+  body.epPrinting > #estate,
+  body.epPrinting > *:not(#epPrintPages) {
+    display: none !important;
+  }
+  body.epPrinting > section#epPrintPages {
+    display: block !important;
+    direction: ltr;
+    margin: 0;
+    padding: 0;
+  }
+  #epPrintPages .epPage {
+    width: 99.8%;
+    margin: auto;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  #epPrintPages .epPage:not(:last-child) {
+    break-after: page;
+  }
+  #epPrintPages .tall {
+    page: epTall;
+  }
+  #epPrintPages .wide {
+    page: epWide;
+  }
+}
