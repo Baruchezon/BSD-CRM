@@ -105,7 +105,7 @@
   .record-identity{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:start;width:100%;}
   .record-info{min-width:0;display:flex;flex-direction:column;align-items:stretch;}
   .record-title-line{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:4px;min-height:24px;width:100%;}
-  .record-title{display:block;min-width:0;white-space:normal;overflow:visible;overflow-wrap:anywhere;line-height:1.4;color:inherit;font-weight:800;}
+  .record-title{display:block;min-width:0;white-space:normal;overflow:visible;overflow-wrap:anywhere;font-size:clamp(1.2rem,1.05rem + .4vw,1.4rem);line-height:1.35;color:inherit;font-weight:800;}
   .record-number-slot{width:max-content;max-width:100%;direction:ltr;unicode-bidi:isolate;}
   .record-number-slot > span{display:block !important;width:100%;box-sizing:border-box;text-align:center;font-variant-numeric:tabular-nums;}
   @media(max-width:700px){.records-table > tbody > tr > td:first-child{display:block;box-sizing:border-box;}.records-table > tbody > tr > td:first-child::before{display:block;margin-bottom:6px;}.record-identity{max-width:100%;}}
@@ -196,7 +196,7 @@
 #leadsTableWrap tr.row-sent .buyer-strip-heading{background:#ffc15b;border-color:#d79425}
 #leadsTableWrap .buyer-strip-heading .buyer-strip-name{color:#10223d}
 
-.buyer-strip-name{font:800 clamp(1.32rem,1.1rem + .65vw,1.65rem)/1.32 Arial,sans-serif;color:#10223d;background:none;border:0;padding:0;text-align:right;cursor:pointer;overflow-wrap:anywhere;max-width:100%}
+.buyer-strip-name{font:800 clamp(1.5rem,1.25rem + .8vw,1.85rem)/1.32 Arial,sans-serif;color:#10223d;background:none;border:0;padding:0;text-align:right;cursor:pointer;overflow-wrap:anywhere;max-width:100%}
 .buyer-strip-meta{margin:5px 0 8px;font:600 1rem/1.45 Arial,sans-serif;color:#334155}
 .buyer-strip-meta a{color:#1d4e89;overflow-wrap:anywhere;max-width:100%}
 .buyer-strip-actions{margin-inline-start:auto;gap:6px}
