@@ -85,6 +85,23 @@
     spatialRel: "esriSpatialRelIntersects",
     returnGeometry: false,
   });
+  // A reverse match must resolve back to the original cadastral parcel.
+  async function reverse(pt, cad, p) {
+    const {address:a}=await get(locator.replace("findAddressCandidates","reverseGeocode"),{
+      location:pt.join(","),featureTypes:"PointAddress",locationType:"rooftop",langCode:"HEB"
+    });
+    if(a?.Addr_type!=="PointAddress" || !a.Address || !a.City || (a.CountryCode && a.CountryCode!=="ISR"))return;
+    const m=a.Address.match(/^(.+?)\s+(\d+[א-תa-zA-Z]?)$/);
+    if(!m || simplify(cad.city)!==simplify(a.City))return;
+    const candidate={street:m[1],house:m[2],city:a.City};
+    if(Object.keys(candidate).some(k=>p[k] && simplify(p[k])!==simplify(candidate[k])))return;
+    const check=await point(candidate);
+    if(!check)return;
+    const data=await get(parcels+"/query",{...spatial(check),outFields:"GUSH_NUM,PARCEL,GUSH_SUFFI"});
+    const v=data.features?.[0]?.attributes;
+    if(!data.exceededTransferLimit && data.features?.length===1 && v?.GUSH_NUM===cad.block &&
+       v.PARCEL===cad.parcel && v.GUSH_SUFFI===cad.suffix)return candidate;
+  }
   async function research(p) {
     const result = { state: "review", entries: [], issues: [] };
     if (p.market !== "IL") return { ...result, state: "foreign" };
@@ -137,6 +154,7 @@
     } catch {
       return fault("unavailable");
     }
+    const address=ids && (!p.street || !p.house) ? reverse(pt,result.cad,p).catch(()=>null) : null;
     const layers = [
       "Xplan/MapServer/1",
       "Xplan/MapServer/4",
@@ -159,6 +177,7 @@
         }
       }),
     );
+    if(address)result.address=await address;
     result.authority = outputs[2]
       .map((a) => a.MT_Heb)
       .filter(Boolean)

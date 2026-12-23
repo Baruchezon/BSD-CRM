@@ -1,0 +1,260 @@
+(()=>{
+'use strict';
+const id=v=>/^[\w-]{10,150}$/.test(v||''), digits=v=>/^\d{1,12}$/.test(v||'');
+const fmt=n=>Number(n).toLocaleString('he-IL',{maximumFractionDigits:2});
+function el(p,t,s='',c=''){const x=document.createElement(t);x.textContent=s;x.className=c;p.append(x);return x}
+function button(p,label,fn,gold=false){const b=el(p,'button',label,gold?'primary':'btn');b.type='button';b.onclick=fn;return b}
+function link(p,s,url){const x=el(p,'a',s);x.href=url;x.target='_blank';x.rel='noopener noreferrer';return x}
+function group(parent,label){const x=el(parent,'details');el(x,'summary',label);return x}
+const file=v=>'https://drive.google.com/file/d/'+v+'/view';
+const byAddress=(a,b)=>['market','city','street','house'].every(k=>a[k]===b[k]);
+async function enrich(sb,out){
+ const assets=out.filter(x=>x.kind==='asset'&&x.payload.market==='IL');
+ if(!assets.length)return;
+ try{
+  const {data,error}=await sb.from('estate_authority_sources').select('asset_id,inputs,summary,checked_at');
+  if(error)throw error;
+  const index=new Map((data||[]).map(x=>[x.asset_id,x]));
+  for(const r of assets){
+   const v=index.get(r.id),p=r.payload,s=v?.summary;
+   if(!s||!byAddress(p,v.inputs))continue;
+   if(['block','parcel','buildingFile','lot'].some(k=>p[k]&&s[k]&&String(p[k])!==String(s[k]))){r.authorityConflict=true;continue}
+   r.authority=v;
+   for(const k of ['block','parcel','lot','buildingFile','planRef'])if(!p[k]&&s[k])p[k]=s[k];
+  }
+ }catch{for(const a of assets)a.authorityOffline=true}
+}
+function filled(p,res){
+ if(p.market!=='IL'||!res?.cad||res.state!=='review')return;
+ const c=res.cad,d={...p},values={city:c.city,block:c.block,parcel:c.parcel,...res.address};
+ let changed=false;
+ for(const [k,v] of Object.entries(values))if(!p[k]&&v){d[k]=String(v);changed=true}
+ if(changed)return d;
+}
+function complete(form,suggest,assets){
+ const f=form.elements,wrapper=el(document.createElement('div'),'div','','az-form');
+ f.parcel.closest('label').after(wrapper);
+ const msg=el(wrapper,'span');msg.role='status';
+ let last='',serial=0;
+ function params(){return Object.fromEntries(['market','city','street','house','block','parcel'].map(k=>[k,f[k].value.trim()]))}
+ async function lookup(){
+  suggest();const p=params();if(p.market!=='IL')return;
+  const ids=digits(p.block)&&digits(p.parcel);
+  if(!ids&&!(p.street&&p.house&&p.city)){msg.textContent='מלאו עיר, רחוב ומספר או גוש וחלקה';return}
+  const key=JSON.stringify(p),token=++serial;
+  last=key;msg.textContent='מאתר במפות…';
+  const known=assets.filter(x=>x.authority&&(ids?x.payload.block===p.block&&x.payload.parcel===p.parcel&&['street','house','city'].every(k=>!p[k]||p[k]===x.payload[k]):byAddress(x.payload,p)));
+  const existing=known.length===1?known[0].payload:null;
+  const out=existing?{state:'review',cad:{block:existing.block,parcel:existing.parcel,city:existing.city},address:{street:existing.street,house:existing.house}}:await window.EstateResearch.research(p);
+  if(!form.isConnected||token!==serial||JSON.stringify(params())!==key)return;
+  const d=filled(p,out)||p;
+  if(!out.cad||out.state!=='review'){msg.textContent='אין התאמה חד משמעית במפה. בדקו את הזיהוי במפת המרכז למיפוי ישראל';return}
+  for(const k of ['city','street','house','block','parcel'])if(!f[k].value&&d[k])f[k].value=d[k];
+  if(!f.title.value)f.title.value=d.street&&d.house?d.street+' '+d.house+', '+d.city:'גוש '+d.block+' חלקה '+d.parcel;
+  last=JSON.stringify(params());
+  msg.textContent=(existing?'קיים כרטיס עם זיהוי מתאים. ':'')+(d.street&&d.house?'בדקו את ההתאמה לפני שמירה':'החלקה זוהתה. כתובת מדויקת לא אומתה');
+ }
+ button(wrapper,'השלמת כתובת או גוש וחלקה',lookup);
+ link(wrapper,'איתור במפה','https://www.gov.il/apps/mapi/parcel_address/parcel_address.html');
+ for(const k of ['title','city','street','house','block','parcel'])f[k].addEventListener('change',()=>{
+  const p=params();if(p.market==='IL'&&last!==JSON.stringify(p)&&((p.block&&p.parcel&&(!p.house||!p.street||!p.city))||(p.street&&p.house&&p.city&&(!p.block||!p.parcel))))lookup()
+ });
+}
+const groups=[
+ ['תב״ע ומסמכי התוכנית','כל התוכניות החלות והמופקדות, תקנונים, תשריטים, נספחים, שינויים ופרסומים',['תקנון','תשריט','ייעוד','הוראות','תכנית','תוכנית']],
+ ['זכויות בנייה','מידע תכנוני, שימושים, שטחים עיקריים ושירות, צפיפות, קומות, גובה, קווי בניין, הפקעות, ניצול ויתרה',['זכויות','שטח עיקרי','שטחי שירות','קומות','קווי בניין','תכסית','צפיפות']],
+ ['תיק בניין','תיק בניין מלא, תוכניות הגשה חתומות, חתכים, חזיתות, מדידות, טבלאות שטחים וחניה',['תיק בניין','שטח בנוי','מגרש','חתך','קומת','שטחים','חניה']],
+ ['היתרים ובקשות','היתרים חתומים, בקשות, החלטות ועדה, הקלות, התנגדויות ותנאים שטרם הושלמו',['היתר','בקשה','ועדה','החלטה','אגרות','תנאים']],
+ ['טופס 4 ואכלוס','אישורי אכלוס, טופס 4 ותעודות גמר',['טופס 4','תעודת גמר','אכלוס']],
+ ['בעלות והערות','מסמכי רישום המצויים בתיק, זיקות הנאה והערות לפי הרשאת העיון',['משכנת','הערת אזהרה','בעלות','חכירה','זיקת הנאה']],
+ ['עסקאות והשוואות','נתוני השוואה פומביים בסביבת הנכס, אם נמצאים בתיק',['מחיר למ','השוואה','עסקאות','תאריך עסקה']],
+ ['היטלים ומגבלות','מידע על היטל השבחה, חיובי פיתוח, שימור, צווי הריסה וחריגות בנייה ככל שמותר למסור',['השבחה','שימור','חריגות','הריסה','עתיקות']]
+];
+function bind(ctx){
+ const {root,sb,asset,save,edit,today,tasks,onOpen,onEvidence}=ctx,box=root.querySelector('#estateAuthority');if(!box)return;
+ const p=asset.payload,s=asset.authority?.summary||{},q=Number(ctx.research?.revision)===asset.rev?ctx.research:null;
+ const b=p.block,h=p.parcel,ok=digits(b)&&digits(h),re=p.city==='רחובות',ns=p.city==='נס ציונה';
+ const rh='https://rechovot.complot.co.il/',nz='https://nes.bartech-net.co.il/',gov='https://www.gov.il/he/',office=gov+'pages/contact_committee_institution';
+ const entry=re?rh+'buildings/':ns?nz+'SearchBuildingArchive.aspx':office;
+ const building=re&&digits(p.buildingFile)?entry+'#building/'+p.buildingFile:entry;
+ const plot=re&&ok?entry+'#gush/'+b+'/'+h:ns&&ok?'https://mg2.gis-net.co.il/NessZionaGis/#/?interface=parcels&params='+b+','+h:'https://www.govmap.gov.il/';
+ const planned=re?rh+'citybuildingdesign/taba/':ns?nz+'SearchCityPlan':'https://mavat.iplan.gov.il/';
+ const rights=re?rh+'planning_info_permit/':ns?nz+'הזמנת-מידע-תכנוני/':office;
+ const register=gov+'service/land_registration_extract/',sales=gov+'service/real_estate_information/';
+ const applications=re?rh+'iturbakashot/':ns?nz+'SearchPermitApplication':office;
+ const request=v=>!digits(v)?applications:re?entry+'#request/'+v:ns?nz+'PermitApplicationDetails?Definement_Entity_Type=72&Entity_Type=P&Entity_Number='+v:office;
+ const portals=[planned,rights,building,applications,building,register,sales,office];
+ const location=[p.street,p.house,p.city].filter(Boolean).join(' ')||asset.title;
+ const identifiers=[['גוש',b],['חלקה',h],['מגרש',p.lot],['תיק בניין',p.buildingFile],['שטח חלקה',s.area||q?.cad?.area?fmt(s.area||q.cad.area)+' מ״ר':'']].filter(v=>v[1]).map(v=>v.join(' ')).join(' · ');
+ box.dir='rtl';box.lang='he';
+ const bar=el(box,'div','','az-row');
+ el(bar,'h2','תכנון, זכויות ותיק בניין');
+ if(edit)button(bar,'רענון מפות ותוכניות',ctx.refresh);
+ el(box,'strong',identifiers||'גוש וחלקה טרם זוהו','az-id');
+ if(asset.authorityOffline||asset.authorityConflict)el(box,'p',asset.authorityConflict?'פרטי הנכס שונים מהזיהוי שבמקור. הנתונים הקודמים הוסתרו':'נתוני הוועדה לא נטענו. נסו לרענן את הכרטיס','az-warn');
+ if(asset.authority)el(box,'div','בדיקת מקורות מיום '+new Date(asset.authority.checked_at).toLocaleDateString('he-IL',{timeZone:'Asia/Jerusalem'})+' · כתובת נוספת '+s.alias,'az-caption');
+ else if(q?.cad)el(box,'div','זיהוי ממפה לבדיקה · '+q.date+' · '+(q.cad.status||'')+' · '+(q.authority||''),'az-caption');
+ if(asset.researchMiss||q?.state&&q.state!=='review'||q?.issues?.length)el(box,'div','בדיקת המפות חלקית. יש לאמת את הזיהוי והתוכניות מול הוועדה.','az-warn');
+ if(s.permits)el(box,'p',s.permits);
+ const top=el(box,'div','','az-row'),docBtn=button(top,'מסמכי הנכס',()=>openPanel(docs),true);
+ button(top,'ניתוח תב״ע וזכויות',()=>analyze([0,1]),true);
+ button(top,'בדיקות ובקשות',()=>openPanel(ask),true);
+ button(top,'שווי ודוח אפס',()=>openPanel(zero),true);
+ function openPanel(x){x.open=true;x.scrollIntoView({block:'start',behavior:'instant'})}
+ const docs=group(box,'מסמכים מהדרייב וקישורים לרשויות'),list=el(docs,'div');
+ const sources=el(docs,'div','','az-row');
+ for(const [title,url] of [['גוש וחלקה','https://www.gov.il/apps/mapi/parcel_address/parcel_address.html'],['מפת החלקה',plot],['תיק בניין',building],['תב״ע',planned],['מידע לזכויות',rights],['בקשות והיתרים',applications],['נסח טאבו',register],['בית משותף',gov+'service/common_house_files/'],['עסקאות רשות המסים',sales],['מינהל התכנון','https://mavat.iplan.gov.il/'],['תוכניות רמ״י','https://apps.land.gov.il/TabaSearch/']])link(sources,title,url);
+ el(docs,'small','חלק מהשירותים דורשים הזדהות, הרשאת עיון או תשלום. פתיחת קישור אינה הזמנה.');
+ const files=root.querySelector('#estateFiles');
+ let stamp='';
+ function inventory(f,connected){
+  const files=(f?.inventory||[]).filter(x=>id(x.id)&&[0,1,2,3].includes(+x.section));
+  const k=JSON.stringify([files.map(x=>[x.id,x.name,x.state]),f?.sections,connected,f?.issue]);if(stamp===k)return;stamp=k;
+  const n=files.filter(x=>+x.section===2).length;
+  docBtn.textContent=n?'מסמכי תכנון בדרייב · '+n:'מסמכי הנכס';
+  list.replaceChildren();
+  if(!connected||f?.issue)el(list,'p','ייתכן שהרשימה חלקית. יש לבדוק סנכרון דרייב.','az-warn');
+  for(const i of [2,0,1,3]){
+   const rows=files.filter(x=>+x.section===i);
+   if(!rows.length&&!id(f?.sections?.[i]))continue;
+   const g=group(list,['שרטוטים','שמאות ודוחות אפס','תב״ע, תיק בניין והיתרים','הסכמים וזכויות'][i]+' · '+rows.length);
+   g.open=i===2;
+   if(id(f?.sections?.[i]))link(g,'פתיחת התיקייה בדרייב','https://drive.google.com/drive/folders/'+f.sections[i]);
+   for(const item of rows.sort((a,b)=>a.name.localeCompare(b.name,'he'))){
+    const row=el(g,'div','','az-doc');link(row,item.name,file(item.id));
+    if(i===2&&/\.pdf$/i.test(item.name))button(row,'ניתוח מסמך',()=>analyze([0,1,2,3],item));
+   }
+  }
+ }
+ if(edit)files.addEventListener('driveSnapshot',e=>inventory(e.detail.f,e.detail.connected));
+ else el(list,'p','גישה למסמכים פרטיים בהתאם להרשאות הכרטיס');
+ const analysis=group(box,'ממצאי התכנון, הרישוי והרישום');
+ const evidence=el(analysis,'div');
+ const ask=group(box,'בחירת בדיקות והכנת בקשה לרשות');
+ const opts=el(ask,'div','','az-grid');
+ const boxes=groups.map(([label],i)=>{
+   const wrap=el(opts,'div'),l=el(wrap,'label'),x=el(l,'input');x.type='checkbox';x.checked=i<5;
+   el(l,'span',label);link(wrap,'פתיחה במקור',portals[i]);return x
+ });
+ const choices=()=>boxes.flatMap((x,i)=>x.checked?[i]:[]);
+ const controls=el(ask,'div','','az-row');
+ button(controls,'הכול',()=>boxes.forEach(x=>x.checked=true));
+ button(controls,'ניקוי',()=>boxes.forEach(x=>x.checked=false));
+ button(controls,'בדיקת המסומן בתיק',()=>analyze(choices()),true);
+ const draft=el(ask,'div');draft.hidden=true;
+ const note=el(draft,'textarea');note.rows=10;note.setAttribute('aria-label','נוסח הבקשה');
+ const actions=el(draft,'div','','az-row'),status=el(ask,'p');status.role='status';
+ button(controls,'הכנת בקשה למסומן',()=>{
+  const picks=choices();if(!picks.length){status.textContent='יש לבחור בדיקה';return}
+  note.value=['לכבוד אגף ההנדסה והוועדה המקומית '+(p.city||''),'אבקש לקבל לעיון את מסמכי הנכס בכתובת '+location,identifiers,...picks.map((i,j)=>String(j+1)+'. '+groups[i][1]),'אבקש לקבל קישורים או עותקים דיגיטליים. אם נדרש תשלום או ייפוי כוח, נא לעדכן מראש.','תודה רבה'].join('\n');
+  status.textContent='הוכנה טיוטה לעריכה. הבקשה טרם נשלחה.';draft.hidden=false;
+  actions.replaceChildren();
+  button(actions,'העתקה',async()=>{try{await navigator.clipboard.writeText(note.value);status.textContent='הנוסח הועתק'}catch{note.select();status.textContent='הטקסט סומן להעתקה ידנית'}});
+  link(actions,'מעבר לרשות',re?rh+'archives/':ns?'https://nzc.org.il/104/':office);
+  if(edit)button(actions,'שמירת משימה למעקב',async e=>{
+    if(!note.value.trim())return;const bt=e.currentTarget;bt.disabled=true;
+    try{
+      const saved=await save('task','השלמת מסמכי תכנון · '+picks.map(i=>groups[i][0]).join(' · '),{date:today(),done:false,notes:note.value},asset.id);
+      status.textContent='נשמרה משימה במרכז המעקב. לא נשלחה פנייה.';button(actions,'פתיחת המשימה',()=>onOpen(saved.id))
+    }catch{status.textContent='השמירה נכשלה. נסו שוב';bt.disabled=false}
+  },true);
+ });
+ opts.onchange=()=>{draft.hidden=true;status.textContent=''};
+ controls.addEventListener('click',e=>{if(['הכול','ניקוי'].includes(e.target.textContent))opts.onchange()});
+ for(const task of tasks.filter(x=>x.title.startsWith('השלמת מסמכי תכנון')))button(ask,task.title,()=>onOpen(task.id));
+ const zero=group(box,'עסקאות, הערכת שווי ודוח אפס');
+ window.EstateZero?.bind({...ctx,box:zero,s,identifiers,plot,building,sales,location,tools:{el,button,link,group,file,fmt}});
+
+ let version=0;
+ async function analyze(picks,doc){
+  if(!picks.length){status.textContent='יש לבחור בדיקה';return}
+  const seq=++version;evidence.replaceChildren();openPanel(analysis);
+  if(doc)link(evidence,doc.name,file(doc.id));
+  if(!doc){
+   for(const i of picks){
+    const block=el(evidence,'article');el(block,'h3',groups[i][0]);
+    const pieces=[[s.planning],[s.rights],[s.building],[s.permits,s.history],[],[s.registry],[s.samples?.length?s.samples.length+' עסקאות מדוח השמאי זמינות בלשונית שווי ודוח אפס':''],[]][i].filter(Boolean);
+    for(const text of pieces)el(block,'p',text);
+    if(i===1)el(block,'p','יתרת בנייה לא נקבעה. יש להצליב תוכניות תקפות, מגבלות, שטחים בהיתר ומדידה של הקיים.','az-warn');
+    if(i===0){
+     for(const [key,label] of s.plans||[])if(digits(key)){
+      const row=el(block,'div','','az-doc');
+      if(re)link(row,label,entry+'#taba/'+key);
+      if(ns){el(row,'b',label);for(const [path,title] of [['takanonim','תקנון'],['tabot','תשריט']])link(row,title,'https://apps.land.gov.il/IturTabotData/'+path+'/merkaz/'+key+'.pdf')}
+     }
+     for(const v of q?.entries||[]){
+      const text=[v.number,v.name,v.status].filter(Boolean).join(' · ');
+      if(/^https:\/\/mavat\.iplan\.gov\.il\//.test(v.url))link(block,text,v.url);else el(block,'p',text)
+     }
+    }
+    if(i===3)for(const [v,t] of s.requests||[])link(block,t,request(v));
+    if(i===2&&p.buildingFile)link(block,'תיק '+p.buildingFile,building);
+    if(!pieces.length&&!(i===0&&s.plans?.length))el(block,'p','אין סיכום מאומת בכרטיס. נדרש עיון במקור.');
+    link(block,'בדיקה מול המקור',portals[i]);
+   }
+   if(s.mapImage?.startsWith('data:image/jpeg;base64,')){
+    const map=el(evidence,'img');map.alt='מפת סביבה מדוח השמאי';map.style.maxWidth='100%';map.src=s.mapImage;
+   }
+   if(id(s.appraisal))link(evidence,'דוח המקור של השמאי',file(s.appraisal));
+  }
+  if(!edit)return;
+  const msg=el(evidence,'p','מחפש אסמכתאות בתיק…');const hits=new Set();
+  for(const i of picks){
+   if(seq!==version||!box.isConnected)return;
+   try{
+    const {data,error}=await sb.rpc('estate_search_pages',{deal:asset.id,words:groups[i][2],...(doc?{source_file:doc.id}:{})});
+    if(error||!Array.isArray(data))throw Error();
+    const rows=data.filter(x=>id(x.file_id)&&(!doc||doc.id===x.file_id)&&!hits.has(x.file_id+x.part)).slice(0,3);
+    if(!rows.length)continue;
+    const g=group(evidence,groups[i][0]+' · קטעים לבדיקה');g.open=!!doc;
+    for(const x of rows){
+     hits.add(x.file_id+x.part);link(g,x.title+' · '+x.part,file(x.file_id));el(g,'p',x.excerpt);
+    }
+   }catch{msg.textContent='חיפוש הטקסט לא הושלם. אפשר לפתוח את המסמכים בדרייב.';return}
+  }
+  msg.textContent=hits.size?'נמצאו '+hits.size+' קטעים במקורות. יש לבדוק את ההקשר ואת תחולת ההוראות.':'לא נמצא טקסט מתאים. ייתכן שהמסמך סרוק ונדרשת בדיקה ידנית.';
+ }
+}
+
+function quick({parent,assets,save,today,open,created}){
+ const g=group(parent,'פתיחת בדיקה לפי כתובת או גוש וחלקה');
+ g.className='az-quick';
+ const row=el(g,'div','','az-form');
+ const input=(label,placeholder='')=>{const x=el(el(row,'label',label),'input');x.placeholder=placeholder;x.maxLength=100;return x};
+ const title=input('כתובת מלאה','רחוב ומספר, עיר'),block=input('גוש'),parcel=input('חלקה');
+ for(const x of [block,parcel])x.inputMode='numeric';
+ const msg=el(g,'p');msg.role='status';
+ const run=button(row,'איתור ופתיחת כרטיס',async()=>{
+  const raw=title.value.trim(),m=raw.match(/^(.+?)\s+(\d+[א-ת]?)\s*,?\s+(.{2,})$/);
+  const loc={market:'IL',street:m?.[1]?.trim()||'',house:m?.[2]||'',city:m?.[3]?.trim()||'',block:block.value.trim(),parcel:parcel.value.trim()};
+  const ids=digits(loc.block)&&digits(loc.parcel);
+  if(raw&&!m||!m&&!ids||(loc.block||loc.parcel)&&!ids){msg.textContent='הקלידו רחוב ומספר, עיר או מלאו גוש וחלקה במספרים.';return}
+  const same=assets.filter(({payload:p})=>p.market==='IL'&&((m&&byAddress(loc,p))||(ids&&loc.block===p.block&&loc.parcel===p.parcel)));
+  if(same.length){
+    msg.replaceChildren();msg.textContent='קיים כרטיס מתאים. בדקו את הזיהוי לפני פתיחה.';
+    for(const x of same)button(msg,x.title,()=>open(x.id));return
+  }
+  const inputs=[title,block,parcel,run];inputs.forEach(x=>x.disabled=true);
+  try{
+   msg.textContent='מאתר חלקה ותוכניות…';
+   const res=await window.EstateResearch.research(m?{...loc,block:'',parcel:''}:loc);
+   if(!g.isConnected)return;
+   if(m&&ids&&(!res.cad||String(res.cad.block)!==loc.block||String(res.cad.parcel)!==loc.parcel)){
+    msg.textContent='לא ניתן לאמת התאמה בין הכתובת לחלקה. בדקו במפה או השתמשו בזיהוי אחד בלבד.';return
+   }
+   const data=filled(loc,res)||loc;
+   if(!data.city){msg.textContent='לא זוהה יישוב לחלקה. יש לאמת במפה ולהשלים כתובת.';return}
+   const existing=assets.filter(x=>x.payload.market==='IL'&&data.block&&data.parcel&&x.payload.block===data.block&&x.payload.parcel===data.parcel);
+   if(existing.length){msg.textContent='החלקה מופיעה בכרטיס קיים.';for(const x of existing)button(msg,x.title,()=>open(x.id));return}
+   const name=data.street&&data.house?data.street+' '+data.house+', '+data.city:'גוש '+data.block+' חלקה '+data.parcel+', '+data.city;
+   const asset=await save('asset',name,{...data,currency:'ILS',deal:'study',origin:'internal',refDate:today(),unidentified:true,type:'other',subtype:'other',detailType:'טרם סווג',offered:false,planStage:'unknown',permitStage:'unknown',buildStage:'unknown',occupancy:'unknown',formStage:'unknown'},null);
+   try{await save('research',asset.title,{...res,date:today(),revision:asset.rev},asset.id)}catch{asset.researchMiss=true}
+   if(g.isConnected)created(asset)
+  }catch{msg.textContent='לא הושלמה פתיחת הכרטיס. בדקו את רשימת הנכסים לפני ניסיון חוזר.'}
+  finally{inputs.forEach(x=>x.disabled=false)}
+ },true);
+ el(g,'small','נכס חדש יישמר לבדיקה פנימית בלבד. הזיהוי במפה מצריך אימות, במיוחד בחלקה עם מספר כתובות.');
+ link(g,'בדיקה במפה','https://www.gov.il/apps/mapi/parcel_address/parcel_address.html');
+}
+window.EstateAuthorities={quick,enrich,filled,complete,bind};
+})();

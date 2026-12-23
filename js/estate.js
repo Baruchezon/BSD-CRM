@@ -153,6 +153,8 @@
       phone: t("טלפון", "Phone", "Τηλέφωνο"),
       budget: t("תקציב מרבי", "Maximum budget", "Μέγιστος προϋπολογισμός"),
       block: t("גוש", "Block", "Τομέας"),
+      buildingFile: t("תיק בניין","Building file","Φάκελος κτιρίου"),
+      lot: t("מגרש","Lot","Οικόπεδο"),
       parcel: t("חלקה", "Parcel", "Τεμάχιο"),
       value: t("ממצא או ערך", "Finding or value", "Εύρημα ή τιμή"),
       url: t("קישור למסמך", "Document link", "Σύνδεσμος εγγράφου"),
@@ -1054,6 +1056,7 @@
       if (batch.length < 200) break;
     }
     out.push(...(await directory(out)));
+    await window.EstateAuthorities?.enrich(sb,out);
     const sheets = await readVisuals();
     if (!locked) {
       textCache = new WeakMap();
@@ -1502,6 +1505,7 @@
         F("city", "text", true) +
           F("street") +
           F("house") +
+          F("block") + F("parcel") +
           F("neighborhood") +
           F("zone") +
           geo,
@@ -1562,8 +1566,7 @@
       "</div>" +
       head(L("plan")) +
       cols(
-        F("block") +
-          F("parcel") +
+        F("buildingFile") + F("lot") +
           states +
           F("planRef") +
           F("planBase") +
@@ -1597,6 +1600,7 @@
         }
       };
       $("f_title").onchange = $("f_city").onchange = suggest;
+      window.EstateAuthorities?.complete($("record"),suggest,rows("asset"));
     }
     $("type").onchange = () => {
       $("subtype").innerHTML = options(
@@ -1727,6 +1731,7 @@
         t("נכסים ועסקאות", "Properties and deals", "Ακίνητα και συναλλαγές"),
         add("asset"),
       ) +
+        (edit()?'<div id="azQuick"></div>':"") +
         '<div class="er portfolioFilters"><input type="search" id="portfolioQuery" aria-label="' +
         prompt +
         '" placeholder="' +
@@ -1789,6 +1794,7 @@
           })
           .join("") || none();
     }
+    if(edit())window.EstateAuthorities?.quick({parent:$("azQuick"),assets,save,today:C.today,open:id=>go("open",id),created:r=>go("open",r.id,true)});
     $("portfolioQuery").oninput = paintPortfolio;
     $("dealFilter").onchange = paintPortfolio;
     paintPortfolio();
@@ -2137,6 +2143,7 @@
         f.querySelectorAll("[type=checkbox]").forEach(
           (el) => (data[el.name] = el.checked),
         );
+        if(kind==="asset" && p.feasibility && locationKey(p)===locationKey(data))data.feasibility=p.feasibility;
         if (extended && !validateCatalog(kind, data)) return;
         if(kind === "evidence" && data.metric === "comparable"){
           data.saleCurrency=find(aid)?.payload.currency;
@@ -2336,6 +2343,7 @@
     frame(
       named(r),
       actions +
+        (asset&&p.market==="IL"?'<section class="card" id="estateAuthority"></section>':"") +
         (asset ? '<section class="card estateFiles" id="estateFiles"></section>' : "") +
         card(
           (!window.EstateReports && photo(p) ? photo(p) + small(esc(p.credit)) : "") +
@@ -2351,6 +2359,10 @@
     );
     if (asset) {
       loadGallery(r.id);
+      window.EstateAuthorities?.bind({root,sb,asset:r,edit:edit(),save,today:C.today,facts:facts(r.id),
+        research:latest(r)?.payload, tasks:newTask().filter(x=>x.asset_id===r.id),
+        onOpen:id=>go("open",id,true),onEvidence:()=>go("add:evidence",r.id),
+        refresh:()=>operate(()=>runResearch(r))});
       window.EstateReports?.bind({root,sb,asset:r,visuals:visualsFor(r.id),admin:admin(),edit:edit()});
       window.EstateQA?.bind({root,sb,asset:r,facts:facts(r.id),visuals:visualsFor(r.id),edit:edit()});
       window.EstateFiles?.bind({root,sb,t,asset:r,visuals:visualsFor(r.id),edit:edit(),auto:requestTour}).catch(()=>{});
@@ -2699,8 +2711,15 @@
         "Αποθηκεύτηκε. Έλεγχος χαρτών…",
       );
     const out = await R.research(a.payload);
+    if (locked || find(a.id)?.rev!==a.rev) return;
     if (locked) return;
     try {
+      const changed=window.EstateAuthorities?.filled(a.payload,out);
+      if(changed && !a.payload.feasibility){
+        const next=await save("asset",a.title,changed,null,a.id);
+        next.authority=a.authority;
+        a=next;
+      }
       await save(
         "research",
         a.title,

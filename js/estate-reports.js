@@ -54,7 +54,7 @@
       if(!admin&&k==='investors')continue;
       const row=el(box,'div','','er-line'),title=el(row,'label'),check=el(title,'input');
       check.type='checkbox';check.hidden=!admin;check.onchange=()=>{requestId=null;sync()};
-      el(title,'span',name);
+      el(title,'span',k==='finance'&&asset.payload.market==='IL'?'דוח אפס או ניתוח מימון':name);
       rows.set(k,{check,status:el(row,'div','טוען…','er-status'),links:el(row,'div','','er-links'),reason:el(row,'small','','er-reason')});
     }
     all.onchange=()=>{requestId=null;for(const r of rows.values())r.check.checked=all.checked;sync()};
