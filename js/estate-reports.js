@@ -24,38 +24,14 @@
     const bar=el(box,'div','','er-bar');
     el(bar,'h2','הפקת דוחות לנכס');
     const health=el(bar,'span','בודק חיבור לדרייב…','er-health');
-    const renew=el(bar,'button','חידוש חיבור Google','btn');
+    const renew=el(bar,'button','חידוש החיבור לדרייב','btn');
     renew.dataset.driveRenew="";
     renew.dataset.admin=String(admin);
     renew.hidden=true;
-    renew.onclick=async()=>{
+    renew.onclick=()=>{
       if(!admin||renew.disabled)return;
-      const w=window.open('about:blank','_blank');
-      if(!w){note.textContent='יש לאפשר פתיחת חלון לחיבור גוגל';return}
-      w.opener=null;w.document.body.dir='rtl';w.document.body.textContent='מתחבר לשרת BSD…';
-      renew.disabled=true;
-      try{
-        const session=(await sb.auth.getSession()).data?.session;
-        if(!session||!box.isConnected)throw Error();
-        const r=await fetch('https://bsd-sale-file-builder.onrender.com/api/connect360/estate/google/start',{method:'POST',headers:{Authorization:'Bearer '+session.access_token},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(25000)});
-        const result=await r.json();
-        if(r.status===409&&result.code==='DESKTOP_REQUIRED'){
-          const download=new URL(result.download);
-          if(download.origin!=='https://drive.google.com'||!/^\/file\/d\/[a-zA-Z0-9_-]+\/view$/.test(download.pathname))throw Error();
-          w.location.replace(download.href);
-          connectingUntil=Date.now()+10*60000;clearTimeout(timer);timer=setTimeout(update,5000);
-          note.textContent=renewNotice='הורידו את BSDDrive.zip מהחלון שנפתח במחשב Windows, חלצו ופתחו את BSDDrive.exe. הכלי אינו חתום. אם נחסם אין לעקוף את האזהרה. לאחר אישור Google החיבור ייבדק אוטומטית.';
-          return;
-        }
-        if(!r.ok)throw Error();
-        const u=new URL(result.url);
-        if(u.origin!=='https://accounts.google.com')throw Error();
-        w.location.replace(u.href);
-        connectingUntil=Date.now()+8*60000;clearTimeout(timer);timer=setTimeout(update,5000);
-        note.textContent='בחרו בחשבון הבעלים של תיקיית העסקאות ואשרו גישה. לאחר האישור הסריקה תתחדש אוטומטית.';
-      }catch{
-        w.close();note.textContent='לא ניתן להתחיל חיבור לדרייב. יש לבדוק את חיבור המנהל לשרת ולנסות שוב.';
-      }finally{renew.disabled=false}
+      connectingUntil=Date.now()+30*60000;clearTimeout(timer);timer=setTimeout(update,5000);
+      window.open('drive-renew.html','_blank','noopener,noreferrer');
     };
     const tools=el(box,'div','','er-do'),toggle=el(tools,'label'),all=el(toggle,'input');
     all.type='checkbox';el(toggle,'span','בחירת הכול');
@@ -64,7 +40,7 @@
     const note=el(box,'p','','er-note');note.setAttribute('role','status');
     const rows=new Map();
     const selection=()=>[...rows].filter(([,r])=>r.check.checked).map(([k])=>k);
-    let connectingUntil=0,renewNotice='';
+    let connectingUntil=0;
     let active=false,submitting=false,ready=false,timer,reading=false,reload=false,requestId;
     function sync(){
       const n=selection().length,busy=active||submitting||!ready;
@@ -215,7 +191,6 @@
       const finished=batch.filter(x=>!live(x)).length;
       note.textContent=(batch.length?'בקשה אחרונה · נשמרו '+batch.filter(complete).length+' מתוך '+batch.length+' · הסתיימו '+finished+' בקשות. ':'')+
         (active?(!connected?'הבקשה שמורה ותמשיך עם חידוש החיבור.':'אפשר לסגור את הכרטיס. התור ימשיך ברקע.'):admin?'כל דוח נשמר בנפרד בדרייב. הפקה חוזרת שומרת גרסה נוספת.':'הפקת דוחות זמינה למנהל.');
-      if(renewNotice&&!connected&&Date.now()<connectingUntil)note.textContent=renewNotice;
       const older=[];old.replaceChildren();
       for(const [k,r] of rows){
         const list=data.filter(x=>x.report===k),last=list[0],pdf=list.find(complete);

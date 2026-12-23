@@ -45,6 +45,8 @@
     if (response.status === 401) throw new Error('נדרשת התחברות מחדש');
     if (response.status === 403) throw Object.assign(new Error('אין הרשאה למסמכי העסק'), { forbidden: true });
     if (response.status === 404) throw new Error('המסמך כבר לא בתיק המכירה. ייתכן שהופקה גרסה חדשה — רענן ונסה שוב.');
+    if (response.status === 503 && (await response.clone().json().catch(()=>null))?.code === 'DRIVE_AUTH_REQUIRED')
+      throw Object.assign(new Error('יש לחדש את הרשאת Google Drive בקונקט.'), {renewDrive:true});
     if (!response.ok) throw new Error('לא ניתן לקרוא מסמכים מהדרייב כרגע');
     return response;
   }
@@ -244,6 +246,14 @@
     } catch (error) {
       if (error.forbidden) { section.hidden = true; return; }
       status.textContent = error instanceof TypeError ? 'החיבור לדרייב אינו זמין כרגע' : error.message;
+      if(error.renewDrive){
+        const role=await Promise.resolve(window.supabaseClient.rpc('estate_access')).catch(()=>null);
+        if(role?.data!=='admin'||!section.isConnected)return;
+        const link=document.createElement('a');
+        link.href='drive-renew.html';link.target='_blank';link.rel='noopener noreferrer';
+        link.className='btn btn-primary';link.style.fontSize='18px';
+        link.textContent='חידוש החיבור לדרייב';status.append(' ',link);
+      }
     }
   }
   const seen = new WeakSet();

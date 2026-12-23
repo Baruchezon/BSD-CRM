@@ -203,7 +203,7 @@
     const renew = add(
       box,
       "button",
-      t("חידוש חיבור Google", "Reconnect Google", "Σύνδεση Google"),
+      t("חידוש החיבור לדרייב", "Reconnect Google", "Σύνδεση Google"),
       "primary",
     );
     renew.type = "button";
