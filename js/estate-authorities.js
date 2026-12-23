@@ -142,6 +142,7 @@ function bind(ctx){
  else if(q?.cad)el(box,'div','זיהוי ממפה לבדיקה · '+q.date+' · '+(q.cad.status||'')+' · '+(q.authority||''),'az-caption');
  if(asset.researchMiss||q?.state&&q.state!=='review'||q?.issues?.length)el(box,'div','בדיקת המפות חלקית. יש לאמת את הזיהוי והתוכניות מול הוועדה.','az-warn');
  if(s.permits)el(box,'p',s.permits);
+ window.EstateOfficial?.bind({box,asset,sb,s,p,el,group,link,button,fmt});
  const historyNote=el(box,'div','','az-caption');
  const top=el(box,'div','','az-row'),docBtn=button(top,'מסמכי הנכס',()=>openPanel(docs),true);
  button(top,'ניתוח תב״ע וזכויות',()=>analyze([0,1]),true);
@@ -171,10 +172,11 @@ function bind(ctx){
    link(answer,'פתיחה ברשות המסים',sales);
   }finally{delete checksView.dataset.pending;buttons.forEach(v=>v.disabled=false)}
  }
- const taxLookup=button(top,'עסקאות רשות המסים',()=>retrieve([6]),true);
+ link(top,'רשות המסים · כניסה לשירות הרשמי',sales);
+ const taxLookup=button(top,'עסקאות מארכיון ומגובמאפ',()=>retrieve([6]),true);
  button(choicesBar,'עסקאות בחלקה ובסביבה',()=>retrieve([6]));
  button(choicesBar,'תכנון, רישום ומגבלות',()=>retrieve([0,1,5,7]));
- button(choicesBar,'בדיקת כל המקורות הארציים הזמינים',()=>retrieve([0,1,5,6,7]));
+ button(choicesBar,'בדיקת כל מקורות הארכיון',()=>retrieve([0,1,5,6,7]));
  const docs=group(box,'מסמכים מהדרייב וקישורים לרשויות'),list=el(docs,'div');
  const sources=el(docs,'div','','az-row');
  for(const [title,url] of [['גוש וחלקה','https://www.gov.il/apps/mapi/parcel_address/parcel_address.html'],['מפת החלקה',plot],['תיק בניין',building],['תב״ע',planned],['מידע לזכויות',rights],['בקשות והיתרים',applications],['נסח טאבו',register],['בית משותף',gov+'service/common_house_files/'],['עסקאות רשות המסים',sales],['מינהל התכנון','https://mavat.iplan.gov.il/'],['תוכניות רמ״י','https://apps.land.gov.il/TabaSearch/']])link(sources,title,url);
@@ -228,7 +230,7 @@ function bind(ctx){
  const controls=el(ask,'div','','az-row');
  if(edit){
    const send=button(controls,'הפק',()=>files.dispatchEvent(new CustomEvent('collectEstate',{detail:{checks:current()}})),true);
-   send.hidden=true;files.addEventListener('collectionReady',e=>{send.hidden=!e.detail.admin;send.disabled=e.detail.busy||!(e.detail.checks.length+e.detail.reports);[...boxes,previous].forEach((x,i)=>x.checked=e.detail.checks.includes(i));send.title=e.detail.reports?("מספר דוחות מסומנים "+e.detail.reports):"איסוף בלבד"});
+   send.hidden=true;files.addEventListener('collectionReady',e=>{send.hidden=!e.detail.admin;send.disabled=e.detail.busy||!(e.detail.checks.length+e.detail.reports);[...boxes,previous].forEach((x,i)=>x.checked=e.detail.checks.includes(i));send.textContent=e.detail.reports?'הפקת '+e.detail.reports+' דוחות':'איסוף בלבד ללא דוח';send.title=e.detail.reports?("מספר דוחות מסומנים "+e.detail.reports):"איסוף בלבד"});
  }
  button(controls,'הכול',()=>{[...boxes,previous].forEach(x=>x.checked=true);share()});
  button(controls,'ניקוי',()=>{[...boxes,previous].forEach(x=>x.checked=false);share()});
@@ -238,7 +240,7 @@ function bind(ctx){
  const actions=el(draft,'div','','az-row'),status=el(ask,'p');status.role='status';
  button(controls,'הכנת בקשה למסומן',()=>{
   const picks=choices();if(!picks.length){status.textContent='יש לבחור בדיקה';return}
-  note.value=['לכבוד אגף ההנדסה והוועדה המקומית '+(p.city||''),'אבקש לקבל לעיון את מסמכי הנכס בכתובת '+location,identifiers,...picks.map((i,j)=>String(j+1)+'. '+groups[i][1]),'אבקש לקבל קישורים או עותקים דיגיטליים. אם נדרש תשלום או ייפוי כוח, נא לעדכן מראש.','תודה רבה'].join('\n');
+  note.value=['לכבוד אגף ההנדסה והוועדה המקומית '+(p.city||''),'אבקש לקבל לעיון את מסמכי הנכס בכתובת '+location,identifiers,...(picks.includes(1)&&s.committeeQuestions||[]),...picks.map((i,j)=>String(j+1)+'. '+groups[i][1]),'אבקש לקבל קישורים או עותקים דיגיטליים. אם נדרש תשלום או ייפוי כוח, נא לעדכן מראש.','תודה רבה'].join('\n');
   status.textContent='הוכנה טיוטה לעריכה. הבקשה טרם נשלחה.';draft.hidden=false;
   actions.replaceChildren();
   button(actions,'העתקה',async()=>{try{await navigator.clipboard.writeText(note.value);status.textContent='הנוסח הועתק'}catch{note.select();status.textContent='הטקסט סומן להעתקה ידנית'}});
@@ -261,11 +263,16 @@ function bind(ctx){
  async function analyze(picks,doc){
   if(!picks.length){status.textContent='יש לבחור בדיקה';return}
   const seq=++version;evidence.replaceChildren();openPanel(analysis);
-  if(doc)link(evidence,doc.name,file(doc.id));
+  if(doc){
+   link(evidence,doc.name,file(doc.id));
+   const note=s.readings?.[doc.id];
+   if(note?.body&&note.modified===doc.modified)el(evidence,'p',note.body);
+   else if(note)el(evidence,'p','גרסת המסמך השתנתה. יש לבדוק את המקור המעודכן.','az-warn');
+  }
   if(!doc){
    for(const i of picks){
     const block=el(evidence,'article');el(block,'h3',groups[i][0]);
-    const pieces=[[s.planning],[s.rights,s.footprint,s.conditions,s.verification,s.metro],[s.building],[s.permits,s.history],[],[s.registry],[s.samples?.length?s.samples.length+' עסקאות מדוח השמאי זמינות בלשונית שווי ודוח אפס':s.marketSamples?.length?s.marketSamples.length+' עסקאות ממקור משני, טרם אומתו ברשות המסים':''],[]][i].filter(Boolean);
+    const pieces=[[s.planning],[s.conclusion,s.rights,s.footprint,s.conditions,s.serviceArea,s.verification,s.metro],[s.building],[s.permits,s.history],[],[s.registry],[s.samples?.length?s.samples.length+' עסקאות מדוח השמאי זמינות בלשונית שווי ודוח אפס':s.marketSamples?.length?s.marketSamples.length+' עסקאות ממקור משני, טרם אומתו ברשות המסים':''],[]][i].filter(Boolean);
     for(const text of pieces)el(block,'p',text);
     if(i===1)for(const [url,title] of [[s.measuredPlan,'מפת המדידה בתיק הבניין'],[s.waterPermit,'היתר חתום למאגר המים']]){
      if(/^https:\/\/archive\.gis-net\.co\.il\/Rehovot\/Pirsumim\/\d+\/[a-f0-9-]+\.pdf$/i.test(url||''))link(el(block,'div'),title,url);
@@ -305,6 +312,7 @@ function bind(ctx){
   }
   if(!edit)return;
   const msg=el(evidence,'p','מחפש אסמכתאות בתיק…');const hits=new Set(),seenText=new Set();
+  if(doc?.modified&&s.readings?.[doc.id]?.modified===doc.modified&&s.readings[doc.id].body){seenText.add(s.readings[doc.id].body);hits.add(doc.id)}
   for(const i of picks){
    if(seq!==version||!box.isConnected)return;
    try{

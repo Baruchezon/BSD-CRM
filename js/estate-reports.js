@@ -69,7 +69,7 @@
       parent.dispatchEvent(new CustomEvent('collectionReady',{detail:{admin,busy,checks:checks(),reports:n}}));
       for(const r of rows.values())r.check.disabled=busy;
       summary.textContent=n+' מתוך '+rows.size+' נבחרו';
-      generate.textContent=submitting?'שומר בקשה…':active?'הפקה בתור':count?'הפק':n?'הפקת דוחות ('+n+')':'הפקת דוחות';
+      generate.textContent=submitting?'שומר בקשה…':active?'הפקה בתור':count&&!n?'איסוף בלבד ללא דוח':n?'הפקת דוחות ('+n+')':'הפקת דוחות';
     }
     for(const [k,name] of Object.entries(names)){
       if(!admin&&k==='investors')continue;

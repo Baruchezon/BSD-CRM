@@ -16,6 +16,23 @@ function answer(input,{sources=[],facts=[],asset={},visuals=[],hits=[],inventory
  function ref(label,link){
    if(label&&!refs.some(x=>x.label===label&&x.link===link))refs.push({label,link});
  }
+ const authority=asset.authority,checked=authority?.summary;
+ if(checked&&!asset.authorityConflict&&!asset.authorityOffline&&
+   ['city','street','house','market'].every(k=>p[k]&&p[k]===authority.inputs?.[k])&&
+   ['block','parcel','lot','buildingFile'].every(k=>!p[k]||!checked[k]||String(p[k])===String(checked[k]))&&
+   /זכויות|תבע|לבנות|להקים|מותר לבנ|צפיפות|תכסית|הפקע|שטח הבני|כמה דירות אפשר|יחידות דיור מותר|מספר דירות מותר|רוחב הדרך/.test(q)&&checked.rights){
+   for(const text of [checked.conclusion,checked.statusReason,checked.rights,checked.footprint,checked.conditions])add(text);
+   if(/מרפס|מרתף|שירות|חניה|חניו|מועדון/.test(q))add(checked.serviceArea);
+   if(/תחולה|תנאי|תמא|צפיפות|תבע/.test(q))add(checked.verification);
+   if(/מטרו|הפקע|גבול|ציבור/.test(q))add(checked.metro);
+   if(/היתר|אישור|אכלוס/.test(q))add(checked.permits);
+   if(checked.history&&/קיים|קיימת|נוצל|יתרה|נותר/.test(q))add(checked.history);
+   for(const [key,label] of [['cityInfo','מידע מהעירייה'],['zoningRules','הוראות התוכנית'],['baseRules','תקנון תוכנית הבסיס'],['approvedDrawing','טבלת השטחים המאושרת'],['occupancySource','טופס 4'],['serviceRules','שטחי שירות ומרפסות'],['planningMap','מפת התחולה']]){
+    if(/^https:\/\/(?:handasi\.complot\.co\.il|archive\.gis-net\.co\.il)\//.test(checked[key]))ref(label,checked[key]);
+   }
+   ref('נתוני הכרטיס שנבדקו ביום '+new Date(authority.checked_at).toLocaleDateString('he-IL',{timeZone:'Asia/Jerusalem'}));
+   return {out,refs,ctx,excerpts:[]};
+ }
  const records=sources.flatMap(s=>(s.notes||[]).map(x=>({...x,s})));
  const cite=x=>ref(x.s.title+' · עמוד '+x.page,url(x.s.file_id)+'#page='+x.page);
  const topic=k=>{for(const x of records.filter(x=>x.topic===k)){add(x.body);cite(x)}};
@@ -269,7 +286,7 @@ function bind({root,sb,asset,facts,edit,visuals}){
    finally{reset.disabled=input.disabled=send.disabled=false;send.textContent='שאל'}
  };
  input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit()}};
- for(const q of ['כמה חדרים יש?','מה שטח הקומה?','כמה מעליות יש?','איפה הנכס?']){
+ for(const q of ['מה זכויות הבנייה?','כמה חדרים יש?','מה שטח הקומה?','כמה מעליות יש?','איפה הנכס?']){
     el(chips,'button',q,'btn').onclick=()=>{if(!send.disabled){input.value=q;form.requestSubmit()}};
  }
 }

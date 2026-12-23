@@ -113,7 +113,9 @@ for (const [k, vs] of Object.entries(D.groups))
     ownerPhone: "SECRET",
   };
   assert.equal((await R.research(p)).state, "review");
-  assert.equal(log.length, 5);
+  assert.equal(log.filter(url=>url.includes('/reverseGeocode?')).length,1);
+  assert.equal(log.filter(url=>!url.includes('/reverseGeocode?')).length,5);
+  assert.equal(log.filter(url=>url.includes('/FeatureServer/')).length,1);
   assert(!log.join("").includes("SECRET"));
   assert.equal(
     (await R.research({ ...p, city: "עיר אחרת" })).state,
