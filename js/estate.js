@@ -763,6 +763,18 @@
         });
       };
       if (measure) measure.onclick = startMeasure;
+      const tourButton=()=>{
+        const button=document.createElement('button');
+        button.type="button";button.dataset.tour=v.id;button.className="btn";
+        button.textContent=t("תלת ממד וסיור","3D tour","Περιήγηση 3D");
+        button.onclick=()=>{
+          const img=n.querySelector("img");
+          if (!img?.naturalWidth||locked) return toast(t("המתינו לטעינת השרטוט","Wait for the drawing","Αναμονή"));
+          window.EstateFiles.start({root,sb,t,img,v});
+        };
+        return button;
+      };
+      if(measure && v?.category==="floor")measure.after(tourButton());
       n.onclick = () => {
         const img = n.querySelector("img");
         if (!img) return;
@@ -787,6 +799,7 @@
             startMeasure();
           };
           close.before(control);
+          if(v?.category==="floor")close.before(tourButton());
         }
         zoom.onclick = () => box.classList.toggle("actual");
         close.onclick = () => box.close();
@@ -2171,6 +2184,7 @@
       });
     };
   }
+  let requestTour = new URLSearchParams(location.search).get("tour") === "1";
   function detail(r) {
     const p = r.payload,
       asset = r.kind === "asset",
@@ -2269,6 +2283,7 @@
     frame(
       named(r),
       actions +
+        (asset ? '<section class="card estateFiles" id="estateFiles"></section>' : "") +
         card(
           (photo(p) ? photo(p) + small(esc(p.credit)) : "") +
             (r.kind === "evidence" ? tag(C.grade(p)) : "") +
@@ -2281,7 +2296,11 @@
         related(r) +
         extra,
     );
-    if (asset) loadGallery(r.id);
+    if (asset) {
+      loadGallery(r.id);
+      window.EstateFiles?.bind({root,sb,t,asset:r,visuals:visualsFor(r.id),edit:edit(),auto:requestTour}).catch(()=>{});
+      requestTour=false;
+    }
     if (asset) brokerTrace(r.id).catch(() => {});
   }
   function sums(e) {

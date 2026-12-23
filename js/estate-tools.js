@@ -755,6 +755,11 @@
       draw();
     }
     $("Fit").onclick = fit;
+    if(v.category==="floor" && window.EstateFiles){
+      const b=document.createElement("button");b.type="button";b.className="btn";b.textContent=t("סיור 3D","3D tour","3D");
+      b.onclick=()=>window.EstateFiles.start({root,sb,img,v,t,manual:metres&&cal.length===2?dist(...cal)/metres:null});
+      $("Close").before(b);
+    }
     cv.addEventListener(
       "wheel",
       (e) => {
