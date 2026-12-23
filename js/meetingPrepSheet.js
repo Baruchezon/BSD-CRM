@@ -7,7 +7,7 @@
 // the card summaries and the seller's call notes; an unknown field stays empty with handwriting lines. Each value
 // keeps the place it came from (data.sources, not printed) so it can be checked.
 (function (root) {
-  const TEMPLATE_VERSION = "202612230645";
+  const TEMPLATE_VERSION = "202612230715";
   const SKIP_SECTION = /לברר|לבירור|לא אומת|לסייג|שאלות|משימות|מה חסר|חסר לנו|פתוחים/;
   const STAFF_SPEAKERS = ["ברוך", "יוסי", "אלדד", "רומן", "דנה", "אדם", "נציג", "מתווך", "סוכן"];
   const META = /קריאה בלבד|לא נשלח|לא נוצר|לא נפתח|נרשם על סמך|שעון ישראל|תועד מ|מפי ברוך|הנתונים נמסרו על ידי|הכרטיס|התמלול|הוקלט/;
@@ -744,10 +744,34 @@
     const calls = await callsFor(lead.id, lead.phone || (business && business.owner_phone));
     await openSheet(buildMeetingSheet({ business, lead, meetings, calls, now: new Date(), logoSrc: logoUrl() }));
   }
+  // The same physical page contract applies to all meeting forms, including buyer and estate cards.
+  function twoPageHtml(title, first, second, extraCss = '') {
+    const css = `@page{size:A4;margin:0}*{box-sizing:border-box}
+      html,body{margin:0;padding:0;background:#fff;color:#172554;font:14pt/1.25 Arial,sans-serif}
+      .bsd-paper-page{display:flex;flex-direction:column;position:relative;width:208mm;height:294mm;padding:8mm 10mm 7mm;overflow:hidden;background:white}
+      .bsd-paper-content{flex:1;min-height:0;overflow:hidden}
+      .bsd-paper-footer{flex:none;display:flex;justify-content:space-between;border-top:1px solid #cbd5e1;padding-top:2mm;font:14pt/1.15 Arial,sans-serif}
+      .bsd-paper-page h1{font-size:18pt;margin:0 0 5px;overflow-wrap:anywhere}.bsd-paper-page h2{font-size:16pt;margin:6px 0 3px}
+      .bsd-paper-page table{border-collapse:collapse;width:100%;table-layout:fixed}
+      .bsd-paper-page th,.bsd-paper-page td{padding:2px 5px;border:1px solid #cbd5e1;text-align:right;vertical-align:top;overflow-wrap:anywhere}
+      .bsd-paper-page th{width:30%;background:#eef2f7}.bsd-paper-page p{margin:2px 0 5px;white-space:pre-wrap;overflow-wrap:anywhere}
+      .bsd-paper-page .lines{min-height:33mm;background:repeating-linear-gradient(white,white 8mm,#b0b5bf 8.1mm,white 8.3mm)}
+      .bsd-paper-page .value-box{overflow-wrap:anywhere}.bsd-paper-page .line{height:18px}.bsd-paper-page .write-box{min-height:6mm}
+      .bsd-paper-page.compact .line{height:12px}.bsd-paper-page.compact .write-box{min-height:4mm}.bsd-paper-page.compact .lines{min-height:18mm}
+      .bsd-paper-page.compact th,.bsd-paper-page.compact td{padding:1px 4px;line-height:1.15!important}
+      .bsd-paper-page.compact h2{margin:3px 0 2px}
+      @media screen{html{background:#e8edf3}.bsd-paper-page{margin:12px auto;box-shadow:0 2px 12px #cbd5e1}}
+      @media screen and (max-width:820px){.bsd-paper-page{width:100%;height:auto;padding:12px;margin:0 0 12px}.bsd-paper-content{overflow:visible}}
+      @media print{html,body{width:208mm;height:auto;min-height:0;margin:0!important;padding:0!important;overflow:visible}.bsd-paper-page{width:208mm;height:294mm;max-height:294mm;margin:0!important;overflow:hidden;box-shadow:none;break-inside:avoid;page-break-inside:avoid;break-after:auto;page-break-after:auto}.bsd-paper-page+.bsd-paper-page{break-before:page;page-break-before:always}}`;
+    const page = (html, n) => `<div class="bsd-paper-page"><div class="bsd-paper-content">${html}</div><div class="bsd-paper-footer"><span class="bsd-paper-note">BSD | דף לפגישה</span><strong>עמוד ${n} מתוך 2</strong></div></div>`;
+    // Keep the original card and edited summary untouched; only abbreviate unusually long print-copy text.
+    const fit = `<script>(function(){var printing=false;function restore(){document.querySelectorAll('[data-original-text]').forEach(function(x){x.textContent=x.dataset.originalText;delete x.dataset.originalText});document.querySelectorAll('.bsd-paper-page').forEach(function(p){p.classList.remove('compact');p.querySelector('.bsd-paper-note').textContent='BSD | דף לפגישה'})}function fit(){restore();if(!printing&&!matchMedia('print').matches&&innerWidth<=820)return;document.querySelectorAll('.bsd-paper-page').forEach(function(p){var b=p.querySelector('.bsd-paper-content');if(b.scrollHeight<=b.clientHeight+1)return;p.classList.add('compact');var changed=false;var guard=180;while(b.scrollHeight>b.clientHeight+1&&guard--){var items=Array.from(b.querySelectorAll('.value-box,.bsd-paper-copy,.bsd-paper-field,.meeting-section p')).filter(function(x){return x.textContent.length>45});items.sort(function(a,c){return c.getBoundingClientRect().height-a.getBoundingClientRect().height||c.textContent.length-a.textContent.length});if(!items.length)break;var x=items[0];if(!('originalText' in x.dataset))x.dataset.originalText=x.textContent;var t=x.textContent;var n=Math.max(40,Math.floor(t.length*.65));var j=t.lastIndexOf(' ',n);x.textContent=t.slice(0,j>20?j:n).trim()+'…';changed=true}if(changed||b.scrollHeight>b.clientHeight+1)p.querySelector('.bsd-paper-note').textContent='מידע נוסף בכרטיס המקורי'})}addEventListener('load',fit);addEventListener('resize',fit);if(document.fonts)document.fonts.ready.then(fit);addEventListener('beforeprint',function(){printing=true;fit()});addEventListener('afterprint',function(){printing=false;fit()})})();<\/script>`;
+    return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>'+extraCss+'\n'+css+'</style></head><body>'+page(first,1)+page(second,2)+fit+'</body></html>';
+  }
   function simpleMeetingHtml(title, fields, sections) {
-    const lines = fields.filter(([,v])=>v!==undefined&&v!==null&&String(v).trim()!=='').map(([label,value])=>'<tr><th>'+esc(label)+'</th><td>'+esc(value)+'</td></tr>').join('');
-    const details = sections.filter(([,v])=>v&&String(v).trim()).map(([label,value])=>'<h2>'+esc(label)+'</h2><p>'+esc(value)+'</p>').join('');
-    return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>דף לפגישה</title><style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{margin:0 auto;padding:16px;max-width:210mm;color:#172554;background:white;font:14pt/1.5 Arial,sans-serif}h1{font-size:18pt}h2{font-size:16pt;margin-top:18px}table{border-collapse:collapse;width:100%}th,td{padding:6px 8px;border:1px solid #cbd5e1;text-align:right;vertical-align:top;overflow-wrap:anywhere}th{width:30%;background:#eef2f7}p{white-space:pre-wrap;overflow-wrap:anywhere}.lines{min-height:45mm;background:repeating-linear-gradient(white,white 8mm,#b0b5bf 8.1mm,white 8.3mm)}@media print{body{padding:0}tr{break-inside:avoid}}</style></head><body><h1>דף הכנה לפגישה | '+esc(title)+'</h1><table>'+lines+'</table>'+details+'<h2>החלטות והמשך טיפול</h2><div class="lines"></div><p>המידע מבוסס על השדות הקיימים בכרטיס. נתונים חסרים לא הושלמו.</p></body></html>';
+    const lines = fields.filter(([,v])=>v!==undefined&&v!==null&&String(v).trim()!=='').map(([label,value])=>'<tr><th>'+esc(label)+'</th><td class="bsd-paper-field">'+esc(value)+'</td></tr>').join('');
+    const details = sections.filter(([,v])=>v&&String(v).trim()).map(([label,value])=>'<h2>'+esc(label)+'</h2><p class="bsd-paper-copy">'+esc(value)+'</p>').join('');
+    return twoPageHtml('דף לפגישה', '<h1>דף הכנה לפגישה | '+esc(title)+'</h1><table>'+lines+'</table><h2>הערות מהפגישה</h2><div class="lines"></div>', '<h1>סיכום פגישה | '+esc(title)+'</h1>'+details+'<h2>החלטות והמשך טיפול</h2><div class="lines"></div>');
   }
   async function openFromLead(lead) {
     if (!lead || !lead.id) throw Error('יש לפתוח כרטיס שמור');
@@ -778,7 +802,7 @@
   }
 
   const api = {
-    TEMPLATE_VERSION, fill, blankData, buildMeetingSheet, renderHtml, findLinkedBusiness, openFromBusiness, openFromSeller, openFromLead, openFromEstate, openHtml:printHtml,
+    TEMPLATE_VERSION, fill, blankData, buildMeetingSheet, renderHtml, findLinkedBusiness, openFromBusiness, openFromSeller, openFromLead, openFromEstate, openHtml:printHtml, twoPageHtml, simpleMeetingHtml,
     _internal: { splitSentences, clipAtBoundary, unitsFrom, stripTranscript, phoneLabel }
   };
   root.BSDMeetingSheet = api;

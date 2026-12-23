@@ -34,7 +34,7 @@ test('both workspaces use the same RLS-protected search and real estate record r
  assert.match(estate,/BSDGlobalSearch\.mount\(\$\("globalSearch"\)\)/);
  assert.match(estate,/requestRecord && find\(requestRecord\)\) go\("open", requestRecord\)/);
  for(const page of ['app.html','leads.html','businesses.html','leads-hub.html','brokers.html','real-estate.html'])
-  assert.match(read(page),/globalSearch\.js\?v=202612230645/,page);
+  assert.match(read(page),/globalSearch\.js\?v=202612230715/,page);
  const sql=read('supabase/migrations/20261223064500_unified_card_search.sql');
  assert.match(sql,/security invoker/);
  assert.match(sql,/b\.seller_id=l\.id or b\.id=l\.id/);

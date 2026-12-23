@@ -10,9 +10,9 @@
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:#fff;color:#1e293b;font-family:Heebo,Arial,sans-serif;font-size:14pt;line-height:1.28;
   -webkit-print-color-adjust:exact;print-color-adjust:exact}
-.page{width:210mm;height:297mm;padding:7mm 10mm 14mm;position:relative;overflow:hidden;background:#fff;
-  page-break-after:always;break-after:page;display:flex;flex-direction:column}
-.page:last-child{page-break-after:auto;break-after:auto}
+.page{width:208mm;height:294mm;padding:7mm 10mm 14mm;position:relative;overflow:hidden;background:#fff;
+  display:flex;flex-direction:column}
+.page+.page{page-break-before:always;break-before:page}
 .body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .hdr{display:flex;align-items:center;gap:9px;padding:0 0 5px;border-bottom:3px solid #1e3a8a;position:relative;flex-shrink:0;margin-bottom:6px}
 .hdr:after{content:"";position:absolute;left:0;right:0;bottom:-5px;height:3px;background:linear-gradient(90deg,#db2777,#f59e0b,#16a34a,#2563eb,#7c3aed)}
@@ -70,7 +70,23 @@ table.ws .wl{border-bottom:1.3px solid #64748b;height:7.5mm}
 .pg{font-weight:800;color:#1e3a8a}
 @media screen{html{background:#e8edf3}.page{margin:12px auto;box-shadow:0 2px 12px #cbd5e1}}
 @media screen and (max-width:820px){.page{width:100%;height:auto;min-height:0;overflow:visible;padding:12px 12px 16px}.body{overflow:visible;display:block}.hdr{flex-wrap:wrap}.hdr .slogan{white-space:normal}.hdr .meta{white-space:normal;text-align:right}.open{grid-template-columns:1fr 1fr}.open .c.wide{grid-column:1/-1}.open .c{display:block}.open .val{overflow-wrap:anywhere}.foot{position:static;flex-wrap:wrap;margin-top:12px}.free{min-height:40mm}.facts th,.ws th{white-space:normal;width:33%}}
-@media print{.page{margin:0;box-shadow:none}}
+/* Leave a physical safety allowance for printer and PDF rounding. Only the second sheet starts a new page. */
+[hidden]{display:none!important}
+@media print{
+  html,body{width:208mm;height:auto;min-height:0;margin:0!important;padding:0!important;overflow:visible}
+  .page{width:208mm;height:294mm;min-height:0;max-height:294mm;margin:0!important;padding:7mm 10mm 14mm;box-shadow:none;overflow:hidden;break-inside:avoid;page-break-inside:avoid;break-after:auto;page-break-after:auto}
+  .page:first-child{break-before:auto;page-break-before:auto}
+  .page+.page{break-before:page;page-break-before:always}
+  .body{min-height:0;overflow:hidden}
+}
+.body.compact .wl{height:5mm}
+.body.compact .wline{height:4mm}
+.body.compact table td,.body.compact table th{padding-top:1px;padding-bottom:1px;line-height:1.18}
+.body.compact .free{min-height:0}
+.body.compact h2{margin-top:4px}
+.body.compact .box{padding-top:1px;padding-bottom:2px}
+.open .val,.box,.known,table.facts td{overflow-wrap:anywhere}
+.fit-warning{font-size:12pt;color:#334155;flex-shrink:0;margin-top:1px}
 </style>
 <script>
 // Keep each page inside its A4 sheet without shrinking text: drop the least important lines (class "trim") from the end.
@@ -78,21 +94,27 @@ function fitPages(){
   restorePages();
   document.querySelectorAll('.page .body').forEach(function(body){
     var guard = 40;
+    var free = body.querySelector('.free.p1');
+    if (free && free.getBoundingClientRect().height < 26 * 3.78){free.hidden=true;free.dataset.fitHidden='1'}
+    if(body.scrollHeight > body.clientHeight + 1) body.classList.add('compact');
     while (guard-- > 0 && body.scrollHeight > body.clientHeight + 1){
       var items = Array.from(body.querySelectorAll('.trim')).filter(function(x){return !x.hidden});
       if (!items.length) break;
       var current=items[items.length-1];current.hidden=true;current.dataset.fitHidden='1';
     }
-    var free = body.querySelector('.free.p1');
-    if (free && free.getBoundingClientRect().height < 26 * 3.78){free.hidden=true;free.dataset.fitHidden='1'}
+    if(body.querySelector('.trim[data-fit-hidden]')){
+      var warning=document.createElement('div');warning.className='fit-warning';warning.textContent='פירוט נוסף בכרטיס המקורי.';body.appendChild(warning);
+    }
   });
 }
-function restorePages(){document.querySelectorAll('[data-fit-hidden]').forEach(function(x){x.hidden=false;delete x.dataset.fitHidden})}
-function screenFit(){if(window.innerWidth>820)fitPages();else restorePages()}
+function restorePages(){document.querySelectorAll('[data-fit-hidden]').forEach(function(x){x.hidden=false;delete x.dataset.fitHidden});document.querySelectorAll('.body.compact').forEach(function(x){x.classList.remove('compact')});document.querySelectorAll('.fit-warning').forEach(function(x){x.remove()})}
+var printing=false;
+function screenFit(){if(printing || window.matchMedia('print').matches || window.innerWidth>820)fitPages();else restorePages()}
 window.addEventListener('load',screenFit);
 window.addEventListener('resize',screenFit);
-window.addEventListener('beforeprint',fitPages);
-window.addEventListener('afterprint',screenFit);
+if(document.fonts) document.fonts.ready.then(screenFit);
+window.addEventListener('beforeprint',function(){printing=true;fitPages()});
+window.addEventListener('afterprint',function(){printing=false;screenFit()});
 </script>
 </head>
 <body>

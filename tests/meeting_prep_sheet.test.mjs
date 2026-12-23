@@ -196,10 +196,10 @@ test("the print buttons stay on the business card and the seller card, cache-bus
   const businesses = readFileSync("businesses.html", "utf8");
   const leads = readFileSync("leads.html", "utf8");
   const version = JSON.parse(readFileSync("version.json", "utf8")).version;
-  assert.equal(sheet.TEMPLATE_VERSION, "202612230645");
+  assert.equal(sheet.TEMPLATE_VERSION, "202612230715");
   assert.ok(version >= sheet.TEMPLATE_VERSION);
-  assert.match(businesses, /meetingPrepSheet\.js\?v=202612230645/);
-  assert.match(leads, /meetingPrepSheet\.js\?v=202612230645/);
+  assert.match(businesses, /meetingPrepSheet\.js\?v=202612230715/);
+  assert.match(leads, /meetingPrepSheet\.js\?v=202612230715/);
   assert.match(businesses, /דף הכנה לפגישה \(הדפסה\)/);
   assert.match(leads, /דף הכנה לפגישה \(הדפסה\)/);
   assert.match(businesses, /BSDMeetingPrep\.open/);
@@ -297,4 +297,25 @@ test("the card print is prefilled from the card and the call notes, with a sourc
   assert.match(page1, /לא הומצא נתון/);
   assert.equal(/דף ריק למילוי/.test(body), false);
   assert.equal(/סיכום המנהלים בכרטיס|כרטיס העסק:/.test(body), false, "sources are not printed");
+});
+
+test('physical print geometry reserves a rounding allowance and breaks only before the second sheet', () => {
+  assert.match(template, /@page\{size:A4;margin:0\}/);
+  assert.match(template, /@media print\{[\s\S]*?height:294mm/);
+  assert.match(template, /\.page\+\.page\{[^}]*break-before:page/);
+  assert.doesNotMatch(template, /break-after:(?:always|page)\b/);
+  assert.match(template, /page-break-inside:avoid/);
+  assert.match(template, /עמוד 1 מתוך 2/);
+  assert.match(template, /עמוד 2 מתוך 2/);
+});
+
+test('buyer, real estate and editable preparation forms reuse explicit two-sheet print layout', () => {
+  const html = sheet.simpleMeetingHtml('לקוח לדוגמה', [['טלפון','0500000000']], [['הערות','מידע לדוגמה']]);
+  assert.equal((html.match(/<div class="bsd-paper-page">/g)||[]).length, 2);
+  assert.match(html, /עמוד 1 מתוך 2/);
+  assert.match(html, /עמוד 2 מתוך 2/);
+  assert.match(html, /\.bsd-paper-page\+\.bsd-paper-page\{break-before:page/);
+  assert.doesNotMatch(html, /break-after:(?:always|page)\b/);
+  const form = readFileSync('js/meetingPrepForm.js', 'utf8');
+  assert.match(form, /sheet\.openHtml\(sheet\.twoPageHtml\(/);
 });

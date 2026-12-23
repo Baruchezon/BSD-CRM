@@ -179,11 +179,13 @@
     el('bsdPrepClose').onclick = closePrep;
     el('bsdPrepPrint').onclick = () => {
       refresh();
-      const html = '<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BSD פגישה</title><style>' + printStyles + '</style><body>' + el('bsdPrepPaper').innerHTML + '</body></html>';
-      if (window.BSDMeetingSheet && window.BSDMeetingSheet.openHtml) { window.BSDMeetingSheet.openHtml(html); return; }
-      const w = window.open('', '_blank');
-      if (!w) { el('bsdPrepStatus').textContent = 'יש לאפשר חלון קופץ להדפסה'; return; }
-      w.document.write(html); w.document.close(); w.focus(); w.print();
+      const sheet = window.BSDMeetingSheet;
+      if (!sheet || !sheet.twoPageHtml || !sheet.openHtml) { el('bsdPrepStatus').textContent = 'תבנית ההדפסה לא נטענה. יש לרענן את המערכת.'; return; }
+      const parts=Array.from(el('bsdPrepPaper').children);
+      // renderPaper: header + metadata + three context sections, then financial details and meeting decisions.
+      const first=parts.slice(0,5).map(node=>node.outerHTML).join('');
+      const second=(parts[0] ? parts[0].outerHTML : '<h1>טופס פגישה</h1>')+parts.slice(5).map(node=>node.outerHTML).join('');
+      sheet.openHtml(sheet.twoPageHtml('BSD פגישה',first,second,printStyles));
     };
     el('bsdPrepSave').onclick = async () => {
       const e = edits();

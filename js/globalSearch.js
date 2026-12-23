@@ -409,7 +409,7 @@
     if (window.BSDMeetingSheet && window.BSDMeetingSheet.openFromLead) return Promise.resolve(window.BSDMeetingSheet);
     if (!sheetLoader) sheetLoader = new Promise((resolve,reject) => {
       const script = document.createElement('script');
-      script.src = 'js/meetingPrepSheet.js?v=202612230645';
+      script.src = 'js/meetingPrepSheet.js?v=202612230715';
       script.onload = () => window.BSDMeetingSheet ? resolve(window.BSDMeetingSheet) : reject(Error('לא ניתן לטעון את דף הפגישה'));
       script.onerror = () => { sheetLoader = null; reject(Error('לא ניתן לטעון את דף הפגישה')); };
       document.head.appendChild(script);
