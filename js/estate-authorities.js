@@ -96,6 +96,7 @@ function bind(ctx){
  else if(q?.cad)el(box,'div','זיהוי ממפה לבדיקה · '+q.date+' · '+(q.cad.status||'')+' · '+(q.authority||''),'az-caption');
  if(asset.researchMiss||q?.state&&q.state!=='review'||q?.issues?.length)el(box,'div','בדיקת המפות חלקית. יש לאמת את הזיהוי והתוכניות מול הוועדה.','az-warn');
  if(s.permits)el(box,'p',s.permits);
+ const historyNote=el(box,'div','','az-caption');
  const top=el(box,'div','','az-row'),docBtn=button(top,'מסמכי הנכס',()=>openPanel(docs),true);
  button(top,'ניתוח תב״ע וזכויות',()=>analyze([0,1]),true);
  button(top,'בדיקות ובקשות',()=>openPanel(ask),true);
@@ -128,7 +129,8 @@ function bind(ctx){
  }
  if(edit)files.addEventListener('driveSnapshot',e=>{
    inventory(e.detail.f,e.detail.connected);
-   const reports=(e.detail.f?.inventory||[]).filter(v=>+v.section===5&&id(v.id)&&/דוח אפס/.test(v.name)&&/\.pdf$/i.test(v.name)).sort((a,b)=>String(b.modified).localeCompare(String(a.modified)));
+   historyNote.textContent=e.detail.f?.archive_status?.rev===asset.rev?e.detail.f.archive_status.message:'';
+   const reports=(e.detail.f?.inventory||[]).filter(v=>(+v.section===5||id(s.study)&&v.id===s.study)&&id(v.id)&&/דוח אפס/.test(v.name)&&/\.pdf$/i.test(v.name)).sort((a,b)=>String(b.modified).localeCompare(String(a.modified)));
    let pdf=top.querySelector('.az-pdf');
    if(!reports.length){pdf?.remove();return}
    if(!pdf){pdf=link(top,'דוח אפס בדרייב · טיוטה',file(reports[0].id));pdf.className='az-pdf'}
@@ -138,17 +140,24 @@ function bind(ctx){
  if(edit&&id(s.appraisal))link(top,'דוח השמאי המקורי',file(s.appraisal));
  const analysis=group(box,'ממצאי התכנון, הרישוי והרישום');
  const evidence=el(analysis,'div');
- const ask=group(box,'בחירת בדיקות והכנת בקשה לרשות');
+ const ask=group(box,'איסוף מסמכים והפקה לפי בחירה');
  const opts=el(ask,'div','','az-grid');
  const boxes=groups.map(([label],i)=>{
    const wrap=el(opts,'div'),l=el(wrap,'label'),x=el(l,'input');x.type='checkbox';x.checked=i<5;
    el(l,'span',label);link(wrap,'פתיחה במקור',portals[i]);return x
  });
+ const archive=el(el(opts,'div'),'label'),previous=el(archive,'input');previous.type='checkbox';previous.checked=true;
+ el(archive,'span','איתור חומר ישן בפעילות נדל״ן');
+ el(ask,'p','הפק אוסף מסמכים מהמקורות הנתמכים ומפיק גם את הדוחות שסומנו למטה. אם לא סומן דוח, יופק סיכום פערים. נסח, עסקאות רשות המסים וחיובים טעונים אימות נפרד.');
  const choices=()=>boxes.flatMap((x,i)=>x.checked?[i]:[]);
  const controls=el(ask,'div','','az-row');
- button(controls,'הכול',()=>boxes.forEach(x=>x.checked=true));
- button(controls,'ניקוי',()=>boxes.forEach(x=>x.checked=false));
- button(controls,'בדיקת המסומן בתיק',()=>analyze(choices()),true);
+ if(edit){
+   const send=button(controls,'הפק',()=>files.dispatchEvent(new CustomEvent('collectEstate',{detail:{checks:choices().concat(previous.checked?[8]:[])}})),true);
+   send.hidden=true;files.addEventListener('collectionReady',e=>{send.hidden=!e.detail.admin;send.disabled=e.detail.busy});
+ }
+ button(controls,'הכול',()=>[...boxes,previous].forEach(x=>x.checked=true));
+ button(controls,'ניקוי',()=>[...boxes,previous].forEach(x=>x.checked=false));
+ button(controls,'בדיקת המסומן בתיק',()=>analyze(choices()));
  const draft=el(ask,'div');draft.hidden=true;
  const note=el(draft,'textarea');note.rows=10;note.setAttribute('aria-label','נוסח הבקשה');
  const actions=el(draft,'div','','az-row'),status=el(ask,'p');status.role='status';
@@ -181,7 +190,7 @@ function bind(ctx){
   if(!doc){
    for(const i of picks){
     const block=el(evidence,'article');el(block,'h3',groups[i][0]);
-    const pieces=[[s.planning],[s.rights],[s.building],[s.permits,s.history],[],[s.registry],[s.samples?.length?s.samples.length+' עסקאות מדוח השמאי זמינות בלשונית שווי ודוח אפס':''],[]][i].filter(Boolean);
+    const pieces=[[s.planning],[s.rights],[s.building],[s.permits,s.history],[],[s.registry],[s.samples?.length?s.samples.length+' עסקאות מדוח השמאי זמינות בלשונית שווי ודוח אפס':s.marketSamples?.length?s.marketSamples.length+' עסקאות ממקור משני, טרם אומתו ברשות המסים':''],[]][i].filter(Boolean);
     for(const text of pieces)el(block,'p',text);
     if(i===1)el(block,'p','יתרת בנייה לא נקבעה. יש להצליב תוכניות תקפות, מגבלות, שטחים בהיתר ומדידה של הקיים.','az-warn');
     if(i===0){

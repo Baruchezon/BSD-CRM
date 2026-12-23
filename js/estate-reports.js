@@ -33,8 +33,24 @@
       connectingUntil=Date.now()+30*60000;clearTimeout(timer);timer=setTimeout(update,5000);
       window.open('drive-renew.html','_blank','noopener,noreferrer');
     };
+    const il=asset.payload.market==='IL';
+    const sourceList=[],collect=el(box,'details');collect.hidden=!admin||!il;
+    const head=el(collect,'summary','איסוף חומרים לפני הפקת הדוחות');
+    el(collect,'p','ניתן לסמן גם חומרים בלבד. במקרה זה יופק סיכום פערים. החיפוש נשלח לשרת וממשיך גם לאחר סגירת הכרטיס.');
+    const buttons=el(collect,'div','','er-bar'),allData=el(buttons,'button','כל החומרים','btn'),clearData=el(buttons,'button','ניקוי בחירה','btn');
+    const grid=el(collect,'div');Object.assign(grid.style,{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(230px,100%),1fr))',gap:'12px',padding:'14px 0'});
+    for(const title of ['תב״ע ותקנונים','תשריטים וזכויות','תיק בניין ושרטוטים','היתרים ובקשות','טופס 4 ואכלוס','בעלות והערות בתיק','עסקאות להשוואה בתיק','היטלים ומגבלות','איתור חומר ישן בדרייב']){
+      const l=el(grid,'label'),input=el(l,'input');input.type='checkbox';input.onchange=()=>{requestId=null;sync()};
+      Object.assign(l.style,{display:'flex',gap:'9px',alignItems:'center',fontSize:'18px'});
+      Object.assign(input.style,{width:'22px',height:'22px'});el(l,'span',title);sourceList.push(input);
+    }
+    const checks=()=>sourceList.flatMap((x,i)=>x.checked?[i]:[]);
+    function setChecks(value){requestId=null;sourceList.forEach((x,i)=>x.checked=value.includes(i));sync()}
+    allData.onclick=()=>setChecks(sourceList.map((x,i)=>i));clearData.onclick=()=>setChecks([]);
+    el(collect,'p','איסוף אוטומטי כפוף לזמינות המקור ולזיהוי הנכס. נתוני רשות המסים, נסח וחיובים רשמיים דורשים אימות נפרד.');
+    const output=el(box,'div','','er-note');output.setAttribute('role','status');
     const tools=el(box,'div','','er-do'),toggle=el(tools,'label'),all=el(toggle,'input');
-    all.type='checkbox';el(toggle,'span','בחירת הכול');
+    all.type='checkbox';el(toggle,'span','כל הדוחות');
     const summary=el(tools,'small'),generate=el(tools,'button','הפקת דוחות','primary');
     tools.hidden=!admin;
     const note=el(box,'p','','er-note');note.setAttribute('role','status');
@@ -45,10 +61,14 @@
     function sync(){
       const n=selection().length,busy=active||submitting||!ready;
       all.checked=n===rows.size;all.indeterminate=n>0&&n<rows.size;
-      all.disabled=busy;generate.disabled=busy||!n;
+      const count=checks().length;
+      all.disabled=busy;generate.disabled=busy||!(n+count);
+      head.textContent='איסוף חומרים לפני הפקת הדוחות · '+count+' נבחרו';
+      for(const input of [...sourceList,allData,clearData])input.disabled=busy;
+      parent.dispatchEvent(new CustomEvent('collectionReady',{detail:{admin,busy}}));
       for(const r of rows.values())r.check.disabled=busy;
       summary.textContent=n+' מתוך '+rows.size+' נבחרו';
-      generate.textContent=submitting?'שומר בקשה…':active?'הפקה בתור':n?'הפקת דוחות ('+n+')':'הפקת דוחות';
+      generate.textContent=submitting?'שומר בקשה…':active?'הפקה בתור':count?'הפק':n?'הפקת דוחות ('+n+')':'הפקת דוחות';
     }
     for(const [k,name] of Object.entries(names)){
       if(!admin&&k==='investors')continue;
@@ -188,6 +208,9 @@
       const pending=data.find(live);
       active=!!pending;
       const batch=data.filter(x=>x.batch===(pending||data[0])?.batch);
+      const coverage=batch.find(r=>r.collection_result)?.collection_result;
+      output.replaceChildren();
+      if(coverage?.notes?.length){el(output,'strong','תוצאות האיסוף · '+fmt(coverage.at));for(const line of coverage.notes)el(output,'div',line)}
       const finished=batch.filter(x=>!live(x)).length;
       note.textContent=(batch.length?'בקשה אחרונה · נשמרו '+batch.filter(complete).length+' מתוך '+batch.length+' · הסתיימו '+finished+' בקשות. ':'')+
         (active?(!connected?'הבקשה שמורה ותמשיך עם חידוש החיבור.':'אפשר לסגור את הכרטיס. התור ימשיך ברקע.'):admin?'כל דוח נשמר בנפרד בדרייב. הפקה חוזרת שומרת גרסה נוספת.':'הפקת דוחות זמינה למנהל.');
@@ -220,12 +243,12 @@
       try{
         const jobs=[];
         for(let start=0;;start+=200){
-          const r=await sb.from('estate_report_jobs').select('id,batch,seq,report,state,reason,drive_id,updated_at,created_at').eq('asset_id',asset.id).order('created_at',{ascending:false}).order('seq').range(start,start+199);
+          const r=await sb.from('estate_report_jobs').select('id,batch,seq,report,state,reason,drive_id,updated_at,created_at,collection_result').eq('asset_id',asset.id).order('created_at',{ascending:false}).order('seq').range(start,start+199);
           if(r.error)throw r.error;
           jobs.push(...r.data);
           if(r.data.length<200)break;
         }
-        const [files,h]=await Promise.all([edit?sb.from('estate_deal_files').select('asset_id,folder,sections,inventory,issue,last_scan').eq('asset_id',asset.id).maybeSingle():{},sb.from('estate_report_health').select('status,checked_at').maybeSingle()]);
+        const [files,h]=await Promise.all([edit?sb.from('estate_deal_files').select('asset_id,folder,sections,inventory,issue,last_scan,archive_status').eq('asset_id',asset.id).maybeSingle():{},sb.from('estate_report_health').select('status,checked_at').maybeSingle()]);
         if(box.isConnected)paint(jobs,files.data,h.data);
       }catch{
         ready=false;sync();health.textContent='מצב לא זמין';note.textContent='לא ניתן לאמת את מצב הדוחות. מנסה שוב אוטומטית.';
@@ -234,13 +257,19 @@
         if(box.isConnected)timer=setTimeout(update,reload?100:active||Date.now()<connectingUntil?5000:30000);reload=false;
       }
     }
+    parent.addEventListener('collectEstate',e=>{
+      if(!admin||!il||active||submitting||!ready)return;
+      if(!e.detail.checks.length&&!selection().length){collect.open=true;collect.scrollIntoView({block:'center'});return}
+      setChecks(e.detail.checks);tools.scrollIntoView({block:'center'});generate.click();
+    });
     generate.onclick=async()=>{
-      if(!admin||!ready||submitting||active||!selection().length)return;
+      if(!admin||!ready||submitting||active||!(selection().length+checks().length))return;
       submitting=true;sync();requestId||=crypto.randomUUID();
       try{
-        const r=await sb.rpc('queue_estate_reports',{deal:asset.id,picked:selection(),request_id:requestId});
+        const args={deal:asset.id,picked:selection().length?selection():['gaps'],request_id:requestId};
+        const r=checks().length?await sb.rpc('queue_estate_package',{...args,revision:asset.rev,checks:checks()}):await sb.rpc('queue_estate_reports',args);
         if(r.error||r.data!==requestId)throw Error();
-        requestId=null;for(const x of rows.values())x.check.checked=false;
+        requestId=null;for(const x of sourceList)x.checked=false;for(const x of rows.values())x.check.checked=false;
         ready=false;await update();
       }catch{
         note.textContent='קליטת הבקשה לא אומתה. יש לרענן מצב לפני ניסיון נוסף.';

@@ -30,6 +30,7 @@ function bind(ctx){
  const num=x=>Number(x).toLocaleString('he-IL',{maximumFractionDigits:0}),pct=x=>x.toFixed(2)+'%';
  const refs=el(box,'div','','az-row');
  link(refs,'מידע נדל״ן ברשות המסים',sales);
+ if(edit&&s.study&&/^[\w-]+$/.test(s.study))link(refs,'פתיחת דוח האפס הראשוני',file(s.study));
  if(s.appraisal&&/^[\w-]+$/.test(s.appraisal))link(refs,'דוח השמאי המקורי',file(s.appraisal));
  if(s.marketUrl?.startsWith('https://www.market2.co.il/'))link(refs,'מקור מחירי הרחוב · מרקט 2',s.marketUrl);
  if(edit)button(refs,'הוספת עסקה להשוואה',onEvidence);
@@ -60,7 +61,7 @@ function bind(ctx){
  let m=structuredClone(p.feasibility||s.baseline||empty);
  const panel=el(box,'div');
  const title=el(panel,'h3','דוח אפס · תחזית לפרויקט בשקלים');
- el(panel,'p',p.feasibility?'תרחיש שמור בכרטיס':s.baseline?'נתוני בסיס מדוח השמאי. שינוי ערכים יוצר תרחיש עבודה נפרד.':'מלאו את ההנחות כדי לחשב תחזית. הזינו אפס רק לסעיף שבדקתם.');
+ el(panel,'p',p.feasibility?'תרחיש שמור בכרטיס':s.baseline?s.study?'תרחיש לדוגמה בלבד. לא אומת מחיר רכישה. שינוי הנחות מחייב עדכון עלויות ומימון.':'נתוני בסיס מדוח השמאי. שינוי ערכים יוצר תרחיש עבודה נפרד.':'מלאו את ההנחות כדי לחשב תחזית. הזינו אפס רק לסעיף שבדקתם.');
  const results=el(panel,'div');
  function input(parent,label,v,set,numeric=false){
   const x=el(parent,'input');x.type=numeric?'number':'text';if(numeric){x.step='any';x.min='0'}
@@ -78,7 +79,7 @@ function bind(ctx){
    body.replaceChildren();
    m[key].forEach((row,i)=>{
     const tr=el(body,'tr');
-    header.forEach((h,k)=>input(el(tr,'td'),h+' '+(i+1),row[k],v=>row[k]=v,key==='units'?k>=3:k===1));
+    header.forEach((h,k)=>input(el(tr,'td'),h+' '+(i+1),row[k],v=>row[k]=v,key==='units'?k===3||k===5:k===1));
     if(edit)button(el(tr,'td'),'הסרה',()=>{m[key].splice(i,1);render();draw()})
    })
   }
