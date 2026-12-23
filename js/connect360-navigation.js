@@ -43,6 +43,9 @@
 .c360-navhead a.c360-wa[hidden],.c360-wa b:empty{display:none!important}
 .c360-wa b{position:absolute;top:-6px;left:-5px;min-width:20px;line-height:20px;border-radius:14px;background:#b80f28;color:#fff;font-size:13px}
 .c360-wa b.wa-late{right:-5px;left:auto;color:#271602;background:#ffbe39}
+.c360-navhead a.c360-estate{flex:0 1 auto;background:#044030!important;color:#ffe19a!important;border-color:#bfa064!important;gap:7px;white-space:nowrap!important}
+.c360-estate:before{content:"";display:inline-block;background:center/cover url(assets/estate-round.webp);border-radius:50%;width:27px;height:27px}
+@media(max-width:850px){.c360-navhead a.c360-estate{flex:1 1 100%}}
 @media print{.c360-extra-bar,.c360-navhead,.c360-drawer,.c360-backdrop{display:none!important}}
 `;
   function make(tag, className, text) {
@@ -91,6 +94,22 @@
   function permissions() {
     if (!state) return;
     const active = profile && profile.status === 'active';
+    const estate = state.estate;
+    if (estate) {
+      const lang = window.BSDI18N?.lang;
+      estate.textContent = lang === 'en' ? 'BSD Real Estate' : lang === 'el' ? 'BSD Ακίνητα' : 'BSD נדל״ן';
+      const id = active && profile.id;
+      estate.hidden = !active || (profile.role !== 'admin' && state.estateAllowed !== id);
+      if (id && profile.role !== 'admin' && state.estateChecked !== id && window.supabaseClient?.rpc) {
+        state.estateChecked = id;
+        Promise.resolve(window.supabaseClient.rpc('estate_access')).then(({data,error}) => {
+          if (!error && profile?.id === id && ['read','edit','admin'].includes(data)) {
+            state.estateAllowed = id;
+            estate.hidden = profile.status !== 'active';
+          }
+        }).catch(()=>{});
+      }
+    }
     waBadge(active && profile.role!=='viewer');
     for (const a of state.gated) {
       a.hidden = !(active && (a.dataset.c360Role === 'admin' ? profile.role === 'admin' : ['admin','manager'].includes(profile.role)));
@@ -124,7 +143,11 @@
     wa.className='c360-wa';wa.hidden=true;
     const unread=make('b','wa-unread',''),late=make('b','wa-late','');
     wa.append(unread,late);secondary.append(wa);
-    state={gated:[],wa,unread,late};
+    const estate=makeLink('real-estate.html','BSD נדל״ן');
+    estate.hidden=true; estate.className='c360-estate'; estate.setAttribute('data-no-i18n','');
+    top.append(estate);
+    state={gated:[],wa,unread,late,estate};
+    document.addEventListener('bsd:language-changed', permissions);
     const find = p => original.find(a=>page(a)===p && !a.getAttribute('href').startsWith('javascript:'));
     for (const [path,label] of [...quickLinks,...secondaryLinks]) {
       let a=find(path); if (!a) { a=makeLink(path,label); if (path==='followup-center.html'||path==='control-center.html') { a.dataset.c360Role=path==='followup-center.html'?'admin':'staff'; a.hidden=true; state.gated.push(a); } }

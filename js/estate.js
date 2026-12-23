@@ -1,0 +1,1867 @@
+/* BSD Real Estate | Connect360. Data access is enforced in Postgres. */
+(async function () {
+  "use strict";
+  const root = document.getElementById("estate"),
+    sb = window.supabaseClient,
+    C = window.EstateCore;
+  let profile,
+    role,
+    records = [],
+    lang = "he",
+    segment = "home",
+    focus = "",
+    dirty = false,
+    busy = false,
+    noticeTimer,
+    locked = false;
+  const $ = (id) => document.getElementById(id),
+    esc = (x) =>
+      String(x ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+  const t = (he, en, el) => (lang === "el" ? el : lang === "en" ? en : he);
+  const icons = {
+    home: "layout-dashboard",
+    asset: "building-2",
+    investor: "users",
+    agent: "handshake",
+    match: "target",
+    task: "list-checks",
+    check: "scan-search",
+    report: "file-chart-column",
+    evidence: "shield-check",
+    plan: "layers",
+    finance: "chart-no-axes-combined",
+    loan: "landmark",
+    compare: "calculator",
+    deals: "sparkles",
+    world: "globe",
+    access: "settings",
+  };
+  function labels() {
+    return {
+      metric: t("סוג נתון", "Field type", "Τύπος στοιχείου"),
+      general: t("כללי", "General", "Γενικό"),
+      mainArea: t(
+        "תוספת עיקרית במ״ר",
+        "Main area added (m²)",
+        "Κύριοι χώροι (τ.μ.)",
+      ),
+      serviceArea: t(
+        "תוספת שירות במ״ר",
+        "Service area added (m²)",
+        "Βοηθητικοί χώροι (τ.μ.)",
+      ),
+      home: t("לוח בקרה", "Dashboard", "Πίνακας"),
+      asset: t("נכסים", "Properties", "Ακίνητα"),
+      investor: t("משקיעים ורוכשים", "Investors & buyers", "Επενδυτές"),
+      agent: t("מתווכים", "Brokers", "Μεσίτες"),
+      match: t("התאמות", "Matches", "Αντιστοιχίσεις"),
+      task: t("מרכז מעקב", "Follow up", "Εργασίες"),
+      check: t("בדיקת נכס", "Property search", "Έλεγχος ακινήτου"),
+      report: t("דוח נכס 360", "Property 360 report", "Έκθεση 360"),
+      evidence: t("מקורות ובקרה", "Sources & review", "Πηγές και έλεγχος"),
+      plan: t(
+        "תב״ע וזכויות בנייה",
+        "Planning & rights",
+        "Δόμηση και δικαιώματα",
+      ),
+      finance: t("כדאיות השקעה", "Investment calculator", "Απόδοση επένδυσης"),
+      loan: t("מימון", "Financing", "Χρηματοδότηση"),
+      compare: t("השוואת השקעות", "Compare investments", "Σύγκριση επενδύσεων"),
+      deals: t("הזדמנויות", "Opportunities", "Ευκαιρίες"),
+      world: t("נדל״ן בחו״ל", "International", "Εξωτερικό"),
+      access: t("הרשאות", "Permissions", "Δικαιώματα"),
+      business: t(
+        "חזרה לעסקים",
+        "Back to businesses",
+        "Πίσω στις επιχειρήσεις",
+      ),
+      scenario: t("תרחיש", "Scenario", "Σενάριο"),
+      verified: t("מאומת", "Verified", "Επαληθευμένο"),
+      calculated: t("מחושב", "Calculated", "Υπολογισμός"),
+      estimate: t("הערכה", "Estimate", "Εκτίμηση"),
+      pending: t("דורש אימות", "Needs review", "Προς έλεγχο"),
+      missing: t("מידע חסר", "Missing data", "Ελλιπή στοιχεία"),
+      IL: t("ישראל", "Israel", "Ισραήλ"),
+      GR: t("יוון", "Greece", "Ελλάδα"),
+      CY: t("קפריסין", "Cyprus", "Κύπρος"),
+      homeType: t("מגורים", "Residential", "Κατοικία"),
+      office: t("משרד", "Office", "Γραφείο"),
+      retail: t("מסחרי", "Commercial", "Εμπορικό"),
+      land: t("קרקע", "Land", "Γη"),
+      industrial: t("תעשייה", "Industrial", "Βιομηχανικό"),
+      admin: t("מנהל", "Administrator", "Διαχειριστής"),
+      edit: t("עריכה", "Editor", "Επεξεργασία"),
+      read: t("צפייה", "Viewer", "Προβολή"),
+      none: t("ללא גישה", "No access", "Χωρίς πρόσβαση"),
+      title: t("שם", "Name", "Όνομα"),
+      price: t("מחיר רכישה", "Purchase price", "Τιμή αγοράς"),
+      rent: t("שכירות חודשית", "Monthly rent", "Μηνιαίο ενοίκιο"),
+      expenses: t("הוצאות חודשיות", "Monthly expenses", "Μηνιαία έξοδα"),
+      costs: t("עלויות רכישה נוספות", "Acquisition costs", "Έξοδα αγοράς"),
+      empty: t(
+        "חודשי ריקנות בשנה",
+        "Vacant months per year",
+        "Κενοί μήνες ανά έτος",
+      ),
+      rate: t(
+        "ריבית שנתית נומינלית באחוזים",
+        "Annual nominal rate (%)",
+        "Ετήσιο ονομαστικό επιτόκιο (%)",
+      ),
+      years: t("תקופה בשנים שלמות", "Term in full years", "Διάρκεια σε έτη"),
+      gross: t("תשואה ברוטו", "Gross yield", "Μικτή απόδοση"),
+      net: t("תשואה תפעולית", "Operating yield", "Λειτουργική απόδοση"),
+      payment: t("החזר חודשי", "Monthly payment", "Μηνιαία δόση"),
+      equity: t("הון עצמי", "Equity", "Ίδια κεφάλαια"),
+      annual: t(
+        "הכנסה תפעולית שנתית",
+        "Annual operating income",
+        "Ετήσιο λειτουργικό εισόδημα",
+      ),
+      interest: t("ריבית לכל התקופה", "Total interest", "Σύνολο τόκων"),
+      cashflow: t(
+        "תזרים חודשי ממוצע לפני מס",
+        "Average monthly cash flow before tax",
+        "Μέση μηνιαία ροή προ φόρων",
+      ),
+      add: t("הוספה", "Add", "Προσθήκη"),
+      save: t("שמירה", "Save", "Αποθήκευση"),
+      cancel: t("ביטול", "Cancel", "Ακύρωση"),
+      back: t("חזרה", "Back", "Πίσω"),
+      city: t("עיר", "City", "Πόλη"),
+      type: t("סוג נכס", "Property type", "Τύπος ακινήτου"),
+      market: t("מדינה", "Country", "Χώρα"),
+      currency: t("מטבע", "Currency", "Νόμισμα"),
+      source: t("מקור וסעיף", "Source and section", "Πηγή και ενότητα"),
+      asof: t("תאריך המקור", "Source date", "Ημερομηνία πηγής"),
+      notes: t("הערות", "Notes", "Σημειώσεις"),
+      date: t("תאריך יעד", "Due date", "Προθεσμία"),
+      phone: t("טלפון", "Phone", "Τηλέφωνο"),
+      budget: t("תקציב מרבי", "Maximum budget", "Μέγιστος προϋπολογισμός"),
+      block: t("גוש", "Block", "Τομέας"),
+      parcel: t("חלקה", "Parcel", "Τεμάχιο"),
+      value: t("ממצא או ערך", "Finding or value", "Εύρημα ή τιμή"),
+      url: t("קישור למסמך", "Document link", "Σύνδεσμος εγγράφου"),
+      grade: t("סיווג", "Classification", "Κατάταξη"),
+      checked: t(
+        "בדקתי את הנתון מול המקור",
+        "I checked the source",
+        "Έλεγξα την πηγή",
+      ),
+      done: t("הושלם", "Completed", "Ολοκληρώθηκε"),
+      offered: t(
+        "זמין להצעה ולהתאמות",
+        "Available for matching",
+        "Διαθέσιμο για αντιστοίχιση",
+      ),
+      email: t("דוא״ל", "Email", "Email"),
+      asset_id: t("נכס משויך", "Property", "Ακίνητο"),
+      open: t("פתיחה", "Open", "Άνοιγμα"),
+      draft: t("טיוטה לבדיקה", "Review draft", "Προσχέδιο"),
+      all: t("הכול", "All", "Όλα"),
+      photo: t("תמונת נכס", "Property image", "Φωτογραφία"),
+      credit: t(
+        "מקור התמונה ותיאור",
+        "Image credit and caption",
+        "Πηγή και λεζάντα",
+      ),
+      amount: t("סכום הלוואה", "Loan amount", "Ποσό δανείου"),
+      scenarioTitle: t("שם התרחיש", "Scenario name", "Όνομα σεναρίου"),
+    };
+  }
+  const L = (k) => labels()[k] || k,
+    ic = (k) =>
+      '<svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#' +
+      (icons[k] || k) +
+      '"></use></svg>';
+  const btn = (key, html, cl = "btn", id = "") =>
+    '<button type="button" class="' +
+    cl +
+    '" data-act="' +
+    key +
+    '" data-id="' +
+    esc(id) +
+    '">' +
+    html +
+    "</button>";
+  const tag = (g) => '<span class="tag ' + g + '">' + L(g) + "</span>",
+    small = (s) => "<small>" + s + "</small>",
+    card = (h) => '<section class="card stack">' + h + "</section>",
+    row = (h) => '<div class="er">' + h + "</div>",
+    cols = (h) => '<div class="cols">' + h + "</div>",
+    head = (a, b = "") =>
+      '<div class="er spread"><h2>' + a + "</h2>" + b + "</div>",
+    note = (s) => '<div class="note">' + s + "</div>";
+  const ext = (url, text) => {
+    try {
+      if (new URL(url).protocol === "https:")
+        return (
+          '<a class="inline" rel="noopener noreferrer" target="_blank" href="' +
+          esc(url) +
+          '">' +
+          esc(text) +
+          ic("arrow-up-left") +
+          "</a>"
+        );
+    } catch {}
+    return esc(text);
+  };
+  const rows = (k) => records.filter((r) => r.kind === k),
+    find = (id) => records.find((r) => r.id === id),
+    facts = (id) => rows("evidence").filter((r) => r.asset_id === id);
+  const admin = () => role === "admin",
+    edit = () => admin() || role === "edit",
+    dt = (s) =>
+      s ? String(s).slice(0, 10).split("-").reverse().join(".") : "";
+  const cash = (x, c) =>
+    "<bdi>" +
+    Number(x).toLocaleString(
+      lang === "he" ? "he-IL" : lang === "el" ? "el-GR" : "en-US",
+      {
+        style: "currency",
+        currency: ["ILS", "EUR", "USD", "GBP"].includes(c) ? c : "ILS",
+        maximumFractionDigits: 2,
+      },
+    ) +
+    "</bdi>";
+  const photo = (p) =>
+    /^data:image\/(jpeg|webp|png|avif);base64,[a-z0-9+/=]+$/i.test(
+      p?.photo || "",
+    )
+      ? '<img class="pic photo" src="' +
+        p.photo +
+        '" alt="' +
+        esc(p.credit || L("photo")) +
+        '">'
+      : "";
+  function imageCredit(s = "") {
+    const i = s.indexOf("https://");
+    return i < 0
+      ? esc(s)
+      : ext(
+          s.slice(i),
+          s.slice(0, i).trim().replace(/·$/, "").trim() || L("source"),
+        );
+  }
+  const none = () =>
+    small(
+      t("אין עדיין רשומות להצגה", "No records yet", "Δεν υπάρχουν εγγραφές"),
+    );
+  const savingError = () =>
+    t(
+      "הפעולה לא הושלמה. בדקו את החיבור, ההרשאה והאם הרשומה השתנתה.",
+      "Action failed. Check connection, access or concurrent edits.",
+      "Ελέγξτε τη σύνδεση, τα δικαιώματα ή άλλες αλλαγές.",
+    );
+  function toast(s) {
+    clearTimeout(noticeTimer);
+    $("notify")?.remove();
+    const n = document.createElement("div");
+    n.id = "notify";
+    n.className = "notice";
+    n.setAttribute("role", "status");
+    n.textContent = s;
+    root.appendChild(n);
+    noticeTimer = setTimeout(() => n.remove(), 5800);
+  }
+  function check(r) {
+    if (r.error) throw Error(r.error.code || "request");
+    return r.data;
+  }
+  async function readAll() {
+    const level = check(await sb.rpc("estate_access"));
+    if (!["admin", "edit", "read"].includes(level)) {
+      deny();
+      throw Error("access");
+    }
+    const out = [];
+    for (let n = 0; ; n += 200) {
+      let batch = check(
+        await sb
+          .from("estate_records")
+          .select("*")
+          .eq("archived", false)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(n, n + 199),
+      );
+      out.push(...batch);
+      if (batch.length < 200) break;
+    }
+    if (!locked) {
+      records = out;
+      role = level;
+    }
+  }
+  function deny() {
+    locked = true;
+    records = [];
+    role = null;
+    root.className = "";
+    root.innerHTML =
+      '<div class="center">' +
+      note(
+        t(
+          "נדרשת הרשאה לחטיבת הנדל״ן",
+          "Real estate access required",
+          "Απαιτείται πρόσβαση",
+        ),
+      ) +
+      '<a href="app.html">' +
+      L("business") +
+      "</a></div>";
+  }
+  async function save(kind, title, payload, asset_id, id) {
+    if (!edit() || !title.trim()) throw Error("not allowed");
+    const old = id && find(id);
+    const q = old
+      ? sb
+          .from("estate_records")
+          .update({ title, payload })
+          .eq("id", old.id)
+          .eq("rev", old.rev)
+      : sb
+          .from("estate_records")
+          .insert({ kind, title, payload, asset_id: asset_id || null });
+    const saved = check(await q.select().single());
+    records = [saved, ...records.filter((r) => r.id !== saved.id)];
+    dirty = false;
+    return saved;
+  }
+  const menuKeys = () =>
+    Object.keys(icons).filter((k) => k !== "access" || admin());
+  function frame(title, content) {
+    if (locked) return;
+    root.className = "";
+    root.dir = lang === "he" ? "rtl" : "ltr";
+    root.lang = lang;
+    document.title = "BSD | " + title;
+    const nav = menuKeys()
+      .map(
+        (k) =>
+          (["asset", "check", "finance"].includes(k)
+            ? small(
+                k === "asset"
+                  ? t("ניהול פעילות", "Workspace", "Διαχείριση")
+                  : k === "check"
+                    ? t("בדיקות ודוחות", "Research", "Έλεγχοι")
+                    : t("השקעות", "Investments", "Επενδύσεις"),
+              )
+            : "") + btn(k, ic(k) + L(k), k === segment ? "active" : ""),
+      )
+      .join("");
+    root.innerHTML =
+      '<div class="mask" data-act="menu"></div><aside><img class="logo" src="assets/estate-wide.webp" alt="BSD">' +
+      btn("menu", "× " + t("סגירה", "Close", "Κλείσιμο"), "mobile") +
+      nav +
+      '<a class="back" href="app.html">' +
+      ic("briefcase-business") +
+      L("business") +
+      "</a></aside><main><header>" +
+      btn(
+        "menu",
+        ic("menu") +
+          '<img class="mini" src="assets/estate-wide.webp" alt="BSD">',
+        "mobile",
+      ) +
+      '<b class="brandtext desktop" dir="ltr">CONNECT<span class="gold">360</span></b>' +
+      btn(
+        "check",
+        ic("search") + '<span class="desktop">' + L("check") + "</span>",
+        "",
+      ) +
+      '<span class="push desktop">' +
+      esc(profile.full_name || "") +
+      " · " +
+      L(role) +
+      '</span><select class="push" id="lang" aria-label="Language">' +
+      ["he", "en", "el"]
+        .map(
+          (l, i) =>
+            '<option value="' +
+            l +
+            '" ' +
+            (lang === l ? "selected" : "") +
+            ">" +
+            ["עברית", "English", "Ελληνικά"][i] +
+            "</option>",
+        )
+        .join("") +
+      "</select>" +
+      btn("sync", ic("refresh-cw"), "") +
+      '</header><div class="body stack"><div class="er spread"><h1>' +
+      esc(title) +
+      "</h1>" +
+      (segment === "home"
+        ? row(
+            btn("check", ic("check") + L("check")) +
+              btn("report", ic("report") + L("report"), "primary"),
+          )
+        : btn("home", ic("home") + L("home"))) +
+      "</div>" +
+      content +
+      "</div></main>";
+    root
+      .querySelector("[data-act=sync]")
+      .setAttribute("aria-label", t("רענון", "Refresh", "Ανανέωση"));
+    window.scrollTo(0, 0);
+  }
+  function line(r, sub = "", act = "open") {
+    return btn(
+      act,
+      (r.kind === "asset" ? photo(r.payload) : "") +
+        "<div><b>" +
+        esc(r.title) +
+        "</b>" +
+        small(sub) +
+        "</div>" +
+        ic(lang === "he" ? "chevron-left" : "arrow-right"),
+      "record",
+      r.id,
+    );
+  }
+  const desc = (r) => {
+    const p = r.payload;
+    return [
+      p.city && esc(p.city),
+      p.market && esc(L(p.market)),
+      p.type && esc(L(p.type)),
+      p.price && cash(p.price, p.currency),
+      p.budget && cash(p.budget, p.currency),
+      p.date && dt(p.date),
+      p.phone && esc(p.phone),
+      p.done && L("done"),
+      r.kind === "task" && esc(find(r.asset_id)?.title || ""),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  };
+  const matches = () =>
+    rows("asset").flatMap((a) =>
+      rows("investor")
+        .filter((i) => C.match(a.payload, i.payload))
+        .map((i) => [a, i]),
+    );
+  const add = (k, id = "") =>
+    edit() ? btn("add:" + k, ic("plus") + L("add"), "btn", id) : "";
+  const newTask = () =>
+    rows("task")
+      .filter((r) => !r.payload.done)
+      .sort((a, b) =>
+        (a.payload.date || "9999").localeCompare(b.payload.date || "9999"),
+      );
+  const gradeKeys = [
+    "verified",
+    "calculated",
+    "estimate",
+    "pending",
+    "missing",
+  ];
+  function metrics() {
+    return (
+      '<div class="metrics">' +
+      [
+        ["asset", rows("asset").length],
+        ["investor", rows("investor").length],
+        ["match", matches().length],
+        ["report", rows("report").length],
+      ]
+        .map(([k, n]) =>
+          btn(k, row(ic(k) + L(k)) + "<b>" + n + "</b>", "metric"),
+        )
+        .join("") +
+      "</div>"
+    );
+  }
+  function home() {
+    const a = rows("asset").sort((x, y) =>
+        y.updated_at.localeCompare(x.updated_at),
+      )[0],
+      p = a?.payload,
+      ev = a ? facts(a.id) : [];
+    const spotlight = a
+      ? '<section class="card hero"><div class="stack">' +
+        small(t("נכס אחרון", "Latest property", "Πρόσφατο ακίνητο")) +
+        "<h2>" +
+        esc(a.title) +
+        "</h2>" +
+        small(desc(a)) +
+        row(
+          tag(ev.length ? (C.ready(ev) ? "verified" : "pending") : "missing") +
+            small(ev.length + " " + t("ממצאים", "findings", "ευρήματα")),
+        ) +
+        btn("open", L("open") + ic("arrow-left"), "primary", a.id) +
+        "</div>" +
+        (photo(p) ||
+          '<img class="logo" src="assets/estate-round.webp" alt="BSD">') +
+        "</section>"
+      : card(head(L("asset"), add("asset")) + none());
+    frame(
+      t("שלום, ", "Hello, ", "Γεια σας, ") + (profile.first_name || "BSD"),
+      metrics() +
+        '<div class="split">' +
+        spotlight +
+        card(
+          head(L("task"), add("task")) +
+            (newTask()
+              .slice(0, 4)
+              .map((r) => line(r, desc(r)))
+              .join("") || none()),
+        ) +
+        "</div>" +
+        head(t("כלים למשקיע", "Investment tools", "Εργαλεία επενδυτή")) +
+        '<div class="metrics">' +
+        ["plan", "finance", "compare", "world"]
+          .map((k) => btn(k, row(ic(k) + L(k)), "metric"))
+          .join("") +
+        "</div>" +
+        card(head(L("evidence"), btn("evidence", L("open"))) + legend()) +
+        card(
+          head(L("deals"), btn("match", L("match"))) +
+            (rows("asset")
+              .filter((r) => r.payload.offered)
+              .slice(0, 4)
+              .map((r) => line(r, desc(r)))
+              .join("") || none()),
+        ),
+    );
+  }
+  function legend() {
+    return '<div class="er legend">' + gradeKeys.map(tag).join("") + "</div>";
+  }
+
+  function list(k) {
+    const base = ["check", "plan", "report", "deals", "world"].includes(k)
+      ? "asset"
+      : k;
+    let items = rows(base).filter((r) =>
+      k === "deals"
+        ? r.payload.offered
+        : k === "world"
+          ? r.payload.market !== "IL"
+          : true,
+    );
+    if (k === "task")
+      items = [...newTask(), ...items.filter((x) => x.payload.done)];
+    const tools =
+      k === "plan"
+        ? card(
+            head(
+              t(
+                "מידע תכנוני בישראל",
+                "Israeli planning sources",
+                "Πολεοδομία Ισραήλ",
+              ),
+            ) +
+              row(
+                ext("https://mavat.iplan.gov.il/", "מינהל התכנון") +
+                  ext("https://www.govmap.gov.il/", "GovMap"),
+              ) +
+              small(
+                t(
+                  "יש לעיין במסמכי התוכנית ובתיק הוועדה ולתעד מקור לכל ממצא.",
+                  "Check the committee file and plan documents. Record each source.",
+                  "Ελέγξτε τον φάκελο και καταγράψτε κάθε πηγή.",
+                ),
+              ),
+          )
+        : "";
+    const bridge = ["investor", "agent"].includes(k)
+      ? row(
+          '<a href="' +
+            (k === "investor" ? "leads.html" : "brokers.html") +
+            '">' +
+            ic("briefcase-business") +
+            t(
+              "מעבר לרשימה בחטיבת העסקים",
+              "Open business division list",
+              "Λίστα επιχειρήσεων",
+            ) +
+            "</a>",
+        )
+      : "";
+    frame(
+      L(k),
+      bridge +
+        tools +
+        card(
+          row(
+            '<input type="search" id="query" style="flex:1" placeholder="' +
+              t(
+                "חיפוש לפי שם, אזור או גוש וחלקה",
+                "Name, area or parcel",
+                "Όνομα, περιοχή ή τεμάχιο",
+              ) +
+              '">' +
+              add(base),
+          ) + '<div id="results"></div>',
+        ) +
+        (k === "report"
+          ? card(
+              head(
+                t("דוחות שמורים", "Saved reports", "Αποθηκευμένες εκθέσεις"),
+              ) +
+                (rows("report")
+                  .map((r) => line(r, dt(r.created_at)))
+                  .join("") || none()),
+            )
+          : "") +
+        (k === "world" && edit()
+          ? row(...["GR", "CY"].map((m) => btn("country", L(m), "btn", m)))
+          : ""),
+    );
+    const norm = (v) =>
+      v
+        .toLowerCase()
+        .replace(/["׳״'י]/g, "")
+        .trim();
+    const paint = () => {
+      const q = norm($("query").value).split(/\s+/);
+      $("results").innerHTML =
+        items
+          .filter((r) => {
+            const p = r.payload,
+              s = norm(
+                [
+                  r.title,
+                  p.city,
+                  p.block,
+                  p.parcel,
+                  p.phone,
+                  L(p.market),
+                  L(p.type),
+                ].join(" "),
+              );
+            return q.every((w) => s.includes(w));
+          })
+          .map((r) => line(r, desc(r), k === "report" ? "preview" : "open"))
+          .join("") || none();
+    };
+    $("query").oninput = paint;
+    paint();
+    if (k === "check") $("query").focus();
+  }
+  function select(k, values, v = "", label = L(k), id = k) {
+    return (
+      "<label>" +
+      esc(label) +
+      '<select id="' +
+      id +
+      '" name="' +
+      k +
+      '">' +
+      values
+        .map(
+          (x) =>
+            '<option value="' +
+            esc(x) +
+            '" ' +
+            (v === x ? "selected" : "") +
+            ">" +
+            esc(k === "asset_id" && x ? find(x)?.title || "" : x ? L(x) : "…") +
+            "</option>",
+        )
+        .join("") +
+      "</select></label>"
+    );
+  }
+  function field(k, v = "", type = "text", req = false, label = L(k)) {
+    const attr =
+      ' name="' + k + '" id="f_' + k + '" ' + (req ? "required" : "");
+    if (type === "check")
+      return (
+        '<label class="check"><input type="checkbox" ' +
+        attr +
+        (v === true ? "checked" : "") +
+        ">" +
+        label +
+        "</label>"
+      );
+    return (
+      "<label>" +
+      label +
+      (req ? " *" : "") +
+      (type === "area"
+        ? '<textarea maxlength="5000" ' + attr + ">" + esc(v) + "</textarea>"
+        : '<input type="' +
+          type +
+          '"' +
+          attr +
+          ' value="' +
+          esc(v ?? "") +
+          '" ' +
+          (type === "number"
+            ? 'min="0" step="any" inputmode="decimal"'
+            : type === "date" && k === "asof"
+              ? 'max="' + C.today() + '"'
+              : 'maxlength="' + (k === "title" ? 200 : 600) + '"') +
+          ">") +
+      "</label>"
+    );
+  }
+  const submit = () =>
+    row(
+      '<button class="primary" type="submit">' +
+        L("save") +
+        "</button>" +
+        btn("cancel", L("cancel")),
+    );
+  const uploadImage = (file) =>
+    new Promise((resolve, reject) => {
+      const image = new Image(),
+        url = URL.createObjectURL(file);
+      image.onload = () => {
+        URL.revokeObjectURL(url);
+        try {
+          const cv = document.createElement("canvas"),
+            scale = Math.min(1, 1024 / Math.max(image.width, image.height));
+          cv.width = Math.round(image.width * scale);
+          cv.height = Math.round(image.height * scale);
+          cv.getContext("2d").drawImage(image, 0, 0, cv.width, cv.height);
+          const src = cv.toDataURL("image/jpeg", 0.73);
+          if (src.length > 450000) throw Error("image");
+          resolve(src);
+        } catch (e) {
+          reject(e);
+        }
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(Error("image"));
+      };
+      image.src = url;
+    });
+  function form(kind, r, parent, market) {
+    const p = r?.payload || {},
+      aid = r?.asset_id || parent;
+    const F = (k, ty = "text", req = false, label) =>
+        field(k, p[k], ty, req, label),
+      S = (k, opts, v) => select(k, opts, p[k] || v);
+    const specs =
+      S("market", ["IL", "GR", "CY"], market || "IL") +
+      S(
+        "currency",
+        ["ILS", "EUR", "USD", "GBP"],
+        market && market !== "IL" ? "EUR" : "ILS",
+      ) +
+      S(
+        "type",
+        ["homeType", "retail", "office", "land", "industrial"],
+        "homeType",
+      ) +
+      F("city");
+    let html = field(
+      "title",
+      r?.title,
+      "text",
+      true,
+      kind === "asset"
+        ? t("כתובת מלאה", "Full address", "Διεύθυνση")
+        : L("title"),
+    );
+    if (kind === "asset")
+      html +=
+        cols(
+          specs +
+            F("block") +
+            F("parcel") +
+            F(
+              "price",
+              "number",
+              false,
+              t("מחיר מבוקש", "Asking price", "Ζητούμενη τιμή"),
+            ) +
+            F("rent", "number") +
+            F("source") +
+            F("asof", "date"),
+        ) +
+        F("offered", "check") +
+        small(L("photo")) +
+        photo(p) +
+        '<input type="file" name="image" accept="image/jpeg,image/png,image/webp">' +
+        F("credit");
+    if (["agent", "investor"].includes(kind))
+      html += cols(
+        (kind === "investor"
+          ? specs + F("budget", "number", true)
+          : F("city")) +
+          F("phone", "tel") +
+          F("email", "email"),
+      );
+    if (kind === "task")
+      html +=
+        (aid
+          ? small(esc(find(aid)?.title))
+          : !r
+            ? select("asset_id", ["", ...rows("asset").map((a) => a.id)])
+            : "") +
+        F("date", "date") +
+        F("done", "check");
+    if (kind === "evidence")
+      html +=
+        small(esc(find(aid)?.title)) +
+        S("metric", ["general", "mainArea", "serviceArea"], "general") +
+        F("value", "area") +
+        S(
+          "grade",
+          admin()
+            ? ["pending", "estimate", "missing", "verified"]
+            : ["pending", "estimate", "missing"],
+          "pending",
+        ) +
+        F("source") +
+        F("url", "url") +
+        F("asof", "date") +
+        (admin() ? field("checked", false, "check") : "") +
+        note(
+          t(
+            "אימות דורש ערך, מקור, תאריך ואישור מנהל. סכום מחושב מקבל סיווג אוטומטי בלבד.",
+            "Verification requires a value, source, date and admin check. Calculations are tagged automatically.",
+            "Η επαλήθευση απαιτεί τιμή, πηγή, ημερομηνία και έλεγχο διαχειριστή.",
+          ),
+        );
+    html += F("notes", "area") + submit();
+    frame(
+      L(kind) + " · " + L(r ? "edit" : "add"),
+      '<form id="record" class="card stack">' + html + "</form>",
+    );
+    const f = $("record");
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      operate(async () => {
+        const data = Object.fromEntries(new FormData(f)),
+          title = data.title.trim(),
+          img = data.image;
+        delete data.image;
+        delete data.title;
+        const assetId = aid || data.asset_id;
+        delete data.asset_id;
+        f.querySelectorAll("[type=checkbox]").forEach(
+          (el) => (data[el.name] = el.checked),
+        );
+        if (
+          !title ||
+          (data.url && !/^https:\/\/[^/]/i.test(data.url)) ||
+          (data.grade === "verified" && C.grade(data) !== "verified") ||
+          (data.grade === "estimate" &&
+            (!data.value.trim() || !data.source.trim())) ||
+          (data.offered && !(Number(data.price) > 0)) ||
+          (kind === "investor" && !(Number(data.budget) > 0))
+        ) {
+          return toast(
+            t(
+              "בדקו את השדות. להצעה או תקציב דרוש מחיר חיובי. לממצא מאומת נדרשים מקור, ערך, תאריך ואישור. להערכה יש לציין בסיס. קישורים ב־HTTPS בלבד.",
+              "Check positive price or budget, evidence, date, confirmation and HTTPS links. Estimates need a basis.",
+              "Ελέγξτε ποσά, πηγή, ημερομηνία, επιβεβαίωση και συνδέσμους HTTPS.",
+            ),
+          );
+        }
+        if (
+          kind === "evidence" &&
+          data.grade === "verified" &&
+          data.metric !== "general" &&
+          !/^\d{1,9}(?:\.\d{1,2})?$/.test(data.value.trim())
+        )
+          return toast(
+            t(
+              "יש להזין שטח מספרי בלבד, למשל 1455.52",
+              "Use a numeric area, e.g. 1455.52",
+              "Αριθμητική επιφάνεια, π.χ. 1455.52",
+            ),
+          );
+        if (kind === "asset") {
+          if (img?.size) {
+            if (!data.credit.trim()) return toast(L("credit"));
+            data.photo = await uploadImage(img);
+          } else if (p.photo) data.photo = p.photo;
+          if (p.secondPhoto) {
+            data.secondPhoto = p.secondPhoto;
+            data.secondCredit = p.secondCredit;
+          }
+        }
+        if (kind === "evidence" && data.grade !== "verified")
+          data.checked = false;
+        if (new Blob([JSON.stringify(data)]).size > 490000)
+          return toast(
+            t(
+              "נדרשת תמונה קטנה יותר",
+              "Choose a smaller image",
+              "Επιλέξτε μικρότερη εικόνα",
+            ),
+          );
+        const s = await save(kind, title, data, assetId, r?.id);
+        go("open", kind === "evidence" ? assetId : s.id, true);
+      });
+    };
+  }
+  function detail(r) {
+    const p = r.payload,
+      asset = r.kind === "asset",
+      aid = asset ? r.id : r.asset_id;
+    const items = Object.entries(p)
+      .filter(
+        ([k, v]) =>
+          v !== "" &&
+          v != null &&
+          typeof v !== "object" &&
+          ![
+            "photo",
+            "secondPhoto",
+            "secondCredit",
+            "credit",
+            "checked",
+          ].includes(k),
+      )
+      .map(
+        ([k, v]) =>
+          "<div>" +
+          small(esc(L(k))) +
+          '<b class="value" dir="auto">' +
+          (k === "url"
+            ? ext(v, v)
+            : k === "date" || k === "asof"
+              ? dt(v)
+              : typeof v === "boolean"
+                ? v
+                  ? "✓"
+                  : "✕"
+                : ["rent", "price", "budget"].includes(k)
+                  ? cash(v, p.currency)
+                  : esc(["type", "market", "grade"].includes(k) ? L(v) : v)) +
+          "</b>" +
+          (["rent", "price", "budget"].includes(k)
+            ? " " + tag("pending")
+            : "") +
+          "</div>",
+      )
+      .join("");
+    const canEdit =
+      edit() && (r.kind !== "evidence" || admin() || C.grade(p) !== "verified");
+    const actions = row(
+      (canEdit ? btn("edit", ic("pen-line") + L("edit"), "btn", r.id) : "") +
+        btn("backlist", L("back"), "btn", r.kind) +
+        (aid ? btn("preview", L("report"), "primary", aid) : ""),
+    );
+    const extra = asset
+      ? row(
+          btn("finance", L("finance"), "btn", r.id) +
+            btn("loan", L("loan"), "btn", r.id) +
+            btn("match", L("match"), "btn", r.id),
+        ) +
+        card(
+          head(L("evidence"), add("evidence", r.id)) + catalog(facts(r.id)),
+        ) +
+        card(
+          head(L("scenario")) +
+            (rows("scenario")
+              .filter((x) => x.asset_id === r.id)
+              .map((x) => line(x, tag("calculated") + " " + tag("estimate")))
+              .join("") || none()),
+        ) +
+        card(
+          head(L("task"), add("task", r.id)) +
+            (rows("task")
+              .filter((x) => x.asset_id === r.id)
+              .map((x) => line(x, desc(x)))
+              .join("") || none()),
+        )
+      : "";
+    frame(
+      r.title,
+      actions +
+        card(
+          (photo(p) ? photo(p) + small(esc(p.credit)) : "") +
+            (r.kind === "evidence" ? tag(C.grade(p)) : "") +
+            cols(items) +
+            (r.kind === "task" && aid
+              ? btn("open", esc(find(aid)?.title), "btn", aid)
+              : ""),
+        ) +
+        extra,
+    );
+  }
+  function sums(e) {
+    const ids = [...new Set(e.map((r) => r.asset_id))],
+      out = [];
+    for (const asset_id of ids) {
+      const amounts = ["mainArea", "serviceArea"].map((metric) => {
+        const subset = e.filter(
+          (x) => x.asset_id === asset_id && x.payload.metric === metric,
+        );
+        if (subset.length !== 1 || C.grade(subset[0].payload) !== "verified")
+          return null;
+        const raw = subset[0].payload.value.trim();
+        if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(raw)) return null;
+        return Math.round(Number(raw) * 100);
+      });
+      if (amounts.some((n) => n === null)) continue;
+      const fmt = (n) =>
+        (n / 100).toLocaleString("en-US", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+      const value =
+        fmt(amounts[0]) +
+        " + " +
+        fmt(amounts[1]) +
+        " = " +
+        fmt(amounts[0] + amounts[1]) +
+        " m²";
+      out.push({
+        derived: true,
+        asset_id,
+        title: t(
+          "סך התוספת המבוקשת",
+          "Total requested addition",
+          "Σύνολο αιτούμενης προσθήκης",
+        ),
+        payload: {
+          value,
+          notes: t(
+            "שטח עיקרי ושטחי שירות בבקשה. אין להסיק מכך יתרת זכויות.",
+            "Main and service areas requested. Remaining rights are separate.",
+            "Κύριοι και βοηθητικοί χώροι της αίτησης. Δεν προκύπτει υπόλοιπο δόμησης.",
+          ),
+        },
+      });
+    }
+    return out;
+  }
+  function factLine(r, print = false) {
+    const p = r.payload,
+      g = r.derived ? "calculated" : C.grade(p);
+    return (
+      '<div class="subrow" data-group="' +
+      g +
+      '">' +
+      row(
+        tag(g) +
+          "<strong>" +
+          esc(r.title) +
+          "</strong>" +
+          (!print && !r.derived
+            ? btn("open", L("open"), "inline push gold", r.id)
+            : ""),
+      ) +
+      '<div class="value" dir="auto">' +
+      esc(p.value || p.notes || "") +
+      "</div>" +
+      small(
+        (p.source ? ext(p.url, p.source) : esc(p.url || "")) +
+          " " +
+          dt(p.asof) +
+          (print ? "" : " · " + esc(find(r.asset_id)?.title || "")),
+      ) +
+      (p.notes && p.value ? small(esc(p.notes)) : "") +
+      "</div>"
+    );
+  }
+  function catalog(e) {
+    e = [...e, ...sums(e)];
+    const controls = ["all", ...gradeKeys]
+      .map((g) =>
+        btn(
+          "filter",
+          (g === "all" ? L(g) : tag(g)) +
+            " " +
+            (g === "all"
+              ? e.length
+              : e.filter(
+                  (r) => (r.derived ? "calculated" : C.grade(r.payload)) === g,
+                ).length),
+          g === "all" ? "chosen" : "",
+          g,
+        ),
+      )
+      .join("");
+    return (
+      '<div class="er legend">' +
+      controls +
+      '</div><div id="facts">' +
+      (e.map((r) => factLine(r)).join("") || none()) +
+      "</div>"
+    );
+  }
+  function sources() {
+    frame(
+      L("evidence"),
+      card(
+        legend() +
+          small(
+            t(
+              "ירוק מסמן נתון שנבדק מול מקור. כחול מסמן חישוב ותלוי באיכות הקלט. צהוב מסמן הערכה. כתום דורש בירור ואדום מציין מידע חסר.",
+              "Green indicates documented facts. Blue is calculated from inputs. Yellow is estimated. Orange needs checking. Red is missing.",
+              "Πράσινο για έλεγχο πηγής, μπλε για υπολογισμό, κίτρινο για εκτίμηση, πορτοκαλί για έλεγχο και κόκκινο για ελλείψεις.",
+            ),
+          ) +
+          btn("check", L("check")) +
+          catalog(rows("evidence")),
+      ) +
+        card(
+          head(L("scenario")) +
+            (rows("scenario")
+              .map((r) => line(r, tag("calculated") + " " + tag("estimate")))
+              .join("") || none()),
+        ),
+    );
+  }
+  function matchPage(id) {
+    const pairs = matches().filter(([a]) => !id || a.id === id);
+    frame(
+      L("match"),
+      note(
+        t(
+          "התאמה ראשונית לפי מדינה, מטבע, אזור, סוג נכס ותקציב. יש לבדוק את הנתונים לפני פנייה.",
+          "Preliminary matches by market, currency, area, type and budget. Review before contact.",
+          "Αρχική αντιστοίχιση ανά χώρα, νόμισμα, περιοχή, τύπο και ποσό.",
+        ),
+      ) +
+        row(btn("asset", L("asset")) + btn("investor", L("investor"))) +
+        (pairs
+          .map(([a, i]) =>
+            card(
+              row(tag("calculated") + tag("pending")) +
+                line(a, desc(a)) +
+                line(i, desc(i)),
+            ),
+          )
+          .join("") || none()),
+    );
+  }
+  function reportData(a) {
+    const ev = facts(a.id).sort((a, b) => a.title.localeCompare(b.title, "he"));
+    return {
+      asset: { title: a.title, payload: a.payload },
+      rows: ev.map((r) => ({
+        title: r.title,
+        payload: r.payload,
+        updated_at: r.updated_at,
+      })),
+      date: C.today(),
+      final: C.ready(ev),
+    };
+  }
+  function report(data, id, archived) {
+    const a = data.asset,
+      p = a.payload,
+      ev = data.rows;
+    let count = ev.filter((r) => C.grade(r.payload) !== "verified").length;
+    let control = row(
+      btn(
+        "print",
+        ic("printer") + t("הדפסה או PDF", "Print or PDF", "Εκτύπωση ή PDF"),
+        "primary",
+      ) +
+        (admin() && !archived
+          ? btn(
+              "snapshot",
+              t("שמירת גרסה", "Save snapshot", "Αποθήκευση έκδοσης"),
+              "btn",
+              id,
+            )
+          : "") +
+        btn("open", L("back"), "btn", id),
+    );
+    let cls =
+      archived && data.final
+        ? t(
+            "גרסה שמורה · ממצאים מאומתים",
+            "Saved · verified findings",
+            "Έκδοση με ελεγμένα στοιχεία",
+          )
+        : L("draft");
+    const pics = cols(
+      (photo(p)
+        ? "<div>" + photo(p) + small(imageCredit(p.credit)) + "</div>"
+        : "") +
+        (p.secondPhoto
+          ? "<div>" +
+            photo({ photo: p.secondPhoto }) +
+            small(esc(p.secondCredit)) +
+            "</div>"
+          : ""),
+    );
+    const basics =
+      '<div class="er spread"><img class="reportlogo" src="assets/estate-wide.webp" alt="BSD"><div><b class="gold">' +
+      L("report") +
+      "</b>" +
+      small(cls + " · " + dt(data.date)) +
+      "</div></div>" +
+      pics;
+    const first = ev
+      .filter((r) => C.grade(r.payload) !== "verified")
+      .map(
+        (r) =>
+          row(tag(C.grade(r.payload)) + "<b>" + esc(r.title) + "</b>") +
+          small(esc(r.payload.notes || r.payload.value || "")),
+      )
+      .join("");
+    const summary = ev
+      .filter(
+        (r) =>
+          C.grade(r.payload) === "verified" &&
+          (!r.payload.metric || r.payload.metric === "general"),
+      )
+      .slice(0, 4)
+      .map(
+        (r) =>
+          '<div class="subrow">' +
+          row(tag("verified") + "<strong>" + esc(r.title) + "</strong>") +
+          esc(r.payload.value) +
+          "</div>",
+      )
+      .join("");
+    const cautions = note(
+      t(
+        "דוח בדיקה ראשונית המבוסס על הממצאים שתועדו בלבד. לפני עסקה יש להשלים בדיקה מקצועית עדכנית.",
+        "Preliminary research covering recorded findings only. Obtain a current professional review before relying on it.",
+        "Προκαταρκτική έκθεση. Απαιτείται επικαιροποιημένος επαγγελματικός έλεγχος.",
+      ),
+    );
+    frame(
+      a.title,
+      control +
+        basics +
+        (summary || tag("missing")) +
+        sums(ev)
+          .map((x) => factLine(x, true))
+          .join("") +
+        (count
+          ? head(t("להשלמת הבדיקה", "Open checks", "Εκκρεμότητες")) + first
+          : "") +
+        cautions +
+        '<section class="sources card">' +
+        head(
+          t(
+            "מקורות מידע ובקרת אמינות",
+            "Sources and reliability review",
+            "Πηγές και αξιοπιστία",
+          ),
+        ) +
+        small(esc(a.title) + " · " + dt(data.date)) +
+        legend() +
+        ([...ev, ...sums(ev)].map((r) => factLine(r, true)).join("") ||
+          tag("missing")) +
+        "</section>",
+    );
+  }
+
+  const finKeys = [
+    "price",
+    "rent",
+    "costs",
+    "expenses",
+    "empty",
+    "loan",
+    "rate",
+    "years",
+  ];
+  function calculate(f) {
+    const x = Object.fromEntries(new FormData(f));
+    const z = C.finance(x);
+    for (const key of ["rate", "years"])
+      f.elements[key].disabled = x.loan !== "" && Number(x.loan) === 0;
+    for (const key of finKeys) {
+      const el = f.elements[key],
+        source = f.elements["ref_" + key],
+        date = f.elements["asof_" + key];
+      source.closest("details").querySelector("summary").innerHTML =
+        tag(
+          el.disabled
+            ? "estimate"
+            : el.value === ""
+              ? "missing"
+              : source.value.trim() || date.value
+                ? "pending"
+                : "estimate",
+        ) +
+        " " +
+        L("source");
+    }
+    $("saveScenario") && ($("saveScenario").disabled = !z);
+    const out = $("result");
+    if (!z) {
+      out.innerHTML = row(
+        tag("missing") +
+          small(
+            t(
+              "מלאו סכומים ותקופה תקינים. יש להזין אפס מפורש אם אין עלות או הלוואה.",
+              "Provide valid inputs. Enter zero explicitly for no cost or loan.",
+              "Συμπληρώστε τα στοιχεία. Για μηδενικά ποσά πληκτρολογήστε 0.",
+            ),
+          ),
+      );
+      return null;
+    }
+    out.innerHTML =
+      row(tag("calculated") + tag("estimate")) +
+      cols(
+        Object.keys(z)
+          .map(
+            (k) =>
+              '<div class="subrow">' +
+              small(L(k)) +
+              '<b class="summary">' +
+              (["net", "gross"].includes(k)
+                ? z[k].toFixed(2) + "%"
+                : cash(z[k], x.currency)) +
+              "</b></div>",
+          )
+          .join(""),
+      );
+    return x;
+  }
+  function calculator(id) {
+    const record = find(id),
+      scenario = record?.kind === "scenario",
+      a = scenario ? find(record.asset_id) : record,
+      p = record?.payload || {},
+      initial = p.inputs || p;
+    const options = rows("asset").map((x) => x.id);
+    const fields = finKeys
+      .map(
+        (k) =>
+          "<div>" +
+          field(
+            k,
+            initial[k] ?? (k === "empty" ? 0 : ""),
+            "number",
+            false,
+            L(k === "loan" ? "amount" : k),
+          ) +
+          "<details><summary>" +
+          tag("estimate") +
+          " " +
+          L("source") +
+          "</summary>" +
+          field(
+            "ref_" + k,
+            initial["ref_" + k] ||
+              (["price", "rent"].includes(k) && !scenario ? p.source : ""),
+            "text",
+            false,
+            L("source"),
+          ) +
+          field(
+            "asof_" + k,
+            initial["asof_" + k] ||
+              (["price", "rent"].includes(k) && !scenario ? p.asof : ""),
+            "date",
+            false,
+            L("asof"),
+          ) +
+          "</details></div>",
+      )
+      .join("");
+    const method = card(
+      head(t("שיטת החישוב", "Calculation method", "Μέθοδος υπολογισμού")) +
+        small(
+          t(
+            "ברוטו מניח 12 חודשי שכירות ומחולק במחיר הרכישה. התשואה התפעולית מתחשבת בחודשי ריקנות ובכל ההוצאות החודשיות, ומחולקת במחיר ובעלויות הרכישה. התזרים הוא הממוצע החודשי לאחר החזר ההלוואה ולפני מס.",
+            "Gross yield uses twelve months of rent over price. Operating yield deducts vacancy and annual expenses over total cost. Cash flow is monthly after debt payments and before tax.",
+            "Μικτή απόδοση με 12 μισθώματα προς την τιμή. Η λειτουργική απόδοση αφαιρεί κενές περιόδους και έξοδα και διαιρείται με το συνολικό κόστος. Η ροή είναι μετά τις δόσεις και προ φόρων.",
+          ),
+        ) +
+        small(
+          t(
+            "לוח שפיצר בריבית שנתית נומינלית קבועה, החזר בסוף חודש ללא הצמדה. הוצאות נוספות נכללות רק אם הוזנו.",
+            "Fixed nominal annual interest, end of month payments, no indexation. Include additional costs manually.",
+            "Σταθερό επιτόκιο, πληρωμές στο τέλος κάθε μήνα, χωρίς τιμαριθμική αναπροσαρμογή.",
+          ),
+        ) +
+        row(
+          ext(
+            "https://support.microsoft.com/en-gb/excel/functions/pmt-function",
+            "Microsoft PMT",
+          ) +
+            ext(
+              "https://www.westpac.com.au/content/dam/public/wbc/documents/pdf/pb/home-loans/Property_Investors_Guide.pdf#page=11",
+              "Westpac · 11",
+            ),
+        ),
+    );
+    const formHTML =
+      '<form id="finance" class="card stack">' +
+      cols(
+        select("asset_id", ["", ...options], a?.id) +
+          select(
+            "currency",
+            ["ILS", "EUR", "USD", "GBP"],
+            initial.currency || "ILS",
+          ),
+      ) +
+      note(
+        t(
+          "סימולציה בלבד. סכומים באותו מטבע. תיעוד המקור מתחת לכל שדה. אין המרת מטבע.",
+          "Simulation only. Use one currency and record each source. No currency conversion.",
+          "Προσομοίωση σε ένα νόμισμα. Καταγράψτε τις πηγές. Χωρίς μετατροπή.",
+        ),
+      ) +
+      cols(fields) +
+      '<div id="result" aria-live="polite"></div>' +
+      field(
+        "scenarioTitle",
+        scenario ? record.title : a?.title || "",
+        "text",
+        true,
+      ) +
+      (edit()
+        ? '<button id="saveScenario" class="primary" type="submit">' +
+          t("שמירת תרחיש חדש", "Save new scenario", "Νέο σενάριο") +
+          "</button>"
+        : "") +
+      "</form>";
+    frame(
+      L(segment === "loan" ? "loan" : "finance"),
+      formHTML +
+        row(
+          btn("compare", L("compare")) +
+            btn(
+              "print",
+              ic("printer") +
+                t("הדפסת סימולציה", "Print scenario", "Εκτύπωση σεναρίου"),
+            ),
+        ) +
+        method,
+    );
+    const f = $("finance");
+    calculate(f);
+    f.oninput = (e) => {
+      let k = e.target.name;
+      if (finKeys.includes(k)) {
+        f.elements["ref_" + k].value = "";
+        f.elements["asof_" + k].value = "";
+      }
+      if (k === "currency") {
+        for (let key of finKeys) {
+          if (!["years", "rate", "empty"].includes(key)) {
+            f.elements[key].value = "";
+            f.elements["ref_" + key].value = "";
+            f.elements["asof_" + key].value = "";
+          }
+        }
+      }
+      if (k !== "asset_id") calculate(f);
+    };
+    f.elements.asset_id.onchange = () => {
+      if (!go("finance", f.elements.asset_id.value))
+        f.elements.asset_id.value = a?.id || "";
+    };
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      if (!edit()) return;
+      operate(async () => {
+        const x = calculate(f);
+        if (!x) return;
+        const s = await save(
+          "scenario",
+          x.scenarioTitle,
+          { inputs: x, model: 1, results: C.finance(x) },
+          x.asset_id,
+        );
+        go("compare", s.id, true);
+      });
+    };
+  }
+  function compare(id) {
+    let all = rows("scenario"),
+      list = all
+        .map((r) =>
+          line(r, dt(r.created_at) + " · " + esc(r.payload.inputs?.currency)),
+        )
+        .join("");
+    const picker = (n) =>
+      '<select aria-label="' +
+      n +
+      '" id="sel' +
+      n +
+      '">' +
+      all
+        .map(
+          (r, i) =>
+            '<option value="' +
+            esc(r.id) +
+            '" ' +
+            (i === n ? "selected" : "") +
+            ">" +
+            esc(r.title) +
+            " · " +
+            dt(r.created_at) +
+            " · " +
+            r.id.slice(0, 5) +
+            "</option>",
+        )
+        .join("") +
+      "</select>";
+    frame(
+      L("compare"),
+      row(btn("finance", ic("plus") + L("finance"), "primary")) +
+        (all.length > 1
+          ? card(cols(picker(0) + picker(1)) + '<div id="pairs"></div>')
+          : note(
+              t(
+                "שמרו שני תרחישים במחשבון כדי להשוות ביניהם.",
+                "Save two calculator scenarios to compare.",
+                "Αποθηκεύστε δύο σενάρια για σύγκριση.",
+              ),
+            )) +
+        card(list || none()),
+    );
+    if (all.length < 2) return;
+    function paint() {
+      const ids = [$("sel0").value, $("sel1").value],
+        x = ids.map((n) => find(n).payload.inputs),
+        c = x[0].currency;
+      if (ids[0] === ids[1] || c !== x[1].currency) {
+        $("pairs").innerHTML = note(
+          t(
+            "בחרו שני תרחישים שונים באותו מטבע.",
+            "Choose different scenarios in the same currency.",
+            "Επιλέξτε διαφορετικά σενάρια στο ίδιο νόμισμα.",
+          ),
+        );
+        return;
+      }
+      const z = x.map(C.finance);
+      $("pairs").innerHTML = z.every(Boolean)
+        ? row(tag("calculated") + tag("estimate")) +
+          Object.keys(z[0])
+            .map(
+              (k) =>
+                '<div class="subrow">' +
+                small(L(k)) +
+                cols(
+                  z
+                    .map(
+                      (v) =>
+                        "<b>" +
+                        (["gross", "net"].includes(k)
+                          ? v[k].toFixed(2) + "%"
+                          : cash(v[k], c)) +
+                        "</b>",
+                    )
+                    .join(""),
+                ) +
+                "</div>",
+            )
+            .join("")
+        : tag("missing");
+    }
+    $("sel0").onchange = $("sel1").onchange = paint;
+    paint();
+  }
+  async function access() {
+    if (!admin()) return;
+    const users = check(
+        await sb
+          .from("profiles")
+          .select("id,full_name,role,status")
+          .eq("status", "active")
+          .order("full_name"),
+      ),
+      team = check(await sb.from("estate_team").select("*"));
+    if (segment !== "access" || locked) return;
+    frame(
+      L("access"),
+      note(
+        t(
+          "הרשאות לצוות פנימי בלבד. צפייה חושפת את כל רשומות הנדל״ן, כולל פרטי קשר. עריכה מאפשרת גם הוספה ושינוי. אימות וניהול הגישה נשארים בידי המנהל.",
+          "Internal staff only. Viewers can see all real estate records including contacts. Editors can add and update. Verification and access control are admin only.",
+          "Εσωτερική χρήση. Η προβολή περιλαμβάνει όλες τις εγγραφές και τις επαφές. Μόνο ο διαχειριστής επαληθεύει και εκχωρεί πρόσβαση.",
+        ),
+      ) +
+        card(
+          users
+            .map(
+              (u) =>
+                '<div class="er spread subrow"><b>' +
+                esc(u.full_name || u.id.slice(0, 8)) +
+                "</b>" +
+                (u.role === "admin"
+                  ? L("admin")
+                  : row(
+                      select(
+                        "level",
+                        ["none", "read", "edit"],
+                        team.find((x) => x.member === u.id)?.level || "none",
+                        L("access"),
+                        "level" + u.id,
+                      ) + btn("grant", L("save"), "btn", u.id),
+                    )) +
+                "</div>",
+            )
+            .join(""),
+        ),
+    );
+  }
+  async function grant(id) {
+    if (!admin()) return;
+    let level = $("level" + id).value;
+    if (
+      !confirm(
+        t(
+          "לאשר את שינוי ההרשאה לצוות הנדל״ן?",
+          "Confirm staff permission change?",
+          "Επιβεβαίωση αλλαγής πρόσβασης;",
+        ),
+      )
+    )
+      return;
+    const q = sb.from("estate_team");
+    if (level === "none") check(await q.delete().eq("member", id));
+    else if (check(await q.select("member").eq("member", id).maybeSingle()))
+      check(
+        await sb
+          .from("estate_team")
+          .update({ level })
+          .eq("member", id)
+          .select()
+          .single(),
+      );
+    else
+      check(
+        await sb
+          .from("estate_team")
+          .insert({ member: id, level })
+          .select()
+          .single(),
+      );
+    dirty = false;
+    await access();
+    toast(t("ההרשאה עודכנה", "Permission updated", "Ενημερώθηκε"));
+  }
+  function leave() {
+    return (
+      !dirty ||
+      confirm(
+        t(
+          "השינויים טרם נשמרו. לצאת מהטופס?",
+          "Discard unsaved changes?",
+          "Απόρριψη αλλαγών;",
+        ),
+      )
+    );
+  }
+  function go(k, id = "", force = false) {
+    if (locked || (!force && !leave())) return false;
+    dirty = false;
+    segment = k;
+    focus = id;
+    const r = id && find(id);
+    if (k === "home") home();
+    else if (k === "access" && admin()) {
+      frame(L(k), "…");
+      access().catch(() => toast(savingError()));
+    } else if (k === "evidence") sources();
+    else if (k === "match") matchPage(id);
+    else if (k === "compare") compare(id);
+    else if (k === "finance" || k === "loan") calculator(id);
+    else if (k === "preview" && r?.kind === "asset")
+      report(reportData(r), id, false);
+    else if (k === "open" && r) {
+      if (r.kind === "report") report(r.payload, r.asset_id, true);
+      else if (r.kind === "scenario") calculator(id);
+      else detail(r);
+    } else if (k.startsWith("add:") && edit()) form(k.slice(4), null, id);
+    else if (k === "country" && edit()) form("asset", null, null, id);
+    else if (k === "edit" && r && edit()) form(r.kind, r);
+    else if (
+      [
+        "asset",
+        "investor",
+        "agent",
+        "report",
+        "world",
+        "check",
+        "plan",
+        "task",
+        "deals",
+      ].includes(k)
+    )
+      list(k);
+    else {
+      segment = "home";
+      home();
+    }
+    return true;
+  }
+  async function operate(fn) {
+    if (busy || locked) return;
+    busy = true;
+    try {
+      await fn();
+    } catch (e) {
+      toast(
+        e.message === "image"
+          ? t(
+              "לא ניתן לשמור את התמונה. נסו קובץ קטן יותר.",
+              "Try a smaller image",
+              "Δοκιμάστε μικρότερη εικόνα",
+            )
+          : savingError(),
+      );
+    } finally {
+      busy = false;
+    }
+  }
+  root.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-act]");
+    if (!b || locked || busy) return;
+    const k = b.dataset.act,
+      id = b.dataset.id;
+    if (k === "menu") {
+      root.classList.toggle("open");
+      return;
+    }
+    if (k === "print") {
+      const folded = [...root.querySelectorAll("details:not([open])")].filter(
+        (el) =>
+          el.querySelector("input[type=text]")?.value ||
+          el.querySelector("input[type=date]")?.value,
+      );
+      folded.forEach((el) => (el.open = true));
+      window.print();
+      folded.forEach((el) => (el.open = false));
+      return;
+    }
+    if (k === "filter") {
+      for (const f of root.querySelectorAll("[data-group]"))
+        f.hidden = id !== "all" && f.dataset.group !== id;
+      for (const f of root.querySelectorAll("[data-act=filter]"))
+        f.classList.toggle("chosen", b === f);
+      return;
+    }
+    if (k === "sync") {
+      if (leave())
+        operate(async () => {
+          await readAll();
+          go("home", "", true);
+        });
+      return;
+    }
+    if (k === "snapshot" && admin()) {
+      operate(async () => {
+        const snapshot = reportData(find(id));
+        await readAll();
+        if (JSON.stringify(snapshot) !== JSON.stringify(reportData(find(id)))) {
+          go("preview", id, true);
+          toast(
+            t(
+              "המידע השתנה. בדקו שוב",
+              "Data changed. Please review",
+              "Τα δεδομένα άλλαξαν",
+            ),
+          );
+          return;
+        }
+        const s = await save("report", snapshot.asset.title, snapshot, id);
+        go("open", s.id, true);
+      });
+      return;
+    }
+    if (k === "grant") {
+      operate(() => grant(id));
+      return;
+    }
+    if (k === "backlist") go(id);
+    else if (k === "cancel") go(find(focus) ? "open" : "home", focus);
+    else go(k, id);
+  });
+  root.addEventListener("input", (e) => {
+    if (e.target.closest("form") && e.target.name !== "asset_id") dirty = true;
+  });
+  root.addEventListener("change", (e) => {
+    if (e.target.id !== "lang") return;
+    if (!leave()) {
+      e.target.value = lang;
+      return;
+    }
+    const next = e.target.value;
+    setLanguage(next);
+    sb.rpc("set_my_locale", { p_language: next, p_currency: null })
+      .then(({ error }) => {
+        if (error) {
+          toast(savingError());
+          return;
+        }
+        try {
+          localStorage.setItem("bsd_ui_lang", next);
+          document.documentElement.lang = next;
+          document.documentElement.dir = next === "he" ? "rtl" : "ltr";
+        } catch {}
+      })
+      .catch(() => toast(savingError()));
+  });
+  function setLanguage(next) {
+    if (!["en", "el", "he"].includes(next) || locked) return;
+    lang = next;
+    go(segment, focus, true);
+  }
+  document.addEventListener("bsd:language-changed", (e) => {
+    if (role && e.detail.lang !== lang && !dirty) setLanguage(e.detail.lang);
+  });
+  window.addEventListener("beforeunload", (e) => {
+    if (dirty && !locked) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) location.reload();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") root.classList.remove("open");
+  });
+  try {
+    profile = await requireAuth();
+    if (!profile) return;
+    if (
+      profile.status !== "active" ||
+      profile.must_change_password ||
+      /type=(invite|recovery)/.test(location.hash)
+    ) {
+      location.replace("app.html" + location.hash);
+      return;
+    }
+    lang = ["en", "el"].includes(profile.ui_language)
+      ? profile.ui_language
+      : "he";
+    sb.auth.onAuthStateChange((event, s) => {
+      if (event === "SIGNED_OUT" || (s?.user && s.user.id !== profile.id))
+        deny();
+    });
+    await readAll();
+    if (locked) return;
+    go("home");
+    async function validate() {
+      if (locked || document.hidden) return;
+      try {
+        const now = check(await sb.rpc("estate_access"));
+        if (!now || role !== now) deny();
+      } catch {
+        deny();
+      }
+    }
+    setInterval(validate, 60000);
+    document.addEventListener("visibilitychange", validate);
+    new MutationObserver(() => {
+      if (document.getElementById("fpLockOverlay"))
+        root.classList.remove("open");
+    }).observe(document.body, { childList: true });
+  } catch (e) {
+    if (!locked)
+      root.innerHTML =
+        '<div class="center">' +
+        note(savingError()) +
+        '<a href="real-estate.html">' +
+        t("ניסיון נוסף", "Retry", "Επανάληψη") +
+        '</a><a href="app.html">' +
+        L("business") +
+        "</a></div>";
+  }
+})();

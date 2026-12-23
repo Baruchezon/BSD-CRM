@@ -1,0 +1,665 @@
+#estate {
+  --bg: #081915;
+  --line: #29473d;
+  --panel: #102620;
+  --g: #efce89;
+  --dim: #adc3ba;
+  --ink: #f4f8f5;
+  background: var(--bg);
+  min-height: 100dvh;
+  color: var(--ink);
+  font:
+    16px/1.48 Arial,
+    sans-serif;
+  text-align: start;
+  color-scheme: dark;
+}
+body {
+  margin: 0;
+  background: #081915;
+}
+#estate * {
+  box-sizing: border-box;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#estate button,
+#estate a,
+#estate input,
+#estate select,
+#estate textarea {
+  color: inherit;
+  font: inherit;
+}
+#estate button,
+#estate a {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-align: start;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  border-radius: 10px;
+  padding: 8px 12px;
+  transition: 0.15s;
+}
+#estate a {
+  color: var(--g);
+}
+#estate button:hover,
+#estate a:hover {
+  background: #245442;
+  color: #ffe39f;
+}
+#estate :focus-visible {
+  outline: 2px solid var(--g);
+  outline-offset: 2px;
+}
+#estate button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#estate h1,
+#estate h2,
+#estate h3,
+#estate p {
+  margin: 0;
+}
+#estate h1 {
+  font-size: 29px;
+  line-height: 1.2;
+}
+#estate h2 {
+  font-size: 20px;
+}
+#estate h3 {
+  font-size: 17px;
+}
+#estate small,
+#estate .muted {
+  display: block;
+  font-size: 14px;
+  color: var(--dim);
+  font-weight: 400;
+}
+#estate .center {
+  max-width: 530px;
+  margin: auto;
+  text-align: center;
+  padding: 12vh 15px;
+}
+#estate aside {
+  width: 224px;
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background: #0b211b;
+  border-inline-end: 1px solid var(--line);
+  overflow: auto;
+  padding: 10px;
+  z-index: 10;
+}
+#estate .logo {
+  display: block;
+  width: 100%;
+  max-height: 122px;
+  object-fit: contain;
+  background: #00351f;
+  border-radius: 12px;
+}
+#estate aside button,
+#estate aside a {
+  width: 100%;
+  justify-content: flex-start;
+  line-height: 1.25;
+  min-height: 38px;
+  font-size: 15px;
+}
+#estate aside button.active {
+  background: #214337;
+  box-shadow: inset 0 -2px var(--g);
+  color: var(--g);
+}
+#estate aside small {
+  font-size: 12px;
+  margin: 13px 12px 5px;
+  color: #95b3a6;
+}
+#estate main {
+  margin-inline-start: 224px;
+  max-width: 1650px;
+}
+#estate header,
+.er {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#estate header {
+  min-height: 68px;
+  padding: 9px 2.7vw;
+  border-bottom: 1px solid var(--line);
+  background: #0b201a;
+}
+#estate header select {
+  width: auto;
+  padding: 7px 10px;
+  font-size: 14px;
+}
+#estate .brandtext {
+  letter-spacing: 1px;
+  font-size: 18px;
+}
+#estate svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+#estate .body {
+  padding: 24px 2.7vw 50px;
+}
+#estate .stack {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+#estate .card,
+#estate .metric {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 18px;
+}
+#estate .split,
+#estate .cols,
+#estate .metrics {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#estate .split {
+  grid-template-columns: 1.52fr 1fr;
+}
+#estate .metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#estate .metric {
+  align-items: start;
+  justify-content: start;
+  gap: 8px;
+  flex-direction: column;
+}
+#estate .metric b {
+  font-size: 30px;
+  line-height: 1.2;
+}
+#estate .metric svg,
+#estate .gold {
+  color: var(--g);
+}
+#estate .push {
+  margin-inline-start: auto;
+}
+#estate .spread {
+  justify-content: space-between;
+}
+#estate .btn,
+#estate .back {
+  background: #16382e;
+  border: 1px solid #35614f;
+  font-weight: 600;
+}
+#estate .primary {
+  color: #17281f;
+  background: linear-gradient(120deg, #f7dfa6, #d5aa5e);
+  font-weight: bold;
+}
+#estate .primary:hover {
+  background: #f5d697;
+  color: #071c15;
+}
+#estate .back {
+  margin-top: 12px;
+}
+#estate .wide {
+  grid-column: 1 / -1;
+}
+#estate .record {
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 13px 5px;
+}
+#estate .record div {
+  flex: 1;
+}
+#estate .hero {
+  padding: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 0;
+}
+#estate .hero > div {
+  padding: 18px;
+  align-content: center;
+}
+#estate .pic {
+  width: 100%;
+  height: 100%;
+  max-height: 330px;
+  object-fit: cover;
+  display: block;
+}
+#estate .hero img.logo {
+  background: transparent;
+  padding: 22px;
+  object-fit: contain;
+  max-height: 230px;
+  align-self: center;
+}
+#estate label {
+  display: grid;
+  gap: 5px;
+  color: #d6e7df;
+  font-size: 14px;
+  align-content: start;
+}
+#estate input,
+#estate select,
+#estate textarea {
+  width: 100%;
+  color: #fff;
+  font-size: 16px;
+  border: 1px solid #416052;
+  background: #091b16;
+  padding: 11px;
+  border-radius: 9px;
+}
+#estate textarea {
+  min-height: 84px;
+  resize: vertical;
+}
+#estate input[type="checkbox"] {
+  width: 20px;
+  accent-color: #d7bc77;
+}
+#estate label.check {
+  display: flex;
+  align-items: center;
+}
+#estate .tag {
+  --c: #b5c9c2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+  color: var(--c);
+  padding: 4px 9px;
+  font-weight: bold;
+  font-size: 13px;
+  border: 1px solid color-mix(in srgb, var(--c) 28%, transparent);
+  border-radius: 14px;
+  white-space: normal;
+}
+#estate .tag:before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+  flex: none;
+}
+#estate .verified {
+  --c: #78e2aa;
+}
+#estate .calculated {
+  --c: #83c9ff;
+}
+#estate .estimate {
+  --c: #f9df62;
+}
+#estate .pending {
+  --c: #ffad62;
+}
+#estate .missing {
+  --c: #ff9393;
+}
+#estate .chosen {
+  outline: 2px solid var(--g);
+}
+#estate .subrow {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  break-inside: avoid;
+}
+#estate .note {
+  border-inline-start: 3px solid var(--g);
+  background: #20352a;
+  border-radius: 8px;
+  padding: 12px;
+  color: #efd394;
+}
+#estate .notice {
+  position: fixed;
+  inset-inline: 5%;
+  bottom: 22px;
+  background: #183c30;
+  padding: 14px;
+  border: 1px solid var(--g);
+  z-index: 30;
+  border-radius: 10px;
+  margin: auto;
+  max-width: 520px;
+  box-shadow: 0 6px 20px #0006;
+}
+#estate .mobile,
+#estate .mask {
+  display: none;
+}
+#estate .reportlogo {
+  width: 132px;
+  border-radius: 8px;
+}
+#estate .photo {
+  max-width: 100%;
+  max-height: 270px;
+  object-fit: contain;
+  border-radius: 10px;
+}
+#estate .legend {
+  gap: 6px;
+}
+#estate .legend button {
+  padding: 3px;
+}
+#estate .inline {
+  padding: 0;
+  min-height: 28px;
+  font-size: 14px;
+}
+#estate .summary {
+  font-size: 22px;
+}
+#estate .record img {
+  width: 64px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 7px;
+}
+#estate .value {
+  white-space: pre-line;
+}
+@media (max-width: 1070px) {
+  #estate aside {
+    display: none;
+    width: min(285px, 88vw);
+  }
+  #estate .mobile {
+    display: flex;
+  }
+  #estate.open aside {
+    display: block;
+  }
+  #estate.open .mask {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: #0009;
+    z-index: 9;
+  }
+  #estate main {
+    margin: 0;
+  }
+  #estate .split {
+    grid-template-columns: 1fr;
+  }
+  #estate header {
+    gap: 6px;
+  }
+  #estate .mini {
+    width: 80px;
+    border-radius: 6px;
+  }
+}
+@media (max-width: 690px) {
+  #estate .desktop {
+    display: none;
+  }
+  #estate .body {
+    padding: 15px 12px 60px;
+  }
+  #estate .metrics {
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+  }
+  #estate .cols,
+  #estate .hero {
+    grid-template-columns: 1fr;
+    gap: 11px;
+  }
+  #estate .hero .pic {
+    order: -1;
+    max-height: 200px;
+  }
+  #estate .hero img.logo {
+    display: none;
+  }
+  #estate .hero > div {
+    padding: 2px 14px 14px;
+  }
+  #estate .metric {
+    padding: 13px;
+    font-size: 14px;
+  }
+  #estate .card:not(.hero) {
+    padding: 14px;
+  }
+  #estate .stack {
+    gap: 12px;
+  }
+  #estate h1 {
+    font-size: 24px;
+  }
+  #estate header {
+    padding: 6px 10px;
+  }
+  #estate header button {
+    padding: 7px;
+  }
+  #estate header select {
+    padding: 7px;
+    font-size: 13px;
+  }
+  #estate .summary {
+    font-size: 18px;
+  }
+  #estate .btn,
+  #estate .primary {
+    font-size: 14px;
+  }
+  #estate .record {
+    font-size: 15px;
+  }
+}
+@media print {
+  @page {
+    margin: 14mm;
+    size: A4;
+  }
+  body > *:not(#estate),
+  #estate header,
+  #estate aside,
+  #estate button,
+  #estate .noprint,
+  #estate .notice {
+    display: none !important;
+  }
+  body,
+  #estate,
+  #estate main,
+  #estate .body,
+  #estate .card,
+  #estate .note {
+    background: white !important;
+    color: #12332a !important;
+    padding: 0 !important;
+    border: none !important;
+    margin: 0 !important;
+  }
+  #estate .body,
+  #estate .stack {
+    display: block;
+  }
+  #estate .body > * {
+    margin-bottom: 12px !important;
+  }
+  #estate .sources {
+    break-before: page;
+  }
+  #estate .tag,
+  .tag:before {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  #estate .tag {
+    color: #163027;
+    background: white;
+    border: 1px solid var(--c);
+  }
+  #estate a,
+  #estate .gold,
+  #estate small {
+    color: #204537;
+  }
+  #estate .subrow {
+    border-color: #c4d4ca;
+  }
+  #estate .cols {
+    grid-template-columns: 1fr 1fr;
+  }
+  #estate .photo {
+    height: 177px;
+  }
+  #estate .note {
+    padding: 8px !important;
+    border: 1px solid #aaa !important;
+  }
+  #estate .reportlogo {
+    width: 104px;
+  }
+  #estate a {
+    padding: 2px;
+    min-height: 0;
+  }
+  #estate .sources .subrow {
+    padding: 9px 0;
+  }
+  #estate .sources h2 {
+    margin-bottom: 10px;
+  }
+}
+.bsd-i18n-wrap {
+  display: none !important;
+}
+#estate details {
+  padding-block: 7px;
+}
+#estate summary {
+  cursor: pointer;
+  color: var(--dim);
+  font-size: 14px;
+}
+#estate [hidden] {
+  display: none !important;
+}
+#estate .value[dir="auto"] {
+  text-align: initial;
+}
+#estate aside button.mobile {
+  display: none;
+}
+@media (max-width: 1070px) {
+  #estate aside button.mobile {
+    display: block;
+  }
+}
+@media print {
+  #estate .body .sources {
+    break-before: page;
+    page-break-before: always;
+  }
+  #estate .subrow {
+    padding: 7px 0;
+  }
+  #estate .body {
+    font-size: 14px;
+  }
+  #estate .body .reportlogo {
+    width: 96px;
+  }
+  #estate .body .photo {
+    max-height: 160px;
+  }
+  #estate .sources .subrow {
+    padding: 8px 0;
+  }
+  #estate .body .hero {
+    display: none;
+  }
+}
+
+#estate .mask {
+  inset: 0;
+}
+#estate .hero .pic {
+  max-height: 310px;
+}
+#estate .pic.photo {
+  object-fit: cover;
+}
+#estate .sources a {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+#estate button[data-act="menu"] img {
+  pointer-events: none;
+}
+@media print {
+  #estate #finance select,
+  #estate #finance input {
+    color: #132e26;
+    background: white;
+    border: none;
+    padding: 1px;
+  }
+  #estate #finance label {
+    color: #132e26;
+  }
+  #estate #finance > div {
+    break-inside: avoid;
+  }
+  #estate .body .pic.photo {
+    object-fit: contain;
+  }
+  #estate .sources .subrow {
+    break-inside: avoid;
+  }
+  #estate .body .sources {
+    break-before: page;
+  }
+  #estate .note {
+    color: #173127;
+  }
+  #estate details summary {
+    color: #173127;
+  }
+}
