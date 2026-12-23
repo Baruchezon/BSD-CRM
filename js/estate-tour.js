@@ -1,5 +1,6 @@
-import * as T from "./estate-3d-lib.js?v=dec23";
-import { construct } from "./estate-model.js?v=dec23";
+import { finishes } from "./estate-light.js?v=vista1";
+import * as T from "./estate-3d-lib.js?v=vista1";
+import { construct } from "./estate-model.js?v=vista1";
 function draft(img, ppm) {
   const c = document.createElement("canvas"),
     s = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight)),
@@ -188,7 +189,9 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
     }
     const wrap = el("div", body, "", "walkStage"),
       panel = el("div", body, "", "walkPanel");
-    const model = construct(p, img);
+    const maps = p.site ? await finishes() : null;
+    if (!d.open || !d.isConnected) return;
+    const model = construct(p, img, maps);
     scene = model.scene;
     const { camera, ceil, allowed, sun, light } = model;
     renderer = new T.WebGLRenderer({
@@ -196,7 +199,7 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
       alpha: false,
       preserveDrawingBuffer: true,
     });
-    renderer.setPixelRatio(Math.min(1.4, devicePixelRatio));
+    renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
@@ -206,6 +209,10 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
     c.tabIndex = 0;
     notice.remove();
     const names = {
+      window: t("חלון הסלון", "Living window", "Παράθυρο"),
+      balcony: t("המרפסת", "Terrace", "Βεράντα"),
+      square: t("מבט לכיכר", "Roundabout", "Πλατεία"),
+      kview: t("חלון המטבח", "Kitchen view", "Θέα κουζίνας"),
       living: t("סלון", "Living", "Σαλόνι"),
       entry: t("כניסה", "Entry", "Είσοδος"),
       dining: t("פינת אוכל", "Dining", "Τραπεζαρία"),
@@ -239,8 +246,8 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
               "Προσχέδιο. Ύψος 2,70 μ. Επιλέξτε στην κάτοψη.",
             )
           : t(
-              "הדמיה לפי תוכנית מוצעת. ריהוט, גמר, גובה פתחים ונוף להמחשה. יש לאמת מידות במקור.",
-              "Proposed plan. Finishes, opening heights and views are illustrative. Verify dimensions.",
+              "הדמיה לפי תוכנית מוצעת. הנוף משוער לפי תצלום אוויר ומפת החלקה. גבהים, ריהוט וגמר להמחשה.",
+              "Proposed plan. Approximate surroundings based on aerial imagery. Heights and finishes are illustrative.",
               "Προτεινόμενη κάτοψη. Ενδεικτικά υλικά και ανοίγματα.",
             ),
       );
@@ -283,7 +290,7 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
         );
         camera.lookAt(cx, 90, cz);
       } else {
-        camera.position.set(X, 153, Z);
+        camera.position.set(X, 158, Z);
         camera.rotation.set(pitch, -yaw, 0, "YXZ");
       }
       renderer.render(scene, camera);
@@ -340,7 +347,7 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
         camera.aspect = w / h;
         camera.fov = over
           ? 45
-          : Math.min(87, Math.max(65, 92 - 14 * camera.aspect));
+          : Math.min(86, Math.max(59, 90 - 18 * camera.aspect));
         camera.updateProjectionMatrix();
         update();
       }
@@ -350,16 +357,26 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
       current = i;
       over = i === -1;
       ceil.visible = !over;
+      if (model.panorama) model.panorama.visible = !over;
       if (wasOver !== over) renderer.shadowMap.needsUpdate = true;
-      light.intensity = over ? 2.12 : 2.31;
-      sun.intensity = over ? 1.55 : 2.1;
+      light.intensity = over ? 2.48 : 2.27;
+      sun.intensity = over ? 1.55 : 3.35;
       scene.background.set(over ? 0xdee5e1 : 0xe1f1fd);
       if (i >= 0) {
         const [, x, z, u, v] = p.stops[i];
         X = x;
         Z = z;
         yaw = Math.atan2(u - x, z - v);
-        pitch = -0.16;
+        pitch =
+          {
+            window: -0.11,
+            balcony: -0.43,
+            square: -0.553,
+            kview: -0.37,
+            bath: -0.29,
+            wc: -0.39,
+            ensuite: -0.38,
+          }[p.stops[i][0]] ?? -0.16;
       }
       if (over) {
         orbit = 0.06;
@@ -371,6 +388,13 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
         : i >= 0
           ? names[p.stops[i][0]]
           : t("סיור חופשי", "Free walk", "Περιήγηση");
+      if (
+        p.site &&
+        i >= 0 &&
+        ["window", "balcony", "square", "kview"].includes(p.stops[i][0])
+      )
+        badge.textContent +=
+          " · " + t("נוף משוער", "Approximate view", "Ενδεικτική θέα");
       [...buttons.children].forEach((b, j) =>
         b.setAttribute("aria-pressed", String(j === i + 1)),
       );
@@ -409,7 +433,7 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
         x = l + ((e.clientX - rect.left) / rect.width) * wide,
         z = n + ((e.clientY - rect.top) / rect.height) * tall;
       const i = p.stops.findIndex(
-        ([, u, v]) => Math.hypot(x - u, z - v) < wide * 0.042,
+        ([, u, v]) => Math.hypot(x - u, z - v) < wide * 0.023,
       );
       if (i < 0) enter(x, z);
       else go(i);

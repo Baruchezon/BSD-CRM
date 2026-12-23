@@ -1,11 +1,31 @@
-import * as T from "./estate-3d-lib.js?v=dec23";
-export function construct(p, img) {
+import { neighborhood } from "./estate-neighborhood.js?v=vista1";
+import { lighting } from "./estate-light.js?v=vista1";
+import * as T from "./estate-3d-lib.js?v=vista1";
+export function construct(p, img, maps) {
+  const solids = [],
+    site = p.site && maps;
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(69, 1, 2, 14000),
+    camera = new T.PerspectiveCamera(69, 1, 3, 50000),
     ceil = new T.Group(),
     world = new T.Group(),
     cut = new T.Group();
   scene.add(world, ceil, cut);
+  const panorama = site ? neighborhood(scene, p.site, maps) : null;
+  if (site) scene.fog = new T.Fog(0xe8e9e4, 2000, 34500);
+  const finish = (name, col, roughness = 0.8, bump = 0.1) =>
+    new T.MeshStandardMaterial({
+      color: col,
+      map: maps?.[name] || null,
+      roughness,
+      ...(maps?.[name] && bump ? { bumpMap: maps[name], bumpScale: bump } : {}),
+    });
+  const parket = site ? finish("floor", 0xeddfcc, 0.46, 0.18) : null,
+    facade = site ? finish("marble", 0xeeeae4, 0.68, 0.12) : null;
+  if (site) {
+    maps.plaster.anisotropy = 2;
+    maps.linen.anisotropy = 2;
+  }
+
   scene.background = new T.Color(0xdbe6ef);
   let seed = 99;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -18,10 +38,36 @@ export function construct(p, img) {
     if (typeof k !== "string") return k;
     if (mats.has(k)) return mats.get(k);
     let m = new T.MeshStandardMaterial({ color: "#" + k, roughness: 0.76 });
+    if (site) {
+      if (k === "f8f5ee" || k === "fffdf4")
+        m = finish("plaster", 0xfff7ed, 0.84, 0.08);
+      if (k === "365951" || k === "ab6446") {
+        m.map = maps.linen;
+        m.color.set(k === "365951" ? 0x617e6a : 0xe1915c);
+        m.roughness = 0.93;
+      }
+      if (k === "ba8c54") {
+        m.metalness = 0.38;
+        m.roughness = 0.32;
+      }
+      if (k === "26302f" || k === "1d2225") m.roughness = 0.42;
+    }
     mats.set(k, m);
     return m;
   }
   function texture(name, color, kind) {
+    if (site) {
+      if (kind === "oak" || kind === "dark")
+        return finish("oak", kind === "oak" ? 0xf4ebd9 : 0x926b54, 0.53, 0.1);
+      if (kind === "tile") return finish("marble", 0xf0eee5, 0.51, 0.13);
+      if (name === "cloth" || name === "rug")
+        return finish(
+          "linen",
+          name === "cloth" ? 0xffe9c9 : 0xccb496,
+          0.97,
+          0.08,
+        );
+    }
     const c = document.createElement("canvas");
     c.width = c.height = 512;
     let g = c.getContext("2d");
@@ -71,6 +117,14 @@ export function construct(p, img) {
     cloth = texture("cloth", "ede3d2"),
     tile = texture("stone", "e0d8cb", "tile"),
     rug = texture("rug", "c1ac91");
+  if (site) {
+    for (const material of [wall, white]) {
+      const m = mat(material);
+      m.color.multiplyScalar(2.65);
+    }
+    cloth.color.multiplyScalar(2.05);
+    rug.color.multiplyScalar(1.7);
+  }
   const shadowC = document.createElement("canvas");
   shadowC.width = shadowC.height = 96;
   let ctx = shadowC.getContext("2d"),
@@ -96,15 +150,43 @@ export function construct(p, img) {
   }
   function B(x, z, y, a, b, h, m, r = 0, rot = 0, parent = world) {
     if (a <= 0 || b <= 0 || h <= 0) return;
+    const interior = site && x >= -30 && z >= -25 && a <= 1450 && h <= 290;
+    if (interior && !rot && a * b * h > 1600 && h >= 3 && !m.transparent)
+      solids.push([x, z, y, a, b, h]);
+    const seg = (k) =>
+      interior
+        ? Math.max(1, Math.ceil(k / (h > 190 || a > 250 || b > 250 ? 9 : 13)))
+        : 1;
     const g = r
-      ? new T.RoundedBoxGeometry(a, h, b, 1, Math.min(r, a / 2, h / 2, b / 2))
-      : new T.BoxGeometry(a, h, b);
-    if (m === w || m === deep || m === tile || m === rug) {
+      ? new T.RoundedBoxGeometry(
+          a,
+          h,
+          b,
+          r >= 4 ? 2 : 1,
+          Math.min(r, a / 2, h / 2, b / 2),
+        )
+      : new T.BoxGeometry(a, h, b, seg(a), seg(h), seg(b));
+
+    if (site || m === w || m === deep || m === tile || m === rug) {
       const { uv, normal: n, position: v } = g.attributes;
       for (let i = 0; i < v.count; i++) {
         let u = Math.abs(n.getX(i)) > 0.7 ? v.getZ(i) : v.getX(i),
           l = Math.abs(n.getY(i)) > 0.7 ? v.getZ(i) : v.getY(i);
-        let s = m === tile ? 240 : m === rug ? 85 : 158;
+        let s =
+          m === parket
+            ? 275
+            : m === facade || m === tile
+              ? 310
+              : m === cloth || m === rug || m === green
+                ? 62
+                : m === wall || m === white
+                  ? 185
+                  : 155;
+        if (site) {
+          u += Math.abs(n.getX(i)) > 0.7 ? z + b / 2 : x + a / 2;
+          l += Math.abs(n.getY(i)) > 0.7 ? z + b / 2 : y + h / 2;
+        }
+
         uv.setXY(i, u / s + 0.5, l / s + 0.5);
       }
     }
@@ -142,9 +224,18 @@ export function construct(p, img) {
   }
   function floor(x, z, X, Z, m) {
     spaces.push([x, z, X, Z]);
-    B(x, z, -8, X - x, Z - z, 8, m);
+    const outside = site && (x < 0 || z < 0);
+    B(
+      x,
+      z,
+      -8,
+      X - x,
+      Z - z,
+      outside ? 6 : 8,
+      site ? (outside ? facade : parket) : m,
+    );
   }
-  const [left, top, right, bottom] = p.bounds;
+  const [left, top, right, bottom] = site ? [-20, -20, 1300, 992] : p.bounds;
   for (const [x, z, X, Z] of p.floor) floor(x, z, X, Z, tile);
   B(
     left - 12,
@@ -172,8 +263,67 @@ export function construct(p, img) {
   }
   const wallMat = new T.MeshStandardMaterial({
     color: 0xfffcf8,
+    ...(site
+      ? { map: maps.plaster, bumpMap: maps.plaster, bumpScale: 0.1 }
+      : {}),
     vertexColors: true,
   });
+  if (site) wallMat.color.multiplyScalar(2.65);
+  const glass = new T.MeshStandardMaterial({
+    color: 0xabc9d1,
+    transparent: true,
+    opacity: 0.115,
+    roughness: 0.18,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+  if (site) {
+    // recess of the terrace as traced from the floor plan
+    function rail(x, z, X, Z) {
+      const dx = X - x,
+        dz = Z - z,
+        n = Math.ceil(Math.hypot(dx, dz) / 124);
+      const a = Math.max(2, Math.abs(dx)),
+        b = Math.max(2, Math.abs(dz)),
+        l = Math.min(x, X),
+        u = Math.min(z, Z);
+      B(l, u, -3, a, b, 32, white);
+      B(l, u, 29, a, b, 99, glass);
+      B(l, u, 126, a, b, 4, dark);
+      block(l, u, a, b);
+      for (let i = 0; i <= n; i++)
+        B(x + (i * dx) / n - 1, z + (i * dz) / n - 1, 29, 3, 3, 98, dark);
+    }
+    rail(-1276, -11, 396, -11);
+    rail(-1276, -11, -1276, 397);
+    rail(-1276, 397, -970, 397);
+    rail(-970, 397, -970, 944);
+    B(-970, 942, -3, 1108, 12, 142, wall);
+    block(-970, 942, 1108, 12);
+    B(-150, 596, -5, 288, 21, 278, wall);
+    B(-150, 617, -5, 22, 329, 278, wall);
+    block(-150, 596, 288, 21);
+    block(-150, 617, 22, 329);
+    for (const [x, z] of [
+      [-1170, 85],
+      [-1160, 317],
+      [-245, 845],
+      [270, 73],
+    ]) {
+      B(x - 30, z - 30, -2, 60, 60, 44, facade, 3);
+      plant(x, z, 32, 1.28);
+      block(x - 30, z - 30, 60, 60);
+    }
+    for (let i = 0; i < 2; i++) {
+      const z = 104 + i * 112;
+      B(-738, z, 19, 88, 83, 18, deep, 3);
+      B(-735, z, 34, 82, 81, 13, cloth, 6);
+      B(-662, z, 28, 10, 83, 47, cloth, 5);
+      block(-738, z, 88, 83);
+    }
+    C(-793, 199, 0, 15, 39, deep);
+    C(-793, 199, 39, 34, 4, tile);
+  }
   for (const [dir, at, th, start, end, ...cuts] of p.walls) {
     const horizontal = dir === "h";
     function segment(a, b, y, h, m, ext = 0, side = 0, parent = world) {
@@ -209,7 +359,7 @@ export function construct(p, img) {
       last = b;
       segment(a, b, lintel, H - lintel, wall, 0, 0, ceil);
       segment(a, b, 0, sill, wall);
-      segment(a, b, -3, 3, tile);
+      segment(a, b, -3, 3, site ? parket : tile);
       const door = !sill && b - a < 140,
         frame = door ? deep : dark;
       for (const side of [a, b - 3])
@@ -295,7 +445,17 @@ export function construct(p, img) {
             5 - th,
             th / 2 - 2,
           );
-        if (!sill)
+        if (site) {
+          if (sill) segment(a, b, sill - 3, 3, tile, 4, -2);
+          if (sill || b - a > 180) {
+            segment(a, b, sill + 4, lintel - sill - 8, glass, 1 - th, th / 2);
+            if (!sill) {
+              segment(a, b, 0, 2, dark, 10 - th, th / 2 - 5);
+              segment(a + 9, a + 11, 84, 34, dark, 8 - th, th / 2);
+            }
+          }
+        }
+        if (!sill && !site)
           horizontal ? block(a, at, b - a, th) : block(at, a, th, b - a);
       }
     }
@@ -383,6 +543,25 @@ export function construct(p, img) {
           );
       }
     }
+    if (type === "curtain" && site) {
+      for (let dz of [-31, a - 29]) {
+        for (let j = 0; j < 25; j++) {
+          let k = (2 * Math.PI * j) / 7;
+          B(
+            x + Math.sin(k) * 3,
+            z + dz + j * 2.4,
+            1,
+            3.8,
+            3.45,
+            H - 2,
+            cloth,
+            1.2,
+          );
+        }
+      }
+      B(x - 5, z - 31, H - 4, 6, a + 65, 4, white);
+      continue;
+    }
     if (type === "curtain") {
       for (let dz of [-17, a - 33])
         for (let j = 0; j < 13; j++)
@@ -435,17 +614,19 @@ export function construct(p, img) {
         B(x + 10 + j * 54, z + 58, 36, 54, 26, 49, cloth, 10).rotation.x = 0.12;
       }
       for (let dx of [0, a - 12]) B(x + dx, z, 17, 12, b, 49, cloth, 6);
-      for (let i = 0; i < 2; i++)
-        E(
-          x + 38 + i * 106,
-          z + 41,
-          65,
-          26,
-          13,
-          25,
+      for (let i = 0; i < 2; i++) {
+        const cushion = B(
+          x + 16 + 109 * i,
+          z + 32,
+          45,
+          41,
+          19,
+          42,
           i ? green : terra,
-          i ? 0.16 : -0.2,
+          9,
         );
+        cushion.rotation.set(-0.22, i ? 0.25 : -0.18, i ? 0.17 : -0.16);
+      }
     }
     if (type === "chair") {
       C(x + a / 2, z + b / 2, 1, 27, 15, deep);
@@ -655,7 +836,7 @@ export function construct(p, img) {
   const light = new T.HemisphereLight(0xfffefa, 0xe3e6eb, 1.9);
   scene.add(light);
   const sun = new T.DirectionalLight(0xfff2d5, 2.25);
-  sun.position.set(-850, 920, -210);
+  sun.position.set(-1000, 815, 740);
   sun.target.position.set(480, 0, 400);
   scene.add(sun, sun.target);
   sun.castShadow = true;
@@ -667,7 +848,7 @@ export function construct(p, img) {
     near: 10,
     far: 3600,
   });
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(1536, 1536);
   sun.shadow.normalBias = 0.95;
   sun.shadow.bias = -0.00013;
   sun.shadow.radius = 3;
@@ -683,23 +864,31 @@ export function construct(p, img) {
         6,
         ceil,
       );
-    for (let i = 0; i < 86; i++) {
-      let t = rand() * pi * 2,
-        d = 2300 + rand() * 900;
-      B(
-        420 + Math.cos(t) * d,
-        500 + Math.sin(t) * d,
-        -1900,
-        420,
-        380,
-        1550 + rand() * 480,
-        ["c8dddb", "d6d9d0", "c0ced6", "dcd3c5"][i % 4],
-        0,
-        0,
-        ceil,
-      );
-    }
   }
+  const bake = site ? lighting(solids) : null;
+  if (site) {
+    for (const m of [wallMat, mat(wall), mat(white)]) {
+      m.color.set(0xfff8f0);
+      m.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <map_fragment>",
+          "diffuseColor.rgb *= mix(vec3(1.0),texture2D(map,vMapUv).rgb,0.075);",
+        );
+      };
+    }
+    for (const m of [cloth, rug, mat(green), mat(terra)])
+      m.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <map_fragment>",
+          "diffuseColor.rgb *= vec3(dot(texture2D(map,vMapUv).rgb,vec3(0.299,0.587,0.114)));",
+        );
+      };
+    cloth.color.set(0xfff3db).multiplyScalar(2.05);
+    rug.color.set(0xc0ae95).multiplyScalar(2.45);
+    mat(green).color.set(0x4c695f).multiplyScalar(2.1);
+    mat(terra).color.set(0xb7754e).multiplyScalar(2);
+  }
+
   for (const group of [world, ceil]) {
     const set = new Map();
     for (const child of group.children.slice()) {
@@ -708,13 +897,17 @@ export function construct(p, img) {
         : child.geometry;
       child.updateMatrix();
       geo.applyMatrix4(child.matrix);
+      if (bake) bake(geo, child.material);
       if (!set.has(child.material)) set.set(child.material, []);
       set.get(child.material).push(geo);
       group.remove(child);
     }
     for (const [m, geos] of set) {
       const mesh = new T.Mesh(T.mergeGeometries(geos), m);
-      mesh.castShadow = m !== shade && group === world;
+      mesh.castShadow =
+        m !== shade &&
+        !m.transparent &&
+        (group === world || (site && m.isMeshStandardMaterial));
       mesh.receiveShadow = true;
       group.add(mesh);
       for (let g of geos) g.dispose();
@@ -739,5 +932,5 @@ export function construct(p, img) {
       )
     );
   }
-  return { scene, camera, ceil, allowed, sun, light };
+  return { scene, camera, ceil, allowed, sun, light, panorama };
 }

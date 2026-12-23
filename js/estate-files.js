@@ -2,7 +2,7 @@
   const base = new URL(".", document.currentScript.src);
   async function start(ctx) {
     try {
-      const { tour } = await import(new URL("estate-tour.js?v=dec23", base));
+      const { tour } = await import(new URL("estate-tour.js?v=vista1", base));
       if (ctx.root.isConnected && ctx.img) await tour(ctx);
     } catch {
       alert(
