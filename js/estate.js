@@ -300,7 +300,7 @@
       ];
     return [...common, "netArea", "grossArea", "restriction"];
   }
-  function surveyCard(p, ev, lookup, id) {
+  function surveyCard(p, ev, lookup, id, ref = codeOf(find(id))) {
     const all = (k) => ev.filter((x) => x.payload.metric === k);
     const one = (k) => (all(k).length === 1 ? all(k)[0].payload : null);
     const val = (k) => {
@@ -454,7 +454,10 @@
     return (
       '<section class="card stack survey">' +
       head(
-        t("שטחים וחלוקת הנכס", "Areas and layout", "Εμβαδά και κατανομή"),
+        join([
+          t("שטחים וחלוקת הנכס", "Areas and layout", "Εμβαδά και κατανομή"),
+          ref,
+        ]),
         id ? add("evidence", id) : "",
       ) +
       body +
@@ -474,7 +477,7 @@
     const request = sb
       .from("brokers")
       .select(
-        "id,full_name,first_name,last_name,phone,office_name,broker_scope,status,is_archived",
+        "id,reference_code,full_name,first_name,last_name,phone,office_name,broker_scope,status,is_archived",
       );
     const { data, error } = await (
       old.length
@@ -495,6 +498,7 @@
     }
     return data.map((x) => ({
       kind: "agent",
+      reference_code: x.reference_code,
       id: x.id,
       title:
         x.full_name || [x.first_name, x.last_name].filter(Boolean).join(" "),
@@ -513,7 +517,9 @@
     if (!box) return;
     const { data, error } = await sb
       .from("broker_property_log")
-      .select("broker_id,event_date,event,channel,material,brokers(full_name)")
+      .select(
+        "broker_id,event_date,event,channel,material,brokers(full_name,reference_code)",
+      )
       .eq("asset_id", id)
       .order("event_date", { ascending: false })
       .order("recorded_at", { ascending: false });
@@ -537,7 +543,12 @@
               row(
                 btn(
                   "broker",
-                  esc(x.brokers?.full_name || L("agent")),
+                  esc(
+                    join([
+                      x.brokers?.reference_code,
+                      x.brokers?.full_name || L("agent"),
+                    ]),
+                  ),
                   "btn",
                   x.broker_id,
                 ) +
@@ -670,7 +681,7 @@
         out +=
           '<section class="artPage">' +
           head(
-            L("gallery") +
+            join([L("gallery"), codeOf(find(id))]) +
               " · " +
               (1 + i / 4) +
               " / " +
@@ -794,7 +805,7 @@
     frame(
       L("gallery"),
       '<form class="card stack" id="artForm">' +
-        head(esc(a.title)) +
+        head(esc(named(a))) +
         field("title", "", "text", true) +
         cols(
           sel("category", kinds, L("type")) +
@@ -1119,12 +1130,29 @@
     globalSearch();
     window.scrollTo(0, 0);
   }
+  const codeOf = (r) =>
+    r?.reference_code || find(r?.asset_id)?.reference_code || "";
+  function named(r) {
+    return [codeOf(r), r?.title].filter(Boolean).join(" · ");
+  }
+  const copyCode = (r) =>
+    codeOf(r)
+      ? btn(
+          "copyCode",
+          t("העתקת קוד", "Copy code", "Αντιγραφή") +
+            " <bdi>" +
+            esc(codeOf(r)) +
+            "</bdi>",
+          "btn",
+          r.id,
+        )
+      : "";
   function line(r, sub = "", act = "open") {
     return btn(
       act,
       (r.kind === "asset" ? photo(r.payload) : "") +
         "<div><b>" +
-        esc(r.title) +
+        esc(named(r)) +
         "</b>" +
         small(sub) +
         "</div>" +
@@ -1152,7 +1180,7 @@
       .join("");
   const sourceName = (p) =>
     p.origin === "agent"
-      ? find(p.agentId)?.title
+      ? named(find(p.agentId))
       : p.origin === "owner"
         ? p.ownerName
         : p.referrer;
@@ -1252,9 +1280,10 @@
       return cache.str;
     const p = r.payload,
       extra = [
-        find(p.agentId)?.title,
+        codeOf(r),
+        named(find(p.agentId)),
         find(p.investorId)?.title,
-        find(r.asset_id)?.title,
+        named(find(r.asset_id)),
       ];
     if (r.kind === "asset")
       extra.push(
@@ -1264,16 +1293,16 @@
         ...facts(r.id).map((x) => [x.title, x.payload]),
         ...referrals(r.id).map((x) => [
           x.payload,
-          find(x.payload.agentId)?.title,
+          named(find(x.payload.agentId)),
         ]),
       );
-    if (r.kind === "agent") extra.push(...linksFor(r.id).map((x) => x.title));
+    if (r.kind === "agent") extra.push(...linksFor(r.id).map((x) => named(x)));
     if (r.kind === "investor")
       extra.push(
         ...historyFor(r.id).map((x) => [
           x.title,
           x.payload,
-          find(x.asset_id)?.title,
+          named(find(x.asset_id)),
         ]),
       );
     const str = D.index(r, L, extra);
@@ -1308,7 +1337,7 @@
           r.payload.city,
           r.payload.phone,
           find(r.payload.investorId)?.title,
-          find(r.asset_id)?.title,
+          named(find(r.asset_id)),
         ]),
       ),
     );
@@ -1525,7 +1554,7 @@
               .map((r) => r.id),
             p.agentId,
             false,
-            (x) => find(x).title + " · " + (find(x).payload.phone || ""),
+            (x) => named(find(x)) + " · " + (find(x).payload.phone || ""),
           ) +
           F("referrer") +
           F("refPhone", "tel"),
@@ -1650,7 +1679,7 @@
       p.date && dt(p.date),
       p.phone && esc(p.phone),
       p.done && L("done"),
-      r.kind === "task" && esc(find(r.asset_id)?.title || ""),
+      r.kind === "task" && esc(named(find(r.asset_id)) || ""),
     ]
       .filter(Boolean)
       .join(" · ");
@@ -1702,7 +1731,7 @@
       ? '<section class="card hero"><div class="stack">' +
         small(t("נכס אחרון", "Latest property", "Πρόσφατο ακίνητο")) +
         "<h2>" +
-        esc(a.title) +
+        esc(named(a)) +
         "</h2>" +
         small(desc(a)) +
         row(
@@ -1902,7 +1931,7 @@
             '" ' +
             (v === x ? "selected" : "") +
             ">" +
-            esc(k === "asset_id" && x ? find(x)?.title || "" : x ? L(x) : "…") +
+            esc(k === "asset_id" && x ? named(find(x)) || "" : x ? L(x) : "…") +
             "</option>",
         )
         .join("") +
@@ -2204,6 +2233,7 @@
       edit() && (r.kind !== "evidence" || admin() || C.grade(p) !== "verified");
     const actions = row(
       (canEdit ? btn("edit", ic("pen-line") + L("edit"), "btn", r.id) : "") +
+        (asset ? copyCode(r) : "") +
         (asset ? btn("gallery", ic("image") + L("gallery"), "btn", r.id) : "") +
         btn("backlist", L("back"), "btn", r.kind) +
         (aid ? btn("preview", L("report"), "primary", aid) : ""),
@@ -2233,7 +2263,7 @@
         )
       : "";
     frame(
-      r.title,
+      named(r),
       actions +
         card(
           (photo(p) ? photo(p) + small(esc(p.credit)) : "") +
@@ -2320,7 +2350,7 @@
         (p.source ? ext(p.url, p.source) : esc(p.url || "")) +
           " " +
           dt(p.asof) +
-          (print ? "" : " · " + esc(find(r.asset_id)?.title || "")),
+          (print ? "" : " · " + esc(named(find(r.asset_id)) || "")),
       ) +
       (p.notes && p.value ? small(esc(p.notes)) : "") +
       "</div>"
@@ -2424,7 +2454,7 @@
       "Απαιτούνται τοπικές πηγές",
     ),
   });
-  function researchCard(p, d, id) {
+  function researchCard(p, d, id, ref = codeOf(find(id))) {
     const c = d.cad,
       missing = [
         "block",
@@ -2453,7 +2483,7 @@
     ].filter((k) => p[k] && p[k] !== "unknown");
     return card(
       head(
-        L("research"),
+        join([L("research"), ref]),
         id && edit()
           ? btn(
               "rerun",
@@ -2736,7 +2766,7 @@
                     ]),
                   ) +
                   "</b>" +
-                  (link ? btn("open", esc(link.title), "btn", link.id) : ""),
+                  (link ? btn("open", esc(named(link)), "btn", link.id) : ""),
               ) +
               '<span class="value">' +
               esc(p.notes) +
@@ -2842,7 +2872,7 @@
             const node = (x, meta) =>
               btn(
                 "open",
-                ic(x.kind) + "<b>" + esc(x.title) + "</b>" + small(meta),
+                ic(x.kind) + "<b>" + esc(named(x)) + "</b>" + small(meta),
                 "node",
                 x.id,
               );
@@ -2926,6 +2956,7 @@
     return {
       asset: {
         title: a.title,
+        reference_code: a.reference_code,
         payload: Object.fromEntries(
           [
             "photo",
@@ -3052,7 +3083,7 @@
       ),
     );
     frame(
-      a.title,
+      join([codeOf(find(id)), a.title]),
       control +
         basics +
         (summary || tag("missing")) +
@@ -3063,7 +3094,8 @@
           ? head(t("להשלמת הבדיקה", "Open checks", "Εκκρεμότητες")) + first
           : "") +
         (data.lookup
-          ? surveyCard(p, ev, data.lookup) + researchCard(p, data.lookup)
+          ? surveyCard(p, ev, data.lookup, null, codeOf(find(id))) +
+            researchCard(p, data.lookup, null, codeOf(find(id)))
           : "") +
         cautions +
         '<section class="sources card">' +
@@ -3074,7 +3106,7 @@
             "Πηγές και αξιοπιστία",
           ),
         ) +
-        small(esc(a.title) + " · " + dt(data.date)) +
+        small(esc(join([codeOf(find(id)), a.title])) + " · " + dt(data.date)) +
         legend() +
         ([
           ...ev.filter(
@@ -3246,7 +3278,7 @@
       '<div id="result" aria-live="polite"></div>' +
       field(
         "scenarioTitle",
-        scenario ? record.title : a?.title || "",
+        scenario ? named(record) : named(a),
         "text",
         true,
       ) +
@@ -3496,7 +3528,7 @@
     if (k === "gallery") {
       if (r?.kind === "asset") {
         frame(
-          r.title,
+          named(r),
           row(
             btn("open", L("back"), "btn", id) +
               btn("preview", L("report"), "primary", id),
@@ -3602,6 +3634,27 @@
     }
     const k = b.dataset.act,
       id = b.dataset.id;
+    if (k === "copyCode") {
+      const code = codeOf(find(id));
+      if (!code) return;
+      navigator.clipboard?.writeText
+        ? navigator.clipboard
+            .writeText(code)
+            .then(() =>
+              toast(
+                t(
+                  "הועתק קוד בלבד",
+                  "Only the code copied",
+                  "Αντιγράφηκε ο κωδικός",
+                ) +
+                  " · " +
+                  code,
+              ),
+            )
+            .catch(() => prompt(L("asset"), code))
+        : prompt(L("asset"), code);
+      return;
+    }
     if (k === "reloadBrokers") {
       operate(async () => {
         const cards = await directory(records);
@@ -3614,7 +3667,7 @@
             .map((x) => x.id),
           current,
           L("agent"),
-          (v) => find(v).title,
+          (v) => named(find(v)),
         );
       });
       return;
@@ -3757,7 +3810,12 @@
     });
     await readAll();
     if (locked) return;
-    const incoming = new URLSearchParams(location.search).get("asset");
+    const requestAsset = new URLSearchParams(location.search).get("asset");
+    const incoming =
+      rows("asset").find(
+        (x) =>
+          x.reference_code && x.reference_code === requestAsset?.toUpperCase(),
+      )?.id || requestAsset;
     if (find(incoming)?.kind === "asset") go("open", incoming);
     else go("home");
     async function validate() {

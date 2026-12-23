@@ -182,7 +182,7 @@
     </div>
 
     <div class="filters">
-      <input type="text" id="fSearch" placeholder="חיפוש לפי שם, משרד, טלפון או אימייל">
+      <input type="text" id="fSearch" placeholder="חיפוש לפי קוד, שם, משרד, טלפון או אימייל">
       <select id="beFilter" aria-label="תחום התיווך"></select><select id="fStatus">
         <option value="all">כל הסטטוסים</option>
         <option value="פעיל">פעיל</option>
@@ -226,7 +226,7 @@
 .be-log summary{cursor:pointer;margin:12px 0;font-weight:bold}.be-entry{border-top:1px solid #c9dcd3;padding:10px 0;overflow-wrap:anywhere}
 .be-link{color:#115742;font-weight:bold;text-decoration:underline}.be-add>*{flex:1 1 160px;min-width:0}.be-add textarea,.be-add small{flex-basis:100%}
 </style>
-<script src="js/broker-followup.js?v=estate26"></script><script src="js/broker-estate.js?v=estate26"></script>
+<script src="js/broker-followup.js?v=estate26"></script><script src="js/broker-estate.js?v=refs261223"></script>
 <script src="js/broker-journal.js?v=202612191125"></script>
 <script src="js/whatsapp-card.js?v=202612221800"></script>
 <script src="js/permissions.js?v=202608251709"></script>
@@ -665,7 +665,7 @@ function renderTable(){
     if (fActivity==='without' && dealCount!==0) return false;
     if (search){
       const name = (b.full_name || [b.first_name,b.last_name].filter(Boolean).join(' ')).toLowerCase();
-      const hay = [name, b.first_name, b.last_name, b.office_name, b.phone, b.email, b.city,b.short_note,b.looking_for, b.notes,b.status,...(b.mandate_categories||[]),BrokerEstate.badge(b).replace(/<[^>]*>/g," ")];
+      const hay = [name, b.reference_code, b.first_name, b.last_name, b.office_name, b.phone, b.email, b.city,b.short_note,b.looking_for, b.notes,b.status,...(b.mandate_categories||[]),BrokerEstate.badge(b).replace(/<[^>]*>/g," ")];
       // 10.12.2026: כל מילה בכל סדר + טלפון בלי תלות במקפים/972 (js/bsd-search.js)
       if (window.BSDSearch && BSDSearch.listMatch){ if (!BSDSearch.listMatch(search, hay, [b.phone])) return false; }
       else if (!hay.filter(Boolean).join(' ').toLowerCase().includes(search)) return false;
@@ -693,7 +693,7 @@ function renderTable(){
     return `<article class="broker-strip ${rowClass}" onclick="if(!event.target.closest('a, button, details')) openBrokerForm('${b.id}')">
       <div class="broker-heading">
         <span class="broker-person"><button type="button" class="broker-name" onclick="openBrokerForm('${b.id}')">${BSDLanguage.label(b,esc(name))}</button>
-        ${brokerBadge()}</span>${agreementBadgeHtml(b.agreement_status)}
+        ${brokerBadge()} <bdi class="be-badge">${esc(b.reference_code)}</bdi></span>${agreementBadgeHtml(b.agreement_status)}
         ${maySendAgreement || mayArchive ? `<details name="broker-actions">
           <summary class="btn btn-ghost" aria-label="פעולות עבור ${esc(name)}">⋮</summary>
           <div class="broker-menu">
@@ -740,7 +740,7 @@ function openBrokerForm(id, section){
 
   const modal = document.getElementById('modalBox');
   modal.innerHTML = `
-    <h3>${b ? 'עריכת מתווך' : 'הוספת מתווך'} ${brokerBadge()}</h3>
+    <h3>${b ? 'עריכת מתווך' : 'הוספת מתווך'} ${brokerBadge()} ${b?.reference_code?'<button type="button" class="btn btn-ghost" id="copyBR">העתקת קוד <bdi>'+esc(b.reference_code)+'</bdi></button>':''}</h3>
     ${b && b.status==='חסום' ? `<div style="background:#fdeceb;border:1px solid #e08a80;border-radius:8px;padding:10px 12px;font-size:.82rem;color:#8a2c1f;margin-bottom:10px;">🚫 <b>מתווך חסום</b> — לא ניתן לבחור אותו כנמען חדש לשליחת חומר.</div>` : ''}
     ${b ? `<div class="field full" style="background:#f7f5ef;border-radius:8px;padding:10px 12px;font-size:.8rem;color:#665;">הוזן ע"י: <b>${esc(userName(b.created_by))}</b> בתאריך ${fmtDate(b.created_at)}</div>` : ''}
     <form id="brokerForm">
@@ -805,6 +805,7 @@ function openBrokerForm(id, section){
   if (!editable) modal.querySelectorAll('input, select, textarea').forEach(el => { el.disabled = true; });
   brokerJournal=window.BSDBrokerJournal.mount(document.getElementById('brokerJournal'),b,editable,userName);
   document.getElementById('brokerForm').onsubmit=e=>{e.preventDefault()};
+  if(b?.reference_code)document.getElementById("copyBR").onclick=async()=>{try{await navigator.clipboard.writeText(b.reference_code);toast("הועתק קוד המתווך בלבד")}catch{prompt("קוד מתווך",b.reference_code)}};
   if (b){ BrokerEstate.load(b,editable); loadBrokerTransfers(b.id); loadBrokerDocLog(b.id); loadBrokerReferredBiz(b.id); loadBrokerMatches(b.id); loadBrokerAgreementHistory(b.id); }
   if (section){
     const target = document.getElementById(section);

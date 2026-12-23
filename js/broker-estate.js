@@ -64,7 +64,7 @@ const BrokerEstate = (() => {
     '<a class="be-link" href="real-estate.html?asset=' +
     encodeURIComponent(a.id) +
     '">' +
-    esc(a.title) +
+    esc([a.reference_code, a.title].filter(Boolean).join(" · ")) +
     "</a>";
   function setup() {
     const el = $("beFilter");
@@ -169,7 +169,7 @@ const BrokerEstate = (() => {
           sb
             .from("estate_records")
             .select(
-              "id,title,archived,city:payload->>city,source:payload->>agentId",
+              "id,reference_code,title,archived,city:payload->>city,source:payload->>agentId",
             )
             .eq("kind", "asset")
             .order("created_at", { ascending: false })
@@ -201,7 +201,8 @@ const BrokerEstate = (() => {
           return !a
             ? "נכס לא זמין"
             : a.archived
-              ? esc(a.title) + " · ארכיון"
+              ? esc([a.reference_code, a.title].filter(Boolean).join(" · ")) +
+                " · ארכיון"
               : link(a);
         };
       const sent = [],
@@ -214,8 +215,12 @@ const BrokerEstate = (() => {
         if (["transferred", "document"].includes(e.event))
           sent.push({
             business_id: e.id,
-            businesses: { internal_name: a.title },
-            label: "הנכס" + (a.city ? " ב" + a.city : ""),
+            businesses: {
+              internal_name: [a.reference_code, a.title]
+                .filter(Boolean)
+                .join(" · "),
+            },
+            label: "הנכס " + (a.reference_code || ""),
             date: fmtDate(e.event_date),
           });
       }
@@ -276,7 +281,7 @@ const BrokerEstate = (() => {
                   '<option value="' +
                   esc(a.id) +
                   '">' +
-                  esc(a.title) +
+                  esc([a.reference_code, a.title].filter(Boolean).join(" · ")) +
                   "</option>",
               )
               .join("") +
