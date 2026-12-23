@@ -738,12 +738,13 @@
         ctx.stroke();
       }
     }
-    function changeZoom(f, anchor = [w / 2, h / 2]) {
+    function changeZoom(f, anchor = [w / 2, h / 2], target = anchor) {
       if (move) return;
       const z = Math.max(1, Math.min(40, zoom * f)),
         k = z / zoom;
-      dx = (anchor[0] - w / 2) * (1 - k) + dx * k;
-      dy = (anchor[1] - h / 2) * (1 - k) + dy * k;
+      dx = target[0] - w/2 - (anchor[0] - w / 2 - dx) * k;
+      dy = target[1] - h/2 - (anchor[1] - h / 2 - dy) * k;
+      if (z === 1) dx = dy = 0;
       zoom = z;
       draw();
     }
@@ -940,9 +941,9 @@
                     "Επόμενη γωνία ή κλείσιμο στο σημείο 1.",
                   )
                 : t(
-                    "לחצו פעם אחת בכל פינה לפי הסדר",
-                    "Click once on each corner in order",
-                    "Επιλέξτε τις γωνίες με τη σειρά",
+                    "נגיעה לסימון פינה · שתי אצבעות לזום ולהזזה",
+                    "Tap corners · Pinch to zoom and pan",
+                    "Πατήστε στις γωνίες · Ζουμ με δύο δάχτυλα",
                   )
               : t(
                   "לחצו על נקודת ההתחלה ועל נקודת הסיום",
@@ -1194,6 +1195,19 @@
       if (mode === "length" && pts.length === 2) closed = true;
       ui();
     }
+    function cancelContact() {
+      if (move?.drag && move.hit >= 0 && !move.pan) {
+        move.active[move.hit]=move.original;
+        stored=move.stored;
+        $("Ref").value=move.ref;
+        $("Msg").textContent=move.msg;
+      }
+      move=null;
+      hover=null;
+      cv.style.cursor=pan?"grab":"crosshair";
+      ui();
+    }
+    window.EstateTouch.bind(cv,cancelContact,changeZoom);
     cv.onpointerdown = (e) => {
       if (!e.isPrimary || e.button !== 0 || saving || move) return;
       e.preventDefault();
@@ -1211,6 +1225,7 @@
         });
       move = {
         id: e.pointerId,
+        active, original:active[hit], stored, ref:$("Ref").value, msg:$("Msg").textContent,
         pt,
         point: world(pt),
         hit,
@@ -1260,15 +1275,11 @@
       move = null;
       hover = null;
       if (done.pan) cv.style.cursor = "grab";
-      if (done.pan || (done.hit >= 0 && done.drag)) return draw();
+      if (done.pan || done.drag) return draw();
       addPoint(done.point, done.hit);
     };
     cv.onpointercancel = cv.onlostpointercapture = (e) => {
-      if (move?.id === e.pointerId) {
-        move = null;
-        hover = null;
-        draw();
-      }
+      if (move?.id === e.pointerId) cancelContact();
     };
     cv.onpointerleave = () => {
       hover = null;

@@ -1,22 +1,24 @@
-import * as T from "./estate-3d-lib.js?v=vista1";
+import * as T from "./estate-3d-lib.js?v=touch23";
 // CC0 Poly Haven: white_plaster_02, oak_veneer_01, marble_01, rough_linen,
 // herringbone_parquet, clean_asphalt and the upper sky of kloppenheim_06.
 import a from "./estate-finish0.js?v=vista1";
 import b from "./estate-finish1.js?v=vista1";
-export async function finishes() {
+export async function finishes(draft = false) {
   const maps = {};
   await Promise.all(
-    Object.entries({ ...a, ...b }).map(async ([k, url]) => {
-      const im = new Image();
-      im.src = url;
-      await im.decode();
-      const map = new T.CanvasTexture(im);
-      map.colorSpace = T.SRGBColorSpace;
-      map.anisotropy = 4;
-      map.wrapS = T.RepeatWrapping;
-      if (k !== "sky") map.wrapT = T.RepeatWrapping;
-      maps[k] = map;
-    }),
+    Object.entries(draft ? { plaster: a.plaster } : { ...a, ...b }).map(
+      async ([k, url]) => {
+        const im = new Image();
+        im.src = url;
+        await im.decode();
+        const map = new T.CanvasTexture(im);
+        map.colorSpace = T.SRGBColorSpace;
+        map.anisotropy = 4;
+        map.wrapS = T.RepeatWrapping;
+        if (k !== "sky") map.wrapT = T.RepeatWrapping;
+        maps[k] = map;
+      },
+    ),
   );
   return maps;
 }

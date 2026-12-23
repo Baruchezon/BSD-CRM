@@ -1,6 +1,6 @@
-import { finishes } from "./estate-light.js?v=vista1";
-import * as T from "./estate-3d-lib.js?v=vista1";
-import { construct } from "./estate-model.js?v=vista1";
+import { finishes } from "./estate-light.js?v=touch23";
+import * as T from "./estate-3d-lib.js?v=touch23";
+import { construct } from "./estate-model.js?v=touch23";
 function draft(img, ppm) {
   const c = document.createElement("canvas"),
     s = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight)),
@@ -128,6 +128,7 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
     obs?.disconnect();
     ro?.disconnect();
     scene?.traverse((o) => {
+      if (o.isReflector) o.getRenderTarget().dispose();
       o.geometry?.dispose();
       o.material?.map?.dispose();
       o.material?.dispose();
@@ -189,7 +190,7 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
     }
     const wrap = el("div", body, "", "walkStage"),
       panel = el("div", body, "", "walkPanel");
-    const maps = p.site ? await finishes() : null;
+    const maps = await finishes(p.draft);
     if (!d.open || !d.isConnected) return;
     const model = construct(p, img, maps);
     scene = model.scene;
@@ -274,6 +275,73 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
       drag = null;
     if (local) d.oncancel = (e) => e.preventDefault();
     const pad = el("div", wrap, "", "walkPad");
+    const lenses = el("div", wrap, "", "walkLens");
+    let offsetX = 0,
+      offsetY = 0;
+    const shrink = button(lenses, "−", () => magnify(1 / 1.25));
+    const home = button(lenses, "100%", () => {
+      if (over) zoom = 0.85;
+      offsetX = offsetY = 0;
+      magnify(1 / camera.zoom);
+    });
+    const enlarge = button(lenses, "+", () => magnify(1.25));
+    for (const [b, label] of [
+      [shrink, t("הקטנה", "Zoom out", "Σμίκρυνση")],
+      [home, t("איפוס זום", "Reset zoom", "Επαναφορά ζουμ")],
+      [enlarge, t("הגדלה", "Zoom in", "Μεγέθυνση")],
+    ]) {
+      b.title = label;
+      b.setAttribute("aria-label", label);
+    }
+    function project() {
+      const w = wrap.clientWidth,
+        h = wrap.clientHeight;
+      if (!w || !h) return;
+      const limit = Math.max(0, (camera.zoom - 1) / 2);
+      offsetX = Math.min(limit, Math.max(-limit, offsetX));
+      offsetY = Math.min(limit, Math.max(-limit, offsetY));
+      if (over && (offsetX || offsetY))
+        camera.setViewOffset(w, h, w * offsetX, h * offsetY, w, h);
+      else camera.clearViewOffset();
+      home.textContent = Math.round(camera.zoom * 100) + "%";
+      update();
+    }
+    function magnify(ratio, from, to = from) {
+      const w = wrap.clientWidth,
+        h = wrap.clientHeight;
+      if (!w || !h) return;
+      const old = camera.zoom;
+      camera.zoom = Math.max(
+        over ? 0.55 : 0.72,
+        Math.min(over ? 6 : 4, old * ratio),
+      );
+      if (over) {
+        const k = camera.zoom / old;
+        offsetX *= k;
+        offsetY *= k;
+        if (from) {
+          offsetX += (from[0] / w - 0.5) * k - (to[0] / w - 0.5);
+          offsetY += (from[1] / h - 0.5) * k - (to[1] / h - 0.5);
+        }
+      } else if (from) {
+        const f = h / 2 / Math.tan((camera.fov * Math.PI) / 360);
+        const angleAt = (d, focus) => Math.atan2(d, f * focus);
+        yaw +=
+          (angleAt(from[0] - w / 2, old) -
+            angleAt(to[0] - w / 2, camera.zoom)) /
+          Math.max(0.35, Math.cos(pitch));
+        pitch = Math.max(
+          -1.42,
+          Math.min(
+            1.42,
+            pitch -
+              angleAt(from[1] - h / 2, old) +
+              angleAt(to[1] - h / 2, camera.zoom),
+          ),
+        );
+      }
+      project();
+    }
     function draw() {
       waiting = false;
       if (!d.isConnected) return;
@@ -293,6 +361,11 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
         camera.position.set(X, 158, Z);
         camera.rotation.set(pitch, -yaw, 0, "YXZ");
       }
+      model.selectMirror?.(
+        over || !renderer.extensions.has("EXT_color_buffer_float"),
+        X,
+        Z,
+      );
       renderer.render(scene, camera);
       ctx.fillStyle = "white";
       ctx.fillRect(0, 0, map.width, map.height);
@@ -348,14 +421,16 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
         camera.fov = over
           ? 45
           : Math.min(86, Math.max(59, 90 - 18 * camera.aspect));
-        camera.updateProjectionMatrix();
-        update();
+        project();
       }
     }
     function go(i) {
       const wasOver = over;
       current = i;
       over = i === -1;
+      camera.zoom = 1;
+      offsetX = offsetY = 0;
+      drag = null;
       ceil.visible = !over;
       if (model.panorama) model.panorama.visible = !over;
       if (wasOver !== over) renderer.shadowMap.needsUpdate = true;
@@ -400,14 +475,14 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
       );
       hint.textContent = over
         ? t(
-            "גרירה לסיבוב  ·  לחיצה על הרצפה לכניסה",
-            "Drag to orbit · Tap floor to enter",
-            "Πατήστε στο δάπεδο",
+            "שתי אצבעות לזום · לחיצה על הרצפה לכניסה",
+            "Pinch to zoom · Tap floor to enter",
+            "Ζουμ με δύο δάχτυλα · Πατήστε στο δάπεδο",
           )
         : t(
-            "גרירה למבט סביב  ·  חצים לתנועה",
-            "Drag to look · Arrows to walk",
-            "Σύρετε ή κινηθείτε με τα βέλη",
+            "גרירה לסיבוב · שתי אצבעות לזום · חצים להליכה",
+            "Drag to look · Pinch to zoom · Arrows to walk",
+            "Σύρετε · Ζουμ με δύο δάχτυλα · Βέλη για κίνηση",
           );
       size();
     }
@@ -438,27 +513,46 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
       if (i < 0) enter(x, z);
       else go(i);
     };
+    window.EstateTouch.bind(
+      c,
+      () => {
+        drag = null;
+      },
+      magnify,
+    );
     c.onpointerdown = (e) => {
+      if (!e.isPrimary || e.button !== 0 || drag) return;
       c.focus({ preventScroll: true });
       c.setPointerCapture(e.pointerId);
-      drag = [e.clientX, e.clientY, 0];
+      drag = [e.clientX, e.clientY, 0, e.pointerId];
     };
     c.onpointermove = (e) => {
-      if (!drag) return;
+      if (!drag || drag[3] !== e.pointerId) return;
       let dx = e.clientX - drag[0],
         dy = e.clientY - drag[1];
-      drag = [e.clientX, e.clientY, drag[2] + Math.abs(dx) + Math.abs(dy)];
+      drag = [
+        e.clientX,
+        e.clientY,
+        drag[2] + Math.abs(dx) + Math.abs(dy),
+        e.pointerId,
+      ];
       if (over) {
         orbit -= dx * 0.008;
         angle = Math.max(0.24, Math.min(1.56, angle + dy * 0.006));
       } else {
-        yaw -= dx * 0.0055;
-        pitch = Math.max(-1.42, Math.min(1.42, pitch + dy * 0.0055));
+        yaw -= (dx * 0.0055) / camera.zoom;
+        pitch = Math.max(
+          -1.42,
+          Math.min(1.42, pitch + (dy * 0.0055) / camera.zoom),
+        );
       }
       update();
     };
-    c.onpointercancel = () => (drag = null);
+    c.onpointercancel = c.onlostpointercapture = (e) => {
+      if (drag?.[3] === e.pointerId) drag = null;
+    };
     c.onpointerup = (e) => {
+      if (drag?.[3] !== e.pointerId) return;
       if (drag && drag[2] < 5 && over) {
         const rect = c.getBoundingClientRect(),
           v = new T.Vector3(
@@ -525,6 +619,13 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
     };
     c.onwheel = (e) => {
       e.preventDefault();
+      if (e.ctrlKey || e.metaKey || over) {
+        const rect = c.getBoundingClientRect();
+        return magnify(Math.exp(-e.deltaY * 0.002), [
+          e.clientX - rect.left,
+          e.clientY - rect.top,
+        ]);
+      }
       move(e.deltaY > 0 ? 2 : 0);
     };
     ro = new ResizeObserver(size);

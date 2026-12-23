@@ -1,8 +1,9 @@
-import { neighborhood } from "./estate-neighborhood.js?v=vista1";
-import { lighting } from "./estate-light.js?v=vista1";
-import * as T from "./estate-3d-lib.js?v=vista1";
+import { neighborhood } from "./estate-neighborhood.js?v=touch23";
+import { lighting } from "./estate-light.js?v=touch23";
+import * as T from "./estate-3d-lib.js?v=touch23";
 export function construct(p, img, maps) {
   const solids = [],
+    mirrors = [],
     site = p.site && maps;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(69, 1, 3, 50000),
@@ -167,7 +168,14 @@ export function construct(p, img, maps) {
         )
       : new T.BoxGeometry(a, h, b, seg(a), seg(h), seg(b));
 
-    if (site || m === w || m === deep || m === tile || m === rug) {
+    if (
+      site ||
+      m === wall ||
+      m === w ||
+      m === deep ||
+      m === tile ||
+      m === rug
+    ) {
       const { uv, normal: n, position: v } = g.attributes;
       for (let i = 0; i < v.count; i++) {
         let u = Math.abs(n.getX(i)) > 0.7 ? v.getZ(i) : v.getX(i),
@@ -182,7 +190,7 @@ export function construct(p, img, maps) {
                 : m === wall || m === white
                   ? 185
                   : 155;
-        if (site) {
+        if (site || m === wall) {
           u += Math.abs(n.getX(i)) > 0.7 ? z + b / 2 : x + a / 2;
           l += Math.abs(n.getY(i)) > 0.7 ? z + b / 2 : y + h / 2;
         }
@@ -263,12 +271,17 @@ export function construct(p, img, maps) {
   }
   const wallMat = new T.MeshStandardMaterial({
     color: 0xfffcf8,
-    ...(site
-      ? { map: maps.plaster, bumpMap: maps.plaster, bumpScale: 0.1 }
+    ...(maps
+      ? {
+          map: maps.plaster,
+          bumpMap: maps.plaster,
+          bumpScale: 0.21,
+          roughness: 0.89,
+        }
       : {}),
     vertexColors: true,
   });
-  if (site) wallMat.color.multiplyScalar(2.65);
+  if (maps && !site) wallMat.color.set(0xfff6e7).multiplyScalar(2.35);
   const glass = new T.MeshStandardMaterial({
     color: 0xabc9d1,
     transparent: true,
@@ -337,20 +350,22 @@ export function construct(p, img, maps) {
     }
     function panel(from, to) {
       if (to <= from) return;
-      const surface = segment(from, to, 0, H, p.draft ? "d5ddda" : wall);
-      if (!p.draft) {
+      const surface = segment(from, to, 0, H, wall);
+      {
         const geo = surface.geometry,
           V = geo.attributes.position,
           colors = [];
         for (let i = 0; i < V.count; i++) {
-          let y = V.getY(i),
-            a = y < 0 ? 0.78 : 1;
+          let y = V.getY(i) + H / 2,
+            a = 1 - 0.23 * Math.exp(-y / 17) - 0.08 * Math.exp(-(H - y) / 26);
           colors.push(a, a, a);
         }
         geo.setAttribute("color", V.clone().copyArray(colors));
         surface.material = wallMat;
       }
-      segment(from, to, 0.4, 7, "d7cfc3", 2, -1);
+      segment(from, to, 0.35, 7, "e5ded3", 2.6, -1.3);
+      segment(from, to, 7.35, 0.45, "a69988", 1.45, -0.725);
+      segment(from, to, H - 3, 2.65, "f4eee4", 3, -1.5, ceil);
       segment(from, to, -3, 3, tile);
     }
     let last = start;
@@ -508,7 +523,29 @@ export function construct(p, img, maps) {
     E(x + 19, z + 32, 87, 14, 21, 3, "d1d5cc");
     C(x + (flip ? 35 : 5), z + 32, 82, 1.7, 22, brass);
     B(x + (flip ? 21 : 5), z + 31, 102, 15, 3, 3, brass);
-    B(x + (flip ? 37 : 0), z + 2, 110, 2, 61, 88, "a6bab9", 1);
+    const mx = x + (flip ? 35.7 : 1.4),
+      face = flip ? -1 : 1;
+    B(mx, z + 1, 108.5, 2.2, 63, 91, brass, 1);
+    const plane = mx + (flip ? -0.4 : 2.6);
+    B(mx + (flip ? -0.05 : 2.2), z + 2, 110, 0.05, 61, 88, "aec5c5");
+    if (site) {
+      const mirror = new T.Reflector(new T.PlaneGeometry(60.8, 87.8), {
+        textureWidth: 512,
+        textureHeight: 512,
+        multisample: 0,
+        clipBias: 0,
+        color: 0xb8bcbd,
+      });
+      mirror.rotation.y = (face * pi) / 2;
+      mirror.position.set(plane, 154, z + 32.5);
+      mirror.visible = false;
+      mirrors.push(mirror);
+      scene.add(mirror);
+      const led = new T.MeshBasicMaterial({ color: 0xffe9bd });
+      B(mx - 0.1, z + 5, 202, 2.5, 55, 2, led, 0.6);
+      for (const off of [3, 37])
+        B(x + 38 * (flip ? 0 : 1), z + off, 52, 1.25, 24, 1.6, brass, 0.5);
+    }
     block(x, z, 39, 65);
   }
   for (const [type, x, z, a, b, flip] of p.objects) {
@@ -647,11 +684,23 @@ export function construct(p, img, maps) {
       C(x + 69, z + 11, 46, 7, 11, terra);
     }
     if (type === "media") {
+      if (site) {
+        // Stone backdrop, recessed edging and a warm light above the joinery.
+        B(x - 15, z + 0.06, 7.8, 172, 1.6, H - 11, facade);
+        for (const k of [40, 98])
+          B(x + k, z + 1.68, 8, 0.25, 0.18, H - 12, "aa9e8d");
+        B(x - 16, z + 1.9, 8, 1.4, 1.4, H - 12, brass);
+        B(x - 17, z + 1, H - 9, 239, 11, 5, deep);
+        const warm = new T.MeshBasicMaterial({ color: 0xffe3ab });
+        B(x - 15, z + 8, H - 10, 234, 1.4, 1.5, warm);
+        B(x + 1, z + 5, 15, 198, 26, 1.25, warm);
+        B(x - 1, z + 1, 43, a + 2, b + 2, 1.7, facade, 0.7);
+      }
       B(x, z + 2, 16, a, b - 3, 27, deep, 2);
       for (let i = 0; i < 4; i++) B(x + i * 50, z + b, 17, 49, 2, 25, w, 1);
       for (let i = 0; i < 26; i++) B(x + a - 44 + i * 3, z, 0, 2, 3, H, w);
       B(x + 17, z + 3, 69, 138, 5, 79, black, 1);
-      B(x + 19, z + 8, 71, 134, 1, 75, "303537");
+      B(x + 19, z + 8, 71, 134, 1, 75, "1e272c");
       plant(x + 177, z + 23, 43, 0.37);
     }
     if (type === "wardrobe") {
@@ -785,9 +834,21 @@ export function construct(p, img, maps) {
     }
     if (type === "bath" || type === "wc" || type === "ensuite") {
       B(x, z, 0.1, a, b, 0.6, tile);
+      if (site) {
+        for (let u = 60; u < a; u += 60)
+          B(x + u, z, 0.73, 0.21, b, 0.05, "aea08e");
+        for (let v = 60; v < b; v += 60)
+          B(x, z + v, 0.73, a, 0.21, 0.05, "aea08e");
+        const side = type === "wc" ? x + a - 1.15 : x;
+        B(side, z, 1, 1.15, b, 235, facade);
+        for (let r = 60; r < 236; r += 60)
+          B(side - 0.03, z, r, 1.23, b, 0.24, "b3a797");
+        for (let v = 90; v < b; v += 90)
+          B(side - 0.04, z + v, 1, 1.23, 0.24, 235, "b3a797");
+      }
       if (type === "bath") {
-        B(x, z, 0.5, 1, b, 135, tile);
-        B(x, z, 0.5, a, 1, 135, tile);
+        if (!site) B(x, z, 0.5, 1, b, 135, tile);
+        B(x, z, 0.5, a, 1, 137, tile);
         B(x + a - 1, z, 0.5, 1, b, 245, tile);
       } else {
         B(x, z + b - 1, 0.5, a, 1, 128, tile);
@@ -872,7 +933,7 @@ export function construct(p, img, maps) {
       m.onBeforeCompile = (shader) => {
         shader.fragmentShader = shader.fragmentShader.replace(
           "#include <map_fragment>",
-          "diffuseColor.rgb *= mix(vec3(1.0),texture2D(map,vMapUv).rgb,0.075);",
+          "diffuseColor.rgb *= mix(vec3(1.0),texture2D(map,vMapUv).rgb,0.21);",
         );
       };
     }
@@ -932,5 +993,18 @@ export function construct(p, img, maps) {
       )
     );
   }
-  return { scene, camera, ceil, allowed, sun, light, panorama };
+  function selectMirror(over, x, z) {
+    let nearest = null,
+      limit = 290;
+    if (!over)
+      for (const m of mirrors) {
+        const d = Math.hypot(x - m.position.x, z - m.position.z);
+        if (d < limit && (x - m.position.x) * m.rotation.y > 0) {
+          nearest = m;
+          limit = d;
+        }
+      }
+    for (const m of mirrors) m.visible = m === nearest;
+  }
+  return { scene, camera, ceil, allowed, sun, light, panorama, selectMirror };
 }

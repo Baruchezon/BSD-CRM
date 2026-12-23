@@ -252,3 +252,45 @@
     display: none !important;
   }
 }
+.walkLens {
+  position: absolute;
+  inset: 12px auto auto 12px;
+  display: flex;
+  direction: ltr;
+  align-items: center;
+  background: #0a2924ef;
+  border-radius: 10px;
+  padding: 3px;
+  gap: 2px;
+}
+:is(#estate, .walk) .walkLens button {
+  min-width: 39px;
+  min-height: 39px;
+  font-size: 23px;
+  padding: 1px 5px;
+  touch-action: manipulation;
+  line-height: 1;
+  border: 0;
+}
+:is(#estate, .walk) .walkLens button:nth-child(2) {
+  font-size: 14px;
+  min-width: 51px;
+  background: transparent;
+  color: #ffda94;
+}
+.walkBadge {
+  max-width: calc(100% - 202px);
+}
+@media (max-width: 650px) {
+  .walkBadge {
+    right: 6px;
+    top: 7px;
+    max-width: calc(100% - 166px);
+    font-size: 14px;
+    padding: 8px;
+  }
+  .walkLens {
+    left: 5px;
+    top: 5px;
+  }
+}

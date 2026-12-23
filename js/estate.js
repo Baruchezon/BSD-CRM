@@ -802,7 +802,7 @@
           close.before(control);
           if(v?.category==="floor")close.before(tourButton());
         }
-        zoom.onclick = () => box.classList.toggle("actual");
+        window.EstateTouch.viewer(box,zoom,t);
         close.onclick = () => box.close();
         box.onclose = () => box.remove();
         box.showModal();
