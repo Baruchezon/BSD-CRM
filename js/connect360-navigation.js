@@ -16,7 +16,7 @@
 .c360-navhead,.c360-extra-bar{direction:rtl;font-family:Arial,Heebo,sans-serif;box-sizing:border-box;color:#f4f5f7;min-width:0}
 .c360-navhead{display:flex;flex:1 1 640px;gap:7px;align-items:stretch;flex-wrap:wrap}
 .c360-quick,.c360-secondary{display:flex;align-items:stretch;gap:6px;min-width:0;flex-wrap:nowrap}
-.c360-quick{flex:1 1 350px}.c360-secondary{flex:1 1 255px;justify-content:flex-start}
+.c360-quick{flex:1 1 435px}.c360-secondary{flex:1 1 255px;justify-content:flex-start}
 .c360-navhead a,.c360-navhead button{box-sizing:border-box;min-width:0;margin:0!important;min-height:40px;display:inline-flex;align-items:center;justify-content:center;text-align:center;line-height:1.25;white-space:normal!important;text-decoration:none!important;font:700 14px/1.25 Arial,Heebo,sans-serif!important;padding:7px 10px!important;border-radius:8px!important;border:1px solid #8190a8!important;background:#f5f1e8!important;color:#14213b!important;box-shadow:0 2px 4px #0003!important;cursor:pointer;touch-action:manipulation}
 .c360-quick>a{flex:1 1 0;min-width:0}.c360-navhead a[aria-current="page"]{background:#e6c461!important;border-color:#e6c461!important;color:#111d30!important}
 .c360-secondary>a{flex:1 1 auto;background:#203958!important;border-color:#617794!important;color:#fff!important;font-size:13px!important}
@@ -46,6 +46,16 @@
 .c360-navhead a.c360-estate{flex:0 1 auto;background:#044030!important;color:#ffe19a!important;border-color:#bfa064!important;gap:7px;white-space:nowrap!important}
 .c360-estate:before{content:"";display:inline-block;background:center/cover url(assets/estate-round.webp);border-radius:50%;width:27px;height:27px}
 @media(max-width:850px){.c360-navhead a.c360-estate{flex:1 1 100%}}
+
+/* Put All Menus first in both keyboard and RTL visual order. */
+@media(max-width:600px){
+  .c360-navhead{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(44px,auto);gap:5px}
+  .c360-navhead .c360-quick,.c360-navhead .c360-secondary{display:contents}
+  .c360-navhead a,.c360-navhead button{width:100%;min-width:0}
+  .c360-navhead .c360-open-menu{grid-column:1;gap:4px;white-space:normal!important;padding:5px 4px!important;font-size:12px!important}
+  .c360-navhead .c360-open-menu span{font-size:16px}
+  .c360-navhead a.c360-estate{grid-column:1/-1}
+}
 @media print{.c360-extra-bar,.c360-navhead,.c360-drawer,.c360-backdrop{display:none!important}}
 `;
   function make(tag, className, text) {
@@ -127,7 +137,7 @@
     const quick = make('div','c360-quick'); const secondary = make('div','c360-secondary');
     const open = make('button','c360-open-menu'); open.type='button'; open.setAttribute('aria-expanded','false'); open.setAttribute('aria-controls','c360-drawer');
     const burger = make('span','','☰'); burger.setAttribute('aria-hidden','true'); open.append(burger, document.createTextNode('כל התפריטים'));
-    top.append(quick, secondary); secondary.append(open);
+    top.append(quick, secondary); quick.append(open);
     const backdrop = make('div','c360-backdrop'); backdrop.hidden=true;
     const drawer = make('aside','c360-drawer'); drawer.id='c360-drawer'; drawer.hidden=true; drawer.setAttribute('role','dialog'); drawer.setAttribute('aria-modal','true'); drawer.setAttribute('aria-label','כל התפריטים');
     const title = make('div','c360-drawer-title','כל התפריטים');
