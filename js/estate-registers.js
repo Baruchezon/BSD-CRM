@@ -15,7 +15,7 @@ async function browserRead(url){
  const t=await r.text();if(t.length>2500000)throw Error('size');return t;
 }
 async function lookup(p,picks,read=browserRead){
- const out={at:new Date().toISOString(),notes:[],issues:[],checks:[],plans:[],history:[],nearby:[]};
+ const out={at:new Date().toISOString(),notes:[],issues:[],checks:[],plans:[],history:[],nearby:[],mapParcel:[],mapNearby:[]};
  const add=s=>out.notes.push(s);
  const request=async path=>JSON.parse(await read(base+path));
  const selected=(...ids)=>ids.some(i=>picks.includes(i));
@@ -79,7 +79,31 @@ async function lookup(p,picks,read=browserRead){
    const street=clean(p.street).replace(/^רחוב\s+/,'');
    out.scope=street?'רחוב '+street:'גוש '+block;
    const key=street?'street='+encodeURIComponent(street):'gush='+block;
-   task('רשות המסים · '+out.scope,'deals/search?settlement='+encodeURIComponent(city)+'&'+key+'&limit=25',x=>sales(x,false,street));
+   const nearbyQuery='settlement='+encodeURIComponent(city)+'&'+key+'&limit=25';
+   task('רשות המסים · '+out.scope,'deals/search?'+nearbyQuery,x=>sales(x,false,street));
+   task('עדכון שכבת העסקאות של גובמאפ','deals/govmap/stats',x=>{
+    if(!validDate(x.last_deal)||!validDate(x.loaded_at?.slice(0,10))||x.dataset_id!=='4174aac2-c8b2-443e-9425-3773ce47c8da')throw Error();
+    out.mapLast=x.last_deal;out.mapSnapshot=x.loaded_at.slice(0,10);return null;
+   });
+   function mapSales(x,own){
+    if(!Array.isArray(x.data)||x.count!==x.data.length||!Number.isInteger(x.total)||x.total<x.count||x.offset!==0)throw Error();
+    if(own?(x.query.gush!==block||x.query.helka!==parcel):
+     (norm(x.query.settlement)!==norm(city)||(street?norm(x.query.street)!==norm(street):x.query.gush!==block)))throw Error();
+    const list=new Map();
+    for(const v of x.data){
+     if(!same(v)||!validDate(v.deal_date)||!num(v.gush)||!num(v.parcel)||!(Number.isFinite(v.deal_amount)&&v.deal_amount>0&&v.deal_amount<1e12))continue;
+     if(own!==(+v.gush===block&&+v.parcel===parcel)||!own&&(street?norm(v.street)!==norm(street):+v.gush!==block))continue;
+     if(!Number.isSafeInteger(v.deal_id)||v.deal_id<1)continue;
+     list.set(v.deal_id,{date:v.deal_date,amount:v.deal_amount,area:+v.asset_area>0&&+v.asset_area<1e6?+v.asset_area:null,
+       nature:clean(v.deal_nature),id:[v.gush,v.parcel,clean(v.sub_parcel)].filter(Boolean).join('/'),address:[clean(v.street),clean(v.house_num)].join(' '),mapId:v.deal_id});
+    }
+    if(x.total>x.count||x.total_capped)out.truncated=true;
+    if(x.count>list.size)out.filtered=true;
+    if(own)out.mapParcel=[...list.values()];else out.mapNearby=[...list.values()];
+    return list.size;
+   }
+   task('גובמאפ · החלקה','deals/govmap/search?gush='+block+'&helka='+parcel+'&limit=25',x=>mapSales(x,true));
+   task('גובמאפ · '+out.scope,'deals/govmap/search?'+nearbyQuery,x=>mapSales(x,false));
   }
  }
  function layer(id,keys=[]){
@@ -108,9 +132,20 @@ async function lookup(p,picks,read=browserRead){
  if(selected(7))for(const id of ['preservation','antiquities','urban_renewal','rmi_tender_lots'])layer(id);
  if(selected(2,3,4)&&city==='ירושלים')layer('reg_76f0e069');
  async function run(){while(work.length)await work.shift()()}
- await Promise.all([run(),run()]);
+ await Promise.all([run(),run(),run()]);
  if(selected(6)){
   add('עסקאות רשות המסים דרך גרסאות לעם · '+(out.snapshot?'עותק מיום '+out.snapshot+' · עסקה אחרונה במאגר '+out.last:'מועד העדכון לא אומת')+' · אין אימות ישיר בזמן אמת');
+  if(out.mapParcel.length||out.mapNearby.length){
+   add('גובמאפ דרך גרסאות לעם · '+(out.mapSnapshot?'מועד טעינה '+out.mapSnapshot+' · עסקה אחרונה במאגר '+out.mapLast:'מועד עדכון לא אומת')+' · המקורות עשויים לחפוף. אין לסכם אותם יחד.');
+   for(const row of out.mapParcel){
+    const id=v=>v.id.split('/').map(Number).join('/');
+    const matches=out.history.filter(v=>v.date===row.date&&id(v)===id(row)&&v.area&&v.area===row.area);
+    if(matches.length===1&&matches[0].amount!==row.amount){
+     row.check=true;
+     add('פער לבדיקה בחלקה ביום '+row.date+' · בגובמאפ '+row.amount.toLocaleString('he-IL')+' ₪ · ברשות המסים '+matches[0].amount.toLocaleString('he-IL')+' ₪'+(matches[0].share?' לחלק של '+(100*matches[0].share).toFixed(2)+'%':'')+' · אין לאחד את הסכומים.');
+    }
+   }
+  }
   if(out.history.length||out.nearby.length)add('רשומות שהוצגו בחלקה '+out.history.length+' · בסביבה '+out.nearby.length+' · המחיר מתייחס לחלק שנמכר. אין להשתמש אוטומטית כעסקאות השוואה.');
  }
  return out;

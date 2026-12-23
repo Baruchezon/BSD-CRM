@@ -87,12 +87,18 @@ function paintRegisters(box,d,saved=false){
    for(const v of rows){
     const r=el(g,'div','','az-doc'),c=el(r,'div');
     el(c,'strong',[v.address,localDate(v.date),v.nature].filter(Boolean).join(' · '));
-    el(c,'div',[v.id,v.area?fmt(v.area)+' מ״ר':'שטח חסר',v.share?'חלק נמכר '+fmt(v.share*100)+'%':'חלק נמכר לא ידוע'].join(' · '),'az-caption');
-    el(r,'b',fmt(v.amount)+' ₪',v.share===1?'':'az-warn');
+    el(c,'div',[v.id,v.area?fmt(v.area)+' מ״ר':'שטח חסר',v.mapId?'גובמאפ '+v.mapId:v.share?'חלק נמכר '+fmt(v.share*100)+'%':'חלק נמכר לא ידוע'].join(' · '),'az-caption');
+    el(r,'b',fmt(v.amount)+' ₪',v.share===1||v.mapId&&!v.check?'':'az-warn');
    }
   };
   show(d.history,'עסקאות בחלקה לפי גוש, חלקה ותת חלקה',!saved);
   show(d.nearby,'עסקאות בסביבה · '+d.scope,false);
+  if(d.mapParcel?.length||d.mapNearby?.length){
+   el(box,'strong','גובמאפ · עסקה אחרונה במאגר '+localDate(d.mapLast));
+   text(box,'אלו רשומות נפרדות לצורך הצלבה. הן עשויות להציג אותה עסקה במחיר אחר או במלואה.');
+   show(d.mapParcel,'גובמאפ · החלקה',false);
+   show(d.mapNearby,'גובמאפ · '+d.scope,false);
+  }
   text(box,'עסקה חלקית מוצגת במחיר שדווח לחלק הנמכר. כתובות הרחוב מבוססות על הצלבה גאוגרפית. אין להסיק מכאן מחיר לנכס כולו.');
  }
  if(d.plans.length){
