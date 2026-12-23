@@ -25,7 +25,7 @@ const SALE_FILE_CATEGORIES = [
   { key: 'full_summary',      label: 'פרופיל עסק',     icon: '📋', confidentiality: 2, dbCategory: 'exec_summary',     dbDocumentType: 'internal_full_summary' },
   { key: 'market_research',   label: 'חקר שוק',        icon: '📊', confidentiality: 2, dbCategory: 'other',            dbDocumentType: 'market_research' },
   { key: 'economic_analysis', label: 'ניתוח כלכלי',    icon: '💰', confidentiality: 2, dbCategory: 'economic_analysis', dbDocumentType: null },
-  { key: 'business_photo',    label: 'תמונות',         icon: '🖼️', confidentiality: 1, dbCategory: 'business_photo',   dbDocumentType: null },
+  { key: 'business_photo',    label: 'תמונות העסק',         icon: '🖼️', confidentiality: 1, dbCategory: 'business_photo',   dbDocumentType: null },
   { key: 'other',             label: 'קבצים נוספים',   icon: '📁', confidentiality: 2, dbCategory: 'other',            dbDocumentType: null },
 ];
 const SALE_FILE_MAX_MB = 20;
@@ -199,6 +199,7 @@ function sfCountText(n){ return `${n} ${n === 1 ? 'קובץ' : 'קבצים'}`; }
 function sfApplyDriveDocs(bizId){
   if (SF_DRIVE_BIZ !== bizId) return;
   document.querySelectorAll('[data-sf-count]').forEach(el => {
+    if(el.dataset.sfCount==='business_photo')return;
     el.textContent = sfCountText(Number(el.dataset.sfLocal || 0) + sfDriveDocsFor(el.dataset.sfCount).length);
   });
   document.querySelectorAll('[data-sf-drive-badge]').forEach(el => { el.innerHTML = sfDriveBadgeHtml(el.dataset.sfDriveBadge); });
@@ -277,7 +278,7 @@ function renderSaleFileCards(bizId){
         <div class="sf-card" onclick="openSaleFileCategory('${bizId}','${cat.key}')" style="cursor:pointer;background:#fff;border:1px solid #e5e1d5;border-radius:10px;padding:10px 6px 12px;text-align:center;box-shadow:0 1px 4px rgba(14,27,52,.07);transition:transform .16s cubic-bezier(.34,1.56,.64,1),box-shadow .16s ease;min-height:70px;">
           <div style="font-size:1.15rem;margin-bottom:3px;">${cat.icon}</div>
           <div style="font-weight:700;font-size:.72rem;color:#0e1b34;line-height:1.3;">${esc(cat.label)}${ver ? ` <span class="sf-ver" style="color:#1a4d8f;">· גרסה ${ver}</span>` : ''}</div>
-          <div data-sf-count="${cat.key}" data-sf-local="${count}" style="font-size:.68rem;color:#8a93ab;margin-top:3px;">${sfCountText(count + sfDriveDocsFor(cat.key).length)}</div>
+          <div data-sf-count="${cat.key}" data-sf-local="${count}" style="font-size:.68rem;color:#8a93ab;margin-top:3px;">${cat.key === 'business_photo' ? 'תמונות בדרייב' : sfCountText(count + sfDriveDocsFor(cat.key).length)}</div>
           <div data-sf-drive-badge="${cat.key}">${sfDriveBadgeHtml(cat.key)}</div>
         </div>`;
       }).join('')}
@@ -371,9 +372,10 @@ function openSaleFileCategory(bizId, categoryKey){
         </label>
         <button type="button" class="btn btn-ghost" style="padding:2px 10px;font-size:.75rem;color:#b3402c;" onclick="deleteSelectedSaleFiles()">מחק נבחרים</button>
       </div>` : ''}
-      <div data-sf-drive-rows="${categoryKey}">${sfDriveRowsHtml(bizId, categoryKey)}</div>
+      ${isPhotoCat ? '<div data-bsd-drive-photo-gallery></div>' : `<div data-sf-drive-rows="${categoryKey}">${sfDriveRowsHtml(bizId, categoryKey)}</div>`}
+      ${isPhotoCat && rows.length ? '<strong>תמונות שנשמרו גם בכרטיס העסק</strong>' : ''}
       <div id="sfFilesList">
-        ${rows.length === 0 && sfDriveDocsFor(categoryKey).length ? '' : rows.length === 0
+        ${rows.length === 0 && (isPhotoCat || sfDriveDocsFor(categoryKey).length) ? '' : rows.length === 0
           ? `<div style="color:#5a6172;font-size:.85rem;margin-bottom:10px;">לא קיים עדיין קובץ ${esc(cat.label)}</div>` +
             (canUpload ? `<button type="button" class="btn btn-primary" style="font-size:.8rem;padding:6px 14px;" onclick="document.getElementById('sfUploadInput').click()">📤 העלה קובץ מהמחשב</button>` : '')
           : rows.map(r => {
@@ -403,6 +405,15 @@ function openSaleFileCategory(bizId, categoryKey){
       </div>`}
     </div>
   `;
+  if (isPhotoCat) {
+    const gallery=panel.querySelector('[data-bsd-drive-photo-gallery]');
+    if(window.BsdBusinessPhotos) window.BsdBusinessPhotos.mount(gallery,bizId,{onCount:n=>{
+      if(SF_CURRENT_BIZ!==bizId)return;
+      const label=document.querySelector('[data-sf-count="business_photo"]');
+      if(label) label.textContent=n+' תמונות בדרייב';
+    }});
+    else if(gallery)gallery.textContent='גלריית הדרייב לא נטענה. רענן את המערכת.';
+  }
   warmSaleFilePreview(rows.map(r => r.latest && r.latest.storage_path).filter(Boolean).slice(0, 3));
   const uploadInput = document.getElementById('sfUploadInput');
   if (uploadInput){
@@ -1930,3 +1941,4 @@ async function sfSend077(){
   if(recipientType!=='owner')await sfDocumentMatchAfterSend(bizId,recipientId,fileIds,'WhatsApp 077',recipientType);
  }
 }
+

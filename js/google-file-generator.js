@@ -32,7 +32,11 @@
     });
     if (response.status === 401) throw new Error('נדרשת התחברות מחדש');
     if (response.status === 403) throw new Error('אין הרשאה למחולל בכרטיס העסק הזה');
-    if (!response.ok) throw new Error('מחולל קבצי גוגל עדיין אינו זמין בכרטיס העסק');
+    if (!response.ok) {
+      if (response.status === 503) throw new Error('שרת מחולל קבצי גוגל לא הצליח להתחבר לדרייב או למערכת כרגע. נסה שוב.');
+      if (response.status === 409) throw new Error('יש לאמת מחדש את שיוך תיקיית העסק בגוגל דרייב.');
+      throw new Error('מחולל קבצי גוגל אינו זמין כרגע (קוד '+response.status+').');
+    }
     return response.json();
   }
 
@@ -228,7 +232,7 @@
       const business = button.dataset.googleFileGenerator;
       removeFolderForm(button);
       let status = await callGenerator(origin, business, { operation: '/status' });
-      if (!status.ready) {
+      if (!status.ready && status.reason !== 'worker_unavailable') {
         showStatus(button, 'בודק את מחיצת העסק בדרייב');
         const folder = await callFolder(origin, business);
         if (folder.status === 'needs_folder') {
@@ -238,7 +242,12 @@
         }
         status = await callGenerator(origin, business, { operation: '/status' });
       }
-      if (!status.ready || status.business?.id !== business) throw new Error('מחולל קבצי גוגל עדיין אינו זמין בכרטיס העסק');
+      if (!status.ready && status.reason === 'worker_unavailable') {
+        showStatus(button,'מחיצת העסק אומתה. ממתין למנוע הפקת המסמכים…');
+        for(let attempt=0;attempt<2&&!status.ready;attempt++){await new Promise(resolve=>setTimeout(resolve,1800));status=await callGenerator(origin,business,{operation:'/status'});}
+        if(!status.ready)throw new Error('מחיצת העסק אומתה, אבל מנוע הפקת המסמכים אינו זמין כרגע. אפשר עדיין לצפות בתמונות ובקבצי הדרייב.');
+      }
+      if (!status.ready || status.business?.id !== business) throw new Error('לא ניתן לאמת את מחיצת העסק ואת מנוע ההפקה. נסה שוב.');
       showStatus(button, '');
       openGenerator(origin, status.business, button);
     } catch (error) {
@@ -248,3 +257,4 @@
     }
   });
 })();
+
