@@ -653,8 +653,8 @@
         : "";
     const noteText = small(
       t(
-        "יש לבדוק תאריך ומעמד במסמך המקורי. אין למדוד מהתצוגה או להסיק ממנה שהונפק היתר.",
-        "Check the original dated document. Preview images do not establish dimensions or approval.",
+        "מדידה מחייבת כיול לפי מידה ידועה באותו שרטוט. יש לבדוק תאריך ומעמד במקור. שרטוט אינו אישור להיתר.",
+        "Calibrate using a known dimension on this view. Check the dated original for approval.",
         "Ελέγξτε το πρωτότυπο έγγραφο. Η προεπισκόπηση δεν αποτελεί άδεια.",
       ),
     );
@@ -672,6 +672,13 @@
       "</b>" +
       small(esc(join([states[x.status], x.sheet, dt(x.issued)]))) +
       small(ext(x.url, x.source || "")) +
+      (!print && window.EstateTools.measurable(x)
+        ? '<button class="btn measureLink" data-measure="' +
+          esc(x.id) +
+          '">' +
+          t("מדידה ושטחים", "Measure drawing", "Μέτρηση") +
+          "</button>"
+        : "") +
       "</figcaption></figure>";
     const block = (arr) =>
       '<div class="artGrid">' + arr.map(tile).join("") + "</div>";
@@ -725,6 +732,27 @@
           n.click();
         }
       };
+      const v = visualsFor(id).find((x) => x.id === n.dataset.art);
+      const measure = n.parentElement.querySelector("[data-measure]");
+      const startMeasure = () => {
+        const img = n.querySelector("img");
+        if (!img?.naturalWidth || !v || locked)
+          return toast(
+            t("יש להמתין לטעינת השרטוט", "Wait for the image", "Αναμονή"),
+          );
+        window.EstateTools.measure({
+          root,
+          sb,
+          t,
+          esc,
+          img,
+          v,
+          editable: edit(),
+          lang,
+          code: codeOf(find(id)),
+        });
+      };
+      if (measure) measure.onclick = startMeasure;
       n.onclick = () => {
         const img = n.querySelector("img");
         if (!img) return;
@@ -741,6 +769,14 @@
         root.append(box);
         box.querySelector(".artScroll").append(img.cloneNode(true));
         const [zoom, close] = box.querySelectorAll("button");
+        if (measure) {
+          const control = measure.cloneNode(true);
+          control.onclick = () => {
+            box.close();
+            startMeasure();
+          };
+          close.before(control);
+        }
         zoom.onclick = () => box.classList.toggle("actual");
         close.onclick = () => box.close();
         box.onclose = () => box.remove();
@@ -840,7 +876,7 @@
       e.preventDefault();
       const x = Object.fromEntries(new FormData(e.target));
       operate(async () => {
-        const image = await uploadImage(x.file);
+        const image = await uploadImage(x.file, true);
         delete x.file;
         check(
           await sb
@@ -1979,15 +2015,32 @@
         "</button>" +
         btn("cancel", L("cancel")),
     );
-  const uploadImage = (file) =>
+  const uploadImage = (file, drawing = false) =>
     new Promise((resolve, reject) => {
       const image = new Image(),
         url = URL.createObjectURL(file);
       image.onload = () => {
         URL.revokeObjectURL(url);
         try {
-          const cv = document.createElement("canvas"),
-            scale = Math.min(1, 1024 / Math.max(image.width, image.height));
+          const cv = document.createElement("canvas");
+          if (drawing) {
+            for (const edge of [4096, 3200, 2560, 2048, 1600, 1280]) {
+              const factor = Math.min(
+                1,
+                edge / Math.max(image.naturalWidth, image.naturalHeight),
+              );
+              cv.width = Math.round(image.naturalWidth * factor);
+              cv.height = Math.round(image.naturalHeight * factor);
+              const ctx = cv.getContext("2d");
+              ctx.fillStyle = "white";
+              ctx.fillRect(0, 0, cv.width, cv.height);
+              ctx.drawImage(image, 0, 0, cv.width, cv.height);
+              const src = cv.toDataURL("image/webp", 0.94);
+              if (src.length < 1199900 && src.length > 100) return resolve(src);
+            }
+            throw Error("image");
+          }
+          const scale = Math.min(1, 1024 / Math.max(image.width, image.height));
           cv.width = Math.round(image.width * scale);
           cv.height = Math.round(image.height * scale);
           cv.getContext("2d").drawImage(image, 0, 0, cv.width, cv.height);
@@ -2234,6 +2287,14 @@
     const actions = row(
       (canEdit ? btn("edit", ic("pen-line") + L("edit"), "btn", r.id) : "") +
         (asset ? copyCode(r) : "") +
+        (asset && r.reference_code
+          ? btn(
+              "anonymous",
+              t("דוח אנונימי", "Anonymous PDF", "Ανώνυμη αναφορά"),
+              "primary",
+              r.id,
+            )
+          : "") +
         (asset ? btn("gallery", ic("image") + L("gallery"), "btn", r.id) : "") +
         btn("backlist", L("back"), "btn", r.kind) +
         (aid ? btn("preview", L("report"), "primary", aid) : ""),
@@ -3634,6 +3695,12 @@
     }
     const k = b.dataset.act,
       id = b.dataset.id;
+    if (k === "anonymous") {
+      const a = find(id);
+      if (a?.kind === "asset" && /^RE[0-9]{4,}$/.test(a.reference_code))
+        window.EstateTools.report({ root, t, L, D, C, a, ev: facts(id), lang });
+      return;
+    }
     if (k === "copyCode") {
       const code = codeOf(find(id));
       if (!code) return;
