@@ -33,6 +33,11 @@
     if (response.status === 401) throw new Error('נדרשת התחברות מחדש');
     if (response.status === 403) throw new Error('אין הרשאה למחולל בכרטיס העסק הזה');
     if (!response.ok) {
+      let payload = null;
+      try { payload = await response.json(); } catch { /* old server response */ }
+      if (payload?.code === 'DRIVE_AUTH_REQUIRED') throw new Error('נדרש חידוש הרשאת החיבור של המחולל לגוגל דרייב. זו תקלה מרכזית, לא בכרטיס העסק.');
+      if (payload?.code === 'INVALID_REQUEST' && typeof payload.error === 'string') throw new Error(payload.error);
+      if (payload?.code === 'DRIVE_UNAVAILABLE' || payload?.code === 'DRIVE_NOT_CONFIGURED') throw new Error('אין כרגע חיבור תקין לתיקיות BSD בגוגל דרייב. ההפקה לא התחילה.');
       if (response.status === 503) throw new Error('שרת מחולל קבצי גוגל לא הצליח להתחבר לדרייב או למערכת כרגע. נסה שוב.');
       if (response.status === 409) throw new Error('יש לאמת מחדש את שיוך תיקיית העסק בגוגל דרייב.');
       throw new Error('מחולל קבצי גוגל אינו זמין כרגע (קוד '+response.status+').');
