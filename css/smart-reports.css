@@ -1,7 +1,7 @@
 /* דוחות חכמים – Connect 360. 12.12.2026 */
 .sr-page{background:#f3f5f9;color:#17213a;margin:0;min-height:100vh}
 .sr-header{display:flex;align-items:center;gap:16px;background:#0f1b33;color:#fff;padding:10px 20px;position:sticky;top:0;z-index:20;box-shadow:0 2px 10px rgba(0,0,0,.25)}
-.sr-brand img{display:block;height:52px;width:auto;border-radius:6px}
+.sr-brand img{display:block;width:clamp(210px,20vw,270px);height:auto;max-width:100%;border-radius:6px}
 .sr-head-text{flex:1;min-width:0}
 .sr-head-text h1{margin:0;font-size:1.35rem;font-weight:800;color:#fff}
 .sr-version{display:block;font-size:.72rem;color:#9aa6c2;margin-top:2px}
@@ -86,7 +86,7 @@
 /* טלפון: כרטיסים במקום טבלה */
 @media (max-width:700px){
   .sr-header{padding:8px 12px;gap:10px}
-  .sr-brand img{height:40px}
+  .sr-brand img{width:min(230px,100%);height:auto}
   .sr-head-text h1{font-size:1.1rem}
   .sr-back{padding:7px 10px;font-size:.78rem}
   .sr-main{padding:12px 10px 50px}
@@ -132,3 +132,5 @@
   body.sr-printing .sr-sheet:last-child{page-break-after:auto;break-after:auto}
   .sr-sheet *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+@media(max-width:600px){.sr-header{flex-wrap:wrap}.sr-brand{flex:1 0 100%;display:flex;justify-content:center}.sr-brand img{width:min(290px,100%);height:auto}}

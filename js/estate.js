@@ -369,7 +369,7 @@
       )
       .join("");
     root.innerHTML =
-      '<div class="mask" data-act="menu"></div><aside><img class="logo" src="assets/estate-wide.webp" alt="BSD">' +
+      '<div class="mask" data-act="menu"></div><aside><img class="logo estate-sidebar-brand" src="connect360-brand.svg?v=brand20261223v3" alt="Connect 360, Powered by BSD">' +
       btn("menu", "× " + t("סגירה", "Close", "Κλείσιμο"), "mobile") +
       nav +
       '<a class="back" href="app.html">' +
@@ -378,10 +378,10 @@
       "</a></aside><main><header>" +
       btn(
         "menu",
-        ic("menu") +
-          '<img class="mini" src="assets/estate-wide.webp" alt="BSD">',
+        ic("menu") + '<span class="estate-menu-label">' + t("תפריט", "Menu", "Μενού") + "</span>",
         "mobile",
       ) +
+      '<div class="estate-brandhead"><img class="estate-brandmark mobile" src="connect360-brand.svg?v=brand20261223v3" alt="Connect 360, Powered by BSD"><b class="estate-unit">' + t("BSD נדל״ן", "BSD Real Estate", "BSD Ακίνητα") + '</b></div>' +
       '<a href="app.html" class="to360">' +
       ic("briefcase-business") +
       t("חזרה לקונקט 360", "Back to Connect360", "Πίσω στο Connect360") +
@@ -1054,7 +1054,7 @@
         btn("open", L("open") + ic("arrow-left"), "primary", a.id) +
         "</div>" +
         (photo(p) ||
-          '<img class="logo" src="assets/estate-round.webp" alt="BSD">') +
+          '<img class="logo estate-content-brand" src="connect360-brand.svg?v=brand20261223v3" alt="Connect 360, Powered by BSD">') +
         "</section>"
       : card(head(L("asset"), add("asset")) + none());
     frame(
@@ -2323,7 +2323,7 @@
           : ""),
     );
     const basics =
-      '<div class="er spread"><img class="reportlogo" src="assets/estate-wide.webp" alt="BSD"><div><b class="gold">' +
+      '<div class="er spread"><img class="reportlogo" src="connect360-brand.svg?v=brand20261223v3" alt="Connect 360, Powered by BSD"><div><b class="gold">' +
       L("report") +
       "</b>" +
       small(cls + " · " + dt(data.date)) +

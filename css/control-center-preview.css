@@ -7,7 +7,7 @@ body.cc-page{background:#f3f5f9;color:#17365d;font-family:Arial,"Segoe UI",sans-
 .cc-header nav a:hover{background:#244a78}
 .cc-header [aria-current=page]{background:#c89b2c;color:#17365d;font-weight:700}
 .cc-brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:21px!important;color:#fff!important;padding:4px 6px!important}
-.cc-logo{width:44px;height:44px;border-radius:10px;display:block}
+.cc-logo{width:clamp(210px,20vw,270px);height:auto;aspect-ratio:2076/410;border-radius:6px;display:block;max-width:100%}
 .cc-brand small{display:block;font-size:10px;color:#c89b2c;letter-spacing:.5px}
 .cc-main{max-width:1500px;margin:auto;padding:18px}
 .cc-panel{background:#fff;border:1px solid #dde3ec;border-radius:16px;padding:18px;margin-bottom:18px;box-shadow:0 2px 10px rgba(23,54,93,.06)}
@@ -137,3 +137,5 @@ body.cc-page{background:#f3f5f9;color:#17365d;font-family:Arial,"Segoe UI",sans-
 .cc-agents-bar .cc-primary{min-height:44px;padding:8px 18px;border-radius:10px;border:0;background:#17365D;color:#fff;font-size:16px;cursor:pointer}
 .cc-agents-bar .cc-primary:disabled{opacity:.6}
 @media (max-width:760px){.cc-agent{grid-template-columns:1fr}.cc-agents-mode{flex-basis:100%}}
+
+@media(max-width:600px){.cc-brand{flex:1 0 100%;justify-content:center}.cc-logo{width:min(300px,100%);height:auto}}

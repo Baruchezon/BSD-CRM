@@ -663,3 +663,26 @@ body {
     color: #173127;
   }
 }
+
+/* Connect360 option 3: shared identity; the real-estate module keeps its emerald UI. */
+#estate .estate-sidebar-brand{width:100%;height:auto;max-height:none;aspect-ratio:2076/410;object-fit:contain;background:#08121f;border-radius:8px;margin:5px 0 12px}
+#estate .estate-brandhead{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+#estate .estate-unit{font-size:16px;line-height:1.2;color:#f1d78b;white-space:nowrap}
+#estate .estate-brandmark{width:clamp(215px,32vw,290px);height:auto;object-fit:contain;max-width:100%;border-radius:6px;aspect-ratio:2076/410}
+#estate .estate-loading-brand{width:min(290px,100%);height:auto;border-radius:8px}
+#estate .estate-content-brand{background:#08121f;max-height:82px}
+#estate .reportlogo{width:min(250px,100%);height:auto}
+#estate header button[data-act="menu"]{flex:0 0 auto;min-height:44px}
+#estate .estate-menu-label{font-size:13px}
+@media (max-width:1070px){#estate .estate-brandhead{flex:1 1 auto}#estate .estate-brandmark{display:block}#estate .estate-unit{font-size:13px}}
+@media (max-width:690px){
+ #estate header .estate-brandhead{flex:1 1 calc(100% - 56px);justify-content:center;gap:3px;flex-direction:column}
+ #estate header .estate-brandmark{width:min(300px,100%);height:auto}
+ #estate header .estate-menu-label{display:none}
+ #estate header button[data-act="menu"]{min-width:42px;justify-content:center}
+ #estate header .estate-unit{font-size:12px;text-align:center}
+}
+@media print{#estate .body .reportlogo{width:190px;max-width:100%;height:auto;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+
+/* Preserve the new persistent CRM return link and search layout on phones. */
+@media(max-width:690px){#estate header .to360{flex:1 1 auto;min-width:0;font-size:13px;padding:6px 7px;min-height:38px;justify-content:center}#estate header select.push{margin-inline-start:0}#estate header .omni{flex:1 1 100%;min-width:0}}
