@@ -2726,11 +2726,6 @@
         { ...out, date: C.today(), revision: a.rev },
         a.id,
       );
-      if (auto && admin() && find(a.id)?.rev === a.rev) {
-        const snapshot = reportData(a);
-        if (new Blob([JSON.stringify(snapshot)]).size < 480000)
-          await save("report", a.title, { ...snapshot, final: false }, a.id);
-      }
       if (segment === "open" && focus === a.id) go("open", a.id, true);
     } catch {
       if (status)

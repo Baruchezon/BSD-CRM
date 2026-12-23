@@ -67,7 +67,7 @@ const groups=[
  ['היתרים ובקשות','היתרים חתומים, בקשות, החלטות ועדה, הקלות, התנגדויות ותנאים שטרם הושלמו',['היתר','בקשה','ועדה','החלטה','אגרות','תנאים']],
  ['טופס 4 ואכלוס','אישורי אכלוס, טופס 4 ותעודות גמר',['טופס 4','תעודת גמר','אכלוס']],
  ['בעלות והערות','מסמכי רישום המצויים בתיק, זיקות הנאה והערות לפי הרשאת העיון',['משכנת','הערת אזהרה','בעלות','חכירה','זיקת הנאה']],
- ['עסקאות והשוואות','נתוני השוואה פומביים בסביבת הנכס, אם נמצאים בתיק',['מחיר למ','השוואה','עסקאות','תאריך עסקה']],
+ ['עסקאות בגובמאפ ואימות ברשות המסים','נתוני השוואה פומביים בסביבת הנכס, אם נמצאים בתיק',['מחיר למ','השוואה','עסקאות','תאריך עסקה']],
  ['היטלים ומגבלות','מידע על היטל השבחה, חיובי פיתוח, שימור, צווי הריסה וחריגות בנייה ככל שמותר למסור',['השבחה','שימור','חריגות','הריסה','עתיקות']]
 ];
 function bind(ctx){
@@ -130,7 +130,7 @@ function bind(ctx){
  if(edit)files.addEventListener('driveSnapshot',e=>{
    inventory(e.detail.f,e.detail.connected);
    historyNote.textContent=e.detail.f?.archive_status?.rev===asset.rev?e.detail.f.archive_status.message:'';
-   const reports=(e.detail.f?.inventory||[]).filter(v=>(+v.section===5||id(s.study)&&v.id===s.study)&&id(v.id)&&/דוח אפס/.test(v.name)&&/\.pdf$/i.test(v.name)).sort((a,b)=>String(b.modified).localeCompare(String(a.modified)));
+   const reports=(e.detail.f?.inventory||[]).filter(v=>(!s.financeNotice||Date.parse(v.modified)>Date.parse(asset.authority.checked_at))&&(+v.section===5||id(s.study)&&v.id===s.study)&&id(v.id)&&/דוח אפס/.test(v.name)&&/\.pdf$/i.test(v.name)).sort((a,b)=>String(b.modified).localeCompare(String(a.modified)));
    let pdf=top.querySelector('.az-pdf');
    if(!reports.length){pdf?.remove();return}
    if(!pdf){pdf=link(top,'דוח אפס בדרייב · טיוטה',file(reports[0].id));pdf.className='az-pdf'}
@@ -143,20 +143,22 @@ function bind(ctx){
  const ask=group(box,'איסוף מסמכים והפקה לפי בחירה');
  const opts=el(ask,'div','','az-grid');
  const boxes=groups.map(([label],i)=>{
-   const wrap=el(opts,'div'),l=el(wrap,'label'),x=el(l,'input');x.type='checkbox';x.checked=i<5;
+   const wrap=el(opts,'div'),l=el(wrap,'label'),x=el(l,'input');x.type='checkbox';x.checked=false;
    el(l,'span',label);link(wrap,'פתיחה במקור',portals[i]);return x
  });
- const archive=el(el(opts,'div'),'label'),previous=el(archive,'input');previous.type='checkbox';previous.checked=true;
+ const archive=el(el(opts,'div'),'label'),previous=el(archive,'input');previous.type='checkbox';previous.checked=false;
  el(archive,'span','איתור חומר ישן בפעילות נדל״ן');
- el(ask,'p','הפק אוסף מסמכים מהמקורות הנתמכים ומפיק גם את הדוחות שסומנו למטה. אם לא סומן דוח, יופק סיכום פערים. נסח, עסקאות רשות המסים וחיובים טעונים אימות נפרד.');
+ el(ask,'p','הפק אוסף מסמכים מהמקורות הנתמכים ומפיק גם את הדוחות שסומנו למטה. אם לא סומן דוח, יתבצע איסוף בלבד. נסח, עסקאות רשות המסים וחיובים טעונים אימות נפרד.');
  const choices=()=>boxes.flatMap((x,i)=>x.checked?[i]:[]);
+ const current=()=>choices().concat(previous.checked?[8]:[]);
+ const share=()=>{draft.hidden=true;status.textContent='';files.dispatchEvent(new CustomEvent('estatePicks',{detail:{checks:current()}}))};
  const controls=el(ask,'div','','az-row');
  if(edit){
-   const send=button(controls,'הפק',()=>files.dispatchEvent(new CustomEvent('collectEstate',{detail:{checks:choices().concat(previous.checked?[8]:[])}})),true);
-   send.hidden=true;files.addEventListener('collectionReady',e=>{send.hidden=!e.detail.admin;send.disabled=e.detail.busy});
+   const send=button(controls,'הפק',()=>files.dispatchEvent(new CustomEvent('collectEstate',{detail:{checks:current()}})),true);
+   send.hidden=true;files.addEventListener('collectionReady',e=>{send.hidden=!e.detail.admin;send.disabled=e.detail.busy||!(e.detail.checks.length+e.detail.reports);[...boxes,previous].forEach((x,i)=>x.checked=e.detail.checks.includes(i));send.title=e.detail.reports?("מספר דוחות מסומנים "+e.detail.reports):"איסוף בלבד"});
  }
- button(controls,'הכול',()=>[...boxes,previous].forEach(x=>x.checked=true));
- button(controls,'ניקוי',()=>[...boxes,previous].forEach(x=>x.checked=false));
+ button(controls,'הכול',()=>{[...boxes,previous].forEach(x=>x.checked=true);share()});
+ button(controls,'ניקוי',()=>{[...boxes,previous].forEach(x=>x.checked=false);share()});
  button(controls,'בדיקת המסומן בתיק',()=>analyze(choices()));
  const draft=el(ask,'div');draft.hidden=true;
  const note=el(draft,'textarea');note.rows=10;note.setAttribute('aria-label','נוסח הבקשה');
@@ -176,7 +178,7 @@ function bind(ctx){
     }catch{status.textContent='השמירה נכשלה. נסו שוב';bt.disabled=false}
   },true);
  });
- opts.onchange=()=>{draft.hidden=true;status.textContent=''};
+ opts.onchange=share;
  controls.addEventListener('click',e=>{if(['הכול','ניקוי'].includes(e.target.textContent))opts.onchange()});
  for(const task of tasks.filter(x=>x.title.startsWith('השלמת מסמכי תכנון')))button(ask,task.title,()=>onOpen(task.id));
  const zero=group(box,'עסקאות, הערכת שווי ודוח אפס');
@@ -190,10 +192,13 @@ function bind(ctx){
   if(!doc){
    for(const i of picks){
     const block=el(evidence,'article');el(block,'h3',groups[i][0]);
-    const pieces=[[s.planning],[s.rights],[s.building],[s.permits,s.history],[],[s.registry],[s.samples?.length?s.samples.length+' עסקאות מדוח השמאי זמינות בלשונית שווי ודוח אפס':s.marketSamples?.length?s.marketSamples.length+' עסקאות ממקור משני, טרם אומתו ברשות המסים':''],[]][i].filter(Boolean);
+    const pieces=[[s.planning],[s.rights,s.conditions,s.metro],[s.building],[s.permits,s.history],[],[s.registry],[s.samples?.length?s.samples.length+' עסקאות מדוח השמאי זמינות בלשונית שווי ודוח אפס':s.marketSamples?.length?s.marketSamples.length+' עסקאות ממקור משני, טרם אומתו ברשות המסים':''],[]][i].filter(Boolean);
     for(const text of pieces)el(block,'p',text);
     if(i===1)el(block,'p','יתרת בנייה לא נקבעה. יש להצליב תוכניות תקפות, מגבלות, שטחים בהיתר ומדידה של הקיים.','az-warn');
     if(i===0){
+     for(const [url,label] of [[s.cityInfo,'דף המידע העירוני לחלקה'],[s.planningMap,'מפת התחולה המתוקנת'],[s.zoningRules,'תקנון מעודכן']]){
+      if(/^https:\/\/(?:handasi\.complot\.co\.il|archive\.gis-net\.co\.il)\//.test(url||''))link(el(block,'div','','az-row'),label,url)
+     }
      for(const [key,label] of s.plans||[])if(digits(key)){
       const row=el(block,'div','','az-doc');
       if(re)link(row,label,entry+'#taba/'+key);

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const names={summary:'תקציר מנהלים',rights:'זכויות ותכנון',plans:'שרטוטים ושטחים',market:'חקר שוק ועסקאות השוואה',valuation:'הערכת שווי',finance:'ניתוח כלכלי ומימון',risk:'כדאיות וסיכונים',gaps:'סתירות ומסמכים חסרים',investors:'משקיעים מתאימים',decision:'המלצה להמשך טיפול'};
-  const states={queued:'בתור',running:'בהפקה',waiting:'בהמתנה',done:'נשמר בדרייב',draft:'טיוטה בדרייב',missing:'חסרים נתונים',failed:'נכשל'};
+  const states={collected:'האיסוף הסתיים',queued:'בתור',running:'בהפקה',waiting:'בהמתנה',done:'נשמר בדרייב',draft:'טיוטה בדרייב',missing:'חסרים נתונים',failed:'נכשל'};
   const valid=id=>/^[a-zA-Z0-9_-]{10,150}$/.test(id||'');
   const live=r=>['queued','running','waiting'].includes(r.state);
   const complete=r=>['done','draft'].includes(r.state)&&valid(r.drive_id);
@@ -35,11 +35,11 @@
     };
     const il=asset.payload.market==='IL';
     const sourceList=[],collect=el(box,'details');collect.hidden=!admin||!il;
-    const head=el(collect,'summary','איסוף חומרים לפני הפקת הדוחות');
-    el(collect,'p','ניתן לסמן גם חומרים בלבד. במקרה זה יופק סיכום פערים. החיפוש נשלח לשרת וממשיך גם לאחר סגירת הכרטיס.');
+    const head=el(collect,'summary','איסוף חומרים לבחירה');
+    el(collect,'p','סימון חומרים בלבד מבצע איסוף ללא הפקת דוח. החיפוש נשלח לשרת וממשיך גם לאחר סגירת הכרטיס.');
     const buttons=el(collect,'div','','er-bar'),allData=el(buttons,'button','כל החומרים','btn'),clearData=el(buttons,'button','ניקוי בחירה','btn');
     const grid=el(collect,'div');Object.assign(grid.style,{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(230px,100%),1fr))',gap:'12px',padding:'14px 0'});
-    for(const title of ['תב״ע ותקנונים','תשריטים וזכויות','תיק בניין ושרטוטים','היתרים ובקשות','טופס 4 ואכלוס','בעלות והערות בתיק','עסקאות להשוואה בתיק','היטלים ומגבלות','איתור חומר ישן בדרייב']){
+    for(const title of ['תב״ע ותקנונים','תשריטים וזכויות','תיק בניין ושרטוטים','היתרים ובקשות','טופס 4 ואכלוס','בעלות והערות בתיק','עסקאות בגובמאפ ובתיק','היטלים ומגבלות','איתור חומר ישן בדרייב']){
       const l=el(grid,'label'),input=el(l,'input');input.type='checkbox';input.onchange=()=>{requestId=null;sync()};
       Object.assign(l.style,{display:'flex',gap:'9px',alignItems:'center',fontSize:'18px'});
       Object.assign(input.style,{width:'22px',height:'22px'});el(l,'span',title);sourceList.push(input);
@@ -48,6 +48,7 @@
     function setChecks(value){requestId=null;sourceList.forEach((x,i)=>x.checked=value.includes(i));sync()}
     allData.onclick=()=>setChecks(sourceList.map((x,i)=>i));clearData.onclick=()=>setChecks([]);
     el(collect,'p','איסוף אוטומטי כפוף לזמינות המקור ולזיהוי הנכס. נתוני רשות המסים, נסח וחיובים רשמיים דורשים אימות נפרד.');
+    if(asset.authority?.summary?.financeNotice)el(box,'p',asset.authority.summary.financeNotice,'er-note');
     const output=el(box,'div','','er-note');output.setAttribute('role','status');
     const tools=el(box,'div','','er-do'),toggle=el(tools,'label'),all=el(toggle,'input');
     all.type='checkbox';el(toggle,'span','כל הדוחות');
@@ -63,9 +64,9 @@
       all.checked=n===rows.size;all.indeterminate=n>0&&n<rows.size;
       const count=checks().length;
       all.disabled=busy;generate.disabled=busy||!(n+count);
-      head.textContent='איסוף חומרים לפני הפקת הדוחות · '+count+' נבחרו';
+      head.textContent='איסוף חומרים לבחירה · '+count+' נבחרו';
       for(const input of [...sourceList,allData,clearData])input.disabled=busy;
-      parent.dispatchEvent(new CustomEvent('collectionReady',{detail:{admin,busy}}));
+      parent.dispatchEvent(new CustomEvent('collectionReady',{detail:{admin,busy,checks:checks(),reports:n}}));
       for(const r of rows.values())r.check.disabled=busy;
       summary.textContent=n+' מתוך '+rows.size+' נבחרו';
       generate.textContent=submitting?'שומר בקשה…':active?'הפקה בתור':count?'הפק':n?'הפקת דוחות ('+n+')':'הפקת דוחות';
@@ -132,7 +133,7 @@
         try{
           const b=await media(id);if(b.type!=='application/pdf')throw Error();
           const u=URL.createObjectURL(b),a=document.createElement('a');
-          a.href=u;a.download=(asset.reference_code||'BSD')+' '+names[r.report]+(r.state==='draft'?' טיוטה':'')+'.pdf';a.click();
+          a.href=u;a.download=names[r.report]+' · '+(asset.payload.street&&asset.payload.house?[asset.payload.street,asset.payload.house,asset.payload.city].filter(Boolean).join(' '):asset.title)+(r.state==='draft'?' · טיוטה':'')+' · BSD.pdf';a.click();
           setTimeout(()=>URL.revokeObjectURL(u),60000);
         }catch{if(box.isConnected)location.assign(save.href)}
       };
@@ -208,11 +209,19 @@
       const pending=data.find(live);
       active=!!pending;
       const batch=data.filter(x=>x.batch===(pending||data[0])?.batch);
-      const coverage=batch.find(r=>r.collection_result)?.collection_result;
+      const coverage=data.find(r=>r.collection_result)?.collection_result;
       output.replaceChildren();
-      if(coverage?.notes?.length){el(output,'strong','תוצאות האיסוף · '+fmt(coverage.at));for(const line of coverage.notes)el(output,'div',line)}
+      if(coverage?.notes?.length&&coverage.revision===asset.rev){
+        el(output,'strong','תוצאות האיסוף · '+fmt(coverage.at));
+        for(const line of coverage.notes)el(output,'div',line);
+        if(coverage.sales?.length){
+          const detail=el(output,'details');el(detail,'summary','עסקאות לבדיקת התאמה בגובמאפ · ללא אימות מרשות המסים');
+          for(const v of coverage.sales)el(detail,'p',[v.address,fmt(v.date),v.area+' מ״ר',Number(v.amount).toLocaleString('he-IL')+' ₪','מזהה '+v.id].join(' · '));
+        }
+      }
+      const gather=batch.length===1&&batch[0].report==='materials';
       const finished=batch.filter(x=>!live(x)).length;
-      note.textContent=(batch.length?'בקשה אחרונה · נשמרו '+batch.filter(complete).length+' מתוך '+batch.length+' · הסתיימו '+finished+' בקשות. ':'')+
+      note.textContent=gather?('איסוף חומרים בלבד · '+states[batch[0].state]+' · '+(batch[0].reason||'ללא הפקת דוח')):(batch.length?'בקשה אחרונה · נשמרו '+batch.filter(complete).length+' מתוך '+batch.length+' · הסתיימו '+finished+' בקשות. ':'')+
         (active?(!connected?'הבקשה שמורה ותמשיך עם חידוש החיבור.':'אפשר לסגור את הכרטיס. התור ימשיך ברקע.'):admin?'כל דוח נשמר בנפרד בדרייב. הפקה חוזרת שומרת גרסה נוספת.':'הפקת דוחות זמינה למנהל.');
       const older=[];old.replaceChildren();
       for(const [k,r] of rows){
@@ -222,6 +231,7 @@
         if(last)el(r.status,'small',fmt(last.updated_at));
         r.reason.textContent=last?.reason||'';r.reason.hidden=!last?.reason;
         r.links.replaceChildren();
+        if(pdf&&k==='finance'&&asset.authority?.summary?.financeNotice&&Date.parse(pdf.created_at)<Date.parse(asset.authority.checked_at))el(r.links,'small','טיוטה קודמת עם הנחות לדוגמה');
         if(pdf){
           if(pdf!==last)el(r.links,'small','גרסה קודמת · '+fmt(pdf.updated_at));
           links(r.links,pdf);
@@ -257,6 +267,7 @@
         if(box.isConnected)timer=setTimeout(update,reload?100:active||Date.now()<connectingUntil?5000:30000);reload=false;
       }
     }
+    parent.addEventListener('estatePicks',e=>{if(admin&&il&&!active&&!submitting)setChecks(e.detail.checks)});
     parent.addEventListener('collectEstate',e=>{
       if(!admin||!il||active||submitting||!ready)return;
       if(!e.detail.checks.length&&!selection().length){collect.open=true;collect.scrollIntoView({block:'center'});return}
@@ -266,7 +277,7 @@
       if(!admin||!ready||submitting||active||!(selection().length+checks().length))return;
       submitting=true;sync();requestId||=crypto.randomUUID();
       try{
-        const args={deal:asset.id,picked:selection().length?selection():['gaps'],request_id:requestId};
+        const args={deal:asset.id,picked:selection(),request_id:requestId};
         const r=checks().length?await sb.rpc('queue_estate_package',{...args,revision:asset.rev,checks:checks()}):await sb.rpc('queue_estate_reports',args);
         if(r.error||r.data!==requestId)throw Error();
         requestId=null;for(const x of sourceList)x.checked=false;for(const x of rows.values())x.check.checked=false;

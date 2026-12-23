@@ -40,6 +40,7 @@ function bind(ctx){
   const body=el(table,'tbody');for(const row of rows){const r=el(body,'tr');for(const v of row)el(r,'td',v)}
   return body
  }
+ if(s.financeNotice)el(box,'p',s.financeNotice,'az-warn');
  const examples=s.samples||s.marketSamples||[];
  if(examples.length){
   const rates=examples.map(r=>r[5]).sort((a,b)=>a-b);
