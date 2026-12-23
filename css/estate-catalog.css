@@ -304,3 +304,95 @@
     gap: 5px;
   }
 }
+
+#estate .artGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+#estate .artItem {
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  break-inside: avoid;
+}
+#estate .artImage {
+  background: white;
+  color: #14372b;
+  border-radius: 7px;
+  display: grid;
+  cursor: zoom-in;
+  height: 240px;
+  place-items: center;
+}
+#estate .artImage img {
+  width: 100%;
+  height: 240px;
+  object-fit: contain;
+  max-height: none;
+  border-radius: 6px;
+}
+#estate .artItem figcaption {
+  padding-top: 10px;
+}
+#estate .artZoom {
+  background: #0c2821;
+  color: white;
+  max-width: 96vw;
+  max-height: 96dvh;
+  border: 1px solid #b9a46a;
+  border-radius: 14px;
+  width: 1200px;
+}
+#estate .artScroll {
+  overflow: auto;
+  max-height: 78dvh;
+  margin-top: 12px;
+  background: white;
+}
+#estate .artScroll img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 77dvh;
+  object-fit: contain;
+}
+#estate .actual .artScroll img {
+  width: auto;
+  min-width: 1450px;
+  max-width: none;
+  max-height: none;
+}
+#estate .artZoom::backdrop {
+  background: #04130de8;
+}
+@media (max-width: 620px) {
+  #estate .artGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media print {
+  #estate .artPage {
+    break-before: page;
+  }
+  #estate .artGrid {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 14px;
+  }
+  #estate .artImage,
+  #estate .artImage img {
+    height: 290px;
+  }
+  #estate .artItem {
+    padding: 6px;
+    border: 1px solid #b8c8c0;
+  }
+  #estate .artItem small {
+    font-size: 11px;
+  }
+  #estate .artPage h2 {
+    font-size: 19px;
+  }
+}

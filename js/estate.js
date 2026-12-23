@@ -36,6 +36,7 @@
     check: "scan-search",
     report: "file-chart-column",
     evidence: "shield-check",
+    gallery: "image",
     plan: "layers",
     finance: "chart-no-axes-combined",
     loan: "landmark",
@@ -65,6 +66,11 @@
       match: t("התאמות", "Matches", "Αντιστοιχίσεις"),
       task: t("מרכז מעקב", "Follow up", "Εργασίες"),
       check: t("בדיקת נכס", "Property search", "Έλεγχος ακινήτου"),
+      gallery: t(
+        "שרטוטים והדמיות",
+        "Drawings and renderings",
+        "Σχέδια και εικόνες",
+      ),
       report: t("דוח נכס 360", "Property 360 report", "Έκθεση 360"),
       evidence: t("מקורות ובקרה", "Sources & review", "Πηγές και έλεγχος"),
       plan: t(
@@ -549,6 +555,302 @@
       );
   }
 
+  let visuals = [];
+  const visualKinds = () => ({
+    floor: t("תוכניות קומה", "Floor plans", "Κατόψεις"),
+    site: t("תשריטים ומגרש", "Site plans", "Τοπογραφικά"),
+    section: t("חתכים", "Sections", "Τομές"),
+    front: t("חזיתות", "Elevations", "Όψεις"),
+    illustration: t("סכמות", "Diagrams", "Διαγράμματα"),
+    render: t("הדמיות", "Renderings", "Απεικονίσεις"),
+    satellite: t("תצלומי אוויר", "Aerial views", "Αεροφωτογραφίες"),
+    photo: L("photo"),
+    other: L("other"),
+  });
+  const visualStates = () => ({
+    published: t("תוכנית לפרסום", "Published for review", "Δημοσίευση"),
+    proposal: t("הצעה", "Proposal", "Πρόταση"),
+    plan: t("מסמך תכנון", "Planning document", "Σχέδιο"),
+    render: t("הדמיה", "Rendering", "Απεικόνιση"),
+    photo: t("תצלום", "Photo", "Φωτογραφία"),
+    other: L("other"),
+  });
+  const visualsFor = (id) => visuals.filter((x) => x.asset_id === id);
+  const visualFields =
+    "id,asset_id,title,source,issued,url,sheet,status,category,seq";
+  async function readVisuals() {
+    const out = [];
+    for (let n = 0; ; n += 300) {
+      const data = check(
+        await sb
+          .from("estate_visuals")
+          .select(visualFields)
+          .order("seq")
+          .order("id")
+          .range(n, n + 299),
+      );
+      out.push(...data);
+      if (data.length < 300) break;
+    }
+    return out;
+  }
+  function gallery(id, p, mode, ids) {
+    const print = mode === "print",
+      mini = mode === "mini",
+      types = visualKinds(),
+      states = visualStates();
+    const all = visualsFor(id).filter((x) => !ids || ids.includes(x.id));
+    if (print && !all.length) return "";
+    const items = all.slice();
+    if (!print && !mini) {
+      if (p.photo)
+        items.push({
+          id: "main",
+          title: L("photo"),
+          category: "photo",
+          source: p.credit,
+          local: p.photo,
+        });
+      if (p.secondPhoto)
+        items.push({
+          id: "second",
+          title: t("תמונה נוספת", "Additional image", "Εικόνα"),
+          category: "photo",
+          source: p.secondCredit,
+          local: p.secondPhoto,
+        });
+    }
+    const click = mini
+      ? btn("gallery", L("all") + " · " + all.length, "btn", id)
+      : !print && edit()
+        ? btn("addVisual", ic("plus") + L("add"), "btn", id)
+        : "";
+    const modeBar =
+      !mini && !print
+        ? row(
+            '<select id="artFilter" aria-label="' +
+              L("gallery") +
+              '">' +
+              options(
+                [...new Set(items.map((x) => x.category))],
+                "",
+                L("all"),
+                (x) => types[x],
+              ) +
+              "</select>",
+          )
+        : "";
+    const noteText = small(
+      t(
+        "יש לבדוק תאריך ומעמד במסמך המקורי. אין למדוד מהתצוגה או להסיק ממנה שהונפק היתר.",
+        "Check the original dated document. Preview images do not establish dimensions or approval.",
+        "Ελέγξτε το πρωτότυπο έγγραφο. Η προεπισκόπηση δεν αποτελεί άδεια.",
+      ),
+    );
+    const tile = (x) =>
+      '<figure data-category="' +
+      esc(x.category) +
+      '" class="artItem"><div class="artImage" role="button" tabindex="0" data-art="' +
+      esc(x.id) +
+      '" aria-label="' +
+      esc(x.title) +
+      '">' +
+      (x.local ? photo({ photo: x.local, credit: x.title }) : ic("image")) +
+      "</div><figcaption><b>" +
+      esc(x.title) +
+      "</b>" +
+      small(esc(join([states[x.status], x.sheet, dt(x.issued)]))) +
+      small(ext(x.url, x.source || "")) +
+      "</figcaption></figure>";
+    const block = (arr) =>
+      '<div class="artGrid">' + arr.map(tile).join("") + "</div>";
+    if (print) {
+      let out = "";
+      for (let i = 0; i < items.length; i += 4)
+        out +=
+          '<section class="artPage">' +
+          head(
+            L("gallery") +
+              " · " +
+              (1 + i / 4) +
+              " / " +
+              Math.ceil(items.length / 4),
+          ) +
+          noteText +
+          block(items.slice(i, i + 4)) +
+          "</section>";
+      return out;
+    }
+    return (
+      '<section class="card stack gallery">' +
+      head(ic("image") + " " + L("gallery"), click) +
+      modeBar +
+      noteText +
+      (items.length
+        ? block(mini ? items.slice(0, 4) : items)
+        : small(L("missing"))) +
+      "</section>"
+    );
+  }
+  function loadGallery(id) {
+    const nodes = [...root.querySelectorAll("[data-art]")];
+    if (!nodes.length) return;
+    const filter = $("artFilter");
+    if (filter)
+      filter.onchange = () =>
+        nodes.forEach(
+          (n) =>
+            (n.parentElement.hidden =
+              !!filter.value &&
+              filter.value !== n.parentElement.dataset.category),
+        );
+    const print = root.querySelector("[data-act=print]");
+    if (print) print.disabled = true;
+    let fail = false;
+    for (const n of nodes) {
+      n.onkeydown = (e) => {
+        if (["Enter", " "].includes(e.key)) {
+          e.preventDefault();
+          n.click();
+        }
+      };
+      n.onclick = () => {
+        const img = n.querySelector("img");
+        if (!img) return;
+        const box = document.createElement("dialog");
+        box.className = "artZoom";
+        box.innerHTML =
+          '<div class="er spread"><b>' +
+          esc(n.getAttribute("aria-label")) +
+          '</b><button type="button" class="btn">' +
+          t("הגדלה", "Zoom", "Μεγέθυνση") +
+          '</button><button type="button" class="btn">× ' +
+          t("סגירה", "Close", "Κλείσιμο") +
+          '</button></div><div class="artScroll"></div>';
+        root.append(box);
+        box.querySelector(".artScroll").append(img.cloneNode(true));
+        const [zoom, close] = box.querySelectorAll("button");
+        zoom.onclick = () => box.classList.toggle("actual");
+        close.onclick = () => box.close();
+        box.onclose = () => box.remove();
+        box.showModal();
+      };
+    }
+    const pending = nodes.filter((n) => !n.querySelector("img"));
+    async function load() {
+      while (pending.length && !locked) {
+        const n = pending.shift();
+        if (!n.isConnected) return;
+        try {
+          const d = check(
+            await sb
+              .from("estate_visuals")
+              .select("image")
+              .eq("asset_id", id)
+              .eq("id", n.dataset.art)
+              .single(),
+          );
+          if (!n.isConnected || locked) return;
+          n.innerHTML = photo({
+            photo: d.image,
+            credit: n.getAttribute("aria-label"),
+          });
+          await n.querySelector("img").decode();
+        } catch {
+          fail = true;
+          n.textContent = t(
+            "התמונה לא נטענה. פתחו את המקור.",
+            "Image unavailable. Open source.",
+            "Ανοίξτε την πηγή.",
+          );
+        }
+      }
+    }
+    Promise.all([load(), load(), load()]).then(() => {
+      if (print && print.isConnected) {
+        print.disabled = false;
+        if (fail)
+          toast(
+            t(
+              "חלק מהשרטוטים לא נטענו",
+              "Some drawings did not load",
+              "Ορισμένες εικόνες λείπουν",
+            ),
+          );
+      }
+    });
+  }
+  function addVisual(a) {
+    const kinds = visualKinds(),
+      states = visualStates();
+    const sel = (k, d, label) =>
+      "<label>" +
+      label +
+      '<select required name="' +
+      k +
+      '">' +
+      options(Object.keys(d), "", "…", (x) => d[x]) +
+      "</select></label>";
+    frame(
+      L("gallery"),
+      '<form class="card stack" id="artForm">' +
+        head(esc(a.title)) +
+        field("title", "", "text", true) +
+        cols(
+          sel("category", kinds, L("type")) +
+            sel(
+              "status",
+              states,
+              t("מעמד המסמך", "Document status", "Κατάσταση"),
+            ) +
+            field(
+              "sheet",
+              "",
+              "text",
+              false,
+              t("עמוד או גיליון", "Sheet", "Φύλλο"),
+            ) +
+            field("issued", "", "date", false, L("asof")),
+        ) +
+        field("source", "", "text", true) +
+        field("url", "", "url") +
+        '<input type="file" name="file" required accept="image/jpeg,image/png,image/webp">' +
+        small(
+          t(
+            "יש לצרף תמונה המותרת לשימוש ללא פרטים אישיים. ניתן לקשר למסמך המקורי.",
+            "Use an authorized image without personal data. Link the original document.",
+            "Χρήση εικόνας χωρίς προσωπικά στοιχεία.",
+          ),
+        ) +
+        submit() +
+        "</form>",
+    );
+    $("artForm").onsubmit = (e) => {
+      e.preventDefault();
+      const x = Object.fromEntries(new FormData(e.target));
+      operate(async () => {
+        const image = await uploadImage(x.file);
+        delete x.file;
+        check(
+          await sb
+            .from("estate_visuals")
+            .insert({
+              ...x,
+              asset_id: a.id,
+              image,
+              issued: x.issued || null,
+              url: x.url || null,
+            })
+            .select("id")
+            .single(),
+        );
+        dirty = false;
+        await readAll();
+        go("gallery", a.id, true);
+      });
+    };
+  }
+
   const labelCache = new Map();
   const L = (k) => {
       if (!labelCache.has(lang)) labelCache.set(lang, labels());
@@ -680,14 +982,17 @@
       if (batch.length < 200) break;
     }
     out.push(...(await directory(out)));
+    const sheets = await readVisuals();
     if (!locked) {
       textCache = new WeakMap();
+      visuals = sheets;
       records = out;
       role = level;
     }
   }
   function deny() {
     locked = true;
+    visuals = [];
     records = [];
     role = null;
     root.className = "";
@@ -955,6 +1260,7 @@
       extra.push(
         find(p.agentId)?.payload.phone,
         latest(r)?.payload,
+        ...visualsFor(r.id),
         ...facts(r.id).map((x) => [x.title, x.payload]),
         ...referrals(r.id).map((x) => [
           x.payload,
@@ -1445,6 +1751,7 @@
 
   function list(k) {
     const base = [
+      "gallery",
       "check",
       "homes",
       "plan",
@@ -1551,7 +1858,13 @@
       $("results").innerHTML =
         small(L(k) + " · " + filtered.length) +
         (filtered
-          .map((r) => line(r, desc(r), k === "report" ? "preview" : "open"))
+          .map((r) =>
+            line(
+              r,
+              desc(r),
+              k === "gallery" ? "gallery" : k === "report" ? "preview" : "open",
+            ),
+          )
           .join("") || none());
     };
     $("query").oninput = paint;
@@ -1891,6 +2204,7 @@
       edit() && (r.kind !== "evidence" || admin() || C.grade(p) !== "verified");
     const actions = row(
       (canEdit ? btn("edit", ic("pen-line") + L("edit"), "btn", r.id) : "") +
+        (asset ? btn("gallery", ic("image") + L("gallery"), "btn", r.id) : "") +
         btn("backlist", L("back"), "btn", r.kind) +
         (aid ? btn("preview", L("report"), "primary", aid) : ""),
     );
@@ -1933,6 +2247,7 @@
         related(r) +
         extra,
     );
+    if (asset) loadGallery(r.id);
     if (asset) brokerTrace(r.id).catch(() => {});
   }
   function sums(e) {
@@ -2308,6 +2623,7 @@
         );
       return (
         '<div id="estate-trace"></div>' +
+        gallery(r.id, p, "mini") +
         surveyCard(p, facts(r.id), latest(r)?.payload, r.id) +
         researchCard(p, latest(r)?.payload || { state: "queued" }, r.id) +
         (versions.length
@@ -2637,6 +2953,7 @@
             .filter(([, v]) => v !== undefined),
         ),
       },
+      visualIds: visualsFor(a.id).map((x) => x.id),
       lookup: latest(a)?.payload,
       rows: ev.map((r) => ({
         title: r.title,
@@ -2768,8 +3085,10 @@
         ]
           .map((r) => factLine(r, true))
           .join("") || tag("missing")) +
-        "</section>",
+        "</section>" +
+        (data.visualIds?.length ? gallery(id, p, "print", data.visualIds) : ""),
     );
+    loadGallery(id);
   }
 
   const finKeys = [
@@ -3174,6 +3493,23 @@
     segment = k;
     focus = id;
     const r = id && find(id);
+    if (k === "gallery") {
+      if (r?.kind === "asset") {
+        frame(
+          r.title,
+          row(
+            btn("open", L("back"), "btn", id) +
+              btn("preview", L("report"), "primary", id),
+          ) + gallery(id, r.payload, "full"),
+        );
+        loadGallery(id);
+      } else list("gallery");
+      return true;
+    }
+    if (k === "addVisual" && edit() && r?.kind === "asset") {
+      addVisual(r);
+      return true;
+    }
     if (k === "agent" || k === "broker" || r?.kind === "agent") {
       location.assign(
         "brokers.html?from=estate" +
