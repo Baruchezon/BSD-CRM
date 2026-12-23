@@ -257,6 +257,7 @@ export function construct(p, img, maps) {
     0,
     ceil,
   );
+  let drawing;
   if (p.draft) {
     let tex = new T.CanvasTexture(img);
     tex.colorSpace = T.SRGBColorSpace;
@@ -268,6 +269,13 @@ export function construct(p, img, maps) {
       new T.MeshBasicMaterial({ map: tex }),
     );
     plane.rotation.x = -pi / 2;
+    if (p.schematic) {
+      drawing = plane;
+      world.remove(plane);
+      scene.add(plane);
+      plane.scale.set(p.paper[0] / right, p.paper[1] / bottom, 1);
+      plane.position.set(p.paper[0] / 2, 0.3, p.paper[1] / 2);
+    }
   }
   const wallMat = new T.MeshStandardMaterial({
     color: 0xfffcf8,
@@ -926,6 +934,44 @@ export function construct(p, img, maps) {
         ceil,
       );
   }
+  // Optional, plan-specific landmarks are stored alongside the private floor geometry.
+  if (p.schematic) {
+    if (p.stair) {
+      const [x, z, w, length, rise] = p.stair;
+      const count = Math.max(6, Math.round(length / 28));
+      block(x, z, w, length);
+      for (let i = 0; i < count; i++) {
+        const y = ((i + 1) * rise) / count,
+          dz = length / count;
+        B(x, z + i * dz, 0, w, dz + 0.5, y, "b2ac9f");
+        B(x, z + i * dz, y, w, dz + 1, 3, "efe9dd");
+        if (i % 2 === 0) C(x + w - 4, z + i * dz, y, 2, 83, "313a3a");
+      }
+      const rail = B(x + w - 6, z, 88, 5, length, 5, "394948");
+      rail.position.y += rise / 2;
+      rail.rotation.x = -Math.atan2(rise, length);
+      rail.scale.z = Math.hypot(length, rise) / length;
+    }
+    for (const [x, z, w, l, h, color] of p.features || []) {
+      B(x, z, 0, w, l, h, color);
+      if (h > 38) block(x, z, w, l);
+    }
+    for (const [x, z] of p.trees || []) {
+      C(x, z, 0, 9, 182, "74533e");
+      E(x, z, 240, 78, 85, 108, "517754");
+      E(x + 30, z, 202, 58, 62, 57, "74965e");
+      block(x - 10, z - 10, 20, 20);
+    }
+    if (p.elevator) {
+      const [x, z, w] = p.elevator;
+      B(x, z, 0, w, 12, 224, "4a5555");
+      for (let j = 0; j < 2; j++)
+        B(x + 5 + (j * (w - 8)) / 2, z - 2, 2, (w - 12) / 2, 3, 211, "acb7b9");
+      B(x + w + 5, z, 105, 10, 3, 25, "303a3c");
+      B(x + w + 8, z - 1, 113, 4, 2, 4, "dbbb7f");
+      block(x, z, w, 12);
+    }
+  }
   const bake = site ? lighting(solids) : null;
   if (site) {
     for (const m of [wallMat, mat(wall), mat(white)]) {
@@ -1006,5 +1052,15 @@ export function construct(p, img, maps) {
       }
     for (const m of mirrors) m.visible = m === nearest;
   }
-  return { scene, camera, ceil, allowed, sun, light, panorama, selectMirror };
+  return {
+    scene,
+    camera,
+    ceil,
+    allowed,
+    sun,
+    light,
+    panorama,
+    selectMirror,
+    drawing,
+  };
 }

@@ -1714,33 +1714,38 @@
     );
   }
   function home() {
-    const a = rows("asset").sort((x, y) =>
-        y.updated_at.localeCompare(x.updated_at),
-      )[0],
-      p = a?.payload,
-      ev = a ? facts(a.id) : [];
-    const spotlight = a
-      ? '<section class="card hero"><div class="stack">' +
-        small(t("נכס אחרון", "Latest property", "Πρόσφατο ακίνητο")) +
-        "<h2>" +
-        esc(named(a)) +
-        "</h2>" +
-        small(desc(a)) +
-        row(
-          tag(ev.length ? (C.ready(ev) ? "verified" : "pending") : "missing") +
-            small(ev.length + " " + t("ממצאים", "findings", "ευρήματα")),
+    const assets = rows("asset").sort((x, y) =>
+      y.updated_at.localeCompare(x.updated_at),
+    );
+    const prompt = t(
+      "חיפוש לפי קוד, כתובת או סוג עסקה",
+      "Code, address or deal type",
+      "Κωδικός, διεύθυνση ή συναλλαγή",
+    );
+    const portfolio = card(
+      head(
+        t("נכסים ועסקאות", "Properties and deals", "Ακίνητα και συναλλαγές"),
+        add("asset"),
+      ) +
+        '<div class="er portfolioFilters"><input type="search" id="portfolioQuery" aria-label="' +
+        prompt +
+        '" placeholder="' +
+        prompt +
+        '">' +
+        '<select id="dealFilter" aria-label="' +
+        L("deal") +
+        '">' +
+        options(
+          [...new Set(assets.map((a) => a.payload.deal).filter(Boolean))],
+          "",
+          t("כל סוגי העסקאות", "All deal types", "Όλες οι συναλλαγές"),
         ) +
-        btn("open", L("open") + ic("arrow-left"), "primary", a.id) +
-        "</div>" +
-        (photo(p) ||
-          '<img class="logo estate-content-brand" src="connect360-brand.svg?v=brand20261223v3" alt="Connect 360, Powered by BSD">') +
-        "</section>"
-      : card(head(L("asset"), add("asset")) + none());
+        '</select><span id="portfolioCount" aria-live="polite"></span></div><div id="portfolioRows"></div>',
+    );
     frame(
       t("שלום, ", "Hello, ", "Γεια σας, ") + (profile.first_name || "BSD"),
-      metrics() +
-        '<div class="split">' +
-        spotlight +
+      portfolio +
+        metrics() +
         card(
           head(L("task"), add("task")) +
             (newTask()
@@ -1748,23 +1753,45 @@
               .map((r) => line(r, desc(r)))
               .join("") || none()),
         ) +
-        "</div>" +
         head(t("כלים למשקיע", "Investment tools", "Εργαλεία επενδυτή")) +
         '<div class="metrics">' +
         ["plan", "finance", "compare", "world"]
           .map((k) => btn(k, row(ic(k) + L(k)), "metric"))
           .join("") +
         "</div>" +
-        card(head(L("evidence"), btn("evidence", L("open"))) + legend()) +
-        card(
-          head(L("deals"), btn("match", L("match"))) +
-            (rows("asset")
-              .filter((r) => r.payload.offered)
-              .slice(0, 4)
-              .map((r) => line(r, desc(r)))
-              .join("") || none()),
-        ),
+        card(head(L("evidence"), btn("evidence", L("open"))) + legend()),
     );
+    function paintPortfolio() {
+      const test = D.query($("portfolioQuery").value),
+        deal = $("dealFilter").value;
+      const shown = assets.filter(
+        (a) => (!deal || a.payload.deal === deal) && test(a, searchText(a)),
+      );
+      $("portfolioCount").textContent = shown.length + " / " + assets.length;
+      $("portfolioRows").innerHTML =
+        shown
+          .map((a) => {
+            const p = a.payload,
+              rent = p.deal === "lease",
+              price = rent ? p.rent : p.price;
+            const description = esc(
+              join([
+                L(p.type),
+                L(p.deal),
+                L(p.permitStage || p.buildStage || p.planStage),
+                p.offered && t("מוצע לשיווק", "On offer", "Διαθέσιμο"),
+              ]),
+            );
+            return line(
+              a,
+              description + (price ? " · " + cash(price, p.currency) : ""),
+            );
+          })
+          .join("") || none();
+    }
+    $("portfolioQuery").oninput = paintPortfolio;
+    $("dealFilter").onchange = paintPortfolio;
+    paintPortfolio();
   }
   function legend() {
     return '<div class="er legend">' + gradeKeys.map(tag).join("") + "</div>";
@@ -2327,6 +2354,10 @@
       window.EstateReports?.bind({root,sb,asset:r,visuals:visualsFor(r.id),admin:admin(),edit:edit()});
       window.EstateQA?.bind({root,sb,asset:r,facts:facts(r.id),visuals:visualsFor(r.id),edit:edit()});
       window.EstateFiles?.bind({root,sb,t,asset:r,visuals:visualsFor(r.id),edit:edit(),auto:requestTour}).catch(()=>{});
+      // Keep the tour and Drive controls above long reports and questions.
+      const files=$("estateFiles");
+      const first=root.querySelector(".er-photos");
+      if(first&&files)first.before(files);
       requestTour=false;
     }
     if (asset) brokerTrace(r.id).catch(() => {});

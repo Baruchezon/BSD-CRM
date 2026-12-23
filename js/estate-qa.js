@@ -200,22 +200,22 @@ function bind({root,sb,asset,facts,edit,visuals}){
  input.rows=2;input.maxLength=500;input.placeholder='אפשר לשאול כאן כל שאלה על הנכס';input.setAttribute('aria-label','שאלה על הנכס');send.type='submit';
  const chips=el(box,'div','','eq-chips');
  let last={},inflight=null;
- const file=()=>sb.from('estate_deal_files').select('asset_id,inventory,last_scan,issue,lease').eq('asset_id',asset.id).maybeSingle();
+ const file=()=>sb.from('estate_deal_files').select('asset_id,inventory,last_scan,issue').eq('asset_id',asset.id).maybeSingle();
  async function refresh(wait){
    if(!edit){note.textContent='לפי פרטי הכרטיס והממצאים הזמינים להרשאת הצפייה.';return {}}
    const [health,data]=await Promise.all([sb.from('estate_report_health').select('status,checked_at').maybeSingle(),file()]);
    const h=health?.data;
    let row=data?.data;
    const ok=h?.status==='DRIVE_CONNECTED'&&Date.now()-Date.parse(h.checked_at)<150000;
-   const recent=()=>row?.last_scan&&Date.now()-Date.parse(row.last_scan)<30000&&!row.issue&&!row.lease&&!row.inventory?.some(x=>x.state==='pending');
+   const recent=()=>row?.last_scan&&Date.now()-Date.parse(row.last_scan)<30000&&!row.issue&&!row.inventory?.some(x=>x.state==='pending');
    if(ok&&row&&!recent()){
-     if(!row.lease)await sb.rpc('rescan_estate',{deal:asset.id});
+     await sb.rpc('rescan_estate',{deal:asset.id});
      if(wait){
        note.textContent='ממתין לסריקת תיק הנכס בדרייב…';
        for(let i=0;i<12&&box.isConnected;i++){
           await new Promise(resolve=>setTimeout(resolve,1500));
           row=(await file()).data;
-          if(recent()||!row||row.issue&&!row.lease&&i>9)break;
+          if(recent()||!row||row.issue&&i>9)break;
        }
      }
    }

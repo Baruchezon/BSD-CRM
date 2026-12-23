@@ -1,6 +1,6 @@
 import { finishes } from "./estate-light.js?v=touch23";
 import * as T from "./estate-3d-lib.js?v=touch23";
-import { construct } from "./estate-model.js?v=touch23";
+import { construct } from "./estate-model.js?v=building2312a";
 function draft(img, ppm) {
   const c = document.createElement("canvas"),
     s = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight)),
@@ -32,7 +32,7 @@ function draft(img, ppm) {
     let active = [];
     for (let y = 0; y < n; y++) {
       let row = [];
-      for (let x = 0; x < m; ) {
+      for (let x = 0; x < m;) {
         if (!at(x, y)) {
           x++;
           continue;
@@ -85,7 +85,7 @@ function draft(img, ppm) {
     origin: [0, 0],
   };
 }
-export async function tour({ root, sb, img, v, t, manual, local }) {
+export async function tour({ root, sb, img, v, t, manual, local, route }) {
   const d = document.createElement("dialog");
   d.className = "walk";
   root.append(d);
@@ -114,6 +114,46 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
     );
   if (!local)
     button(bar, t("סגירה ×", "Close ×", "Κλείσιμο ×"), () => d.close());
+  if (route) {
+    const { page, pages, levels, choices, open } = route;
+    const nav = el("div", d, "", "routeSelector");
+    body.before(nav);
+    const choose = el("select", nav);
+    choose.setAttribute(
+      "aria-label",
+      t("קומה או אזור", "Floor or area", "Όροφος ή περιοχή"),
+    );
+    choices.forEach(({ label, page: item, key }, i) => {
+      const o = el("option", choose, label);
+      o.value = String(i);
+      o.selected = page === item && !key;
+    });
+    choose.onchange = () => {
+      const next = choices[choose.selectedIndex];
+      choose.selectedIndex = pages.indexOf(page);
+      const target =
+        next.key && page.stops?.some((stop) => stop[0] === next.key)
+          ? page
+          : next.page;
+      open(target, next.key, d);
+    };
+    const index = levels.findIndex((x) => x.v.id === page.v.id);
+    for (const [offset, label] of [
+      [1, t("קומה מעל", "Up", "Πάνω")],
+      [-1, t("קומה מתחת", "Down", "Κάτω")],
+    ]) {
+      const dest = levels[index + offset];
+      if (index >= 0 && dest) button(nav, label, () => open(dest, "stairs", d));
+    }
+    const alt = pages.find((x) => x.v.id === page.v.id && x !== page);
+    if (alt)
+      button(
+        nav,
+        alt.unit ? alt.label : t("כל הקומה", "Entire floor", "Όλος ο όροφος"),
+        () => open(alt, null, d),
+      );
+    el("span", nav, "", "routeState").setAttribute("role", "status");
+  }
   d.showModal();
   let renderer,
     scene,
@@ -168,6 +208,7 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
       );
       if (s.data.length && !scale) throw Error("scale");
       p = scale && m.data[0]?.plan;
+      if (route?.page.whole) p = p?.levelPlan;
       ppm = p ? scale.ppm : manual || scale?.ppm;
     }
     if (!d.isConnected || !d.open) return;
@@ -180,6 +221,7 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
       return;
     }
     if (!p) p = draft(img, ppm);
+    if (!p && route) throw Error("No reliable geometry");
     if (!p) {
       notice.textContent = t(
         "אין מספיק קירות ברורים בשכבה זו. נדרשת תוכנית אדריכלית ברורה.",
@@ -210,6 +252,16 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
     c.tabIndex = 0;
     notice.remove();
     const names = {
+      stairs: t("חדר מדרגות", "Stairs", "Σκάλες"),
+      lift: t("מעלית", "Lift", "Ασανσέρ"),
+      yard: t("חצר", "Yard", "Αυλή"),
+      garden: t("גינה", "Garden", "Κήπος"),
+      terrace: t("מרפסת גג", "Roof terrace", "Βεράντα"),
+      roof: t("גג", "Roof", "Στέγη"),
+      lobby: t("לובי", "Lobby", "Λόμπι"),
+      parking: t("חניון", "Parking", "Στάθμευση"),
+      driveway: t("דרך גישה", "Access drive", "Πρόσβαση"),
+      path: t("שביל כניסה", "Entrance path", "Είσοδος"),
       window: t("חלון הסלון", "Living window", "Παράθυρο"),
       balcony: t("המרפסת", "Terrace", "Βεράντα"),
       square: t("מבט לכיכר", "Roundabout", "Πλατεία"),
@@ -225,9 +277,14 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
       bedroom: t("חדר שינה", "Bedroom", "Δωμάτιο"),
       safe: t("ממ״ד", "Safe room", "Ασφαλές δωμάτιο"),
     };
+    for (const [key] of p.stops)
+      if (/^unit[0-9]+$/.test(key))
+        names[key] = t("דירה ", "Unit ", "Διαμέρισμα ") + key.slice(4);
     const overview = t("מבט על", "Overview", "Κάτοψη");
     title.textContent = p.draft
-      ? t("טיוטת קירות", "Draft walls", "Προσχέδιο")
+      ? (route?.page.label || v.title) +
+        " · " +
+        t("המחשה", "Illustration", "Ενδεικτικό")
       : t("דירה ", "Unit ", "Διαμέρισμα ") +
         p.unit +
         "  ·  " +
@@ -240,17 +297,23 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
       info = el(
         "small",
         panel,
-        p.draft
+        p.schematic
           ? t(
-              "טיוטה לפי פסים עבים בשרטוט. גובה משוער 2.70 מ׳. פתחים וחדרים לא אומתו. לחצו במפה כדי להיכנס.",
-              "Draft based on thick lines. Assumed height 2.70 m. Openings not verified. Tap the map.",
-              "Προσχέδιο. Ύψος 2,70 μ. Επιλέξτε στην κάτοψη.",
+              "המחשה לפי תוכנית מוצעת. קירות, פתחים, מדרגות ופיתוח חוץ משוערים. המפה מציגה את השרטוט המקורי.",
+              "Illustration of the proposed plan. Walls, openings, stairs and landscaping are approximate. See original plan below.",
+              "Ενδεικτική απεικόνιση. Συμβουλευτείτε το σχέδιο.",
             )
-          : t(
-              "הדמיה לפי תוכנית מוצעת. הנוף משוער לפי תצלום אוויר ומפת החלקה. גבהים, ריהוט וגמר להמחשה.",
-              "Proposed plan. Approximate surroundings based on aerial imagery. Heights and finishes are illustrative.",
-              "Προτεινόμενη κάτοψη. Ενδεικτικά υλικά και ανοίγματα.",
-            ),
+          : p.draft
+            ? t(
+                "טיוטה לפי פסים עבים בשרטוט. גובה משוער 2.70 מ׳. פתחים וחדרים לא אומתו. לחצו במפה כדי להיכנס.",
+                "Draft based on thick lines. Assumed height 2.70 m. Openings not verified. Tap the map.",
+                "Προσχέδιο. Ύψος 2,70 μ. Επιλέξτε στην κάτοψη.",
+              )
+            : t(
+                "הדמיה לפי תוכנית מוצעת. הנוף משוער לפי תצלום אוויר ומפת החלקה. גבהים, ריהוט וגמר להמחשה.",
+                "Proposed plan. Approximate surroundings based on aerial imagery. Heights and finishes are illustrative.",
+                "Προτεινόμενη κάτοψη. Ενδεικτικά υλικά και ανοίγματα.",
+              ),
       );
     const [l, n, r, b] = p.bounds,
       wide = r - l,
@@ -431,7 +494,8 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
       camera.zoom = 1;
       offsetX = offsetY = 0;
       drag = null;
-      ceil.visible = !over;
+      ceil.visible = !over && !p.outdoor;
+      if (model.drawing) model.drawing.visible = over;
       if (model.panorama) model.panorama.visible = !over;
       if (wasOver !== over) renderer.shadowMap.needsUpdate = true;
       light.intensity = over ? 2.48 : 2.27;
@@ -451,6 +515,7 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
             bath: -0.29,
             wc: -0.39,
             ensuite: -0.38,
+            stairs: 0.07,
           }[p.stops[i][0]] ?? -0.16;
       }
       if (over) {
@@ -491,7 +556,7 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
     function enter(x, z) {
       if (!allowed(x, z)) {
         hint.textContent = t(
-          "יש לבחור נקודה פנויה בתוך הדירה",
+          "יש לבחור נקודה פנויה במפה",
           "Choose open floor space",
           "Επιλέξτε ελεύθερο χώρο",
         );
@@ -602,6 +667,7 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
       abort.signal.addEventListener("abort", () => clearInterval(timer));
     });
     d.onkeydown = (e) => {
+      if (e.target.tagName === "SELECT") return;
       let k = [
         "ArrowUp",
         "ArrowRight",
@@ -630,9 +696,24 @@ export async function tour({ root, sb, img, v, t, manual, local }) {
     };
     ro = new ResizeObserver(size);
     ro.observe(wrap);
-    go(p.draft ? -1 : 0);
+    const start = p.stops.findIndex(([key]) => key === route?.key);
+    go(start >= 0 ? start : p.draft || !p.stops.length ? -1 : 0);
   } catch (e) {
     console.error("tour", e);
+    if (route && d.open && img.naturalWidth) {
+      const fallback = el("div", body, "", "planFallback");
+      notice.textContent = t(
+        "תצוגת תלת ממד אינה זמינה. מוצג השרטוט המקורי.",
+        "3D unavailable. Original drawing shown.",
+        "Προβολή σχεδίου.",
+      );
+      img.alt = v.title;
+      fallback.append(img);
+      img.onclick = () => img.classList.toggle("enlarge");
+      body.replaceChildren(notice, fallback);
+      body.classList.add("flatPlan");
+      return;
+    }
     notice.textContent = t(
       "פתיחת המודל נכשלה. יש לבדוק תמיכת WebGL וחיבור לנתוני השרטוט.",
       "Check WebGL and drawing access.",

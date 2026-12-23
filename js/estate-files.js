@@ -2,7 +2,9 @@
   const base = new URL(".", document.currentScript.src);
   async function start(ctx) {
     try {
-      const { tour } = await import(new URL("estate-tour.js?v=touch23", base));
+      const { tour } = await import(
+        new URL("estate-tour.js?v=building2312a", base)
+      );
       if (ctx.root.isConnected && ctx.img) await tour(ctx);
     } catch {
       alert(
@@ -36,47 +38,159 @@
     };
     const tours = add(box, "div", ""),
       files = add(box, "div", "");
-    const ids = visuals.map((v) => v.id);
-    if (ids.length)
+    tours.className = "estateRoute";
+    const candidates = visuals.filter((v) =>
+      ["floor", "site"].includes(v.category),
+    );
+    if (candidates.length)
       (async () => {
-        const { data } = await sb
-          .from("estate_tours")
-          .select("visual_id")
-          .in("visual_id", ids);
-        if (!box.isConnected || !Array.isArray(data)) return;
-        for (const { visual_id: id } of data) {
-          const v = visuals.find((a) => a.id === id);
-          if (!v) continue;
-          const b = add(
-            tours,
-            "button",
-            t("סיור תלת ממדי", "3D tour", "Περιήγηση 3D") + " · " + v.title,
-            "primary",
-          );
-          b.type = "button";
-          b.onclick = async () => {
-            b.disabled = true;
-            try {
-              const { data } = await sb
-                .from("estate_visuals")
-                .select("image")
-                .eq("asset_id", asset.id)
-                .eq("id", id)
-                .single();
-              const img = new Image();
-              img.src = data.image;
-              await img.decode();
-              if (box.isConnected) await start({ root, sb, t, img, v });
-            } catch {
-              if (b.isConnected)
-                alert(t("השרטוט לא נטען", "Drawing unavailable", "Σφάλμα"));
-            } finally {
-              b.disabled = false;
-            }
-          };
-          if (auto && data.length === 1) b.click();
+        add(
+          tours,
+          "h2",
+          t("סיור וירטואלי", "Virtual tour", "Εικονική περιήγηση"),
+        );
+        const status = add(
+          tours,
+          "small",
+          t("טוען קומות…", "Loading floors…", "Φόρτωση…"),
+        );
+        const levels = [],
+          rooms = [];
+        const ids = candidates.map((v) => v.id);
+        for (let i = 0; i < ids.length; i += 60) {
+          const part = ids.slice(i, i + 60);
+          const [plans, scales] = await Promise.all([
+            sb
+              .from("estate_tours")
+              .select(
+                "visual_id,unit:plan->>unit,level:plan->>level,stops:plan->stops,whole:plan->levelPlan->>level,common:plan->levelPlan->stops",
+              )
+              .in("visual_id", part),
+            sb
+              .from("estate_drawing_scales")
+              .select("visual_id")
+              .in("visual_id", part),
+          ]);
+          if (!box.isConnected) return;
+          if (plans.error || scales.error) throw Error();
+          for (const v of candidates.filter((v) => part.includes(v.id))) {
+            const p = plans.data.find((x) => x.visual_id === v.id);
+            const detailed = p?.unit != null;
+            if (detailed)
+              rooms.push({
+                v,
+                label:
+                  t("דירה ", "Unit ", "Διαμέρισμα ") +
+                  p.unit +
+                  " · " +
+                  t("קומה ", "Floor ", "Όροφος ") +
+                  p.level,
+                unit: true,
+              });
+            if (!scales.data.some((x) => x.visual_id === v.id)) continue;
+            const level = detailed ? p.whole : p?.level;
+            const label =
+              level == null
+                ? v.title
+                : level === "roof"
+                  ? t("גג", "Roof", "Στέγη")
+                  : Number(level) === -1
+                    ? t("מרתף", "Basement", "Υπόγειο")
+                    : Number(level) === 0
+                      ? t("קרקע", "Ground", "Ισόγειο")
+                      : t("קומה ", "Floor ", "Όροφος ") + level;
+            levels.push({
+              v,
+              label,
+              order:
+                level === "roof" ? 999 : level == null ? v.seq : Number(level),
+              whole: detailed,
+              stops: (detailed ? p.common : p?.stops) || [],
+            });
+          }
         }
-      })().catch(() => {});
+        levels.sort((a, b) => a.order - b.order);
+        const pages = [...levels, ...rooms];
+        if (!pages.length) {
+          status.textContent = t(
+            "נדרשת תוכנית בקנה מידה לסיור",
+            "Calibrate a drawing first",
+            "Χρειάζεται βαθμονόμηση",
+          );
+          return;
+        }
+        const bar = add(tours, "div", "", "routeStrip");
+        const shortcuts = add(tours, "div", "", "routeStrip");
+        const choices = [];
+        let pending = false;
+        async function open(page, key, previous) {
+          if (pending || !box.isConnected) return;
+          pending = true;
+          const v = page.v;
+          const msg = previous?.querySelector(".routeState") || status;
+          msg.textContent = t("טוען…", "Loading…", "Φόρτωση…");
+          try {
+            const { data, error } = await sb
+              .from("estate_visuals")
+              .select("image")
+              .eq("asset_id", asset.id)
+              .eq("id", v.id)
+              .single();
+            if (error || !data?.image) throw Error();
+            const img = new Image();
+            img.src = data.image;
+            await img.decode();
+            if (!box.isConnected || (previous && !previous.open)) return;
+            const { tour } = await import(
+              new URL("estate-tour.js?v=building2312a", base)
+            );
+            if (!box.isConnected || (previous && !previous.open)) return;
+            previous?.close();
+            const route = { levels, pages, choices, page, key, open };
+            await tour({ root, sb, t, img, v, route });
+            status.textContent = "";
+          } catch {
+            msg.textContent = t(
+              "הטעינה נכשלה. אפשר לנסות שוב.",
+              "Could not load. Retry.",
+              "Αποτυχία φόρτωσης",
+            );
+          } finally {
+            pending = false;
+          }
+        }
+        function choice(parent, page, label, key, cls = "btn") {
+          const b = add(parent, "button", label, cls);
+          b.type = "button";
+          b.onclick = () => open(page, key);
+          choices.push({ label, page, key });
+        }
+        for (const p of levels) choice(bar, p, p.label);
+        for (const p of rooms) choice(shortcuts, p, p.label, null, "primary");
+        for (const [key, label] of [
+          ["stairs", t("חדר מדרגות", "Stairs", "Σκάλες")],
+          ["yard", t("חצר", "Yard", "Αυλή")],
+          ["lobby", t("לובי", "Lobby", "Λόμπι")],
+          ["lift", t("מעלית", "Lift", "Ασανσέρ")],
+          ["parking", t("חניון", "Parking", "Στάθμευση")],
+          ["terrace", t("מרפסת גג", "Roof terrace", "Βεράντα")],
+        ]) {
+          const p =
+            levels.find(
+              (p) => p.order === 0 && p.stops.some((s) => s[0] === key),
+            ) || levels.find((p) => p.stops.some((s) => s[0] === key));
+          if (p) choice(shortcuts, p, label, key);
+        }
+        status.textContent = "";
+        if (auto) await open(rooms[0] || levels[0]);
+      })().catch(() => {
+        if (tours.isConnected)
+          tours.querySelector("small").textContent = t(
+            "טעינת הקומות נכשלה. יש לרענן.",
+            "Refresh to retry.",
+            "Ανανεώστε.",
+          );
+      });
     if (!edit) return;
     const names = [
       t("שרטוטים ותוכניות", "Drawings", "Σχέδια"),
@@ -86,14 +200,60 @@
       t("תמונות והדמיות", "Photos & renders", "Εικόνες"),
       t("בדיקות והשוואות", "Checks", "Έλεγχοι"),
     ];
-    async function refresh(n = 0, old = null) {
+    const renew = add(
+      box,
+      "button",
+      t("חידוש חיבור Google", "Reconnect Google", "Σύνδεση Google"),
+      "primary",
+    );
+    renew.type = "button";
+    renew.hidden = true;
+    renew.onclick = () =>
+      root.querySelector(".er-reports [data-drive-renew]")?.click();
+    let snapshot = "",
+      version = 0,
+      online = false;
+    box.addEventListener("driveSnapshot", ({ detail: { f, h, connected } }) => {
       if (!box.isConnected) return;
-      const { data, error } = await sb
-        .from("estate_deal_files")
-        .select("asset_id,folder,sections,inventory,last_scan,issue")
-        .eq("asset_id", asset.id)
-        .range(0, 0);
+      const action = root.querySelector(".er-reports [data-drive-renew]");
+      renew.hidden = !(
+        h?.status === "DRIVE_AUTH_REQUIRED" && action?.dataset.admin === "true"
+      );
+      const wasOnline = online;
+      online = connected;
+      if (!f || f.asset_id !== asset.id) return;
+      const key = JSON.stringify([
+        f.folder,
+        f.sections,
+        f.issue,
+        f.last_scan,
+        f.inventory.map((x) => [x.id, x.modified, x.name, x.section]),
+        h?.status,
+        online,
+      ]);
+      if (key !== snapshot) {
+        snapshot = key;
+        refresh(0, null, f).catch(() => {});
+      }
+      if (online && !wasOnline && f.issue === "check_connection") {
+        Promise.resolve(sb.rpc("rescan_estate", { deal: asset.id })).catch(
+          () => {},
+        );
+      }
+    });
+    async function refresh(n = 0, old = null, current = null) {
       if (!box.isConnected) return;
+      const token = ++version;
+      const { data, error } = current
+        ? { data: [current] }
+        : await sb
+            .from("estate_deal_files")
+            .select("asset_id,folder,sections,inventory,last_scan,issue")
+            .eq("asset_id", asset.id)
+            .range(0, 0);
+      if (!box.isConnected) return;
+      if (token !== version) return;
+      const expanded = files.querySelector("details")?.open;
       const job = data?.find((x) => x.asset_id === asset.id);
       files.replaceChildren();
       if (error || !job) {
@@ -110,7 +270,7 @@
         t("פתיחת תיק העסקה בדרייב", "Open Drive folder", "Άνοιγμα Drive"),
         folder,
       );
-      if (issue)
+      if (issue && (!online || issue !== "check_connection"))
         add(
           files,
           "p",
@@ -127,6 +287,27 @@
               ),
           "doubt",
         );
+      if (
+        online &&
+        (issue === "check_connection" || (!issue && !last_scan && folder))
+      )
+        add(
+          files,
+          "small",
+          t(
+            "דרייב מחובר · ממתין לסריקה ראשונה",
+            "Connected · awaiting scan",
+            "Αναμονή σάρωσης",
+          ),
+        );
+      if (!issue && last_scan)
+        add(
+          files,
+          "small",
+          t("סריקה אחרונה", "Last scan", "Σάρωση") +
+            " · " +
+            new Date(last_scan).toLocaleString(),
+        );
       if (!folder && !issue)
         add(
           files,
@@ -141,6 +322,7 @@
       if (!folder) return;
       let detail = add(files, "details", ""),
         summary = add(detail, "summary", "");
+      detail.open = !!expanded;
       names.forEach((name, i) => link(detail, name, sections[i]));
       const rescan = add(
         detail,
@@ -223,7 +405,7 @@
         "  |  " +
         t("פערים אפשריים", "Potential differences", "Πιθανές διαφορές") +
         " · " +
-        (count || "…");
+        (count || (issue || !last_scan ? "…" : "0"));
       add(
         detail,
         "p",

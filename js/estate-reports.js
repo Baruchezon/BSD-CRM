@@ -25,8 +25,11 @@
     el(bar,'h2','הפקת דוחות לנכס');
     const health=el(bar,'span','בודק חיבור לדרייב…','er-health');
     const renew=el(bar,'button','חידוש חיבור Google','btn');
+    renew.dataset.driveRenew="";
+    renew.dataset.admin=String(admin);
     renew.hidden=true;
     renew.onclick=async()=>{
+      if(!admin||renew.disabled)return;
       const w=window.open('about:blank','_blank');
       if(!w){note.textContent='יש לאפשר פתיחת חלון לחיבור גוגל';return}
       w.opener=null;w.document.body.dir='rtl';w.document.body.textContent='מתחבר לשרת BSD…';
@@ -39,7 +42,8 @@
         const u=new URL((await r.json()).url);
         if(u.origin!=='https://accounts.google.com')throw Error();
         w.location.replace(u.href);
-        note.textContent='בחרו בחשבון הבעלים של תיקיית העסקאות ואשרו גישה. לאחר מכן חזרו לכאן ולחצו על רענון מצב.';
+        connectingUntil=Date.now()+8*60000;clearTimeout(timer);timer=setTimeout(update,5000);
+        note.textContent='בחרו בחשבון הבעלים של תיקיית העסקאות ואשרו גישה. לאחר האישור הסריקה תתחדש אוטומטית.';
       }catch{
         w.close();note.textContent='לא ניתן להתחיל חיבור לדרייב. יש לבדוק את חיבור המנהל לשרת ולנסות שוב.';
       }finally{renew.disabled=false}
@@ -51,6 +55,7 @@
     const note=el(box,'p','','er-note');note.setAttribute('role','status');
     const rows=new Map();
     const selection=()=>[...rows].filter(([,r])=>r.check.checked).map(([k])=>k);
+    let connectingUntil=0;
     let active=false,submitting=false,ready=false,timer,reading=false,reload=false,requestId;
     function sync(){
       const n=selection().length,busy=active||submitting||!ready;
@@ -187,7 +192,9 @@
     function paint(data,f,h){
       const fresh=h?.checked_at&&Date.now()-Date.parse(h.checked_at)<180000;
       const connected=fresh&&h.status==='DRIVE_CONNECTED';
-      const ok=connected&&(!edit||!!f?.folder&&!f?.issue);
+      const ok=connected&&(!edit||!!f?.folder&&!f?.issue&&!!f.last_scan);
+      if(connected&&ok)connectingUntil=0;
+      if(edit)parent.dispatchEvent(new CustomEvent('driveSnapshot',{detail:{f,h,connected}}));
       health.textContent=!fresh?'מצב החיבור לא אומת':h.status==='DRIVE_AUTH_REQUIRED'?'נדרש חידוש הרשאת Google בשרת':!connected?'דרייב אינו זמין':ok?'דרייב מחובר · '+fmt(h.checked_at):'דרייב מחובר · יש לבדוק את הסנכרון';
       health.classList.toggle('bad',!ok);
       renew.hidden=!(admin&&h?.status==='DRIVE_AUTH_REQUIRED');
@@ -233,13 +240,13 @@
           jobs.push(...r.data);
           if(r.data.length<200)break;
         }
-        const [files,h]=await Promise.all([edit?sb.from('estate_deal_files').select('folder,sections,inventory,issue').eq('asset_id',asset.id).maybeSingle():{},sb.from('estate_report_health').select('status,checked_at').maybeSingle()]);
+        const [files,h]=await Promise.all([edit?sb.from('estate_deal_files').select('asset_id,folder,sections,inventory,issue,last_scan').eq('asset_id',asset.id).maybeSingle():{},sb.from('estate_report_health').select('status,checked_at').maybeSingle()]);
         if(box.isConnected)paint(jobs,files.data,h.data);
       }catch{
         ready=false;sync();health.textContent='מצב לא זמין';note.textContent='לא ניתן לאמת את מצב הדוחות. מנסה שוב אוטומטית.';
       }finally{
         reading=false;refresh.disabled=false;
-        if(box.isConnected)timer=setTimeout(update,reload?100:active?5000:45000);reload=false;
+        if(box.isConnected)timer=setTimeout(update,reload?100:active||Date.now()<connectingUntil?5000:30000);reload=false;
       }
     }
     generate.onclick=async()=>{
