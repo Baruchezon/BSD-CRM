@@ -1,0 +1,200 @@
+#estate [hidden] {
+  display: none !important;
+}
+#estate header {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  box-shadow: 0 8px 20px #06171440;
+}
+#estate .to360 {
+  background: #efd28e;
+  color: #09261e;
+  font-weight: 700;
+  padding: 8px 13px;
+  white-space: nowrap;
+  min-height: 42px;
+}
+#estate .omni {
+  flex: 1 1 245px;
+  position: relative;
+}
+#estate .omni > svg {
+  position: absolute;
+  inset-inline-start: 12px;
+  top: 13px;
+  color: var(--g);
+}
+#estate #omni {
+  padding-inline-start: 39px;
+}
+#estate #hits {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 105%;
+  width: min(480px, 100%);
+  max-height: 62vh;
+  overflow: auto;
+  background: #102920;
+  border: 1px solid #577964;
+  border-radius: 12px;
+  padding: 12px;
+  box-shadow: 0 20px 40px #0009;
+}
+#estate #hits .record img {
+  display: none;
+}
+#estate .pills {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 7px;
+}
+#estate .pills span {
+  border-radius: 7px;
+  font-size: 14px;
+  background: #1b3930;
+  padding: 3px 8px;
+  color: #d9ebe0;
+}
+#estate .pills span:first-child {
+  color: #ffdf9c;
+}
+#estate .record small {
+  line-height: 1.7;
+}
+#estate summary {
+  cursor: pointer;
+  padding: 8px 2px;
+  color: var(--g);
+}
+#estate .facets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 8px;
+}
+#estate .pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(172px, 0.75fr) minmax(0, 1fr);
+  gap: 0;
+  align-items: center;
+  padding-block: 16px;
+  border-top: 1px solid var(--line);
+}
+#estate .node,
+#estate .connect {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  text-align: center;
+  gap: 5px;
+  padding: 12px;
+  color: var(--ink);
+}
+#estate .node {
+  background: #17392d;
+  border: 1px solid #416553;
+  min-height: 116px;
+}
+#estate .node svg,
+#estate .connect {
+  color: var(--g);
+}
+#estate .connect {
+  position: relative;
+}
+#estate .connect:after,
+#estate .connect:before {
+  position: absolute;
+  content: "";
+  width: 38%;
+  height: 1px;
+  top: 21px;
+  left: 0;
+  background: #c1a562;
+}
+#estate .connect:after {
+  right: 0;
+  left: auto;
+}
+#estate #sentFilter {
+  width: auto;
+}
+#estate #pairQuery {
+  flex: 1 1 200px;
+}
+#estate form h2 {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--g);
+}
+#estate #record {
+  scroll-margin-top: 150px;
+}
+#estate input,
+#estate select,
+#estate textarea {
+  scroll-margin-top: 160px;
+}
+@media (max-width: 1150px) {
+  #estate header span.push {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  #estate .omni {
+    order: 5;
+    flex-basis: 100%;
+  }
+  #estate .to360 {
+    font-size: 15px;
+    padding: 6px 9px;
+  }
+  #estate header .mini {
+    display: none;
+  }
+  #estate .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #estate .connect:before,
+  #estate .connect:after {
+    width: 1px;
+    height: 12px;
+    top: 0;
+    left: 50%;
+  }
+  #estate .connect:after {
+    bottom: 0;
+    top: auto;
+  }
+  #estate .record {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  #estate .record:has(.pills) img {
+    display: none;
+  }
+  #estate .node {
+    min-height: 86px;
+  }
+}
+@media (max-width: 380px) {
+  #estate .to360 svg {
+    display: none;
+  }
+}
+@media print {
+  #estate header {
+    display: none !important;
+  }
+  #estate .subrow {
+    break-inside: avoid;
+  }
+  #estate .card:has(#researchState) {
+    break-inside: auto;
+  }
+  #estate summary {
+    color: #123b2c;
+  }
+}

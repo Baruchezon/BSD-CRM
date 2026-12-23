@@ -3,7 +3,9 @@
   "use strict";
   const root = document.getElementById("estate"),
     sb = window.supabaseClient,
-    C = window.EstateCore;
+    C = window.EstateCore,
+    D = window.EstateCatalog,
+    R = window.EstateResearch;
   let profile,
     role,
     records = [],
@@ -26,6 +28,7 @@
   const icons = {
     home: "layout-dashboard",
     asset: "building-2",
+    homes: "building-2",
     investor: "users",
     agent: "handshake",
     match: "target",
@@ -76,7 +79,7 @@
       world: t("נדל״ן בחו״ל", "International", "Εξωτερικό"),
       access: t("הרשאות", "Permissions", "Δικαιώματα"),
       business: t(
-        "חזרה לעסקים",
+        "חזרה לקונקט 360",
         "Back to businesses",
         "Πίσω στις επιχειρήσεις",
       ),
@@ -174,7 +177,16 @@
       scenarioTitle: t("שם התרחיש", "Scenario name", "Όνομα σεναρίου"),
     };
   }
-  const L = (k) => labels()[k] || k,
+  const labelCache = new Map();
+  const L = (k) => {
+      if (!labelCache.has(lang)) labelCache.set(lang, labels());
+      const dict = labelCache.get(lang);
+      return Object.hasOwn(D.dictionary, k)
+        ? t(...D.dictionary[k])
+        : Object.hasOwn(dict, k)
+          ? dict[k]
+          : k;
+    },
     ic = (k) =>
       '<svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#' +
       (icons[k] || k) +
@@ -294,6 +306,7 @@
       if (batch.length < 200) break;
     }
     if (!locked) {
+      textCache = new WeakMap();
       records = out;
       role = level;
     }
@@ -369,12 +382,21 @@
           '<img class="mini" src="assets/estate-wide.webp" alt="BSD">',
         "mobile",
       ) +
-      '<b class="brandtext desktop" dir="ltr">CONNECT<span class="gold">360</span></b>' +
-      btn(
-        "check",
-        ic("search") + '<span class="desktop">' + L("check") + "</span>",
-        "",
+      '<a href="app.html" class="to360">' +
+      ic("briefcase-business") +
+      t("חזרה לקונקט 360", "Back to Connect360", "Πίσω στο Connect360") +
+      "</a>" +
+      '<div class="omni">' +
+      ic("search") +
+      '<input type="search" autocomplete="off" id="omni" aria-label="' +
+      t("חיפוש בכל הנדל״ן", "Search real estate", "Αναζήτηση") +
+      '" placeholder="' +
+      t(
+        "חיפוש בכל הנדל״ן · שם, טלפון, עיר או סטטוס",
+        "Search all records",
+        "Αναζήτηση παντού",
       ) +
+      '"><div id="hits" hidden></div></div>' +
       '<span class="push desktop">' +
       esc(profile.full_name || "") +
       " · " +
@@ -409,6 +431,7 @@
     root
       .querySelector("[data-act=sync]")
       .setAttribute("aria-label", t("רענון", "Refresh", "Ανανέωση"));
+    globalSearch();
     window.scrollTo(0, 0);
   }
   function line(r, sub = "", act = "open") {
@@ -425,7 +448,540 @@
       r.id,
     );
   }
+  const join = (values) => values.filter(Boolean).join(" · ");
+  const options = (vs, v = "", prompt = "…", fmt = L) =>
+    '<option value="">' +
+    esc(prompt) +
+    "</option>" +
+    vs
+      .map(
+        (x) =>
+          '<option value="' +
+          esc(x) +
+          '" ' +
+          (x === v ? "selected" : "") +
+          ">" +
+          esc(fmt(x)) +
+          "</option>",
+      )
+      .join("");
+  const sourceName = (p) =>
+    p.origin === "agent"
+      ? find(p.agentId)?.title
+      : p.origin === "owner"
+        ? p.ownerName
+        : p.referrer;
+  const sourceLink = (p) =>
+    row(
+      "<b>" +
+        esc(join([L(p.origin), p.origin !== "agent" && sourceName(p)])) +
+        "</b>" +
+        (p.unidentified ? small(L("unidentified")) : "") +
+        (p.agentId && find(p.agentId)
+          ? btn("open", ic("agent") + esc(sourceName(p)), "btn", p.agentId)
+          : ""),
+    );
+  const referrals = (id) => rows("referral").filter((r) => r.asset_id === id);
+  const linksFor = (id) =>
+    rows("asset").filter(
+      (a) =>
+        a.payload.agentId === id ||
+        referrals(a.id).some((x) => x.payload.agentId === id),
+    );
+  const historyFor = (id) =>
+    rows("activity")
+      .filter((r) => r.payload.investorId === id)
+      .sort(
+        (a, b) =>
+          b.payload.date.localeCompare(a.payload.date) ||
+          b.created_at.localeCompare(a.created_at),
+      );
+  function summaryOf(r) {
+    const p = r.payload;
+    if (r.kind === "agent")
+      return esc(
+        join([
+          p.agency,
+          p.phone,
+          p.email,
+          p.city,
+          L("asset") + " " + linksFor(r.id).length,
+        ]),
+      );
+    const terms = esc(join([L(p.type), L(p.subtype), L(p.deal), p.detailType]));
+    if (r.kind === "investor")
+      return (
+        esc(join([L(p.buyerKind), p.phone, p.email, p.city])) +
+        "<br>" +
+        join([terms, esc(p.areas), cash(p.budget, p.currency)])
+      );
+    const c = latest(r)?.payload.cad;
+    return (
+      '<span class="gold">' +
+      join([
+        terms,
+        p.deal === "lease"
+          ? p.rent && cash(p.rent, p.currency)
+          : p.price && cash(p.price, p.currency),
+      ]) +
+      "</span><br>" +
+      esc(
+        join([
+          p.city,
+          p.zone,
+          p.neighborhood,
+          p.block && p.parcel
+            ? p.block + "/" + p.parcel
+            : c
+              ? c.block + "/" + c.parcel + " (" + L("pending") + ")"
+              : "",
+          L(p.origin),
+          sourceName(p),
+          p.terms?.slice(0, 120),
+        ]),
+      ) +
+      '<span class="pills">' +
+      D.stages
+        .map(
+          (k) =>
+            "<span>" +
+            esc(L(k)) +
+            " · " +
+            esc(L(p[k] || "unknown")) +
+            "</span>",
+        )
+        .join("") +
+      "</span>"
+    );
+  }
+  let textCache = new WeakMap();
+  function searchText(r) {
+    const cache = textCache.get(r);
+    if (
+      cache &&
+      cache.first === records[0]?.id &&
+      cache.length === records.length &&
+      cache.lang === lang &&
+      cache.version === records[0]?.rev
+    )
+      return cache.str;
+    const p = r.payload,
+      extra = [
+        find(p.agentId)?.title,
+        find(p.investorId)?.title,
+        find(r.asset_id)?.title,
+      ];
+    if (r.kind === "asset")
+      extra.push(
+        find(p.agentId)?.payload.phone,
+        latest(r)?.payload,
+        ...facts(r.id).map((x) => [x.title, x.payload]),
+        ...referrals(r.id).map((x) => [
+          x.payload,
+          find(x.payload.agentId)?.title,
+        ]),
+      );
+    if (r.kind === "agent") extra.push(...linksFor(r.id).map((x) => x.title));
+    if (r.kind === "investor")
+      extra.push(
+        ...historyFor(r.id).map((x) => [
+          x.title,
+          x.payload,
+          find(x.asset_id)?.title,
+        ]),
+      );
+    const str = D.index(r, L, extra);
+    textCache.set(r, {
+      str,
+      lang,
+      first: records[0]?.id,
+      version: records[0]?.rev,
+      length: records.length,
+    });
+    return str;
+  }
+  function searchAll(q) {
+    const test = D.query(q);
+    return records
+      .filter(
+        (r) =>
+          !["referral", "research"].includes(r.kind) && test(r, searchText(r)),
+      )
+      .sort(
+        (a, b) =>
+          Number(!["asset", "investor", "agent"].includes(a.kind)) -
+          Number(!["asset", "investor", "agent"].includes(b.kind)),
+      );
+  }
+  function hit(r) {
+    return line(
+      r,
+      esc(
+        join([
+          L(r.kind),
+          r.payload.city,
+          r.payload.phone,
+          find(r.payload.investorId)?.title,
+          find(r.asset_id)?.title,
+        ]),
+      ),
+    );
+  }
+  function allHits(q) {
+    const res = searchAll(q);
+    frame(
+      t("תוצאות חיפוש", "Results", "Αποτελέσματα") + " · " + res.length,
+      card(head(esc(q)) + (res.map(hit).join("") || none())),
+    );
+    $("omni").value = q;
+  }
+  function globalSearch() {
+    const input = $("omni"),
+      menu = $("hits");
+    let timer;
+    input.oninput = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!input.isConnected) return;
+        const q = input.value.trim();
+        menu.hidden = !q;
+        if (!q) return;
+        const res = searchAll(q);
+        menu.innerHTML =
+          btn("allhits", L("all") + " · " + res.length, "btn", q) +
+          (res.slice(0, 8).map(hit).join("") || none());
+      }, 100);
+    };
+    input.onkeydown = (e) => {
+      if (e.key === "Enter" && input.value.trim()) {
+        e.preventDefault();
+        go("allhits", input.value.trim());
+      }
+    };
+    input.onfocus = input.oninput;
+  }
+  document.addEventListener("pointerdown", (e) => {
+    if ($("hits") && !e.target.closest(".omni")) $("hits").hidden = true;
+  });
+  function filters(base, k) {
+    if (!["asset", "investor"].includes(base)) return "";
+    const keys = [
+      ...(k === "homes" ? [] : ["type"]),
+      "subtype",
+      "deal",
+      ...D.stages,
+      base === "asset" ? "origin" : "buyerKind",
+    ];
+    return (
+      "<details><summary>" +
+      t(
+        "סינון לפי סוג, עסקה וסטטוס",
+        "Filter by type, terms and stage",
+        "Φίλτρα",
+      ) +
+      '</summary><div class="facets">' +
+      keys
+        .map(
+          (f) =>
+            '<select aria-label="' +
+            L(f) +
+            '" data-filter="' +
+            f +
+            '" ' +
+            (f === "subtype" ? 'id="filterSub"' : "") +
+            ">" +
+            options(
+              f === "subtype"
+                ? k === "homes"
+                  ? D.subs("homeType")
+                  : [...new Set(D.groups.type.flatMap(D.subs))]
+                : D.groups[f],
+              "",
+              L(f),
+            ) +
+            "</select>",
+        )
+        .join("") +
+      "</div></details>"
+    );
+  }
+  function fieldsFor(kind, p, F, market, homeOnly) {
+    const asset = kind === "asset",
+      buyer = kind === "investor",
+      type = p.type || (homeOnly ? "homeType" : "");
+    const S = (k, vs = D.groups[k], v = p[k], required = true, fmt = L) =>
+      "<label>" +
+      L(k) +
+      (required ? " *" : "") +
+      '<select name="' +
+      k +
+      '" id="' +
+      k +
+      '" ' +
+      (required ? "required" : "") +
+      ">" +
+      options(
+        vs,
+        v,
+        k === "agentId"
+          ? t(
+              "בחירה או הוספת מתווך",
+              "Choose or add a broker",
+              "Επιλογή ή προσθήκη",
+            )
+          : required
+            ? "…"
+            : L("all"),
+        fmt,
+      ) +
+      "</select></label>";
+    const geo =
+      S("market", ["IL", "GR", "CY"], p.market || market || "IL") +
+      S(
+        "currency",
+        ["ILS", "EUR", "USD", "GBP"],
+        p.currency || (market && market !== "IL" ? "EUR" : "ILS"),
+      );
+    const contact = cols(
+      F("phone", "tel", true) +
+        F("email", "email") +
+        F("city", "text", buyer) +
+        F("address"),
+    );
+    if (kind === "agent") return contact + cols(F("agency") + F("licence"));
+    const classes =
+      S("type", D.groups.type, type) +
+      S("subtype", D.subs(type), p.subtype, asset) +
+      F("detailType") +
+      S(
+        "deal",
+        D.groups.deal.filter((x) => asset || x !== "study"),
+      );
+    const states = D.stages
+      .map((k) => S(k, D.groups[k], p[k] || (asset ? "unknown" : ""), asset))
+      .join("");
+    if (buyer)
+      return (
+        contact +
+        cols(S("buyerKind") + F("contact")) +
+        head(L("wanted")) +
+        cols(
+          geo +
+            classes +
+            F("areas", "text", true) +
+            F("minBudget", "number") +
+            F(
+              "budget",
+              "number",
+              true,
+              t(
+                "תקציב מרבי · בשכירות לחודש",
+                "Maximum budget, monthly for rentals",
+                "Μέγιστο ποσό",
+              ),
+            ) +
+            F("minSize", "number") +
+            F("minRooms", "number"),
+        ) +
+        F("wanted", "area") +
+        "<details><summary>" +
+        L("plan") +
+        "</summary>" +
+        cols(states) +
+        "</details>"
+      );
+    return (
+      cols(
+        F("city", "text", true) +
+          F("street") +
+          F("house") +
+          F("neighborhood") +
+          F("zone") +
+          geo,
+      ) +
+      small(
+        t(
+          "לבדיקה אוטומטית בישראל מזינים רחוב ומספר בית בנפרד או גוש וחלקה. רק פרטי המיקום משמשים לחיפוש במפות.",
+          "Use street and house number or block and parcel for Israel. Only location fields are used for map queries.",
+          "Για το Ισραήλ δώστε οδό και αριθμό ή κτηματολογικά στοιχεία.",
+        ),
+      ) +
+      head(L("type")) +
+      cols(classes + F("size", "number") + F("rooms", "number")) +
+      F("terms", "area") +
+      cols(
+        F(
+          "price",
+          "number",
+          false,
+          t("מחיר מבוקש", "Asking price", "Ζητούμενο ποσό"),
+        ) +
+          F("rent", "number") +
+          F("source") +
+          F("asof", "date"),
+      ) +
+      F("offered", "check") +
+      head(L("owner")) +
+      cols(
+        F("ownerName") +
+          F("ownerPhone", "tel") +
+          F("ownerEmail", "email") +
+          F("unidentified", "check"),
+      ) +
+      head(L("origin")) +
+      cols(
+        S("origin") +
+          field("refDate", p.refDate || C.today(), "date", true) +
+          S(
+            "agentId",
+            rows("agent").map((r) => r.id),
+            p.agentId,
+            false,
+            (x) => find(x).title + " · " + (find(x).payload.phone || ""),
+          ) +
+          F("referrer") +
+          F("refPhone", "tel"),
+      ) +
+      '<div id="quickAgent" hidden>' +
+      small(
+        t(
+          "אפשר להוסיף מתווך חדש כאן עם שם וטלפון",
+          "Add a new broker here by name and phone",
+          "Νέος μεσίτης με όνομα και τηλέφωνο",
+        ),
+      ) +
+      cols(
+        F("newAgent", "text", false, L("agent")) +
+          F("newPhone", "tel", false, L("phone")),
+      ) +
+      "</div>" +
+      head(L("plan")) +
+      cols(
+        F("block") +
+          F("parcel") +
+          states +
+          F("planRef") +
+          F("planBase") +
+          F("permitRef") +
+          F("usage"),
+      ) +
+      F("capacity", "area") +
+      head(L("photo")) +
+      photo(p) +
+      '<input type="file" name="image" accept="image/jpeg,image/png,image/webp">' +
+      F("credit")
+    );
+  }
+  function configureForm(kind, p) {
+    if (kind === "agent") return;
+    if (kind === "asset") {
+      const suggest = () => {
+        const city = $("f_city"),
+          street = $("f_street"),
+          house = $("f_house");
+        if (street.value || house.value) return;
+        let title = $("f_title").value.trim(),
+          parts = title.split(",").map((s) => s.trim());
+        if (parts.length === 2 && !city.value) city.value = parts[1];
+        if (city.value && title.endsWith(city.value))
+          title = title.slice(0, -city.value.length).replace(/[, ]+$/, "");
+        const m = title.match(/^([א-ת '"״׳.]{2,50}) +([0-9]{1,5}[א-ת]?)$/);
+        if (m) {
+          street.value = m[1].trim();
+          house.value = m[2];
+        }
+      };
+      $("f_title").onchange = $("f_city").onchange = suggest;
+    }
+    $("type").onchange = () => {
+      $("subtype").innerHTML = options(
+        D.subs($("type").value),
+        "",
+        kind === "asset" ? "…" : L("all"),
+      );
+      sync();
+    };
+    function sync() {
+      $("f_detailType").required =
+        $("subtype").value === "other" || $("type").value === "other";
+      if (kind === "investor") {
+        $("f_contact").required = $("buyerKind").value === "company";
+        return;
+      }
+      const origin = $("origin").value,
+        broker = origin === "agent",
+        direct = origin === "owner",
+        ref = origin && !["internal", "agent", "owner"].includes(origin);
+      $("f_terms").required = $("deal").value !== "study";
+      $("f_unidentified").disabled = direct;
+      if (direct) $("f_unidentified").checked = false;
+      $("f_ownerName").required = !$("f_unidentified").checked;
+      $("agentId").parentElement.hidden = !broker;
+      $("f_referrer").parentElement.hidden = $(
+        "f_refPhone",
+      ).parentElement.hidden = !ref;
+      $("f_referrer").required = !!ref;
+      $("quickAgent").hidden = !broker || !!$("agentId").value;
+      $("f_newAgent").required = $("f_newPhone").required =
+        !$("quickAgent").hidden;
+    }
+    $("record").addEventListener("change", sync);
+    sync();
+  }
+  function validateCatalog(kind, data) {
+    if (kind === "asset") {
+      if (data.origin !== "agent") data.agentId = "";
+      if (["agent", "owner", "internal"].includes(data.origin))
+        data.referrer = data.refPhone = "";
+      if (data.ownerName.trim()) data.unidentified = false;
+      if (
+        (data.offered && data.deal === "study") ||
+        (data.planStage === "noPlan" && data.planBase.trim()) ||
+        data.refDate > C.today()
+      ) {
+        toast(
+          t(
+            "בדקו התאמה בין העסקה לזמינות, בין התוכניות ואת תאריך ההפניה",
+            "Check offer, plan and referral date",
+            "Ελέγξτε τιμές και ημερομηνία",
+          ),
+        );
+        return false;
+      }
+    }
+    if (kind === "investor" && Number(data.minBudget) > Number(data.budget)) {
+      toast(L("minBudget"));
+      return false;
+    }
+    return true;
+  }
+  async function quickBroker(data) {
+    if (data.origin === "agent" && !data.agentId) {
+      const same = rows("agent").find(
+        (r) =>
+          r.payload.phone &&
+          r.payload.phone.replace(/\D/g, "").replace(/^972/, "0") ===
+            data.newPhone.replace(/\D/g, "").replace(/^972/, "0"),
+      );
+      if (same && D.norm(same.title) !== D.norm(data.newAgent))
+        throw Error("broker");
+      const broker =
+        same ||
+        (await save(
+          "agent",
+          data.newAgent.trim(),
+          { phone: data.newPhone, city: "" },
+          null,
+        ));
+      data.agentId = broker.id;
+      dirty = true;
+    }
+    delete data.newAgent;
+    delete data.newPhone;
+  }
+
   const desc = (r) => {
+    if (["asset", "investor", "agent"].includes(r.kind)) return summaryOf(r);
     const p = r.payload;
     return [
       p.city && esc(p.city),
@@ -444,7 +1000,7 @@
   const matches = () =>
     rows("asset").flatMap((a) =>
       rows("investor")
-        .filter((i) => C.match(a.payload, i.payload))
+        .filter((i) => D.match(a.payload, i.payload))
         .map((i) => [a, i]),
     );
   const add = (k, id = "") =>
@@ -536,15 +1092,24 @@
   }
 
   function list(k) {
-    const base = ["check", "plan", "report", "deals", "world"].includes(k)
+    const base = [
+      "check",
+      "homes",
+      "plan",
+      "report",
+      "deals",
+      "world",
+    ].includes(k)
       ? "asset"
       : k;
     let items = rows(base).filter((r) =>
-      k === "deals"
-        ? r.payload.offered
-        : k === "world"
-          ? r.payload.market !== "IL"
-          : true,
+      k === "homes"
+        ? r.payload.type === "homeType"
+        : k === "deals"
+          ? r.payload.offered
+          : k === "world"
+            ? r.payload.market !== "IL"
+            : true,
     );
     if (k === "task")
       items = [...newTask(), ...items.filter((x) => x.payload.done)];
@@ -598,8 +1163,12 @@
                 "Όνομα, περιοχή ή τεμάχιο",
               ) +
               '">' +
-              add(base),
-          ) + '<div id="results"></div>',
+              (k === "homes" && edit()
+                ? btn("newHome", ic("plus") + L("add"))
+                : add(base)),
+          ) +
+            filters(base, k) +
+            '<div id="results"></div>',
         ) +
         (k === "report"
           ? card(
@@ -612,37 +1181,42 @@
             )
           : "") +
         (k === "world" && edit()
-          ? row(...["GR", "CY"].map((m) => btn("country", L(m), "btn", m)))
+          ? row(
+              ["GR", "CY"].map((m) => btn("country", L(m), "btn", m)).join(""),
+            )
           : ""),
     );
-    const norm = (v) =>
-      v
-        .toLowerCase()
-        .replace(/["׳״'י]/g, "")
-        .trim();
     const paint = () => {
-      const q = norm($("query").value).split(/\s+/);
+      const test = D.query($("query").value),
+        filters = [...root.querySelectorAll("[data-filter]")].filter(
+          (x) => x.value,
+        );
+      const filtered = items.filter(
+        (r) =>
+          filters.every((x) => r.payload[x.dataset.filter] === x.value) &&
+          test(r, searchText(r)),
+      );
       $("results").innerHTML =
-        items
-          .filter((r) => {
-            const p = r.payload,
-              s = norm(
-                [
-                  r.title,
-                  p.city,
-                  p.block,
-                  p.parcel,
-                  p.phone,
-                  L(p.market),
-                  L(p.type),
-                ].join(" "),
-              );
-            return q.every((w) => s.includes(w));
-          })
+        small(L(k) + " · " + filtered.length) +
+        (filtered
           .map((r) => line(r, desc(r), k === "report" ? "preview" : "open"))
-          .join("") || none();
+          .join("") || none());
     };
     $("query").oninput = paint;
+    root.querySelectorAll("[data-filter]").forEach(
+      (el) =>
+        (el.onchange = () => {
+          if (el.dataset.filter === "type")
+            $("filterSub").innerHTML = options(
+              el.value
+                ? D.subs(el.value)
+                : [...new Set(D.groups.type.flatMap(D.subs))],
+              "",
+              L("subtype"),
+            );
+          paint();
+        }),
+    );
     paint();
     if (k === "check") $("query").focus();
   }
@@ -736,25 +1310,12 @@
       };
       image.src = url;
     });
-  function form(kind, r, parent, market) {
+  function form(kind, r, parent, market, homeOnly = false) {
     const p = r?.payload || {},
       aid = r?.asset_id || parent;
     const F = (k, ty = "text", req = false, label) =>
         field(k, p[k], ty, req, label),
       S = (k, opts, v) => select(k, opts, p[k] || v);
-    const specs =
-      S("market", ["IL", "GR", "CY"], market || "IL") +
-      S(
-        "currency",
-        ["ILS", "EUR", "USD", "GBP"],
-        market && market !== "IL" ? "EUR" : "ILS",
-      ) +
-      S(
-        "type",
-        ["homeType", "retail", "office", "land", "industrial"],
-        "homeType",
-      ) +
-      F("city");
     let html = field(
       "title",
       r?.title,
@@ -764,35 +1325,8 @@
         ? t("כתובת מלאה", "Full address", "Διεύθυνση")
         : L("title"),
     );
-    if (kind === "asset")
-      html +=
-        cols(
-          specs +
-            F("block") +
-            F("parcel") +
-            F(
-              "price",
-              "number",
-              false,
-              t("מחיר מבוקש", "Asking price", "Ζητούμενη τιμή"),
-            ) +
-            F("rent", "number") +
-            F("source") +
-            F("asof", "date"),
-        ) +
-        F("offered", "check") +
-        small(L("photo")) +
-        photo(p) +
-        '<input type="file" name="image" accept="image/jpeg,image/png,image/webp">' +
-        F("credit");
-    if (["agent", "investor"].includes(kind))
-      html += cols(
-        (kind === "investor"
-          ? specs + F("budget", "number", true)
-          : F("city")) +
-          F("phone", "tel") +
-          F("email", "email"),
-      );
+    const extended = ["asset", "agent", "investor"].includes(kind);
+    if (extended) html += fieldsFor(kind, p, F, market, homeOnly);
     if (kind === "task")
       html +=
         (aid
@@ -831,6 +1365,7 @@
       '<form id="record" class="card stack">' + html + "</form>",
     );
     const f = $("record");
+    if (extended) configureForm(kind, p);
     f.onsubmit = (e) => {
       e.preventDefault();
       operate(async () => {
@@ -844,13 +1379,15 @@
         f.querySelectorAll("[type=checkbox]").forEach(
           (el) => (data[el.name] = el.checked),
         );
+        if (extended && !validateCatalog(kind, data)) return;
         if (
           !title ||
           (data.url && !/^https:\/\/[^/]/i.test(data.url)) ||
           (data.grade === "verified" && C.grade(data) !== "verified") ||
           (data.grade === "estimate" &&
             (!data.value.trim() || !data.source.trim())) ||
-          (data.offered && !(Number(data.price) > 0)) ||
+          (data.offered &&
+            !(Number(data.deal === "lease" ? data.rent : data.price) > 0)) ||
           (kind === "investor" && !(Number(data.budget) > 0))
         ) {
           return toast(
@@ -894,7 +1431,37 @@
               "Επιλέξτε μικρότερη εικόνα",
             ),
           );
+        if (kind === "asset") {
+          if (
+            r &&
+            facts(r.id).length &&
+            ["block", "parcel", "market", "city"].some(
+              (k) => p[k] && p[k] !== data[k],
+            )
+          ) {
+            toast(
+              t(
+                "לנכס יש ממצאים שמורים. בשינוי זיהוי פותחים כרטיס נפרד כדי לשמור על שיוך המקורות.",
+                "Create a separate card to keep the existing evidence attached to its parcel.",
+                "Δημιουργήστε νέα καρτέλα για διαφορετικό ακίνητο.",
+              ),
+            );
+            return;
+          }
+          await quickBroker(data);
+        }
         const s = await save(kind, title, data, assetId, r?.id);
+        if (kind === "asset") {
+          await readAll();
+          go("open", s.id, true);
+          if (
+            !r ||
+            locationKey(p) !== locationKey(data) ||
+            latest(s)?.payload.state === "queued"
+          )
+            await runResearch(s, true);
+          return;
+        }
         go("open", kind === "evidence" ? assetId : s.id, true);
       });
     };
@@ -915,6 +1482,9 @@
             "secondCredit",
             "credit",
             "checked",
+            "agentId",
+            "investorId",
+            "unidentified",
           ].includes(k),
       )
       .map(
@@ -932,7 +1502,16 @@
                   : "✕"
                 : ["rent", "price", "budget"].includes(k)
                   ? cash(v, p.currency)
-                  : esc(["type", "market", "grade"].includes(k) ? L(v) : v)) +
+                  : esc(
+                      [
+                        ...Object.keys(D.groups),
+                        "subtype",
+                        "market",
+                        "grade",
+                      ].includes(k)
+                        ? L(v)
+                        : v,
+                    )) +
           "</b>" +
           (["rent", "price", "budget"].includes(k)
             ? " " + tag("pending")
@@ -977,11 +1556,13 @@
         card(
           (photo(p) ? photo(p) + small(esc(p.credit)) : "") +
             (r.kind === "evidence" ? tag(C.grade(p)) : "") +
+            (asset ? sourceLink(p) : "") +
             cols(items) +
             (r.kind === "task" && aid
               ? btn("open", esc(find(aid)?.title), "btn", aid)
               : ""),
         ) +
+        related(r) +
         extra,
     );
   }
@@ -1110,40 +1691,595 @@
         ),
     );
   }
+  const latest = (a) =>
+    rows("research")
+      .filter((x) => x.asset_id === a.id)
+      .sort(
+        (x, y) =>
+          Number(y.payload.revision) - Number(x.payload.revision) ||
+          y.created_at.localeCompare(x.created_at) ||
+          Number(x.payload.state === "queued") -
+            Number(y.payload.state === "queued"),
+      )[0];
+  const locationKey = (p) =>
+    JSON.stringify(
+      ["market", "city", "street", "house", "block", "parcel"].map(
+        (k) => p[k] || "",
+      ),
+    );
+  const statesText = () => ({
+    queued: t("ממתין להרצת בדיקה", "Waiting for lookup", "Αναμονή"),
+    review: t(
+      "תוצאות לפי נקודה במפה. יש לבדוק את תחולת התוכניות ומסמכי הוועדה.",
+      "Point matches only. Verify applicability and committee documents.",
+      "Αποτελέσματα σημείου. Απαιτείται έλεγχος εγγράφων.",
+    ),
+    unavailable: t(
+      "שירות המפות לא השיב. אפשר לנסות שוב.",
+      "Map service unavailable. Retry.",
+      "Μη διαθέσιμη υπηρεσία.",
+    ),
+    address: t(
+      "נדרשים גוש וחלקה או זיהוי חד משמעי של רחוב, מספר ועיר.",
+      "Enter a block and parcel or exact street, house number and city.",
+      "Δώστε ακριβή διεύθυνση ή κτηματολογικά στοιχεία.",
+    ),
+    conflict: t(
+      "סתירה בין פרטי המיקום. יש לבדוק את הזיהוי.",
+      "Conflicting location details",
+      "Ασυμφωνία θέσης",
+    ),
+    ambiguous: t(
+      "החלקה לא זוהתה באופן חד משמעי.",
+      "Parcel not uniquely identified",
+      "Ασαφής ταυτοποίηση",
+    ),
+    foreign: t(
+      "מחוץ לישראל נדרש מקור מקומי.",
+      "Local sources required outside Israel",
+      "Απαιτούνται τοπικές πηγές",
+    ),
+  });
+  function researchCard(p, d, id) {
+    const c = d.cad,
+      missing = [
+        "block",
+        "parcel",
+        "planRef",
+        "usage",
+        "capacity",
+        "permitRef",
+        ...D.stages,
+      ].filter((k) => !p[k] || p[k] === "unknown");
+    const list = Array.isArray(d.entries) ? d.entries : [];
+    const manual = [
+      "type",
+      "subtype",
+      "block",
+      "parcel",
+      "planRef",
+      "planStage",
+      "permitRef",
+      "permitStage",
+      "usage",
+      "capacity",
+      "buildStage",
+      "occupancy",
+      "formStage",
+    ].filter((k) => p[k] && p[k] !== "unknown");
+    return card(
+      head(
+        L("research"),
+        id && edit()
+          ? btn(
+              "rerun",
+              ic("refresh-cw") + t("בדיקה חוזרת", "Run again", "Επανάληψη"),
+              "btn",
+              id,
+            )
+          : "",
+      ) +
+        '<div id="researchState">' +
+        row(
+          tag(c ? "pending" : "missing") +
+            esc(dt(d.date)) +
+            esc(statesText()[d.state] || ""),
+        ) +
+        "</div>" +
+        (c
+          ? row(
+              "<strong>" +
+                esc(
+                  join([
+                    L("block") + " " + c.block,
+                    L("parcel") + " " + c.parcel,
+                    c.suffix && "(" + c.suffix + ")",
+                    c.city,
+                    c.area && c.area + " m²",
+                    c.status,
+                    dt(c.updated),
+                    d.authority,
+                  ]),
+                ) +
+                "</strong>",
+            ) +
+            small(
+              c.byId
+                ? t("לפי גוש וחלקה", "By cadastral ID", "Με κωδικό")
+                : t(
+                    "זיהוי כתובת משוער באמצעות Esri",
+                    "Estimated address via Esri",
+                    "Γεωεντοπισμός Esri",
+                  ),
+            )
+          : "") +
+        (d.issues?.length
+          ? note(esc(L("missing") + " · " + d.issues.map(L).join(", ")))
+          : "") +
+        (list.length
+          ? "<details open><summary>" +
+            t(
+              "תוכניות בחפיפה לנקודה",
+              "Plans intersecting the point",
+              "Σχέδια στο σημείο",
+            ) +
+            " · " +
+            list.length +
+            "</summary>" +
+            list
+              .map(
+                (x) =>
+                  '<div class="subrow">' +
+                  row(ext(x.url, x.number) + esc(x.name)) +
+                  small(
+                    esc(
+                      join([
+                        x.special && "77/78",
+                        x.status,
+                        ...new Set(x.uses || []),
+                        x.updated &&
+                        Number.isFinite(+x.updated) &&
+                        Math.abs(+x.updated) < 8e15
+                          ? dt(new Date(+x.updated).toISOString())
+                          : "",
+                      ]),
+                    ),
+                  ) +
+                  "</div>",
+              )
+              .join("") +
+            "</details>"
+          : "") +
+        (!id && manual.length
+          ? head(
+              t(
+                "נתוני כרטיס לבדיקה",
+                "Unverified card fields",
+                "Στοιχεία προς έλεγχο",
+              ),
+            ) +
+            small(
+              manual
+                .map(
+                  (k) =>
+                    esc(L(k)) +
+                    " · " +
+                    esc(D.groups[k] || k === "subtype" ? L(p[k]) : p[k]),
+                )
+                .join("  |  "),
+            )
+          : "") +
+        (missing.length
+          ? small(esc(L("missing") + " · " + missing.map(L).join(" · ")))
+          : "") +
+        (p.market === "IL"
+          ? row(
+              ext(
+                "https://www.gov.il/apps/mapi/parcel_address/parcel_address.html",
+                "מפ״י",
+              ) +
+                ext(R.parcels, "קדסטר · מפ״י באמצעות Systematics") +
+                ext(R.plans + "Xplan/MapServer", "Xplan") +
+                ext("https://mavat.iplan.gov.il/", "מבא״ת") +
+                ext("https://www.govmap.gov.il/", "GovMap"),
+            )
+          : "") +
+        small(
+          t(
+            "איתור ראשוני בלבד. יתרת זכויות, היתר חתום וטופס 4 מחייבים בדיקת מסמכים. היעדר תוצאה אינו מעיד על היעדר זכויות.",
+            "Preliminary only. Review signed permits, plans, unused rights and occupancy documents. Missing results do not rule out rights.",
+            "Ελέγξτε άδειες, υπόλοιπο δόμησης και πιστοποιητικά. Η έρευνα είναι ενδεικτική.",
+          ),
+        ),
+    );
+  }
+  async function runResearch(a, auto = false) {
+    if (!a || !edit() || find(a.id)?.rev !== a.rev) return;
+    const status = $("researchState");
+    if (status)
+      status.textContent = t(
+        "הנכס שמור. בודקים מפות ותוכניות…",
+        "Saved. Checking maps and plans…",
+        "Αποθηκεύτηκε. Έλεγχος χαρτών…",
+      );
+    const out = await R.research(a.payload);
+    if (locked) return;
+    try {
+      await save(
+        "research",
+        a.title,
+        { ...out, date: C.today(), revision: a.rev },
+        a.id,
+      );
+      if (auto && admin() && find(a.id)?.rev === a.rev) {
+        const snapshot = reportData(a);
+        if (new Blob([JSON.stringify(snapshot)]).size < 480000)
+          await save("report", a.title, { ...snapshot, final: false }, a.id);
+      }
+      if (segment === "open" && focus === a.id) go("open", a.id, true);
+    } catch {
+      if (status)
+        status.textContent = t(
+          "הנכס נשמר. יש לבדוק את שמירת תוצאות הבדיקה ולנסות שוב",
+          "Property saved. Check lookup results and retry.",
+          "Αποθηκεύτηκε. Ελέγξτε την έρευνα.",
+        );
+      toast(savingError());
+    }
+  }
+  function related(r) {
+    const p = r.payload;
+    if (r.kind === "asset") {
+      const logs = referrals(r.id),
+        versions = rows("research").filter(
+          (x) =>
+            x.asset_id === r.id &&
+            x.payload.state !== "queued" &&
+            x.id !== latest(r)?.id,
+        );
+      return (
+        researchCard(p, latest(r)?.payload || { state: "queued" }, r.id) +
+        (versions.length
+          ? "<details><summary>" +
+            L("research") +
+            " · " +
+            versions.length +
+            "</summary>" +
+            versions
+              .map(
+                (x) =>
+                  small(dt(x.created_at)) +
+                  researchCard(x.payload.intake || p, x.payload),
+              )
+              .join("") +
+            "</details>"
+          : "") +
+        card(
+          head(L("report"), btn("preview", L("draft"), "btn", r.id)) +
+            rows("report")
+              .filter((x) => x.asset_id === r.id)
+              .map((x) => line(x, dt(x.created_at)))
+              .join(""),
+        ) +
+        (logs.length
+          ? card(
+              head(L("referral")) +
+                logs
+                  .map((x) =>
+                    row(
+                      small(dt(x.payload.refDate || x.created_at)) +
+                        sourceLink(x.payload),
+                    ),
+                  )
+                  .join(""),
+            )
+          : "") +
+        activityList(
+          rows("activity").filter((x) => x.asset_id === r.id),
+          true,
+        )
+      );
+    }
+    if (r.kind === "agent")
+      return card(
+        head(L("asset") + " · " + linksFor(r.id).length) +
+          (linksFor(r.id)
+            .map((x) =>
+              line(
+                x,
+                join([x.payload.agentId !== r.id && L("referral"), desc(x)]),
+              ),
+            )
+            .join("") || none()),
+      );
+    if (r.kind !== "investor") return "";
+    const logs = historyFor(r.id),
+      sent = [
+        ...new Set(
+          logs
+            .filter((x) => x.payload.event === "delivery")
+            .map((x) => x.asset_id),
+        ),
+      ]
+        .map(find)
+        .filter(Boolean);
+    return (
+      row(
+        btn("match", ic("match") + L("match"), "primary", r.id) +
+          (edit() ? btn("log", ic("plus") + L("activity"), "btn", r.id) : ""),
+      ) +
+      card(
+        head(L("sent") + " · " + sent.length) +
+          (sent
+            .map((x) =>
+              line(
+                x,
+                dt(
+                  logs.find(
+                    (l) =>
+                      l.asset_id === x.id && l.payload.event === "delivery",
+                  ).payload.date,
+                ),
+              ),
+            )
+            .join("") || none()),
+      ) +
+      activityList(logs, false) +
+      graph(r.id)
+    );
+  }
+  function activityList(logs, asset) {
+    if (!logs.length && asset) return "";
+    return card(
+      head(L("activity")) +
+        (logs
+          .map((x) => {
+            const p = x.payload,
+              link = find(asset ? p.investorId : x.asset_id);
+            return (
+              '<div class="subrow">' +
+              row(
+                "<b>" +
+                  esc(
+                    join([
+                      dt(p.date),
+                      p.time,
+                      L(p.event),
+                      L(p.channel || p.direction),
+                    ]),
+                  ) +
+                  "</b>" +
+                  (link ? btn("open", esc(link.title), "btn", link.id) : ""),
+              ) +
+              '<span class="value">' +
+              esc(p.notes) +
+              "</span></div>"
+            );
+          })
+          .join("") || none()),
+    );
+  }
+  function logForm(key) {
+    const [id, aid] = key.split("|"),
+      i = find(id);
+    if (i?.kind !== "investor") return home();
+    frame(
+      i.title,
+      '<form class="card stack" id="record">' +
+        head(L("activity")) +
+        cols(
+          select("event", D.groups.event, aid ? "delivery" : "call") +
+            select("direction", D.groups.direction, "outgoing") +
+            field("date", C.today(), "date", true) +
+            field(
+              "time",
+              new Date().toTimeString().slice(0, 5),
+              "time",
+              false,
+              t("שעה מקומית", "Local time", "Τοπική ώρα"),
+            ) +
+            select("asset_id", ["", ...rows("asset").map((a) => a.id)], aid) +
+            select("channel", D.groups.channel),
+        ) +
+        field(
+          "notes",
+          "",
+          "area",
+          true,
+          t("תוכן השיחה או ההודעה", "Conversation or message", "Περιεχόμενο"),
+        ) +
+        field(
+          "confirmed",
+          false,
+          "check",
+          false,
+          t(
+            "אני מאשר שהנכס כבר נשלח לרוכש. התיעוד אינו שולח הודעה.",
+            "I already sent this property. Logging sends no message.",
+            "Το ακίνητο έχει σταλεί. Η καταγραφή δεν στέλνει μήνυμα.",
+          ),
+        ) +
+        submit() +
+        "</form>",
+    );
+    $("f_date").max = C.today();
+    function sync() {
+      const sent = $("event").value === "delivery";
+      $("direction").parentElement.hidden = sent;
+      $("asset_id").required = sent;
+      $("channel").parentElement.hidden = $(
+        "f_confirmed",
+      ).parentElement.hidden = !sent;
+      $("f_confirmed").required = sent;
+    }
+    $("event").onchange = sync;
+    sync();
+    $("record").onsubmit = (e) => {
+      e.preventDefault();
+      const p = Object.fromEntries(new FormData(e.target)),
+        asset = p.asset_id;
+      delete p.asset_id;
+      p.investorId = id;
+      if (p.event === "delivery") {
+        p.confirmed = !!p.confirmed;
+        p.direction = "outgoing";
+      } else {
+        delete p.channel;
+        delete p.confirmed;
+      }
+      if (!p.notes.trim()) return toast(L("notes"));
+      operate(async () => {
+        await save("activity", p.notes.trim().slice(0, 150), p, asset);
+        go("open", id, true);
+      });
+    };
+  }
+  function graph(id) {
+    const pairs = matches().filter(
+      ([a, i]) => !id || id === a.id || id === i.id,
+    );
+    return card(
+      head(L("match") + " · " + pairs.length) +
+        '<div class="er"><input type="search" id="pairQuery" placeholder="' +
+        L("asset") +
+        " · " +
+        L("investor") +
+        '"><select id="sentFilter">' +
+        options(["sent", "unsent"], "", L("all")) +
+        "</select></div>" +
+        (pairs
+          .map(([a, i]) => {
+            const sent = historyFor(i.id).find(
+              (x) => x.asset_id === a.id && x.payload.event === "delivery",
+            );
+            const node = (x, meta) =>
+              btn(
+                "open",
+                ic(x.kind) + "<b>" + esc(x.title) + "</b>" + small(meta),
+                "node",
+                x.id,
+              );
+            return (
+              '<div class="pair" data-sent="' +
+              (sent ? "sent" : "unsent") +
+              '" data-pair="' +
+              a.id +
+              "|" +
+              i.id +
+              '">' +
+              node(
+                i,
+                join([
+                  esc(i.payload.areas),
+                  cash(i.payload.budget, i.payload.currency),
+                ]),
+              ) +
+              '<div class="connect">' +
+              ic("match") +
+              "<span>" +
+              esc(join([L(a.payload.type), L(a.payload.deal)])) +
+              "</span>" +
+              small(
+                L(sent ? "sent" : "unsent") + " " + dt(sent?.payload.date),
+              ) +
+              (edit()
+                ? btn("log", L("delivery"), "btn", i.id + "|" + a.id)
+                : "") +
+              "</div>" +
+              node(
+                a,
+                join([
+                  esc(a.payload.city),
+                  cash(
+                    a.payload.deal === "lease"
+                      ? a.payload.rent
+                      : a.payload.price,
+                    a.payload.currency,
+                  ),
+                ]),
+              ) +
+              "</div>"
+            );
+          })
+          .join("") || none()),
+    );
+  }
+  root.addEventListener("input", (e) => {
+    if (!["pairQuery", "sentFilter"].includes(e.target.id)) return;
+    const q = D.query($("pairQuery").value),
+      sent = $("sentFilter").value;
+    for (const el of root.querySelectorAll(".pair")) {
+      const [a, i] = el.dataset.pair.split("|").map(find);
+      el.hidden =
+        (!!sent && el.dataset.sent !== sent) ||
+        !q(a, searchText(a) + " " + searchText(i));
+    }
+  });
   function matchPage(id) {
-    const pairs = matches().filter(([a]) => !id || a.id === id);
     frame(
       L("match"),
       note(
         t(
-          "התאמה ראשונית לפי מדינה, מטבע, אזור, סוג נכס ותקציב. יש לבדוק את הנתונים לפני פנייה.",
-          "Preliminary matches by market, currency, area, type and budget. Review before contact.",
-          "Αρχική αντιστοίχιση ανά χώρα, νόμισμα, περιοχή, τύπο και ποσό.",
+          "התאמה ראשונית לפי מדינה, מטבע, אזור, סיווג, מבנה עסקה, תקציב ודרישות כמותיות. יש לבדוק את ההערות לפני פנייה.",
+          "Preliminary criteria matches. Review free text before contact.",
+          "Αρχική αντιστοίχιση. Ελέγξτε τις σημειώσεις.",
         ),
       ) +
-        row(btn("asset", L("asset")) + btn("investor", L("investor"))) +
-        (pairs
-          .map(([a, i]) =>
-            card(
-              row(tag("calculated") + tag("pending")) +
-                line(a, desc(a)) +
-                line(i, desc(i)),
-            ),
-          )
-          .join("") || none()),
+        row(
+          btn("asset", L("asset")) +
+            btn("investor", L("investor")) +
+            (id ? btn("match", L("all")) : ""),
+        ) +
+        graph(id),
     );
   }
+
   function reportData(a) {
     const ev = facts(a.id).sort((a, b) => a.title.localeCompare(b.title, "he"));
     return {
-      asset: { title: a.title, payload: a.payload },
+      asset: {
+        title: a.title,
+        payload: Object.fromEntries(
+          [
+            "photo",
+            "credit",
+            "secondPhoto",
+            "secondCredit",
+            "market",
+            "city",
+            "type",
+            "subtype",
+            "block",
+            "parcel",
+            "planStage",
+            "permitStage",
+            "buildStage",
+            "occupancy",
+            "formStage",
+            "planRef",
+            "permitRef",
+            "usage",
+            "capacity",
+            "asof",
+          ]
+            .map((k) => [k, a.payload[k]])
+            .filter(([, v]) => v !== undefined),
+        ),
+      },
+      lookup: latest(a)?.payload,
       rows: ev.map((r) => ({
         title: r.title,
         payload: r.payload,
         updated_at: r.updated_at,
       })),
       date: C.today(),
-      final: C.ready(ev),
+      final:
+        C.ready(ev) &&
+        !!a.payload.capacity &&
+        !!a.payload.usage &&
+        !!a.payload.block &&
+        !!a.payload.parcel &&
+        D.stages.every((k) => a.payload[k] && a.payload[k] !== "unknown"),
     };
   }
   function report(data, id, archived) {
@@ -1234,6 +2370,7 @@
         (count
           ? head(t("להשלמת הבדיקה", "Open checks", "Εκκρεμότητες")) + first
           : "") +
+        (data.lookup ? researchCard(p, data.lookup) : "") +
         cautions +
         '<section class="sources card">' +
         head(
@@ -1654,6 +2791,9 @@
     focus = id;
     const r = id && find(id);
     if (k === "home") home();
+    else if (k === "newHome" && edit()) form("asset", null, null, "IL", true);
+    else if (k === "log" && edit()) logForm(id);
+    else if (k === "allhits") allHits(id);
     else if (k === "access" && admin()) {
       frame(L(k), "…");
       access().catch(() => toast(savingError()));
@@ -1664,7 +2804,11 @@
     else if (k === "preview" && r?.kind === "asset")
       report(reportData(r), id, false);
     else if (k === "open" && r) {
-      if (r.kind === "report") report(r.payload, r.asset_id, true);
+      if (["research", "referral", "activity"].includes(r.kind)) {
+        const item = find(r.payload.investorId || r.asset_id);
+        if (item) detail(item);
+        else home();
+      } else if (r.kind === "report") report(r.payload, r.asset_id, true);
       else if (r.kind === "scenario") calculator(id);
       else detail(r);
     } else if (k.startsWith("add:") && edit()) form(k.slice(4), null, id);
@@ -1673,6 +2817,7 @@
     else if (
       [
         "asset",
+        "homes",
         "investor",
         "agent",
         "report",
@@ -1697,13 +2842,19 @@
       await fn();
     } catch (e) {
       toast(
-        e.message === "image"
+        e.message === "broker"
           ? t(
-              "לא ניתן לשמור את התמונה. נסו קובץ קטן יותר.",
-              "Try a smaller image",
-              "Δοκιμάστε μικρότερη εικόνα",
+              "הטלפון כבר שמור בכרטיס אחר. בחרו מתווך מהרשימה.",
+              "Phone already registered. Select the broker.",
+              "Επιλέξτε τον υπάρχοντα μεσίτη.",
             )
-          : savingError(),
+          : e.message === "image"
+            ? t(
+                "לא ניתן לשמור את התמונה. נסו קובץ קטן יותר.",
+                "Try a smaller image",
+                "Δοκιμάστε μικρότερη εικόνα",
+              )
+            : savingError(),
       );
     } finally {
       busy = false;
@@ -1711,9 +2862,23 @@
   }
   root.addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]");
-    if (!b || locked || busy) return;
+    if (!b || locked) return;
+    if (busy) {
+      toast(
+        t(
+          "מתבצעת שמירה או בדיקת מפות. אפשר לחזור לקונקט 360 או להמתין לסיום.",
+          "Saving or checking maps. Wait or return to Connect360.",
+          "Αναμονή ή επιστροφή στο Connect360.",
+        ),
+      );
+      return;
+    }
     const k = b.dataset.act,
       id = b.dataset.id;
+    if (k === "rerun" && edit()) {
+      operate(() => runResearch(find(id)));
+      return;
+    }
     if (k === "menu") {
       root.classList.toggle("open");
       return;
@@ -1773,10 +2938,18 @@
     else go(k, id);
   });
   root.addEventListener("input", (e) => {
-    if (e.target.closest("form") && e.target.name !== "asset_id") dirty = true;
+    if (
+      e.target.closest("form") &&
+      (e.target.name !== "asset_id" || e.target.closest("#record"))
+    )
+      dirty = true;
   });
   root.addEventListener("change", (e) => {
     if (e.target.id !== "lang") return;
+    if (busy) {
+      e.target.value = lang;
+      return;
+    }
     if (!leave()) {
       e.target.value = lang;
       return;
@@ -1815,7 +2988,10 @@
     if (e.persisted) location.reload();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") root.classList.remove("open");
+    if (e.key === "Escape") {
+      root.classList.remove("open");
+      if ($("hits")) $("hits").hidden = true;
+    }
   });
   try {
     profile = await requireAuth();
