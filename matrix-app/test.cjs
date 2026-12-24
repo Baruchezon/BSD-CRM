@@ -1,0 +1,5 @@
+const {test}=require('node:test');const a=require('node:assert/strict');const s=require('./security.cjs');
+test('passwords salted and verified',async()=>{let h=await s.passwordHash('a-long-test-password');a.equal(await s.passwordVerify('a-long-test-password',h),true);a.equal(await s.passwordVerify('different-long-password',h),false);a.notEqual(h,await s.passwordHash('a-long-test-password'))});
+test('tokens unique, stored by hash',()=>{a.notEqual(s.token(),s.token());a.match(s.hashToken('token'),/^[0-9a-f]{64}$/)});
+test('external staging deny, revoked deny',()=>{delete process.env.MATRIX_EXTERNAL_ENABLED;a.equal(s.userAllowed({enabled:true,role:'member'}),false);a.equal(s.userAllowed({enabled:false,role:'admin'}),false);a.equal(s.userAllowed({enabled:true,role:'admin'}),true)});
+test('origin exact, secure cookie',()=>{a.equal(s.sameOrigin('https://matrix.example','matrix.example'),true);a.equal(s.sameOrigin('https://evil.example','matrix.example'),false);a.match(s.sessionCookie('x'),/HttpOnly; Secure; SameSite=Strict/)});
