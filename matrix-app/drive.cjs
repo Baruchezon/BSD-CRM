@@ -1,16 +1,20 @@
 'use strict';
 // Dedicated OAuth account, with access to BSD real-estate deals only. No Connect360 refresh token.
-const S=require('./security.cjs'),W=require('./estate-write.cjs');
-const ROOT='1CeU3T1P01Nw8QIMcWJR-JO32u6Oha1wq';
+const S=require('./security.cjs'),W=require('./estate-write.cjs'),OAuth=require('./drive-oauth.cjs');
+const ROOT=OAuth.ROOT;
 const idOk=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{10,150}$/.test(x);
 const error=(status,message)=>Object.assign(Error(message),{status});
-const configured=()=>['MATRIX_DRIVE_CLIENT_ID','MATRIX_DRIVE_CLIENT_SECRET','MATRIX_DRIVE_REFRESH_TOKEN'].every(k=>!!process.env[k]);
+let storeDb;
+const configureStore=db=>{storeDb=db};
+const configured=()=>OAuth.ready()&&!!storeDb;
+const clearCache=()=>{cached=null;};
 let cached,pending;
 async function token(request=fetch){
  if(!configured())throw error(503,'נדרשת הרשאת Google Drive ייעודית');
  if(cached&&cached.until>Date.now()+60000)return cached.value;
  if(!pending)pending=(async()=>{
-   const body=new URLSearchParams({client_id:process.env.MATRIX_DRIVE_CLIENT_ID,client_secret:process.env.MATRIX_DRIVE_CLIENT_SECRET,refresh_token:process.env.MATRIX_DRIVE_REFRESH_TOKEN,grant_type:'refresh_token'});
+   const refresh=await OAuth.refreshToken(storeDb);if(!refresh)throw error(503,'נדרשת הרשאת Google Drive ייעודית');
+   const body=new URLSearchParams({client_id:process.env.MATRIX_DRIVE_CLIENT_ID,client_secret:process.env.MATRIX_DRIVE_CLIENT_SECRET,refresh_token:refresh,grant_type:'refresh_token'});
    const r=await request('https://oauth2.googleapis.com/token',{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(12000)});
    if(!r.ok)throw error(503,'הרשאת גוגל אינה זמינה');
    const d=await r.json();if(typeof d.access_token!=='string'||!Number.isFinite(d.expires_in))throw error(503,'תשובת אימות לא תקינה');
@@ -44,7 +48,7 @@ async function ancestry(start,stop,request=fetch){
 }
 async function rootStatus(request=fetch){
  if(!configured())return {status:'DRIVE_AUTH_REQUIRED',checked_at:new Date().toISOString()};
- try{const m=await metadata(ROOT,request);if(m.mimeType!=='application/vnd.google-apps.folder')throw Error();return {status:'DRIVE_CONNECTED',checked_at:new Date().toISOString()}}catch{return {status:'DRIVE_UNAVAILABLE',checked_at:new Date().toISOString()}}
+ try{if(!await OAuth.refreshToken(storeDb))return {status:'DRIVE_AUTH_REQUIRED',checked_at:new Date().toISOString()};const m=await metadata(ROOT,request);if(m.mimeType!=='application/vnd.google-apps.folder')throw Error();return {status:'DRIVE_CONNECTED',checked_at:new Date().toISOString()}}catch{return {status:'DRIVE_UNAVAILABLE',checked_at:new Date().toISOString()}}
 }
 async function media(db,id,fid,request=fetch){
  await W.asset(db,id);
@@ -60,4 +64,4 @@ async function media(db,id,fid,request=fetch){
  const data=Buffer.concat(parts);if(m.md5Checksum&&require('node:crypto').createHash('md5').update(data).digest('hex')!==m.md5Checksum)throw error(503,'אימות שלמות הקובץ נכשל');
  return {data,type:m.mimeType};
 }
-module.exports={rootStatus,media,ancestry,metadata,configured,ROOT};
+module.exports={rootStatus,media,ancestry,metadata,configured,configureStore,clearCache,ROOT};
