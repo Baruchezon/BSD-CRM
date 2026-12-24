@@ -3831,6 +3831,7 @@
     if (k === "newMatrixBroker") {
       const holder=$("matrixQuickBrokerForm");
       if(!holder)return;
+      const form=$("record");if(form?.contains(holder))form.after(holder);
       holder.replaceChildren();
       import("./matrix-forms.js").then(m=>m.brokerForm(holder,async saved=>{
         const cards=await directory(records);
