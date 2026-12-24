@@ -18,7 +18,7 @@ async function issue(db,b,origin,verify=identity){
  if(!enabled()||origin!==ORIGIN)throw error(403,'הכניסה האוטומטית טרם הופעלה');
  if(!valid(b.challenge))throw error(400,'בקשת כניסה לא תקינה');
  const uid=await verify(b.access_token);
- const r=await db("select l.matrix_user from matrix_app.sso_links l join matrix_app.users u on u.id=l.matrix_user where l.source_user=$1 and l.enabled and u.enabled and u.role='admin'",[uid]);
+ const r=await db("select l.matrix_user from matrix_app.sso_links l join matrix_app.users u on u.id=l.matrix_user where l.source_user=$1 and l.enabled and u.enabled and u.role='admin' and u.matrix_origin='owner' and u.archived_at is null",[uid]);
  if(!r.rowCount)throw error(403,'לא הוגדר חשבון מקושר');
  const ticket=S.token();
  await db("insert into matrix_app.sso_tickets(ticket_hash,matrix_user,source_user,challenge,expires_at) values($1,$2,$3,$4,now()+interval '60 seconds')",[S.hashToken(ticket),r.rows[0].matrix_user,uid,b.challenge]);
@@ -26,7 +26,7 @@ async function issue(db,b,origin,verify=identity){
 }
 async function exchange(db,b,origin){
  if(!enabled()||origin!==ORIGIN||!valid(b.ticket)||!valid(b.verifier))throw error(403,'כרטיס כניסה אינו תקף');
- const r=await db("update matrix_app.sso_tickets t set used_at=now() from matrix_app.sso_links l,matrix_app.users u where t.ticket_hash=$1 and t.challenge=$2 and t.used_at is null and t.expires_at>now() and l.source_user=t.source_user and l.matrix_user=t.matrix_user and l.enabled and u.id=t.matrix_user and u.enabled and u.role='admin' returning t.matrix_user",[S.hashToken(b.ticket),challenge(b.verifier)]);
+ const r=await db("update matrix_app.sso_tickets t set used_at=now() from matrix_app.sso_links l,matrix_app.users u where t.ticket_hash=$1 and t.challenge=$2 and t.used_at is null and t.expires_at>now() and l.source_user=t.source_user and l.matrix_user=t.matrix_user and l.enabled and u.id=t.matrix_user and u.enabled and u.role='admin' and u.matrix_origin='owner' and u.archived_at is null returning t.matrix_user",[S.hashToken(b.ticket),challenge(b.verifier)]);
  if(!r.rowCount)throw error(403,'כרטיס פג תוקף או שכבר נוצל');
  const token=S.token(),id=r.rows[0].matrix_user;
  await db("insert into matrix_app.sessions(token_hash,user_id,expires_at) values($1,$2,now()+interval '8 hours')",[S.hashToken(token),id]);
