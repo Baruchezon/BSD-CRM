@@ -1,0 +1,25 @@
+
+#matrixZeroPanel{direction:rtl;color:inherit;max-width:100%;min-width:0}
+#matrixZeroPanel .mz-card,#matrixZeroPanel .mz-section{background:rgba(6,23,18,.52);border:1px solid rgba(190,208,192,.25);border-radius:10px;padding:15px}
+#matrixZeroPanel .mz-card h2{font-size:19px;margin:0 0 10px;color:#ead199}
+#matrixZeroPanel .mz-section summary{font-weight:bold;color:#ead199;cursor:pointer;padding:5px 0;font-size:17px}
+#matrixZeroPanel .mz-content{padding-top:12px;display:grid;gap:12px;min-width:0}
+#matrixZeroPanel .mz-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px}
+#matrixZeroPanel .mz-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+#matrixZeroPanel .mz-field span{font-size:14px;color:#e6d3a1}
+#matrixZeroPanel input,#matrixZeroPanel select{box-sizing:border-box;width:100%;min-width:0;border:1px solid #496052;border-radius:7px;background:#0c211a;color:#f4f8f5;padding:9px;font:inherit}
+#matrixZeroPanel input:focus,#matrixZeroPanel select:focus{outline:2px solid #e0c17e}
+#matrixZeroPanel .mz-scroll{overflow:auto;max-width:100%;min-width:0}
+#matrixZeroPanel .mz-table{width:100%;border-collapse:collapse;min-width:660px}
+#matrixZeroPanel .mz-table th,#matrixZeroPanel .mz-table td{border-bottom:1px solid #314c40;padding:8px;text-align:right;vertical-align:top}
+#matrixZeroPanel .mz-table input,#matrixZeroPanel .mz-table select{min-width:95px}
+#matrixZeroPanel .mz-table .mz-field span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#matrixZeroPanel .mz-money{display:flex;align-items:center;gap:5px;min-width:0}#matrixZeroPanel .mz-money input{flex:1;min-width:100px}#matrixZeroPanel .mz-money .mz-currency{position:static!important;clip-path:none!important;width:auto!important;height:auto!important;overflow:visible!important;white-space:nowrap;color:#ead199}#matrixZeroPanel .mz-auto{font-size:12px;color:#ddc88f;margin:5px 0}#matrixZeroPanel .mz-review{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#matrixZeroPanel .mz-review input{width:auto;min-width:20px;height:20px}#matrixZeroPanel .mz-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#matrixZeroPanel .mz-help{font-size:14px;color:#d6c18b;line-height:1.5;margin:4px 0}
+#matrixZeroPanel .mz-status{padding:10px;background:#192c22;border-radius:7px;white-space:pre-wrap;overflow-wrap:anywhere}
+#matrixZeroPanel .mz-alert{color:#ffcf95}
+#matrixZeroPanel .mz-value{padding:10px;border:1px solid #3f594b;border-radius:8px;display:grid;gap:6px}
+#matrixZeroPanel .mz-value strong{font-size:20px;color:#f0d58e}
+#matrixZeroPanel .mz-history{border-bottom:1px solid #344c40;padding:10px 0;display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+#matrixZeroPanel .mz-card p{margin:4px 0;overflow-wrap:anywhere}
+@media(max-width:600px){#matrixZeroPanel .mz-card,#matrixZeroPanel .mz-section{padding:10px}#matrixZeroPanel .mz-grid{grid-template-columns:1fr}#matrixZeroPanel .mz-toolbar .btn{flex:1 1 auto}}
