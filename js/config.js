@@ -738,3 +738,46 @@ window.BSDDataCache = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyConnect360Identity, {once:true});
   else applyConnect360Identity();
 })();
+
+// Secure one-click launch of the standalone sale file builder.
+// The ordinary business-card report API continues to use its existing bearer.
+(function launchAuthenticatedBuilder() {
+  const origin = 'https://bsd-sale-file-builder.onrender.com';
+  document.addEventListener('click', async event => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const a = event.target?.closest?.('a[href]');
+    if (!a) return;
+    let url;
+    try {url = new URL(a.href);} catch {return;}
+    if (url.origin !== origin || url.pathname !== '/') return;
+    event.preventDefault();
+    // Open synchronously to keep the normal new-window behavior on Mac and Windows.
+    const popup = window.open('','_blank');
+    try {
+      if (popup) {
+        popup.opener = null;
+        popup.document.title = 'Connect360';
+        popup.document.body.textContent = 'פותח את מחולל הדוחות בחיבור מאובטח…';
+      }
+      const {data,error} = await window.supabaseClient.auth.getSession();
+      if (error || !data?.session?.access_token) throw Error('יש להתחבר מחדש לקונקט 360');
+      const res = await fetch(origin+'/api/connect360/legacy/session',{
+        method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},
+        body:JSON.stringify({destination:url.pathname+url.search}),credentials:'omit',cache:'no-store',
+        signal:AbortSignal.timeout(15000)
+      });
+      if (res.status === 403) throw Error('המחולל נפתח למנהל מערכת. ניתן להפיק דוחות מתוך כרטיס העסק לפי ההרשאות שלך.');
+      if (!res.ok) throw Error('החיבור למחולל אינו זמין כרגע. אפשר להפיק מתוך כרטיס העסק.');
+      const {ticket} = await res.json();
+      if (!/^[A-Za-z0-9_-]{43}$/.test(ticket||'')) throw Error('החיבור למחולל אינו תקין');
+      const doc = popup ? popup.document : document;
+      const form = doc.createElement('form');
+      form.method='POST'; form.action=origin+'/legacy/session'; form.target='_self';
+      const input=doc.createElement('input');input.type='hidden';input.name='ticket';input.value=ticket;
+      form.appendChild(input); doc.body.appendChild(form);form.submit();
+    } catch(err) {
+      try {popup?.close();} catch {}
+      alert(err?.message||'לא ניתן לפתוח את המחולל כרגע');
+    }
+  });
+})();
