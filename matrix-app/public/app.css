@@ -6,3 +6,59 @@
 
 /* Match official MATRIX design colors. */
 :root{background:#081915;color:#f4f8f5}header{background:#000214;border-color:#29473d}.card{background:#102620;border-color:#29473d}label{color:#d6e7df}input,select,textarea{background:#091b16;border-color:#416052;color:#f4f8f5}button{background:linear-gradient(120deg,#f7dfa6,#d5aa5e);color:#17281f}button.secondary,.password-eye{background:#16382e;border-color:#35614f;color:#f4f8f5}.muted,.version-badge{color:#adc3ba}th{background:#0b211b;color:#efce89}th,td{border-color:#29473d}
+
+
+/* MATRIX branded login only: leave authenticated screens and activation unchanged. */
+body:has(#app > .login #login){
+  min-height:100vh;min-height:100svh;display:flex;flex-direction:column;
+}
+body:has(#app > .login #login) > header{flex:none}
+#app:has(> .login #login){
+  flex:1;display:grid;place-items:center;max-width:none;width:100%;margin:0;
+  padding:clamp(20px,5vh,60px) clamp(14px,3vw,46px);
+  background:#081915 url("/login-skyline.webp") center center/cover no-repeat;
+}
+#app > .login:has(#login){
+  width:100%;max-width:565px;margin:0;padding:clamp(20px,2.6vw,34px);
+  background:#102620;border:1px solid #416052;border-radius:14px;
+  box-shadow:0 16px 52px rgba(0,0,0,.36);
+}
+#app > .login:has(#login) h1{
+  font-size:clamp(27px,3vw,40px);text-align:center;line-height:1.2;margin:0 0 20px;
+}
+#app > .login:has(#login) h1 + p{
+  text-align:center;font-size:17px;line-height:1.6;margin:0 0 22px;
+}
+#login label{margin:16px 0;gap:8px;color:#f0f3f5}
+#login input{
+  background:#243942;border-color:#536b72;min-height:50px;font-size:17px;
+}
+#login .password-eye{font-size:23px;min-width:44px}
+#login > button{min-height:50px;font-size:18px}
+#app > .login:has(#login) #message{margin:16px 0 0;overflow-wrap:anywhere}
+#app > .login:has(#login) #message:empty{margin:0;min-height:0}
+@media(max-width:650px){
+  body:has(#app > .login #login) > header{
+    grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr);
+    padding:10px 12px;min-height:78px;gap:5px;
+  }
+  body:has(#app > .login #login) > header .bsd img{max-width:100%;width:88px}
+  body:has(#app > .login #login) > header .brand img{max-width:100%;width:150px}
+  body:has(#app > .login #login) .version-badge{font-size:11px;min-width:0}
+  #app:has(> .login #login){background-position:68% center;padding:22px 14px}
+  #app > .login:has(#login){padding:22px 20px}
+  #app > .login:has(#login) h1{margin-bottom:15px}
+  #app > .login:has(#login) h1 + p{font-size:15px;margin-bottom:18px}
+  #login label{margin:13px 0}
+}
+@media(max-height:720px) and (min-width:651px){
+  #app:has(> .login #login){padding-block:24px}
+  #app > .login:has(#login){padding-block:24px}
+  #app > .login:has(#login) h1{font-size:32px;margin-bottom:12px}
+  #app > .login:has(#login) h1 + p{margin-bottom:14px}
+  #login label{margin:12px 0}
+}
+
+@media(max-width:1024px) and (orientation:portrait){
+  #app:has(> .login #login){background-position:88% center}
+}

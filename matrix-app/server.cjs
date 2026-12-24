@@ -50,6 +50,7 @@ const files={
  '/':['public/index.html','text/html; charset=utf-8'],
  '/app.js':['public/app.js','text/javascript; charset=utf-8'],
  '/app.css':['public/app.css','text/css; charset=utf-8'],
+ '/login-skyline.webp':['public/login-skyline.webp','image/webp'],
  '/matrix-logo':['public/matrix-brand.webp','image/webp'],
  '/bsd-logo':['public/estate-wide.webp','image/webp']
 };
