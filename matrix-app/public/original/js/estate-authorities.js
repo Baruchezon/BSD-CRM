@@ -172,7 +172,7 @@ function bind(ctx){
   buttons.forEach(v=>v.disabled=true);
   el(answer,'p','בודק התאמת חלקה ומקורות ציבוריים…');
   try{
-   const d=await window.EstateRegisters.lookup({...p,block,parcel},indices);
+   const d=await window.MatrixRegistryLookup(asset.id,indices);
    answer.replaceChildren();paintRegisters(answer,d);
   }catch(e){
    answer.replaceChildren();el(answer,'p',e.message==='mismatch'?'זיהוי החלקה אינו תואם. נתונים לא הוצגו.':'המאגר לא החזיר תשובה תקינה. אפשר לנסות שוב.','az-warn');
@@ -394,3 +394,4 @@ async function intake(sb,asset,research,admin){
 }
 window.EstateAuthorities={intake,quick,enrich,filled,complete,bind};
 })();
+
