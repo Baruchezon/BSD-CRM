@@ -7,6 +7,21 @@ function capacity(net,rule){
  const units=Math.floor((Math.round(m*10000)*rule.density+5000000)/10000000);
  return {units,area:units*rule.main,outdoor:units*rule.balcony};
 }
+async function lookup(sb,asset){
+ const p=asset.payload;
+   const session=(await sb.auth.getSession()).data?.session;
+   if(!session?.access_token)throw Error();
+   const endpoint=new URL(window.BSD_CONFIG.CONNECTED_DOCUMENTS_API_URL);
+   if(endpoint.origin!=='https://bsd-sale-file-builder.onrender.com')throw Error();
+   const r=await fetch(new URL('/api/connect360/estate/'+encodeURIComponent(asset.id)+'/official',endpoint),{
+    headers:{Authorization:'Bearer '+session.access_token},signal:AbortSignal.timeout(65000),cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
+
+   if(r.status===409)throw Error('identity');
+   if(!r.ok)throw Error();
+   const d=await r.json();
+   if(d.rev!==asset.rev||d.block!==+p.block||d.parcel!==+p.parcel||!Array.isArray(d.rows))throw Error('identity');
+ return d;
+}
 function bind({box,asset,sb,s,p,el,group,link,button,fmt}){
  if(p.market!=='IL')return;
  if(s.conclusion){
@@ -34,17 +49,7 @@ function bind({box,asset,sb,s,p,el,group,link,button,fmt}){
   if(b.disabled)return;
   b.disabled=true;answer.textContent='בודק את גבולות החלקה, הוועדה, התוכניות וסוגי הבעלות…';
   try{
-   const session=(await sb.auth.getSession()).data?.session;
-   if(!session?.access_token||!box.isConnected)throw Error();
-   const endpoint=new URL(window.BSD_CONFIG.CONNECTED_DOCUMENTS_API_URL);
-   if(endpoint.origin!=='https://bsd-sale-file-builder.onrender.com')throw Error();
-   const r=await fetch(new URL('/api/connect360/estate/'+encodeURIComponent(asset.id)+'/official',endpoint),{
-    headers:{Authorization:'Bearer '+session.access_token},signal:AbortSignal.timeout(65000),cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
-   if(!box.isConnected)return;
-   if(r.status===409)throw Error('identity');
-   if(!r.ok)throw Error();
-   const d=await r.json();
-   if(d.rev!==asset.rev||d.block!==+p.block||d.parcel!==+p.parcel||!Array.isArray(d.rows))throw Error('identity');
+   const d=await lookup(sb,asset);if(!box.isConnected)return;
    answer.replaceChildren();
    const incomplete=d.rows.filter(v=>v.state==='unavailable'||v.state==='partial').length;
    el(answer,'strong',new Date(d.at).toLocaleString('he-IL',{timeZone:'Asia/Jerusalem'})+' · '+(d.rows.length-incomplete)+' מתוך '+d.rows.length+' בדיקות מלאות');
@@ -64,6 +69,6 @@ function bind({box,asset,sb,s,p,el,group,link,button,fmt}){
  b.disabled=!p.block||!p.parcel||asset.authorityConflict||asset.authorityOffline;
  el(dest,'p',b.disabled?'דרושים גוש וחלקה מזוהים וכרטיס מעודכן.':'בדיקה לקריאה בלבד ללא הפקה. חפיפה במפה מחייבת בדיקת תחולה. סיווג בעלות אינו נסח. נתוני מסים נבדקים בנפרד.','az-caption');
 }
-const api={bind,capacity};
+const api={bind,capacity,lookup};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else scope.EstateOfficial=api;
 })(globalThis);

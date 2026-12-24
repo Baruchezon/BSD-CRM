@@ -33,6 +33,26 @@ function answer(input,{sources=[],facts=[],asset={},visuals=[],hits=[],inventory
    ref('נתוני הכרטיס שנבדקו ביום '+new Date(authority.checked_at).toLocaleDateString('he-IL',{timeZone:'Asia/Jerusalem'}));
    return {out,refs,ctx,excerpts:[]};
  }
+ if(p.type==='renewal'){
+  const i=p.intake||{};
+  if(/כמה דיירים|מספר דיירים|כמה אנשים|כמה מתגוררים/.test(q)){
+   if(i.people)add('דיירים לפי מביא העסקה · '+i.people+' (מידע שהתקבל)');
+   add('מספר הדיירים בפועל דורש רשימת אכלוס עדכנית. מספר דירות או תתי חלקות אינו מספיק לקביעתו.');
+  }else if(/כמה דירות קיימות|מספר דירות קיימות|כמה יחידות קיימות/.test(q)){
+   if(i.old)add('דירות קיימות לפי מביא העסקה · '+i.old+' (מידע שהתקבל)');
+   if(checked?.existingUnits&&!asset.authorityConflict&&!asset.authorityOffline){
+    add('דירות לפי התיעוד בתיק הבניין · '+checked.existingUnits.value);ref(checked.existingUnits.source,checked.existingUnits.url);
+    if(i.old&&+i.old!==+checked.existingUnits.value)add('קיים פער. יש להשוות להיתר ולמצב בפועל.');
+   }
+  }else if(/בינוי פינוי|מה ההבדל בין פינוי/.test(q)){
+   add('בפינוי בינוי מפנים תחילה את המבנה הקיים. בבינוי פינוי בודקים אפשרות לבנות תחילה ולפנות את הדיירים ישירות לדירות החדשות. יש לבחון שטח זמין, שלביות, היתרים, בטוחות והסכמים בפועל.');
+   ref('הרשות הממשלתית להתחדשות עירונית','https://www.gov.il/he/pages/madrich_pinuy_binuy');
+  }else if(/מה חסר לבדיק|איך בודקים פינוי|מה בודקים בפינוי|שלבי פינוי/.test(q)){
+   add('מתחילים בזיהוי המקרקעין, המצב הקיים ובעלי הזכויות. מצליבים תכנון בתוקף, היתר ותיק בניין. בוחנים תמורות, ייצוג, מימון, ערבויות, דיור חלופי ומסירה. סיווג בכרטיס אינו הכרזה על מתחם.');
+   ref('מאגר מתחמים מוכרזים','https://www.gov.il/apps/moch/viewlist/renew/mithamey_maslul_misuy');
+   ref('מדריך לבעלי הדירות','https://www.gov.il/he/pages/madrich_pinuy_binuy');
+  }
+ }
  const records=sources.flatMap(s=>(s.notes||[]).map(x=>({...x,s})));
  const cite=x=>ref(x.s.title+' · עמוד '+x.page,url(x.s.file_id)+'#page='+x.page);
  const topic=k=>{for(const x of records.filter(x=>x.topic===k)){add(x.body);cite(x)}};
@@ -185,7 +205,7 @@ function answer(input,{sources=[],facts=[],asset={},visuals=[],hits=[],inventory
    if(unit!=null&&!new RegExp('דיר[הת]\\s*(?:מספר|מס)?\\s*'+unit+'(?!\\d)').test(norm(h.excerpt)))continue;
    if(floor!=null&&!new RegExp('קומ[הת]\\s*'+(floor||'קרקע')+'(?!\\d)').test(norm(h.excerpt)))continue;
    if(!ctx.need&&(!direct||inventory.some(x=>x.id===h.file_id)||!refs.some(r=>r.link?.startsWith(url(h.file_id)))&&h.score>=2)){
-     excerpts.push({text:h.excerpt,label:h.title+' · '+h.part,link:url(h.file_id)+(/^עמוד \d+$/.test(h.part)?'#page='+h.part.split(' ')[1]:'')});
+     excerpts.push({text:h.excerpt,label:(p.type==='renewal'?'('+(scope.EstateFindings?.origin(inventory.find(f=>f.id===h.file_id)||{})||'מידע שהתקבל')+') ':'')+h.title+' · '+h.part,link:url(h.file_id)+(/^עמוד \d+$/.test(h.part)?'#page='+h.part.split(' ')[1]:'')});
    }
  }
  if(!out.length)add('לא מצאתי תשובה מבוססת במקורות שנבדקו.'+(excerpts.length?' מצורפים קטעים לעיון במקור.':' דרוש מסמך או פרט נוסף.'));

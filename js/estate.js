@@ -1791,7 +1791,7 @@
           })
           .join("") || none();
     }
-    if(edit())window.EstateAuthorities?.quick({parent:$("azQuick"),assets,save,today:C.today,open:id=>go("open",id),created:async(r,res)=>{await window.EstateAuthorities.intake(sb,r,res,admin());go("open",r.id,true)}});
+    if(edit())$("azQuick").innerHTML=btn("add:asset","קליטת נכס לפי מהות העסקה","primary");
     $("portfolioQuery").oninput = paintPortfolio;
     $("dealFilter").onchange = paintPortfolio;
     paintPortfolio();
@@ -2043,7 +2043,13 @@
       };
       image.src = url;
     });
-  function form(kind, r, parent, market, homeOnly = false) {
+  function intake(record,initial=false){
+    window.EstateIntake.bind({frame,record,initial,rows,today:C.today,save,open:id=>go("open",id,true),
+      back:()=>record?go("open",record.id):go("asset"),
+      standard:deal=>form("asset",null,null,"IL",false,deal)});
+  }
+  function form(kind, r, parent, market, homeOnly = false, chosen = "") {
+    if(kind==="asset"&&!homeOnly&&(!market||market==="IL")&&!r&&!chosen&&window.EstateIntake)return intake(null);
     const p = r?.payload || {},
       aid = r?.asset_id || parent;
     const F = (k, ty = "text", req = false, label) =>
@@ -2115,6 +2121,12 @@
     );
     const f = $("record");
     if (extended) configureForm(kind, p);
+    if(kind==="asset"&&chosen){
+      $("deal").value=chosen;$("deal").dispatchEvent(new Event("change",{bubbles:true}));
+      if(!r)$("type").querySelector('option[value="renewal"]')?.remove();
+      const first=document.createElement("button");first.type="button";first.className="btn";
+      first.textContent="חזרה לבחירת מהות העסקה";first.onclick=()=>{if(leave())go("add:asset","",true)};f.prepend(first);
+    }
     if (kind === "evidence") {
       const sale = $("erSale");
       const changeSale = () => {
@@ -2140,6 +2152,14 @@
         f.querySelectorAll("[type=checkbox]").forEach(
           (el) => (data[el.name] = el.checked),
         );
+        if(kind==="asset" && p.intake){
+          data.intake=structuredClone(p.intake);
+          if(!["city","street","house"].every(k=>p[k]===data[k]))return toast("כרטיס זה משויך לכתובת ולחומרי החקר. לנכס אחר יש לפתוח כרטיס נפרד.");
+          if(p.located)data.located=p.located;
+          if(p.origin!==data.origin||p.agentId!==data.agentId||p.referrer!==data.referrer){
+            data.intake.origin=data.origin;data.intake.contact=data.origin==="owner"?data.ownerName:data.origin==="agent"?find(data.agentId)?.title:data.referrer;data.intake.phone=data.refPhone;
+          }
+        }
         if(kind==="asset" && p.renewal){
           if(["market","city","street","house","block","parcel"].some(k=>p[k]&&p[k]!==data[k]))return toast("טבלת התחדשות שמורה לנכס. לזיהוי אחר יש לפתוח כרטיס נפרד.");
           data.renewal={...p.renewal};
@@ -2344,8 +2364,10 @@
               .join("") || none()),
         )
       : "";
+    const urban=asset&&p.type==="renewal"&&p.market==="IL"&&window.EstateWorkspace;
     frame(
       named(r),
+      (urban?'<section id="mxSpace" dir="rtl"></section><div class="stack" id="mxLegacy" hidden>':"")+
       actions +
         (asset&&p.market==="IL"?'<section class="card" id="estateAuthority"></section>':"") +
         (asset ? '<section class="card estateFiles" id="estateFiles"></section>' : "") +
@@ -2359,7 +2381,7 @@
               : ""),
         ) +
         related(r) +
-        extra,
+        extra+(urban?"</div>":""),
     );
     if (asset) {
       loadGallery(r.id);
@@ -2374,6 +2396,10 @@
       const files=$("estateFiles");
       const first=root.querySelector(".er-photos");
       if(first&&files)first.before(files);
+      if(urban)window.EstateWorkspace.bind({root,sb,asset:r,edit:edit(),admin:admin(),facts:facts(r.id),visuals:visualsFor(r.id),save,latest:()=>latest(find(r.id))?.payload,today:C.today,auto:requestTour,
+        intake:()=>{if(leave()){dirty=false;intake(r,true)}},refresh:tab=>{if(segment==="open"&&focus===r.id){window.EstateWorkspace.resume(r.id,tab);go("open",r.id,true)}},
+        isCurrent:()=>find(r.id)?.rev===r.rev&&!dirty&&!locked,
+        canWrite:()=>!busy&&!dirty&&!locked&&edit(),agent:find(p.agentId)?.title,go});
       requestTour=false;
     }
     if (asset) brokerTrace(r.id).catch(() => {});

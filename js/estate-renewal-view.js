@@ -3,7 +3,8 @@
 const R=window.EstateRenewal;
 function bind(ctx){
  const {box,asset,edit,save,onOpen,tools:{el,button,group,fmt},s}=ctx,p=asset.payload;
- const m=structuredClone(p.renewal||{mix:[],rates:{},plan:p.planRef||'',file:p.buildingFile||''});
+ const defaults=window.EstateFindings?.prefill(p,s,ctx.facts)||{};
+ const m=structuredClone(p.renewal||{mix:[],rates:{},plan:p.planRef||'',file:p.buildingFile||'',...defaults});
  if(m.mode!==p.subtype)m.checked=false;
  m.mode=p.subtype;
  const form=el(box,'form','','rn-form');form.onsubmit=e=>e.preventDefault();
@@ -14,6 +15,7 @@ function bind(ctx){
   const a=el(top,'div',t);values[k]=el(a,'strong');
  }
  el(form,'p','הכנסה ממכירת דירות יזם בלבד. בפינוי בינוי עלות הבנייה כוללת גם את דירות התמורה. בחיזוק מחושבות הרחבות ושיקום המבנה הקיים.');
+ if(!p.renewal&&Object.keys(defaults).length)el(form,'p','הצעה למילוי לפי נתוני ההשוואה בכרטיס. מספרים שנמסרו מוצגים כמידע שהתקבל. יש לבדוק כל נתון לפני אישור.','az-warn');
  el(form,'p','אפשר לשמור טבלה חלקית. אפס מציין סעיף שנבדק ואינו חל. השאירו נתון חסר ריק. השטחים במ״ר והסכומים בשקלים.','az-caption');
  const pending=el(form,'p','','az-warn');
  const input=(node,obj,k,title,kind='number')=>{

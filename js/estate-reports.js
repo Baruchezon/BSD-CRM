@@ -283,6 +283,7 @@
         if(box.isConnected)timer=setTimeout(update,reload?100:active||Date.now()<connectingUntil?5000:30000);reload=false;
       }
     }
+    parent.addEventListener('mxRefresh',update);
     parent.addEventListener('estatePicks',e=>{if(admin&&il&&!active&&!submitting)setChecks(e.detail.checks)});
     parent.addEventListener('collectEstate',e=>{
       if(!admin||!il||active||submitting||!ready)return;

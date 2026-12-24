@@ -20,7 +20,7 @@ async function enrich(sb,out){
    if(!s||!byAddress(p,v.inputs))continue;
    if(['block','parcel','buildingFile','lot'].some(k=>p[k]&&s[k]&&String(p[k])!==String(s[k]))){r.authorityConflict=true;continue}
    r.authority=v;
-   const work=v.inputs.workingClass;
+   const work=s.workingClass||v.inputs.workingClass;
    if(work?.revision===r.rev&&work.subtype==='evacuation'&&p.type==='homeType'&&p.subtype==='building'){
     p.type='renewal';p.subtype=work.subtype;
    }
@@ -264,7 +264,7 @@ function bind(ctx){
  controls.addEventListener('click',e=>{if(['הכול','ניקוי'].includes(e.target.textContent))opts.onchange()});
  for(const task of tasks.filter(x=>x.title.startsWith('השלמת מסמכי תכנון')))button(ask,task.title,()=>onOpen(task.id));
  const zero=group(box,p.type==='renewal'?'טבלת התחדשות עירונית · תכנון, תמורות וכדאיות':'עסקאות, הערכת שווי ודוח אפס');
- if(p.type==='renewal'){zero.open=true;top.after(zero)}
+ if(p.type==='renewal'){zero.open=false;zero.dataset.renewalTable='true';top.after(zero)}
  window.EstateZero?.bind({...ctx,box:zero,s,identifiers,plot,building,sales,location,tools:{el,button,link,group,file,fmt}});
 
  let version=0;
