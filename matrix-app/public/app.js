@@ -42,7 +42,7 @@ function wirePasswordEye(form){
   button.onclick=()=>{const show=input.type==='password';input.type=show?'text':'password';button.setAttribute('aria-pressed',String(show));button.setAttribute('aria-label',show?'הסתר סיסמה':'הצג סיסמה');button.title=show?'הסתר סיסמה':'הצג סיסמה';button.classList.toggle('active',show)};
  }
 }
-async function enter(){const query=new URLSearchParams(location.search);if(query.get('manage')==='1'){const preferred=query.get('tab');if(['assets','brokers','users','audit','migration'].includes(preferred))tab=preferred;if(me.role==='admin'){location.replace('/original/real-estate.html'+(preferred&&['assets','brokers','users','audit','migration'].includes(preferred)?'?matrixTab='+encodeURIComponent(preferred):''));return}return dashboard()}location.replace('/original/real-estate.html')}
+async function enter(){if(me.role==='member'){app.replaceChildren();const mod=await import('/original/js/matrix-member.js');return mod.mount(app,me,account)}const query=new URLSearchParams(location.search),preferred=query.get('tab');location.replace('/original/real-estate.html'+(query.get('manage')==='1'&&['assets','brokers','users','audit','migration'].includes(preferred)?'?matrixTab='+encodeURIComponent(preferred):''))}
 async function init(){
  const activation=location.hash.match(/^#activate=([A-Za-z0-9_-]{43})$/);
  if(activation){
