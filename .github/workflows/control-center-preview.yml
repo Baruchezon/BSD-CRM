@@ -1,10 +1,10 @@
 name: Control center preview checks
 on:
   push:
-    branches: [feature/control-center-screen-release-20261211]
+    branches: [main, feature/control-center-screen-release-20261211]
   pull_request:
     branches: [main]
-    paths: [control-center.html, js/control-center-preview.js, css/control-center-preview.css, tests/control_center_preview.test.mjs]
+    paths: [control-center.html, js/control-center-preview.js, css/control-center-preview.css, tests/control_center_preview.test.mjs, followup-center.html, js/followup-center.js, js/reporting-live.js, tests/followup-center-dedupe.test.cjs, tests/reporting-live.test.mjs]
 permissions:
   contents: read
 jobs:
@@ -19,4 +19,5 @@ jobs:
         with:
           node-version: '22'
       - run: node --check js/control-center-preview.js
-      - run: node --test tests/control_center_preview.test.mjs
+      - run: node --test tests/control_center_preview.test.mjs tests/followup-center-dedupe.test.cjs tests/reporting-live.test.mjs
+

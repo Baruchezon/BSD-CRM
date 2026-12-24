@@ -306,7 +306,7 @@
 
 <script src="js/config.js?v=brand20261202"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
-<script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=menu20261223v4"></script>
+<script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=menu20261223v4"></script><script src="js/reporting-live.js?v=20261224"></script>
 <script src="js/permissions.js?v=202611231240"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/taskActions.js?v=202610211000"></script>
@@ -1322,6 +1322,11 @@ window.bsdOnLeadPush = function(){ if (CURRENT_PROFILE) checkNewLeadPopup(CURREN
     await Promise.all([loadGeneral(), loadPeriod(), loadGauges(), loadActivity()]);
     saveDashboardCache();
   }
+  if(profile.status==='active'&&fullAccess&&window.BSDReportingLive){
+    window.BSDReportingLive.start(window.supabaseClient,'dashboard',async()=>{
+      await Promise.all([loadGeneral(),loadPeriod(),loadGauges(),loadActivity()]);saveDashboardCache();
+    },{scopes:['businesses','leads','brokers','matches','tasks','activity_log','record_notes']});
+  }
   loadExtTiles();
   initTasksPopupWatcher(profile);
   checkVersionNotice();
@@ -1334,3 +1339,4 @@ window.bsdOnLeadPush = function(){ if (CURRENT_PROFILE) checkNewLeadPopup(CURREN
 </script>
 </body>
 </html>
+

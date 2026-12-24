@@ -109,7 +109,7 @@
         throw new Error(detail || error.message || 'שגיאה');
       }
       if (!data || !Array.isArray(data.rows)) throw new Error('לא התקבלה תשובה תקינה');
-      current = data;
+      current = {...data, checked_at:data.checked_at || new Date().toISOString()};
       renderResult();
       setStatus('');
       saveState();
@@ -168,7 +168,7 @@
         return `<div class="sr-rcard" data-i="${ri}" tabindex="0" role="link"><h3><span>${first ? cellHtml(first.key, r[first.key]) || '—' : ''}</span><small>${ri+1}</small></h3><dl>${dl}</dl></div>`;
       }).join('');
     }
-    $('srChecked').innerHTML = 'נבדק מול המערכת: ' + ltrDates(esc(fmtDateTime(d.checked_at || new Date().toISOString()))) + '. לחיצה על שורה פותחת את הכרטיס המלא.';
+    $('srChecked').innerHTML = 'נבדק מול המערכת: ' + ltrDates(esc((d.checked_at ? fmtDateTime(d.checked_at) : 'לא תועד מועד הבדיקה'))) + '. הדוח משקף את מועד הבדיקה. להפקת נתונים עדכניים לחץ הפק דוח. לחיצה על שורה פותחת את הכרטיס המלא.';
   }
 
   // ---------- PDF והדפסה: אותם עמודים בדיוק ----------
@@ -369,3 +369,4 @@
     loadSaved();
   });
 })();
+

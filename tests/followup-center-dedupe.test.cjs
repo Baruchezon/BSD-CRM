@@ -18,3 +18,10 @@ const id2=f.lead({...lead,id:'new',full_name:'אותו אדם',phone:'0501234567
 assert.equal(f.canonicalRows([id2,id3]).length,1);
 assert.equal(f.canonicalRows([id2,{...id2,id:'different',name:'אותו אדם',phone:'0509876543'}]).length,2);
 console.log('PASS: linked identity, current agreement, lead intake date, separate people on shared phone, local/mobile/landline/foreign/invalid numbers');
+
+
+assert.equal(f.signedDate(r,new Map([['businesses:abc',{signed_at:'2026-12-24T10:00:00Z'}]])),'2026-12-24T10:00:00Z');
+assert.equal(f.signedDate(r,new Map()),null);
+const dualRole=f.lead({id:'buyer2',full_name:'עזר אלישע (צעצועים)',phone:'0521234567',type:'buyer'});
+assert.equal(f.canonicalRows([lead,biz,dualRole]).length,2);
+assert.equal(f.isPending({...r,agreement_status:'יש הסכם חתום'}),false);

@@ -91,6 +91,10 @@
   // ---------- דפדפן ----------
   const d=root.document,$=id=>d.getElementById(id),db=()=>root.supabaseClient;
   const STATE_KEY='cc-control-center-place';
+  let agreementRows=[],visibility=new Map(),agreementLoaded=false,visibilityBusy=false;
+  const visibleKey=(table,id)=>table+':'+id;
+  const hiddenOnly=()=>$('ccShowHidden').checked;
+  const isHidden=(table,id)=>visibility.get(visibleKey(table,id))===true;
   const broadcast=typeof BroadcastChannel==='function'?new BroadcastChannel('bsd-business-distribution'):null;
   let businessRows=[],channels=new Map(),grantCounts=new Map(),actorId=null,portals=null,reports=null,history=[],currentPrintable=false,loading=false,actor='',busy=new Set(),restored=false,undoTimer=null;
   function el(tag,value,cls){const x=d.createElement(tag);if(value!==undefined)x.textContent=String(value);if(cls)x.className=cls;return x;}
@@ -317,6 +321,50 @@
     if(rows.ad_report?.enabled===true&&!String(b.owner_email||'').trim())out.push('דוח פרסום: אין מייל של בעל העסק בכרטיס, לכן הדוח יישמר בדרייב ולא יישלח במייל.');
     return out;
   }
+  async function loadAgreementSnapshot(){
+    const [rows,prefs]=await Promise.all([
+      readAll(()=>db().from('rpt_agreements').select('id,entity,kind,name,contact,agreement_status,sent_at,signed_at,archived').eq('archived',false).order('entity').order('id')),
+      readAll(()=>db().from('bsd_control_visibility').select('record_table,record_id,hidden').eq('owner_id',actorId).order('record_table').order('record_id'))
+    ]);
+    agreementRows=rows;if(!visibilityBusy)visibility=new Map(prefs.map(p=>[visibleKey(p.record_table,p.record_id),p.hidden]));agreementLoaded=true;drawAgreements();
+  }
+  async function changeVisibility(table,id){
+    if(visibilityBusy||!agreementLoaded)return;
+    visibilityBusy=true;
+    try{
+      const hidden=!isHidden(table,id);
+      const {data,error}=await db().from('bsd_control_visibility').upsert({owner_id:actorId,record_table:table,record_id:id,hidden,updated_at:new Date().toISOString()},{onConflict:'owner_id,record_table,record_id'}).select('record_table,record_id,hidden').single();
+      if(error||data?.hidden!==hidden||data?.record_id!==id)throw Error('לא ניתן לאמת שמירת התצוגה');
+      visibility.set(visibleKey(table,id),hidden);draw();drawAgreements();
+      toast(hidden?'הוסתר ממרכז הבקרה בלבד':'הוחזר לתצוגה');
+    }catch(e){toast(e.message||'שמירת התצוגה נכשלה');}
+    finally{visibilityBusy=false;}
+  }
+  function visibilityButton(table,id){
+    const btn=button(isHidden(table,id)?'החזר לתצוגה':'הסתר מהבקרה',()=>void changeVisibility(table,id));
+    btn.className='cc-hide';btn.disabled=!agreementLoaded;return btn;
+  }
+  function drawAgreements(){
+    const box=$('ccAgList'),counts=$('ccAgCounts');
+    if(!agreementLoaded){box.replaceChildren(el('p','טוען נתוני הסכמים…'));return;}
+    const hidden=hiddenOnly(), q=$('ccAgSearch').value.trim().toLowerCase(), filter=$('ccAgFilter').value;
+    // A seller lead transferred using the same ID is represented by its actual business card.
+    const bizIds=new Set(agreementRows.filter(r=>r.entity==='businesses').map(r=>r.id));
+    const unique=agreementRows.filter(r=>!(r.entity==='leads'&&r.kind==='מוכר'&&bizIds.has(r.id)));
+    const relevant=unique.filter(r=>isHidden(r.entity,r.id)===hidden);
+    const visible=relevant.filter(r=>(!q||[r.name,r.contact,r.kind].some(x=>String(x||'').toLowerCase().includes(q)))&&(filter==='all'||agreementState(r.agreement_status).cls===filter));
+    counts.replaceChildren(...[['ממתינים לחתימה','wait'],['חתומים','on'],['ללא הסכם','off']].map(([label,cls])=>el('strong',label+': '+relevant.filter(r=>agreementState(r.agreement_status).cls===cls).length,'cc-badge cc-'+cls)),el('span','מוסתרים: '+unique.filter(r=>isHidden(r.entity,r.id)).length));
+    box.replaceChildren();
+    for(const r of visible){
+      const row=el('div',undefined,'cc-ag-row'),ag=agreementState(r.agreement_status);
+      const name=cardLink(r.name||r.contact,r.entity==='leads'?'leads-hub.html':r.entity+'.html',r.id);name.classList.add('cc-name');
+      const stamp=ag.cls==='on'?r.signed_at:ag.cls==='wait'?r.sent_at:null;
+      row.append(name,el('span',r.kind),el('span',ag.text,'cc-badge cc-'+ag.cls));
+      if(ag.cls!=='off')row.append(el('small',stamp?when(stamp):'תאריך לא תועד'));
+      row.append(visibilityButton(r.entity,r.id));box.append(row);
+    }
+    if(!visible.length)box.append(el('p','אין רשומות בתצוגה זו'));
+  }
   function rowItem(b){
     const li=el('li',undefined,'cc-row');li.dataset.id=b.id;
     const head=el('div',undefined,'cc-row-head');
@@ -325,7 +373,7 @@
     const count=activeCount(b,channels.get(b.id));
     head.append(name,el('span',ag.text,'cc-badge cc-'+ag.cls),el('span',count+' מתוך '+BUTTONS.length+' פעילים','cc-count'));
     const hist=button('היסטוריה',()=>void showBusinessHistory(b));hist.className='cc-history';
-    head.append(hist);
+    head.append(hist,visibilityButton('businesses',b.id));
     const grid=el('div',undefined,'cc-buttons');grid.setAttribute('role','group');grid.setAttribute('aria-label','ערוצי הפצה של '+textValue(b.internal_name));
     for(const def of BUTTONS)if(def.key!=='ad_report')grid.append(stateButton(b,def));
     grid.append(portalChip(b));
@@ -337,7 +385,7 @@
     if(err)li.append(el('p',err,'cc-row-error'));
     return li;
   }
-  function filtered(){const q=$('ccSearch').value.trim().toLowerCase();return businessRows.filter(b=>String(b.internal_name||'').toLowerCase().includes(q));}
+  function filtered(){const q=$('ccSearch').value.trim().toLowerCase();return businessRows.filter(b=>isHidden('businesses',b.id)===hiddenOnly()&&String(b.internal_name||'').toLowerCase().includes(q));}
   function draw(){
     const list=$('ccList');list.replaceChildren();
     const rows=filtered();
@@ -367,6 +415,7 @@
     if(loading)return;loading=true;$('ccReload').disabled=true;if(!quiet)$('ccLoadStatus').textContent='טוען נתוני אמת…';
     try{
       await staff();
+      await loadAgreementSnapshot();
       const a=await Promise.all([
         readAll(()=>db().from('businesses').select(listFields).eq('is_archived',false).eq('is_test',false).order('created_at', { ascending:false, nullsFirst:false }).order('id', { ascending:false })),
         loadPortals().then(()=>portals),
@@ -390,8 +439,8 @@ if($('ccBusiness')){const selected=$('ccBusiness').value;$('ccBusiness').replace
       draw();
       if(!restored){restored=true;const place=readPlace();if(place&&Number.isFinite(place.y))root.scrollTo(0,place.y);}
       else root.scrollTo(0,y);
-      $('ccLoadStatus').textContent=businessRows.length+' עסקים · עודכן '+when(new Date().toISOString());
-    }catch(e){if(!quiet){businessRows=[];channels.clear();$('ccList').replaceChildren();}$('ccLoadStatus').textContent=e.message||'הטעינה נכשלה';}
+      $('ccLoadStatus').textContent=filtered().length+' עסקים מוצגים · עודכן '+when(new Date().toISOString());
+    }catch(e){if(!quiet&&!businessRows.length){channels.clear();$('ccList').replaceChildren();} if(!agreementLoaded)$('ccAgList').replaceChildren(el('p','נתוני ההסכמים לא אומתו. יש לרענן.'));$('ccLoadStatus').textContent=e.message||'הטעינה נכשלה';}
     finally{loading=false;$('ccReload').disabled=false;}
   }
 
@@ -505,6 +554,8 @@ if($('ccBusiness')){const selected=$('ccBusiness').value;$('ccBusiness').replace
       await staff();$('ccAuth').hidden=true;$('ccContent').hidden=false;
       const place=readPlace();if(place?.q)$('ccSearch').value=place.q;
             $('ccSearch').addEventListener('input',()=>{draw();savePlace();});
+      $('ccShowHidden').addEventListener('change',()=>{draw();drawAgreements();});
+      $('ccAgSearch').addEventListener('input',drawAgreements);$('ccAgFilter').addEventListener('change',drawAgreements);
       $('ccReload').addEventListener('click',()=>{void refresh();void loadSmartSaved(openSmart);});
       $('ccClose').addEventListener('click',()=>$('ccDialog').close());
       $('ccPortalClose').addEventListener('click',()=>$('ccPortalDialog').close());
@@ -532,7 +583,13 @@ if($('ccBusiness')){const selected=$('ccBusiness').value;$('ccBusiness').replace
       let lastQuiet=Date.now();
       d.addEventListener('visibilitychange',()=>{if(!d.hidden&&Date.now()-lastQuiet>15000&&!busy.size){lastQuiet=Date.now();void refresh(true);}});
       await refresh();
+      let lastFull=Date.now();
+      root.BSDReportingLive.start(db(),'control',async scopes=>{
+        if([...scopes].some(x=>['businesses','business_distribution_channels','business_access_grants','seller_portal_accounts','marketing_report_runs'].includes(x))||Date.now()-lastFull>120000){await refresh(true);lastFull=Date.now();return;}
+        try{await staff();await loadAgreementSnapshot();draw();$('ccLoadStatus').textContent=filtered().length+' עסקים מוצגים · הסכמים עודכנו '+when(new Date().toISOString());}catch(e){$('ccLoadStatus').textContent='עדכון הסכמים נכשל: '+e.message;}
+      },{ready:()=>!busy.size&&!visibilityBusy&&!loading,scopes:['businesses','leads','brokers','activity_log','business_distribution_channels','business_access_grants','seller_portal_accounts','marketing_report_runs','bsd_control_visibility']});
     }catch(e){$('ccAuth').textContent=e.message||'לא ניתן לאמת הרשאות';$('ccAuth').append(d.createTextNode(' '),link('חזרה להתחברות','login.html'));}
   }
   d.addEventListener('DOMContentLoaded',init,{once:true});
 })(typeof window==='object'?window:null);
+
