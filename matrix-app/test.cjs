@@ -9,3 +9,23 @@ test('email normalization and minimum eight characters',async()=>{a.equal(s.emai
 test('daily versions switch at 06:00 Israel time, including summer time',()=>{const v=require('./version.cjs');a.equal(v.businessDay(new Date('2026-12-24T03:59:00Z')),'2026-12-23');a.equal(v.businessDay(new Date('2026-12-24T04:00:00Z')),'2026-12-24');a.equal(v.businessDay(new Date('2027-06-24T02:59:00Z')),'2027-06-23');a.equal(v.businessDay(new Date('2027-06-24T03:00:00Z')),'2027-06-24');a.equal(v.displayVersion('2026-12-24',3,new Date('2026-12-24T07:00:00Z')).version,'1.3');a.equal(v.displayVersion('2026-12-24',3,new Date('2026-12-25T04:00:00Z')).version,'2.0');a.equal(v.nextMinor('2026-12-24',null),0);a.equal(v.nextMinor('2026-12-25',null),1);a.equal(v.nextMinor('2026-12-25',1),2)});
 
 test('legacy select projects JSON path and rejects unknown fields',()=>{let l=require('./legacy.cjs');a.deepEqual(l.projectRow({id:1,plan:{unit:'A'},secret:'x'},'id,unit:plan->>unit'),{id:1,unit:'A'});a.equal(l.field({id:1},'id; SELECT 1'),undefined);a.equal(l.predicate({a:2},{op:'eq',column:'a',value:2}),true)});
+const EW=require('./estate-write.cjs'),Legacy=require('./legacy.cjs'),assert=a;
+test('standalone record validation and optimistic revision safety',async()=>{
+ const actor={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',role:'admin'};
+ const data=new Map(),saved=[];
+ const db=async(q,args=[])=>{
+  if(q.includes('max(rev)'))return{rows:[{rev:1}]};
+  if(q.startsWith('insert into matrix_app.estate_versions')){const row=JSON.parse(args[3]);data.set(args[1],row);saved.push(row);return{rows:[]}}
+  if(q.includes('from matrix_app.estate_versions where table_name=$1 and row_id=$2'))return{rows:data.has(args[1])?[{payload:data.get(args[1])}]:[]};
+  if(q.includes('matrix_app.audit'))return{rows:[]};
+  return{rows:[]};
+ };
+ const b={table:'estate_records',operation:'insert',values:{kind:'task',title:'QA fixture',payload:{notes:'synthetic'},asset_id:null},single:'one',select:'*'};
+ const created=await EW.write(db,actor,b,Legacy.projectRow);
+ assert.equal(created.data.rev,1);assert.equal(created.data.title,'QA fixture');assert.equal(saved.length,1);
+ const edit={...b,operation:'update',values:{title:'QA updated',payload:{notes:'changed'}},filters:[{op:'eq',column:'id',value:created.data.id},{op:'eq',column:'rev',value:1}]};
+ const updated=await EW.write(db,actor,edit,Legacy.projectRow);assert.equal(updated.data.rev,2);
+ await assert.rejects(EW.write(db,actor,edit,Legacy.projectRow),e=>e.code==='PGRST116');
+ await assert.rejects(EW.write(db,{...actor,role:'member'},b,Legacy.projectRow),e=>e.code==='MATRIX_VALIDATION');
+ await assert.rejects(EW.write(db,actor,{...b,table:'profiles'},Legacy.projectRow),e=>e.code==='MATRIX_VALIDATION');
+});
