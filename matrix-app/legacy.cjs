@@ -18,9 +18,10 @@ async function read(db,user,b){
  else rows=(await db('select payload from matrix_legacy.rows where table_name=$1 order by row_key',[b.table])).rows.map(x=>x.payload);
  if(b.table==='estate_report_jobs')rows.push(...(await db('select id,asset_id,batch,report,state,reason,created_at,created_at as updated_at,asset_rev,html is not null as local_available from matrix_app.local_reports')).rows);
  if(b.table==='brokers'){
-  const local=(await db("select id,source_id,first_name,last_name,phone,email,notes,broker_scope from matrix_app.brokers where source_id is null order by created_at,id")).rows;
-  const seen=new Set(rows.map(x=>x.id));
-  rows.push(...local.filter(x=>!seen.has(x.id)).map(x=>({id:x.id,reference_code:null,full_name:[x.first_name,x.last_name].filter(Boolean).join(' '),first_name:x.first_name,last_name:x.last_name,phone:x.phone,email:x.email,notes:x.notes,broker_scope:x.broker_scope,status:'פעיל',is_archived:false})));
+  const local=(await db("select id,first_name,last_name,phone,email,notes,office_name,city,broker_scope from matrix_app.brokers where source_id is null order by created_at,id")).rows;
+  const linked=new Set((await W.effective(db,'estate_records')).filter(x=>x.kind==='asset'&&x.payload?.agentId).map(x=>x.payload.agentId));
+  rows=rows.filter(x=>linked.has(x.id)).map(x=>({...x,status:'ארכיון',is_archived:true}));
+  rows.push(...local.map(x=>({...x,reference_code:null,full_name:[x.first_name,x.last_name].filter(Boolean).join(' '),status:'פעיל',is_archived:false})));
  }
  if(b.table==='broker_property_log'&&rows.length){const map=new Map((await db("select payload from matrix_legacy.rows where table_name='brokers'")).rows.map(x=>[x.payload.id,x.payload]));rows=rows.map(x=>({...x,brokers:map.get(x.broker_id)||null}))}
  for(const f of Array.isArray(b.filters)?b.filters.slice(0,30):[]){rows=rows.filter(x=>f.op==='or'&&b.table==='brokers'?brokerOr(x,f.value):predicate(x,f))}
