@@ -1,6 +1,6 @@
 'use strict';
 const http=require('node:http'), fs=require('node:fs/promises'),path=require('node:path');
-const {Pool}=require('pg'), S=require('./security.cjs'), V=require('./version.cjs'), Legacy=require('./legacy.cjs'), W=require('./estate-write.cjs'), I=require('./integrations.cjs'), Drive=require('./drive.cjs');
+const {Pool}=require('pg'), S=require('./security.cjs'), V=require('./version.cjs'), Legacy=require('./legacy.cjs'), W=require('./estate-write.cjs'), I=require('./integrations.cjs'), Drive=require('./drive.cjs'), SSO=require('./sso.cjs');
 if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');
 const pool=new Pool({connectionString:process.env.DATABASE_URL, max:4, connectionTimeoutMillis:10000, idleTimeoutMillis:10000, statement_timeout:10000});
 const db=(q,a=[])=>pool.query(q,a);
@@ -49,6 +49,7 @@ const actions=['view','edit','report','upload','download'];
 const files={
  '/':['public/index.html','text/html; charset=utf-8'],
  '/app.js':['public/app.js','text/javascript; charset=utf-8'],
+ '/sso-finish.js':['public/sso-finish.js','text/javascript; charset=utf-8'],
  '/app.css':['public/app.css','text/css; charset=utf-8'],
  '/login-skyline.webp':['public/login-skyline.webp','image/webp'],
  '/matrix-logo':['public/matrix-brand.webp','image/webp'],
@@ -71,6 +72,20 @@ async function handle(req,res){
   try{const content=await fs.readFile(path.join(__dirname,'public','original',rel));res.writeHead(200,{'Content-Type':ct});return res.end(content)}catch(e){deny(404,'Not found')}
  }
  if(m==='GET'&&files[p]){const [f,ct]=files[p];try{let x=await fs.readFile(path.join(__dirname,f));res.writeHead(200,{'Content-Type':ct});return res.end(x)}catch{deny(404,'Not found')}}
+ if(p==='/api/sso/challenge'&&['OPTIONS','POST'].includes(m)){
+  if(!SSO.enabled()||req.headers.origin!==SSO.ORIGIN)deny(403,'כניסה אוטומטית טרם הופעלה');
+  res.setHeader('Access-Control-Allow-Origin',SSO.ORIGIN);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS');
+  if(m==='OPTIONS'){res.writeHead(204);return res.end()}
+  await rate('sso:'+S.hashToken(String(req.socket.remoteAddress)+'|'+String(req.headers['x-forwarded-for']||'').split(',').pop()),20);
+  return json(res,200,await SSO.issue(db,await body(req),req.headers.origin));
+ }
+ if(p==='/api/sso/exchange'&&m==='POST'){
+  if(!SSO.enabled()||req.headers.origin!==SSO.ORIGIN)deny(403,'כניסה אוטומטית טרם הופעלה');
+  if(!String(req.headers['content-type']).includes('application/x-www-form-urlencoded'))deny(415,'Invalid content');
+  let buf=[],size=0;for await(const part of req){size+=part.length;if(size>2048)deny(413,'Too large');buf.push(part)}
+  const params=new URLSearchParams(Buffer.concat(buf).toString());if(params.getAll('ticket').length!==1||params.getAll('verifier').length!==1||[...params].length!==2)deny(400,'Invalid form');
+  const c=await pool.connect();try{await c.query('BEGIN');const t=await SSO.exchange((q,a=[])=>c.query(q,a),Object.fromEntries(params),req.headers.origin);await c.query('COMMIT');res.setHeader('Set-Cookie',S.sessionCookie(t));res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end('<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><title>MATRIX</title><script src="/sso-finish.js" defer></script><a href="/original/real-estate.html">כניסה למטריקס</a></html>')}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e}finally{c.release()}
+ }
  if(!p.startsWith('/api/'))deny(404,'Not found');
  if(m!=='GET'&&!S.sameOrigin(req.headers.origin,req.headers.host))deny(403,'Invalid origin');
  if(m==='POST'&&p==='/api/login')return login(req,res);
@@ -82,12 +97,16 @@ async function handle(req,res){
   const f=await Drive.media(db,mediaRoute[1],mediaRoute[2]);await audit(user,'drive_download',mediaRoute[1],{file:mediaRoute[2]});
   res.writeHead(200,{'Content-Type':f.type,'Content-Disposition':'attachment','Content-Length':f.data.length});return res.end(f.data);
  }
+ const registersRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/registers$/i);
+ if(registersRoute&&m==='POST'){admin(user);if(!S.uuid(registersRoute[1]))deny(400,'מזהה נכס לא תקין');const b=await body(req);return json(res,200,await I.registers(db,user,registersRoute[1],b.picks))}
  const officialRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/official$/i);
  if(officialRoute&&['GET','POST'].includes(m)){
   admin(user);if(!S.uuid(officialRoute[1]))deny(400,'מזהה לא תקין');
   if(m==='POST')await body(req);
   return json(res,200,await I.authority(db,user,officialRoute[1],m==='POST'));
  }
+ const reportReadiness=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/report-readiness$/i);
+ if(reportReadiness&&m==='GET'){admin(user);if(!S.uuid(reportReadiness[1]))deny(400,'מזהה נכס לא תקין');return json(res,200,await I.reportReadiness(db,reportReadiness[1]));}
  const reportRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/reports(?:\/([a-f0-9-]{36}))?$/i);
  if(reportRoute&&m==='GET'){
   admin(user);if(!S.uuid(reportRoute[1])||(reportRoute[2]&&!S.uuid(reportRoute[2])))deny(400,'מזהה לא תקין');
