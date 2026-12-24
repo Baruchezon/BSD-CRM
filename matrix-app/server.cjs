@@ -1,9 +1,10 @@
 'use strict';
 const http=require('node:http'), fs=require('node:fs/promises'),path=require('node:path');
-const {Pool}=require('pg'), S=require('./security.cjs'), V=require('./version.cjs'), Legacy=require('./legacy.cjs'), W=require('./estate-write.cjs'), I=require('./integrations.cjs'), Drive=require('./drive.cjs'), SSO=require('./sso.cjs');
+const {Pool}=require('pg'), S=require('./security.cjs'), V=require('./version.cjs'), Legacy=require('./legacy.cjs'), W=require('./estate-write.cjs'), I=require('./integrations.cjs'), Drive=require('./drive.cjs'), SSO=require('./sso.cjs'), DriveOAuth=require('./drive-oauth.cjs');
 if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');
 const pool=new Pool({connectionString:process.env.DATABASE_URL, max:4, connectionTimeoutMillis:10000, idleTimeoutMillis:10000, statement_timeout:10000});
 const db=(q,a=[])=>pool.query(q,a);
+Drive.configureStore(db);
 let release=null;
 async function registerRelease(){
  const commit=process.env.RENDER_GIT_COMMIT; if(!/^[0-9a-f]{40}$/i.test(commit||''))throw Error('Missing release commit');
@@ -72,6 +73,10 @@ async function handle(req,res){
   try{const content=await fs.readFile(path.join(__dirname,'public','original',rel));res.writeHead(200,{'Content-Type':ct});return res.end(content)}catch(e){deny(404,'Not found')}
  }
  if(m==='GET'&&files[p]){const [f,ct]=files[p];try{let x=await fs.readFile(path.join(__dirname,f));res.writeHead(200,{'Content-Type':ct});return res.end(x)}catch{deny(404,'Not found')}}
+ if(p==='/api/drive/callback'&&m==='GET'){
+  try{await DriveOAuth.finish(db,u.searchParams,DriveOAuth.browserNonce(req));Drive.clearCache();res.setHeader('Set-Cookie',DriveOAuth.nonceCookie('',0));res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><title>MATRIX</title><h1>ההרשאה נקלטה</h1><p>גישה לתיקיית העסקאות נבדקה. שמירת הדוחות בדרייב דורשת בדיקת כתיבה נפרדת.</p><a href="/original/real-estate.html">חזרה למטריקס</a></html>')}
+  catch(e){res.setHeader('Set-Cookie',DriveOAuth.nonceCookie('',0));return json(res,e.status||503,{error:e.status?e.message:'חיבור Google לא הושלם'})}
+ }
  if(p==='/api/sso/challenge'&&['OPTIONS','POST'].includes(m)){
   if(!SSO.enabled()||req.headers.origin!==SSO.ORIGIN)deny(403,'כניסה אוטומטית טרם הופעלה');
   res.setHeader('Access-Control-Allow-Origin',SSO.ORIGIN);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS');
@@ -91,6 +96,7 @@ async function handle(req,res){
  if(m==='POST'&&p==='/api/login')return login(req,res);
  if(m==='POST'&&p==='/api/activate')return activate(req,res);
  const user=await requireUser(req);
+ if(p==='/api/drive/connect'&&m==='POST'){admin(user);await body(req);const result=await DriveOAuth.begin(db,user,cookie(req));res.setHeader('Set-Cookie',result.cookie);return json(res,200,{url:result.url})}
  const mediaRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/media\/([a-zA-Z0-9_-]{10,150})$/i);
  if(mediaRoute&&m==='GET'){
   admin(user);if(!S.uuid(mediaRoute[1]))deny(400,'מזהה נכס לא תקין');
