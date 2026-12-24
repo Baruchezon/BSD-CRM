@@ -2,7 +2,8 @@
   const aliases={owner:'details',finance:'details',mgmt:'details',notes:'meetings',summaries:'files',matches:'access',other:'details'};
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money=value=>value===null||value===undefined||value===''?'חסר נתון':Number(value).toLocaleString('he-IL')+' ₪';
-  const fields=['asking_price','annual_revenue','operating_profit','net_profit','employees_count','years_active','owner_name','owner_phone','owner_email','internal_name','short_description','financials_avg_meta'];
+  const signerFields={legal_name:'שם משפטי',id_number:'מספר עוסק או חברה',entity_type:'סוג המספר',signer_address:'כתובת החותם',signer_city:'עיר החותם',address:'כתובת העסק',city:'עיר העסק',owner_name:'שם הבעלים',owner_phone:'טלפון',owner_email:'דואר אלקטרוני',agreement_status:'מצב ההסכם'};
+  const fields=[...Object.keys(signerFields),'asking_price','annual_revenue','operating_profit','net_profit','employees_count','years_active','internal_name','short_description','financials_avg_meta'];
   const extraFields={hours:'שעות פעילות',municipal_tax:'ארנונה',area_sqm:'שטח המקום במ״ר',rent:'שכירות חודשית',lease_remaining:'יתרת חוזה שכירות',inventory_desc:'מלאי',inventory_value:'שווי מלאי',equipment:'ציוד',customers:'אופי הלקוחות',suppliers:'ספקים',strengths:'חוזקות',weaknesses:'אתגרים',competitors:'מתחרים',seasonality:'עונתיות',key_employees:'עובדי מפתח',general_impressions:'רשמים מהפגישה'};
   let state=null,sequence=0;
   function resolveYears(manual,extracted){
@@ -139,22 +140,41 @@
     const details=readDetails();
     if(JSON.stringify(details)!==JSON.stringify(state.intakeBaseline))payload.intake_details=details;
     // Old forms cannot silently overwrite a new price or financial value from another screen.
-    const keys=['asking_price','annual_revenue','operating_profit','net_profit','brief_financial_years','intake_details'];
+    const keys=[...Object.keys(signerFields),'asking_price','annual_revenue','operating_profit','net_profit','brief_financial_years','intake_details'];
     if(!state.business.id)return;
     const {data:fresh,error}=await root.supabaseClient.from('businesses').select([...keys,'updated_at'].join(',')).eq('id',state.business.id).single();if(error)throw error;
     if(fresh.updated_at)document.getElementById('bizForm').dataset.smartExpectedVersion=fresh.updated_at;
     for(const key of keys){
       if(!(key in payload))continue;
-      const old=state.saveBaseline[key]??null,now=fresh[key]??null,mine=payload[key]??null;
+      const clean=value=>key in signerFields ? signerValue(key,value) : value??null;
+      const old=clean(state.saveBaseline[key]),now=clean(fresh[key]),mine=clean(payload[key]);
       if(JSON.stringify(mine)===JSON.stringify(old)){delete payload[key];continue;}
-      const label={asking_price:'מחיר מבוקש',annual_revenue:'מחזור שנתי',operating_profit:'רווח תפעולי',net_profit:'רווח נקי',brief_financial_years:'נתונים לפי שנים',intake_details:'פרטי טופס הפגישה'}[key];
+      const label=signerFields[key]||{asking_price:'מחיר מבוקש',annual_revenue:'מחזור שנתי',operating_profit:'רווח תפעולי',net_profit:'רווח נקי',brief_financial_years:'נתונים לפי שנים',intake_details:'פרטי טופס הפגישה'}[key];
       if(JSON.stringify(now)!==JSON.stringify(old)&&JSON.stringify(now)!==JSON.stringify(mine))throw new Error('הנתון '+label+' השתנה במערכת בזמן שהכרטיס היה פתוח. רענן ובדוק לפני שמירה.');
+    }
+  }
+  function signerValue(key,value){
+    if(key==='owner_phone')return String(value??'').replace(/[^0-9]/g,'').replace(/^972(?=[1-9])/,'0');
+    return String(value??'').trim()||(key==='agreement_status'?'אין הסכם':'');
+  }
+  function refreshSigner(data){
+    if(!active()||state.business.id!==data.id||document.getElementById('bizForm').dataset.saving)return;
+    for(const key of Object.keys(signerFields)){
+      const el=document.getElementById(key);
+      if(!el||!(key in data)||document.activeElement===el||signerValue(key,el.value)!==signerValue(key,state.saveBaseline[key]))continue;
+      if(signerValue(key,el.value)!==signerValue(key,data[key])){
+        if(el.tagName==='SELECT'&&data[key]&&![...el.options].some(o=>o.value===data[key]))el.add(new Option(data[key],data[key]));
+        el.value=data[key]??(key==='agreement_status'?'אין הסכם':'');
+      }
+      state.business[key]=state.saveBaseline[key]=data[key];
     }
   }
   async function refresh(){
     if(!active()||!state.business.id||document.getElementById('bizForm').classList.contains('smart-editing'))return;
     const token=state.token;const {data,error}=await root.supabaseClient.from('businesses').select('*').eq('id',state.business.id).single();if(error||state?.token!==token||!active()||document.getElementById('bizForm').classList.contains('smart-editing'))return;
+    refreshSigner(data);
     for(const key of fields){
+      if(key in signerFields)continue;
       const el=document.getElementById(key);
       if(!el||String(el.value??'')!==String(state.business[key]??''))continue;
       if(el.value!==String(data[key]??'')){
@@ -318,7 +338,7 @@
     let last=0;setInterval(()=>{if(!active()||document.hidden||Date.now()-last<28000)return;last=Date.now();refresh().catch(()=>{});},30000);
     root.addEventListener?.('focus',()=>{if(active())refresh().catch(()=>{});});
   }
-  const api={aliases,resolveYears,money,mount,compactHeader,prepareSave,refresh,load,downloadPdf,downloadLatestSummaryPdf};root.BSDSmartCard=api;
+  const api={aliases,resolveYears,money,mount,compactHeader,prepareSave,refreshSigner,refresh,load,downloadPdf,downloadLatestSummaryPdf};root.BSDSmartCard=api;
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
 

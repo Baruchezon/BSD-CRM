@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612241653';
+    var PAGE_BUILD = '202612241729';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -2314,6 +2314,7 @@ async function ensureWebsiteLeadBusiness(lead, opts){
   }
   if (!business){
     const ownerName = lead.full_name || [lead.first_name, lead.last_name].filter(Boolean).join(' ') || null;
+    const signedSeller = lead.type==='seller' && lead.agreement_signed && lead.agreement_pdf_path && lead.agreement_status==='יש הסכם חתום';
     expected = {
       // Stable ID makes retries and simultaneous submissions safe without an upsert
       // that could overwrite an existing business. seller_id preserves the source record.
@@ -2325,12 +2326,13 @@ async function ensureWebsiteLeadBusiness(lead, opts){
       origin_entered_by_name: lead.origin_entered_by_name || null,
       internal_name: lead.business_name || lead.company || (ownerName ? 'עסק של ' + ownerName : 'עסק מליד'),
       owner_language:lead.owner_language||'he', owner_name: ownerName, owner_phone: lead.phone || null, owner_email: lead.email || null,
-      field: lead.business_field || null, city: lead.business_city || lead.city || null,
-      address: lead.business_address || lead.address || null, website: lead.website || null,
+      field: lead.business_field || null, city: lead.business_city || (signedSeller ? null : lead.city) || null,
+      address: lead.business_address || (signedSeller ? null : lead.address) || null, website: lead.website || null,
       asking_price: lead.asking_price ?? null, sale_reason: lead.sale_reason || null,
       id_number: lead.id_number || null, source: lead.source || null,
       notes: websiteLeadTransferNotes(lead), status: 'חדש', listing_status: 'active',
-      agreement_status: 'אין הסכם',
+      agreement_status: signedSeller ? 'יש הסכם חתום' : 'אין הסכם',
+      ...(signedSeller && lead.agreement_number ? {agreement_number:lead.agreement_number} : {}),
       handled_by: lead.handled_by || null, created_by: lead.created_by || CURRENT_PROFILE.id,
       anon_card_active: false, public_listing_active: false
     };

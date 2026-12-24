@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612241722';
+    var PAGE_BUILD = '202612241729';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -556,7 +556,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
 <link rel="manifest" href="manifest-connect360.json?v=brand20261202">
 <meta name="apple-mobile-web-app-title" content="Connect360">
-<link rel="stylesheet" href="css/smart-business-card.css?v=202612241722">
+<link rel="stylesheet" href="css/smart-business-card.css?v=202612241729">
 </head>
 <body>
 
@@ -746,7 +746,7 @@
 <script src="js/anonSummarySend.js?v=202612171853"></script>
 <script src="js/agreement-actions.js?v=202612241710"></script>
 <script src="js/signed-view.js?v=202612241710"></script>
-<script src="js/smart-business-card.js?v=202612241722"></script>
+<script src="js/smart-business-card.js?v=202612241729"></script>
 <script>
 let ALL_BIZ = [];
 let ARCHIVED_BIZ = [];
@@ -831,7 +831,7 @@ function cancelBizForm(){
 // שדה נחשב "שונה" רק אם המשתמש עצמו נגע בו (focus/input) וערכו שונה ממה שהיה
 // לפני שנגע - כך טעינות רקע של הכרטיס לא יוצרות התראות שווא.
 // ============================================================================
-const BIZ_TRACKED_FIELDS = ['address','agreement_status','annual_revenue','anon_card_active','anon_card_show_price',
+const BIZ_TRACKED_FIELDS = ['signer_address','signer_city','address','agreement_status','annual_revenue','anon_card_active','anon_card_show_price',
   'anon_card_show_reason','anon_display_name','anon_summary','anonymous_name','asking_price','bizAllAgents','bizSelective',
   'bizFacebook','bizGrantUser','bizGrantLevel','bsdPublicPhotoApproved','bsdSitePublishTitle','bsdSitePublishText','category','city','discretion_level','employees_count','entity_type','field','handled_by','id_number',
   'internal_business_summary','internal_name','legal_name','listing_status','net_profit','notes','operating_profit',
@@ -1802,7 +1802,7 @@ async function handleManualAgreementFile(event, tableName, recordId){
   await manualAgreementRefreshAfterUpload(tableName, recordId);
 }
 async function manualAgreementRefreshAfterUpload(tableName, recordId){
-  if (tableName === 'businesses'){ await loadBusinesses(); openBizForm(recordId); }
+  if (tableName === 'businesses'){ await loadBusinesses({forceRefresh:true,skipUrlHandling:true}); openBizForm(recordId); }
 }
 
 
@@ -2345,8 +2345,10 @@ function openBizForm(id, editImmediately=false){
         ${fieldRow('legal_name','שם משפטי / חברה', biz?.legal_name)}
         ${fieldRow('id_number','ח.פ / עוסק מורשה', biz?.id_number)}
         <div class="field"><label>סוג המספר</label><select id="entity_type">${entityTypeOptions(biz?.entity_type)}</select></div>
-        ${fieldRow('address','כתובת', biz?.address)}
-        ${fieldRow('city','עיר', biz?.city)}
+        ${fieldRow('signer_address','כתובת החותם בהסכם', biz?.signer_address)}
+        ${fieldRow('signer_city','עיר החותם בהסכם', biz?.signer_city)}
+        ${fieldRow('address','כתובת העסק', biz?.address)}
+        ${fieldRow('city','עיר העסק', biz?.city)}
         ${fieldRow('field','תחום פעילות', biz?.field)}
         ${fieldRow('category','קטגוריה', biz?.category)}
         ${fieldRow('subcategory','תת קטגוריה', biz?.subcategory)}
@@ -4709,6 +4711,7 @@ async function bsdRevalidateOpenBizForm(bizId){
   if (!fresh || !BIZ_FORM_BASELINE || BIZ_FORM_BASELINE.bizId !== bizId) return;
   const form = document.getElementById('bizForm');
   if (!form || form.dataset.bizId !== bizId || form.dataset.saving || form.dataset.publishing) return;
+  window.BSDSmartCard?.refreshSigner?.(fresh);
   if (!form.dataset.distributionEdited) displayDistributionMode(fresh.distribution_status);
   for (const field of ['public_listing_active', 'anon_card_active']){
     const checkbox = document.getElementById(field);
@@ -6532,6 +6535,7 @@ async function saveBiz(e){
     } : {}),
     id_number: g('id_number'),
     legal_name: g('legal_name'),
+    signer_address: g('signer_address') || null, signer_city: g('signer_city') || null,
     entity_type: g('entity_type') || null,
     notes: g('notes'),
     anon_summary_guidance: g('anon_summary_guidance'),
@@ -6623,7 +6627,7 @@ async function saveBiz(e){
       const anonEdited = !BIZ_FORM_BASELINE || BIZ_FORM_BASELINE.bizId !== bizId
         || bsdNormText(manualSummary) !== (BIZ_FORM_BASELINE.form.anon_summary || '')
         || bsdNormText(manualDisplayName) !== (BIZ_FORM_BASELINE.form.anon_display_name || '');
-      if (anonEdited) bsdAnonRuleScan(pairs, payload.city, payload.region).forEach(h => leaks.push(h));
+      if (anonEdited) bsdAnonRuleScan(pairs, g('city'), payload.region).forEach(h => leaks.push(h));
       if (leaks.length){
         showFormError('⚠️ התקציר/שם התצוגה האנונימי מכיל מידע מזהה: ' + leaks.join(', ') + ' - השדות האנונימיים לא נשמרו, אך שאר הטופס כן יישמר. תקן ונסה שוב להפעיל את ההפצה.');
         anonBlocked = true;
