@@ -1,5 +1,5 @@
 'use strict';
-const W=require('./estate-write.cjs');
+const W=require('./estate-write.cjs'), Drive=require('./drive.cjs');
 const TABLES=new Set(['estate_records','estate_visuals','estate_sources','estate_authority_sources','estate_drawing_scales','estate_measurements','estate_tours','estate_deal_files','estate_report_jobs','broker_property_log','brokers','estate_team','estate_report_health','profiles']);
 function splitSelect(s){let depth=0,cur='',out=[];for(const c of s){if(c==='(')depth++;if(c===')')depth--;if(c===','&&depth===0){out.push(cur.trim());cur=''}else cur+=c}if(cur.trim())out.push(cur.trim());return out}
 function field(row,key){if(!/^[a-zA-Z_][a-zA-Z0-9_]*(?:(?:->>?)[a-zA-Z_][a-zA-Z0-9_]*)*$/.test(key))return undefined;return key.split(/->>?/).reduce((v,k)=>v!=null&&Object.hasOwn(v,k)?v[k]:undefined,row)}
@@ -12,10 +12,11 @@ async function read(db,user,b){
  if(!TABLES.has(b.table))return {data:null,error:{code:'MATRIX_SCOPE',message:'טבלה מחוץ לתחום MATRIX'}};
  let rows=[];
  if(b.table==='profiles') rows=[{id:user.id,full_name:user.display_name,role:'admin',status:'active',ui_language:'he',must_change_password:false}];
- else if(b.table==='estate_report_health')rows=[{singleton:true,status:'MATRIX_MIGRATION',checked_at:new Date(0).toISOString()}];
+ else if(b.table==='estate_report_health')rows=[{singleton:true,...await Drive.rootStatus()}];
  else if(b.table==='estate_team')rows=[];
  else if(W.keys[b.table])rows=await W.effective(db,b.table);
  else rows=(await db('select payload from matrix_legacy.rows where table_name=$1 order by row_key',[b.table])).rows.map(x=>x.payload);
+ if(b.table==='estate_report_jobs')rows.push(...(await db('select id,asset_id,batch,report,state,reason,created_at,created_at as updated_at,asset_rev,html is not null as local_available from matrix_app.local_reports')).rows);
  if(b.table==='brokers'){
   const local=(await db("select id,source_id,first_name,last_name,phone,email,notes,broker_scope from matrix_app.brokers where source_id is null order by created_at,id")).rows;
   const seen=new Set(rows.map(x=>x.id));
