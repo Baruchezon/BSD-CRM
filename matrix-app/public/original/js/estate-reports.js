@@ -29,10 +29,16 @@
     renew.dataset.driveRenew="";
     renew.dataset.admin=String(admin);
     renew.hidden=true;
-    renew.onclick=()=>{
+    renew.onclick=async()=>{
       if(!admin||renew.disabled)return;
       connectingUntil=Date.now()+30*60000;clearTimeout(timer);timer=setTimeout(update,5000);
-      note.textContent='נדרש חיבור OAuth ייעודי ל־MATRIX דרך הגדרות השרת. אין להעתיק הרשאות מקונקט 360.';
+      try{
+        const r=await fetch('/api/drive/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'same-origin',redirect:'error',cache:'no-store'});
+        const d=await r.json();
+        if(!r.ok){note.textContent=d.error||'טרם הוגדר לקוח Google OAuth';return}
+        const url=new URL(d.url);if(url.origin!=='https://accounts.google.com'||url.pathname!=='/o/oauth2/v2/auth')throw Error();
+        location.assign(url.href);
+      }catch{note.textContent='לא ניתן להתחיל הרשאת Google. יש לבדוק הגדרות השרת.'}
     };
     const il=asset.payload.market==='IL';
     const sourceList=[],collect=el(box,'details');collect.hidden=!admin||!il;
