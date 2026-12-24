@@ -35,7 +35,7 @@ async function validateRecord(db,r,old){
  }
  if(r.kind==='asset'){
  for(const [k,list] of Object.entries(flags))need(list.includes(p[k]),'נדרש סטטוס או מקור עסקה: '+k);
- if(p.origin==='agent'){need(S.uuid(p.agentId),'יש לבחור מתווך');const available=await db("select 1 from matrix_app.brokers where id=$1::uuid or source_id=$1::uuid union all select 1 from matrix_legacy.rows where table_name='brokers' and payload->>'id'=$1::text and payload->>'broker_scope' in ('estate','both')",[p.agentId]);need(available.rows.length,'מתווך אינו רשום')}
+ if(p.origin==='agent'){need(S.uuid(p.agentId),'יש לבחור מתווך');const available=await db("select 1 from matrix_app.brokers where id=$1::uuid and source_id is null",[p.agentId]);need(available.rows.length||old?.payload?.agentId===p.agentId,'מתווך אינו רשום במטריקס')}
  if(!['owner','agent','internal'].includes(p.origin))need(asText(p.referrer),'יש להזין מקור עסקה');
  if(p.origin==='owner'||String(p.unidentified)!=='true')need(asText(p.ownerName),'פרטי בעל נכס חסרים');
  if(p.deal!=='study')need(asText(p.terms),'תנאי עסקה חסרים');
