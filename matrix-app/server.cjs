@@ -1,6 +1,6 @@
 'use strict';
 const http=require('node:http'), fs=require('node:fs/promises'),path=require('node:path');
-const {Pool}=require('pg'), S=require('./security.cjs'), V=require('./version.cjs'), Legacy=require('./legacy.cjs'), W=require('./estate-write.cjs'), I=require('./integrations.cjs'), Drive=require('./drive.cjs'), SSO=require('./sso.cjs'), DriveOAuth=require('./drive-oauth.cjs'), Zero=require('./zero.cjs'), M=require('./member-access.cjs'), Users=require('./users.cjs'), Brokers=require('./brokers.cjs');
+const {Pool}=require('pg'), S=require('./security.cjs'), V=require('./version.cjs'), Legacy=require('./legacy.cjs'), W=require('./estate-write.cjs'), I=require('./integrations.cjs'), Drive=require('./drive.cjs'), SSO=require('./sso.cjs'), DriveOAuth=require('./drive-oauth.cjs'), Zero=require('./zero.cjs'), M=require('./member-access.cjs'), Users=require('./users.cjs'), Brokers=require('./brokers.cjs'),WA=require('./invite-whatsapp.cjs');
 if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');
 const pool=new Pool({connectionString:process.env.DATABASE_URL, max:4, connectionTimeoutMillis:10000, idleTimeoutMillis:10000, statement_timeout:10000});
 const db=(q,a=[])=>pool.query(q,a);
@@ -100,6 +100,8 @@ async function handle(req,res){
  const needFeature=async(id,f)=>{if(!S.uuid(id))deny(400,'מזהה נכס לא תקין');if(!M.allows(user,id,f)){await audit(user,'access_denied',id,{action:f});deny(403,'אין הרשאה לפעולה זו')}};
  if(p==='/api/users/catalog'&&m==='GET'){admin(user);return json(res,200,await Users.catalog(db))}
  if(p==='/api/users'){admin(user);if(m==='GET')return json(res,200,await Users.list(db,u.searchParams.get('archive')==='1'));if(m==='POST'){const b=await body(req);return json(res,201,await tx(q=>Users.save(q,user,b)))}}
+ const waInvite=p.match(/^\/api\/users\/([a-f0-9-]{36})\/invite\/wa077$/i);
+ if(waInvite&&m==='POST'){admin(user);const b=await body(req);await rate('wa077-invite:'+waInvite[1],3);return json(res,200,await WA.send(db,user,waInvite[1],b))}
  const um=p.match(/^\/api\/users\/([a-f0-9-]{36})\/(access|block|disable|unblock|archive|restore|invite)$/i);
  if(um&&m==='POST'){admin(user);const b=await body(req);return json(res,200,await tx(q=>um[2]==='access'?Users.save(q,user,b,um[1]):Users.lifecycle(q,user,um[1],um[2]==='disable'?'block':um[2])))}
  if(p==='/api/brokers'){admin(user);if(m==='GET')return json(res,200,await Brokers.list(db));if(m==='POST'){const b=await body(req);const r=await tx(async q=>{await q('select pg_advisory_xact_lock(57392145)');return Brokers.save(q,b)});await audit(user,'broker_create',null,{broker_id:r.id});return json(res,201,r)}}
