@@ -29,3 +29,23 @@ test('standalone record validation and optimistic revision safety',async()=>{
  await assert.rejects(EW.write(db,{...actor,role:'member'},b,Legacy.projectRow),e=>e.code==='MATRIX_VALIDATION');
  await assert.rejects(EW.write(db,actor,{...b,table:'profiles'},Legacy.projectRow),e=>e.code==='MATRIX_VALIDATION');
 });
+
+test('authority verifies asset identity and fails closed on conflicting source',()=>{
+ const O=require('./engines/estate-official');
+ const row={kind:'asset',archived:false,payload:{market:'IL',city:'תל אביב',street:'fixture',house:'1',block:'123',parcel:'45'}};
+ assert.deepEqual(O.identify(row),{block:123,parcel:45,city:'תל אביב'});
+ assert.throws(()=>O.identify(row,{inputs:{market:'IL',city:'תל אביב',street:'fixture',house:'1'},summary:{block:'222'}}),/identity/);
+ assert.throws(()=>O.identify({...row,archived:true}),/identity/);
+});
+test('report engine produces actual HTML draft and does not invent valuation',()=>{
+ const D=require('./engines/estate-dossier');
+ const ctx={asset:{title:'Synthetic QA property',reference_code:'QA',payload:{market:'IL',city:'Fixture',type:'land',currency:'ILS'}},records:[],outdated:1};
+ const r=D.make('summary',ctx);assert.equal(r.state,'draft');assert.match(r.html,/Synthetic QA property/);assert.match(r.html,/טיוטה/);
+ assert.equal(D.make('valuation',ctx).state,'missing');
+});
+test('Drive fails closed without dedicated OAuth',async()=>{
+ const D=require('./drive.cjs');
+ assert.equal(D.configured(),false);
+ assert.equal((await D.rootStatus()).status,'DRIVE_AUTH_REQUIRED');
+ await assert.rejects(D.metadata('bad'),e=>e.status===400);
+});
