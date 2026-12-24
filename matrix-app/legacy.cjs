@@ -1,4 +1,5 @@
 'use strict';
+const W=require('./estate-write.cjs');
 const TABLES=new Set(['estate_records','estate_visuals','estate_sources','estate_authority_sources','estate_drawing_scales','estate_measurements','estate_tours','estate_deal_files','estate_report_jobs','broker_property_log','brokers','estate_team','estate_report_health','profiles']);
 function splitSelect(s){let depth=0,cur='',out=[];for(const c of s){if(c==='(')depth++;if(c===')')depth--;if(c===','&&depth===0){out.push(cur.trim());cur=''}else cur+=c}if(cur.trim())out.push(cur.trim());return out}
 function field(row,key){if(!/^[a-zA-Z_][a-zA-Z0-9_]*(?:(?:->>?)[a-zA-Z_][a-zA-Z0-9_]*)*$/.test(key))return undefined;return key.split(/->>?/).reduce((v,k)=>v!=null&&Object.hasOwn(v,k)?v[k]:undefined,row)}
@@ -13,6 +14,7 @@ async function read(db,user,b){
  if(b.table==='profiles') rows=[{id:user.id,full_name:user.display_name,role:'admin',status:'active',ui_language:'he',must_change_password:false}];
  else if(b.table==='estate_report_health')rows=[{singleton:true,status:'MATRIX_MIGRATION',checked_at:new Date(0).toISOString()}];
  else if(b.table==='estate_team')rows=[];
+ else if(W.keys[b.table])rows=await W.effective(db,b.table);
  else rows=(await db('select payload from matrix_legacy.rows where table_name=$1 order by row_key',[b.table])).rows.map(x=>x.payload);
  if(b.table==='brokers'){
   const local=(await db("select id,source_id,first_name,last_name,phone,email,notes,broker_scope from matrix_app.brokers where source_id is null order by created_at,id")).rows;
@@ -31,9 +33,17 @@ async function read(db,user,b){
 }
 async function rpc(db,user,b){if(b.name==='estate_access')return {data:'admin',error:null};
  if(b.name==='set_my_locale')return {data:true,error:null};
+ if(b.name==='estate_search_pages'){
+   const args=b.args||{},deal=args.deal,terms=Array.isArray(args.words)?[...new Set(args.words.filter(w=>typeof w==='string'&&w.length>=2&&w.length<=50).slice(0,12).map(w=>w.toLowerCase()))]:[];
+   if(!/^[0-9a-f-]{36}$/i.test(String(deal))||!terms.length)return {data:[],error:null};
+   const property=await W.get(db,'estate_records',deal);if(property?.kind!=='asset'||property.archived)return {data:null,error:{code:'MATRIX_SCOPE'}};
+   const rows=(await db("select payload from matrix_legacy.rows where table_name='estate_sources' and payload->>'asset_id'=$1 and payload->>'active'='true'",[deal])).rows.map(x=>x.payload);
+   const hits=[];for(const row of rows){if(args.source_file&&row.file_id!==args.source_file)continue;for(const page of Array.isArray(row.passages)?row.passages:[]){const value=String(page.text||''),score=terms.filter(w=>value.toLowerCase().includes(w)).length;if(score)hits.push({file_id:row.file_id,title:row.title,part:page.part,excerpt:value,score})}}
+   return {data:hits.sort((a,b)=>b.score-a.score||String(a.file_id).localeCompare(String(b.file_id))||String(a.part).localeCompare(String(b.part))).slice(0,12),error:null}
+ }
  if(b.name==='bsd_unified_search'){
   const q=String(b.args?.p_q||'').trim().toLowerCase();if(q.length<2)return {data:[],error:null};
-  const rows=(await db("select payload from matrix_legacy.rows where table_name='estate_records'")).rows.map(x=>x.payload);
+  const rows=await W.effective(db,"estate_records");
   const data=rows.filter(x=>!x.archived&&['asset','investor','report','evidence'].includes(x.kind)&&[x.title,x.reference_code,x.payload?.city,x.payload?.street].some(y=>String(y??'').toLowerCase().includes(q))).slice(0,Math.min(50,Number(b.args?.p_limit)||20)).map(x=>({id:x.id,division:'estate',kind:'estate_'+x.kind,title:x.title,subtitle:x.reference_code||'',badge:x.kind==='asset'?'נכס':'רשומה',location:x.payload?.city||'נדל״ן',href:'real-estate.html?record='+x.id,is_archived:false}));
   return {data,error:null}
  }
