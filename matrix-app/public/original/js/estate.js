@@ -2399,6 +2399,20 @@
       if(first&&files)first.before(files);
       if(urban)window.EstateWorkspace.bind({root,sb,asset:r,edit:edit(),admin:admin(),facts:facts(r.id),visuals:visualsFor(r.id),save,latest:()=>latest(find(r.id))?.payload,today:C.today,auto:requestTour,
         researchHistory:()=>window.EstateNation.restore(rows("research").filter(x=>x.asset_id===r.id)).sort((x,y)=>y.created_at.localeCompare(x.created_at)).map(x=>x.payload),
+        saveSheet:async (x,page,canvas)=>{
+          if(!edit()||locked||!root.contains(canvas))throw Error('inactive');
+          const sheet='עמוד '+page+' · '+x.file.id+' · '+x.file.modified;
+          const prior=visualsFor(r.id).find(v=>v.sheet===sheet);
+          if(prior)return prior;
+          const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+          if(!blob)throw Error('canvas');
+          const image=await uploadImage(blob,true);
+          if(!root.contains(canvas)||locked)throw Error('inactive');
+          const record={asset_id:r.id,title:x.title.slice(0,145)+' · עמוד '+page,source:x.source,sheet,status:'plan',category:'floor',url:x.url,image};
+          const stored=check(await sb.from('estate_visuals').insert(record).select(visualFields).single());
+          if(!stored?.id)throw Error('save');
+          visuals.push(stored);return stored;
+        },
         renderPlan:(node,visual)=>{
           const div=document.createElement("div");node.append(div);
           div.innerHTML=gallery(r.id,r.payload,"mini",[visual.id]);
