@@ -1,6 +1,6 @@
 'use strict';
 const http=require('node:http'), fs=require('node:fs/promises'),path=require('node:path');
-const {Pool}=require('pg'), S=require('./security.cjs'), V=require('./version.cjs'), Legacy=require('./legacy.cjs'), W=require('./estate-write.cjs');
+const {Pool}=require('pg'), S=require('./security.cjs'), V=require('./version.cjs'), Legacy=require('./legacy.cjs'), W=require('./estate-write.cjs'), I=require('./integrations.cjs'), Drive=require('./drive.cjs');
 if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');
 const pool=new Pool({connectionString:process.env.DATABASE_URL, max:4, connectionTimeoutMillis:10000, idleTimeoutMillis:10000, statement_timeout:10000});
 const db=(q,a=[])=>pool.query(q,a);
@@ -76,13 +76,39 @@ async function handle(req,res){
  if(m==='POST'&&p==='/api/login')return login(req,res);
  if(m==='POST'&&p==='/api/activate')return activate(req,res);
  const user=await requireUser(req);
+ const mediaRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/media\/([a-zA-Z0-9_-]{10,150})$/i);
+ if(mediaRoute&&m==='GET'){
+  admin(user);if(!S.uuid(mediaRoute[1]))deny(400,'מזהה נכס לא תקין');
+  const f=await Drive.media(db,mediaRoute[1],mediaRoute[2]);await audit(user,'drive_download',mediaRoute[1],{file:mediaRoute[2]});
+  res.writeHead(200,{'Content-Type':f.type,'Content-Disposition':'attachment','Content-Length':f.data.length});return res.end(f.data);
+ }
+ const officialRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/official$/i);
+ if(officialRoute&&['GET','POST'].includes(m)){
+  admin(user);if(!S.uuid(officialRoute[1]))deny(400,'מזהה לא תקין');
+  if(m==='POST')await body(req);
+  return json(res,200,await I.authority(db,user,officialRoute[1],m==='POST'));
+ }
+ const reportRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/reports(?:\/([a-f0-9-]{36}))?$/i);
+ if(reportRoute&&m==='GET'){
+  admin(user);if(!S.uuid(reportRoute[1])||(reportRoute[2]&&!S.uuid(reportRoute[2])))deny(400,'מזהה לא תקין');
+  if(!reportRoute[2])return json(res,200,await I.listReports(db,reportRoute[1]));
+  const html=await I.getReport(db,reportRoute[1],reportRoute[2]);if(!html)deny(404,'הדוח לא נמצא');
+  res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+  await audit(user,'report_view',reportRoute[1],{report:reportRoute[2]});res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html);
+ }
+ if(m==='POST'&&p==='/api/legacy/rpc'){
+  admin(user);const b=await body(req);
+  if(b.name==='queue_estate_reports'){
+   const c=await pool.connect();try{await c.query('BEGIN');await c.query('select pg_advisory_xact_lock(57392143)');const result=await I.reports((q,a=[])=>c.query(q,a),user,b.args?.deal,b.args||{});await c.query('COMMIT');return json(res,200,{data:result,error:null})}catch(e){await c.query('ROLLBACK').catch(()=>{});if(e.status)return json(res,e.status,{error:e.message});throw e}finally{c.release()}
+  }
+  return json(res,200,await Legacy.rpc(db,user,b));
+ }
  if(m==='POST'&&p==='/api/legacy/read'){admin(user);return json(res,200,await Legacy.read(db,user,await body(req)))}
  if(m==='POST'&&p==='/api/legacy/write'){
   admin(user);const b=await body(req,1600000),client=await pool.connect();
   try{await client.query('BEGIN');await client.query('select pg_advisory_xact_lock(57392142)');const result=await W.write((q,a=[])=>client.query(q,a),user,b,Legacy.projectRow);await client.query('COMMIT');return json(res,200,result)}
   catch(e){await client.query('ROLLBACK').catch(()=>{});if(['MATRIX_VALIDATION','MATRIX_SCOPE','MATRIX_IMMUTABLE','PGRST116'].includes(e.code))return json(res,200,{data:null,error:{code:e.code,message:e.message}});throw e}finally{client.release()}
  }
- if(m==='POST'&&p==='/api/legacy/rpc'){admin(user);return json(res,200,await Legacy.rpc(db,user,await body(req)))}
  if(m==='GET'&&p==='/api/me')return json(res,200,{id:user.id,username:user.email,displayName:user.display_name,role:user.role,preview:true,externalEnabled:process.env.MATRIX_EXTERNAL_ENABLED==='true'});
  if(m==='POST'&&p==='/api/logout'){await db('delete from matrix_app.sessions where token_hash=$1',[S.hashToken(cookie(req))]);await audit(user,'logout');res.setHeader('Set-Cookie',S.sessionCookie('',0));return json(res,200,{ok:true})}
  if(m==='GET'&&p==='/api/assets'){const r=user.role==='admin'?await db('select '+adminAsset+' from matrix_app.assets a where not archived order by updated_at desc limit 200'):await db('select '+safeAsset+" from matrix_app.assets a join matrix_app.grants g on g.asset_id=a.id where not a.archived and g.user_id=$1 and g.action='view' order by a.updated_at desc limit 200",[user.id]);return json(res,200,r.rows)}
