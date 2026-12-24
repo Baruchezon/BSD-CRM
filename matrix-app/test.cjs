@@ -1,7 +1,7 @@
 const {test}=require('node:test');const a=require('node:assert/strict');const s=require('./security.cjs');
 test('passwords salted and verified',async()=>{let h=await s.passwordHash('a-long-test-password');a.equal(await s.passwordVerify('a-long-test-password',h),true);a.equal(await s.passwordVerify('different-long-password',h),false);a.notEqual(h,await s.passwordHash('a-long-test-password'))});
 test('tokens unique, stored by hash',()=>{a.notEqual(s.token(),s.token());a.match(s.hashToken('token'),/^[0-9a-f]{64}$/)});
-test('external staging deny, revoked deny',()=>{delete process.env.MATRIX_EXTERNAL_ENABLED;a.equal(s.userAllowed({enabled:true,role:'member'}),false);a.equal(s.userAllowed({enabled:false,role:'admin'}),false);a.equal(s.userAllowed({enabled:true,role:'admin'}),true)});
+test('external staging deny, revoked deny',()=>{delete process.env.MATRIX_EXTERNAL_ENABLED;a.equal(s.userAllowed({enabled:true,role:'member'}),false);a.equal(s.userAllowed({enabled:false,role:'admin'}),false);a.equal(s.userAllowed({enabled:true,role:'admin',matrix_origin:'owner'}),true)});
 test('origin exact, secure cookie',()=>{a.equal(s.sameOrigin('https://matrix.example','matrix.example'),true);a.equal(s.sameOrigin('https://evil.example','matrix.example'),false);a.match(s.sessionCookie('x'),/HttpOnly; Secure; SameSite=Strict/)});
 
 test('email normalization and minimum eight characters',async()=>{a.equal(s.email(' Test@Example.COM '),'test@example.com');a.equal(s.validEmail('test@example.com'),true);a.equal(s.validEmail('not@email'),false);a.equal(s.validPassword('1234567'),false);a.equal(s.validPassword('Abcdef12'),true);const h=await s.passwordHash('Abcdef12');a.equal(await s.passwordVerify('Abcdef12',h),true)});
@@ -109,3 +109,22 @@ test('OAuth requires matching browser state, private owned folder and stores enc
 });
 
 require('./zero-test.cjs');
+
+test('independent member authentication and deny by default',()=>{
+ const M=require('./member-access.cjs'),id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',other='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ const user={role:'member',enabled:true,matrix_origin:'matrix',permissions_configured:true,features:['view','zero_calculate'],asset_ids:[id],all_assets:false};
+ a.equal(s.userAllowed(user),true);a.equal(s.userAllowed({...user,matrix_origin:'legacy_disabled'}),false);
+ a.equal(s.userAllowed({...user,archived_at:new Date()}),false);a.equal(s.userAllowed({...user,enabled:false}),false);a.equal(s.userAllowed({...user,permissions_configured:false}),false);
+ a.equal(M.allows(user,id,'zero_calculate'),true);a.equal(M.allows(user,other,'zero_calculate'),false);a.equal(M.allows(user,id,'zero_save'),false);a.equal(M.allows(user,id,'edit'),false);a.equal(M.allows(user,id,'download'),false);
+ a.throws(()=>M.normalize({features:['zero_save'],asset_ids:[id],all_assets:false}));a.throws(()=>M.normalize({features:['view','admin'],asset_ids:[id],all_assets:false}));a.throws(()=>M.normalize({features:['view'],asset_ids:[],all_assets:false}));
+ a.deepEqual(M.normalize({features:['view'],asset_ids:[id],all_assets:false}).features,['view']);
+});
+test('archiving and blocking revoke sessions, restoring does not enable',async()=>{
+ const U=require('./users.cjs'),calls=[],actor={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'},id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ let archived=false,enabled=true;
+ const db=async(q,args)=>{calls.push(q);if(q.includes('for update'))return{rows:[{id,enabled,archived_at:archived?new Date():null,activated:true}]};if(q.includes('archived_at=now()')){archived=true;enabled=false}if(q.includes('archived_at=null')){archived=false;enabled=false}if(q.includes('set enabled=false'))enabled=false;return{rowCount:1,rows:[]}};
+ await U.lifecycle(db,actor,id,'archive');a.equal(archived,true);a.equal(enabled,false);a.ok(calls.some(q=>q.includes('delete from matrix_app.sessions')));
+ await U.lifecycle(db,actor,id,'restore');a.equal(archived,false);a.equal(enabled,false);
+ await U.lifecycle(db,actor,id,'block');a.ok(calls.some(q=>q.includes('user_id,action,detail')));
+ await a.rejects(U.lifecycle(db,actor,actor.id,'archive'),e=>e.status===400);
+});
