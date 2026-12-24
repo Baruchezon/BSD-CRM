@@ -4,5 +4,5 @@
 
 .header-left{justify-self:end;display:flex;flex-direction:column;align-items:flex-end;gap:7px;min-width:0}.version-badge{text-align:left;color:#b7c9d1;font-size:12px;line-height:1.35;display:flex;flex-direction:column;gap:3px;min-width:68px}.version-badge span{color:#d8bc75;font-weight:700}.version-badge time{font-variant-numeric:tabular-nums;direction:ltr}@media(max-width:600px){.version-badge{font-size:11px;min-width:50px}.header-left{gap:4px}}
 
-/* Standalone color palette, matching the original-screen bridge. */
-:root{background:#090909;color:#f5f3ee}header{background:#101010;border-color:#655334}.card{background:#171717;border-color:#655334}label{color:#f5f3ee}input,select,textarea{background:#101010;border-color:#79603b;color:#f5f3ee}button{background:#d5aa5e;color:#20170c}button.secondary,.password-eye{background:#30271c;border-color:#79603b;color:#f5f3ee}.muted,.version-badge{color:#c7bca8}th{background:#242019;color:#efce89}th,td{border-color:#655334}
+/* Match official MATRIX design colors. */
+:root{background:#081915;color:#f4f8f5}header{background:#000214;border-color:#29473d}.card{background:#102620;border-color:#29473d}label{color:#d6e7df}input,select,textarea{background:#091b16;border-color:#416052;color:#f4f8f5}button{background:linear-gradient(120deg,#f7dfa6,#d5aa5e);color:#17281f}button.secondary,.password-eye{background:#16382e;border-color:#35614f;color:#f4f8f5}.muted,.version-badge{color:#adc3ba}th{background:#0b211b;color:#efce89}th,td{border-color:#29473d}
