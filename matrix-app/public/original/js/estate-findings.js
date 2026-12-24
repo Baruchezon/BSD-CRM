@@ -17,10 +17,10 @@ const labels=[
  ['buildingFile',/תיק בניין|תיק בנין/]
 ].map(([k,re])=>[k,new RegExp('^(?:(?:מספר|מס|סך|סהכ) )?(?:'+re.source+')(?: במר)?\\s*[:=|]?\\s*(\\d{1,9}'+(['main','service'].includes(k)?'(?:\\.\\d{1,2})?':'')+')(?: מר)?[ .]*$')]);
 const normalize=v=>String(v||'').replace(/["״׳'\u200e\u200f]/gu,'').replace(/\s+/g,' ').trim();
-const pdf=v=>/^https:\/\/(archive\.gis-net\.co\.il|apps\.land\.gov\.il|handasi\.complot\.co\.il|nes\.bartech-net\.co\.il)\/[\w./%+-]+\.pdf$/i.test(v||'');
+const pdf=v=>/^https:\/\/(archive\.gis-net\.co\.il|apps\.land\.gov\.il|handasi\.complot\.co\.il|nes\.bartech-net\.co\.il|gisn\.tel-aviv\.gov\.il)\/[\w./%+-]+\.pdf$/i.test(v||'');
 function origin(file){
  const u=file.publicOrigin;
- if(pdf(u))return {'archive.gis-net.co.il':'ארכיון הוועדה','apps.land.gov.il':'רמ״י','handasi.complot.co.il':'הוועדה המקומית','nes.bartech-net.co.il':'עיריית נס ציונה'}[new URL(u).hostname]||'מקור ציבורי';
+ if(pdf(u))return {'archive.gis-net.co.il':'ארכיון הוועדה','gisn.tel-aviv.gov.il':'עיריית תל אביב יפו','apps.land.gov.il':'רמ״י','handasi.complot.co.il':'הוועדה המקומית','nes.bartech-net.co.il':'עיריית נס ציונה'}[new URL(u).hostname]||'מקור ציבורי';
  return 'מידע שהתקבל · Google Drive';
 }
 function scan(p,inventory,sources,summary={}){
@@ -40,11 +40,23 @@ function scan(p,inventory,sources,summary={}){
     const line=normalize(raw);if(!line||line.length>500)continue;
     for(const m of line.matchAll(/(?:^|\s)(גוש|חלקה)\s*(?:מספר|מס)?\s*[:=|]?\s*(\d{1,8})(?![\d.,/\-])/gu))
      if(!/תת\s*$/.test(line.slice(0,m.index)))ids[m[1]==='גוש'?'block':'parcel'].add(m[2]);
+    // The permit may print the number before the label in extracted RTL text.
+    const pair=line.match(/(?:^|\s)(\d{1,8})\s*\/\s*(\d{1,6})\s+גוש\s*\/\s*חלקה(?:\s|$)/);
+    if(pair){ids.block.add(pair[1]);ids.parcel.add(pair[2])}
     const address=line.match(/^כתובת(?: הנכס)?\s*[:=|]\s*(.+)$/);
     if(address)addresses.add(addr(address[1]));
     const status=root.EstatePlanning?.extract(raw,page.part);
     if(status)candidates.push(status);
     for(const [key,rx] of labels){const match=line.match(rx);if(match)candidates.push({key,value:match[1],part:page.part})}
+   }
+  }
+  const permitPage=pages.filter(v=>v.part==='עמוד 1').map(v=>v.text).join('\n').replace(/[\u200e\u200f\u202a-\u202e]/g,'');
+  if(f.section===2&&/היתר בניי?ה מספר\s+\d/.test(permitPage)&&/מותר להקים במקום/.test(permitPage)){
+   const rx=[['old',/הריסת בניי?ן מגורים[^.\n]{0,140}?המכיל\s*(\d{1,4})\s*יח["״]ד/gu],
+    ['permitted',/הקמת בניי?ן מגורים חדש[^.\n]{0,170}?עבור\s*(\d{1,4})\s*יח["״]ד/gu]];
+   for(const [key,re] of rx){
+    const values=Array.from(permitPage.matchAll(re));
+    if(values.length===1&&positive(values[0][1]))candidates.push({key,value:values[0][1],part:'עמוד 1 · '+(key==='old'?'הריסה':'בנייה חדשה')});
    }
   }
   const exactAddress=p.street&&p.house&&p.city&&addresses.size===1&&addresses.has(addr(p.street+' '+p.house+' '+p.city));
