@@ -64,4 +64,30 @@ async function media(db,id,fid,request=fetch){
  const data=Buffer.concat(parts);if(m.md5Checksum&&require('node:crypto').createHash('md5').update(data).digest('hex')!==m.md5Checksum)throw error(503,'אימות שלמות הקובץ נכשל');
  return {data,type:m.mimeType};
 }
-module.exports={rootStatus,media,ancestry,metadata,configured,configureStore,clearCache,ROOT};
+// A generated file ID is reserved in the database before upload. Retrying uses the same ID.
+async function zeroFolder(db,id,request=fetch){
+ await W.asset(db,id);
+ const f=await W.get(db,'estate_deal_files',id),child=f?.sections?.[5];
+ if(!idOk(f?.folder)||!idOk(child))throw error(409,'תיקיית דוחות שמאי ודוחות אפס אינה רשומה בנכס');
+ await ancestry(f.folder,ROOT,request);
+ const m=await ancestry(child,f.folder,request);
+ if(m.mimeType!=='application/vnd.google-apps.folder'||m.name!=='דוחות שמאי ודוחות אפס'||m.parents?.[0]!==f.folder||m.capabilities?.canAddChildren!==true)throw error(403,'תיקיית דוחות אפס אינה יעד כתיבה מאומת');
+ return child;
+}
+async function generateId(request=fetch){
+ const r=await api('files/generateIds',{count:'1',space:'drive',type:'files'},request),d=await r.json();
+ if(!idOk(d.ids?.[0]))throw error(503,'לא התקבל מזהה קובץ');return d.ids[0];
+}
+async function uploadZero(id,folder,name,html,request=fetch){
+ if(!idOk(id)||!idOk(folder)||typeof html!=='string'||Buffer.byteLength(html)>1500000)throw error(400,'קובץ לא תקין');
+ const crypto=require('node:crypto'),bytes=Buffer.from(html),checksum=crypto.createHash('md5').update(bytes).digest('hex');
+ const verify=async()=>{let m;try{m=await metadata(id,request)}catch(e){if(e.status===404)return false;throw e}
+ if(m.parents?.length!==1||m.parents[0]!==folder||m.name!==name||m.mimeType!=='text/html'||m.md5Checksum!==checksum)throw error(409,'תוכן או יעד הקובץ אינם תואמים לדוח');return true};
+ if(await verify())return;
+ const boundary='matrix_'+crypto.randomBytes(18).toString('hex'),part=JSON.stringify({id,name,parents:[folder],mimeType:'text/html'});
+ const data=Buffer.concat([Buffer.from('--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+part+'\r\n--'+boundary+'\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n'),bytes,Buffer.from('\r\n--'+boundary+'--\r\n')]);
+ const res=await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{Authorization:'Bearer '+await token(request),'Content-Type':'multipart/related; boundary='+boundary},body:data,redirect:'error',signal:AbortSignal.timeout(20000)});
+ if(!res.ok&&res.status!==409)throw error(503,'כתיבה לדרייב נכשלה; הדוח נשמר במטריקס');
+ if(!await verify())throw error(503,'לא התקבל אימות שלמות לקובץ בדרייב');
+}
+module.exports={rootStatus,media,ancestry,metadata,configured,configureStore,clearCache,ROOT,zeroFolder,generateId,uploadZero};
