@@ -50,7 +50,7 @@ function bind(c){
    ...['structure','year','oldFloors','plot','buildingFile','permitRef','permitUnits','total'].filter(k=>resolved[k].found.length||i[k]).map(k=>[k,E.tags[k],i[k]])
   ]){
    const r=resolved[key],best=r?.confirmed||r?.found[0]||r?.submitted[0];
-   const v=el(summary,'div');el(v,'small',label);el(v,'b',value||best?.value||(geo?.recheck?'נדרש אימות נוסף':'להשלמה בחקר'));
+   const v=el(summary,'div');el(v,'small',label);el(v,'b',r?.conflict?'נתונים סותרים':value||best?.value||(geo?.recheck?'נדרש אימות נוסף':'להשלמה בחקר'));
    let origin='מידע שהתקבל';
    if(key==='location')origin=p.located?.block||p.located?.parcel||(!i.block&&s.block?'מסמכי הוועדה':'מידע שהתקבל');
    if(r&&!i[key])origin=best?.source||'לבדיקה';
@@ -172,6 +172,18 @@ function bind(c){
     }
     el(d,'small','נתוני עסקאות מהארכיון טעונים אימות ברשות המסים.');
   }
+  if(p.market==='IL'){
+   const authority=more(details,'כיסוי הבדיקה מול הוועדה המקומית');
+   const localRows=(official?.rows||[]).filter(v=>v.label.includes('ועדה מקומית'));
+   const names=(official?.rows||[]).filter(v=>['רשות מקומית','מרחב תכנון'].includes(v.label));
+   for(const x of names)if(x.items?.length)el(authority,'p',x.label+' · '+x.items.join(' · '));
+   el(authority,'p',geo?.municipal?.plans?.length?'התקבלו תוכניות מהמערכת העירונית. יש לבדוק את תחולתן על הבניין.':localRows.some(x=>x.state==='ok')?'התקבלו רשומות מהוועדה. יש לבדוק את המסמכים הרלוונטיים.':'טרם אומתה קבלה מלאה של נתוני הוועדה. בדיקה ארצית לבדה אינה אישור בנייה.');
+   link(authority,'מידע תכנוני ופרטי ועדות התכנון','https://mavat.iplan.gov.il/');
+   const tax=more(details,'בדיקת עסקאות ברשות המסים');
+   el(tax,'p',[p.city,p.street,p.house,p.block&&'גוש '+p.block,p.parcel&&'חלקה '+p.parcel].filter(Boolean).join(' · '));
+   link(tax,'פתיחת המאגר הרשמי','https://www.gov.il/he/service/real_estate_information');
+   el(tax,'p','העסקאות בכרטיס מגיעות ממאגרים משניים. אין אישור ישיר לדיווח עסקה זו.');
+  }
   const evidence=[['מבנים ותיק בניין',s.building,s.occupancySource,'ועדה מקומית'],['תוכניות חלות',s.planning,s.cityInfo,'דף מידע עירוני'],['זכויות בנייה',s.rights,s.baseRules,'תקנון תוכנית הבסיס'],['מגבלות למימוש',s.statusReason,s.zoningRules,'הוראות התוכנית'],['היתרים',s.permits,s.occupancySource,'תיק בניין'],['שטחים קיימים',s.history,s.approvedDrawing,'גיליון שטחים'],['תנאים לבירור',s.verification,s.zoningRules,'הוראות התוכנית']];
   for(const [title,txt,url,source] of evidence)if(txt){const n=more(details,title+' · '+source);el(n,'p',txt);link(n,'מקור · '+source,url)}
   if(official?.rows?.length){
@@ -191,7 +203,7 @@ function bind(c){
   window.EstatePlanning.paint(st,{p,s,geo,official,verified,documents,scanNote},E,ui);
  }
  function drawings(){
-  window.EstatePlanList.paint(plansList,{s,geo,official,inventory,visuals:c.visuals,E,edit,loaded,state:planState,add:()=>c.go('addVisual',asset.id),render:c.renderPlan},ui);
+  window.EstatePlanList.paint(plansList,{s,geo,official,inventory,visuals:c.visuals,E,edit,loaded,sb,asset,note:scanNote,refresh:edit?()=>loadDrive(true):null,saveSheet:c.saveSheet,state:planState,add:()=>c.go('addVisual',asset.id),render:c.renderPlan},ui);
  }
  function paint(){overview();comparison();statusView();drawings()}
  function activate(key,user){
@@ -203,7 +215,8 @@ function bind(c){
   if(selected)legacy.hidden=true;
   if(!selected)return;
   if(key==='map')map();
-  if(user&&key==='status'&&edit&&!inflight)research(true);
+  if(user&&key==='plans'&&edit&&!inflight)loadDrive(false);
+  else if(user&&key==='status'&&edit&&!inflight)research(true);
   else if(key!=='map'&&edit&&!inflight&&!loaded)loadDrive(false);
   if(!edit&&!loaded){scanNote='בדיקת תיק פרטי דורשת הרשאת עריכה.';loaded=true;statusView();drawings()}
   if(user)nav.scrollIntoView({block:'start'});
@@ -226,6 +239,7 @@ function bind(c){
     }
    }
    if(id!==loading||!space.isConnected)return;
+   inventory=data.inventory||[];drawings();
    const sources=[];
    for(let from=0;from<500;from+=10){
     const res=await sb.from('estate_sources').select('file_id,modified,passages').eq('asset_id',asset.id).eq('active',true).order('file_id').range(from,from+9);
@@ -379,7 +393,7 @@ function bind(c){
   if(loaded&&f.last_scan&&f.last_scan!==space.dataset.scanned){space.dataset.scanned=f.last_scan;loadDrive(false)}
  });
  const pending=resume?.id===asset.id?resume:null;resume=null;
- paint();if(pending?.notice)message.textContent=pending.notice;
+ paint();if(edit&&!pending&&!c.auto)loadDrive(false);if(pending?.notice)message.textContent=pending.notice;
  if(pending||c.auto){activate(pending?.key||'plans',false);nav.scrollIntoView({block:'start'})}
 }
 window.EstateWorkspace={bind,resume(id,key){if(resume?.id!==id)resume={id,key}}};
