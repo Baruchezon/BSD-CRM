@@ -3,11 +3,11 @@
 const origins={agent:'מתווך',owner:'בעל הנכס',lawyer:'עורך דין',both:'מתווך ועורך דין',developer:'יזם',representative:'נציגות דיירים',organizer:'מארגן',internal:'מחקר פנימי',client:'לקוח',friend:'מכר',web:'פרסום',other:'אחר'};
 const methods={evacuation:'פינוי בינוי',buildFirst:'בינוי פינוי',rebuild:'הריסה ובנייה מחדש',strengthen:'חיזוק ועיבוי',other:'התחדשות עירונית בבדיקה'};
 const kinds={renewal:'התחדשות עירונית / פינוי בינוי',full:'מכירה',combo:'קומבינציה',part:'מכירה חלקית',partner:'שותפות',rights:'מכירת זכויות',option:'אופציה',lease:'שכירות',longLease:'חכירה',shares:'מניות',swap:'החלפה',study:'בדיקה בלבד',other:'אחר'};
-const questions={people:'כמה דיירים קיימים',old:'כמה דירות קיימות',evacuate:'כמה בניינים מפנים',buildings:'כמה בניינים בונים',total:'כמה דירות בונים בסך הכול',returns:'כמה דירות תמורה',main:'שטח עיקרי מוצע במ״ר',service:'שטח שירות מוצע במ״ר'};
+const questions={old:'כמה דירות קיימות',evacuate:'כמה בניינים מפנים',buildings:'כמה בניינים בונים',total:'כמה דירות בונים בסך הכול',returns:'כמה דירות תמורה',main:'שטח עיקרי מוצע במ״ר',service:'שטח שירות מוצע במ״ר'};
 const clean=v=>String(v??'').trim();
 const sameAddress=(a,b)=>['street','city','house'].every(k=>clean(a[k]).replace(/\s+/g,'')===clean(b[k]).replace(/\s+/g,''));
 function build(p,v,agents,today){
- const old=p.intake||{},i={};
+ const old=p.intake||{},i={people:old.people??''};
  for(const k of Object.keys(questions)){
   i[k]=clean(v[k]);
   if(i[k]&&!(/^(?:\d{1,7})$/.test(i[k])||['main','service'].includes(k)&&/^\d{1,8}\.\d{1,2}$/.test(i[k])))throw Error('יש לבדוק את הכמות בשדה '+questions[k]);

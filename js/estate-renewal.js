@@ -6,14 +6,14 @@ const fields=[
   plan:'תב״ע בתוקף ומספר תוכנית',rights:'מקור הזכויות וסעיף בתקנון',file:'תיק בניין ומסמך שנבדק',date:'מועד בדיקה',
   plot:'שטח המגרש במ״ר',limit:'תקרת דירות לפי תכנון',main:'מ״ר עיקרי עילי מותרים',service:'מ״ר שירות עילי מותרים',below:'מ״ר תת קרקעיים מותרים',outLimit:'מ״ר מרפסות מותרים בנפרד',constraints:'קווי בניין, גובה, חניה ומגבלות'}],
  ['מצב קיים ותמורות',{
-  oldBuildings:'בניינים קיימים',evacuate:'בניינים לפינוי',old:'דירות קיימות',people:'דיירים קיימים',families:'משקי בית לפינוי',demolition:'מ״ר להריסה',returns:'דירות תמורה או דירות נשמרות',agreement:'מקור לתמורות ופירוט חריגים',rentMonths:'חודשי שכירות חלופית'}],
+  oldBuildings:'בניינים קיימים',evacuate:'בניינים לפינוי',old:'דירות קיימות',families:'משקי בית לפינוי',demolition:'מ״ר להריסה',returns:'דירות תמורה או דירות נשמרות',agreement:'מקור לתמורות ופירוט חריגים',rentMonths:'חודשי שכירות חלופית'}],
  ['תכנון לביצוע',{
   buildings:'בניינים בסיום',total:'דירות בסיום כולל תמורה',months:'חודשי הפרויקט',work:'חודשי ביצוע',core:'לובי, ליבה ומעברים במ״ר',storage:'אחסנה ואשפה עילית במ״ר',commercial:'מסחר עילי עיקרי במ״ר',basement:'מרתפים וחניון במ״ר',yard:'פיתוח חצר כולל גינות במ״ר',parking:'כל החניות שייבנו',machines:'מקומות במתקן מתוך החניות',dig:'חפירת מתקנים במ״ק',cars:'מעליות רכב',levy:'חניות בכופר',feeNew:'מ״ר לחיוב באגרות חדשות',feeOld:'מ״ר לחיוב באגרות קיימות'}],
  ['תקבולים ובסיסי חישוב',{
   parkSell:'חניות למכירה בנפרד',parkPrice:'מחיר לחניה כולל מע״מ',extras:'תוספות ושדרוגים כולל מע״מ בש״ח',shopSales:'מכר מסחרי כולל מע״מ בש״ח',vat:'מע״מ על המכר באחוזים',purchaseBase:'בסיס מס רכישה בש״ח',exchangeBase:'בסיס מע״מ תמורה בש״ח',gainBase:'בסיס מס שבח בש״ח',betterBase:'בסיס היטל השבחה בש״ח',priceSource:'מקור מחירי מכר ותאריך',costSource:'מקור עלויות, מסים ומימון ותאריך',details:'פירוט תוספות והוצאות אחרות'}]
 ];
 const strings=['plan','rights','file','date','constraints','agreement','priceSource','costSource','details'];
-const counts='limit oldBuildings evacuate old people families returns rentMonths buildings total months work parking machines cars levy parkSell'.split(' ');
+const counts='limit oldBuildings evacuate old families returns rentMonths buildings total months work parking machines cars levy parkSell'.split(' ');
 const positive='plot limit main oldBuildings old returns buildings total months work'.split(' ');
 const types={owner:'תמורה לדיירים',sale:'יזם',garden:'גן ליזם',roof:'פנטהאוז ליזם'};
 const costs=[

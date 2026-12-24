@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-const E=window.EstateFindings,I=window.EstateIntake;
+const E=window.EstateFindings,I=window.EstateIntake,N=window.EstateNation;
 function el(parent,tag,t='',cls=''){
  const e=document.createElement(tag);e.textContent=t;e.className=cls;if(tag==='button')e.type='button';parent.append(e);return e
 }
@@ -14,7 +14,7 @@ const fmt=n=>Number(n).toLocaleString('he-IL',{maximumFractionDigits:2});
 const stamp=t=>t&&Number.isFinite(Date.parse(t))?new Date(t).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Jerusalem'}):'';
 const drive=id=>/^[\w-]{10,150}$/.test(id)?'https://drive.google.com/open?id='+id:'';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const tabs={map:'מיקום',data:'נתוני העסקה',status:'סטטוס',plans:'שרטוטים ותוכניות'};
+const tabs={map:'מיקום',data:'נתוני העסקה',status:'סטטוס תכנוני (תב״ע)',plans:'שרטוטים ותוכניות'};
 const icons={map:'M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13ZM15 9a3 3 0 1 1-6 0a3 3 0 1 1 6 0',data:'M3 4H21V20H3ZM3 10H21M3 15H21M10 4V20',status:'M9 5H4V21H20V5H15M9 3H15V7H9ZM8 14L11 17L16 11',plans:'M3 3H21V21H3ZM3 12H10V3M10 9H15M16 21V13H21'};
 let resume;
 function bind(c){
@@ -22,8 +22,10 @@ function bind(c){
  const space=root.querySelector('#mxSpace'),legacy=root.querySelector('#mxLegacy'),files=root.querySelector('#estateFiles');
  if(!space||!legacy||!files)return;
  const address=[p.street,p.house,p.city].filter(Boolean).join(' ')||asset.title;
- const known=()=>c.latest()?.revision===asset.rev?c.latest():null;
+ const known=()=>c.researchHistory().find(v=>N.validVersion(v,p,asset.rev))||null;
+ const planState={},ui={el,button,link,more,stamp};
  let sourcePages=[],geo=known(),official=geo?.inspection,documents={docs:[],hits:[],pairs:[]},inventory=[],scanNote='',loaded=false,selected='',inflight=false,loading=0;
+ if(geo?.documentHits)documents.hits=geo.documentHits;
  const verified=c.facts.map(x=>x.payload).filter(x=>window.EstateCore.grade(x)==='verified');
  const card=el(space,'section','','mx-card');
  const meta=el(card,'div','','mx-meta');
@@ -43,7 +45,6 @@ function bind(c){
    ['deal','מתווה העסקה',I.kinds[p.deal]],['price','מחיר מבוקש',p.price!==''&&p.price!=null?fmt(p.price)+' '+(p.currency==='ILS'?'₪':p.currency):'טרם נמסר'],
    ['location','זיהוי החלקה',[p.block&&'גוש '+p.block,p.parcel&&'חלקה '+p.parcel].filter(Boolean).join(' · ')] ,
    ['old','דירות קיימות',i.old],
-   ['people','דיירים קיימים',i.people],
    ['evacuate','בניינים לפינוי',i.evacuate],
    ['buildings','בניינים בסיום',i.buildings],
    ...['structure','year','oldFloors','plot','buildingFile','permitRef','permitUnits','total'].filter(k=>resolved[k].found.length||i[k]).map(k=>[k,E.tags[k],i[k]])
@@ -85,11 +86,11 @@ function bind(c){
  const advanced=more(data,'ממצאי הרשות, מקורות ומסמכים');
  const authorities=root.querySelector('#estateAuthority');
  if(authorities)advanced.append(authorities);
- const qa=root.querySelector('.eq');if(qa)status.append(qa);
+ const qa=root.querySelector('.eq');if(qa)advanced.append(qa);
  const report=root.querySelector('.er-reports');
  if(report){const box=more(data,'איסוף נוסף ודוחות לפי בחירה');box.append(report)}
- const photos=root.querySelector('.er-photos');if(photos)plans.append(photos);
- plans.append(files);
+ const photos=root.querySelector('.er-photos');if(photos)advanced.append(photos);
+ const driveSection=more(data,'ניהול תיק הנכס וקבצים בדרייב');driveSection.append(files);
  function map(){
   if(panels.map.childNodes.length)return;
   const a=panels.map;el(a,'h2',address);
@@ -104,10 +105,11 @@ function bind(c){
   const differences=Object.values(claims).filter(v=>v.conflict).length;
   el(details,'p',[geo?.date&&'בדיקת מפות '+geo.date,official?.at&&'רשויות '+stamp(official.at),asset.authority?.checked_at&&'מקורות בתיק '+stamp(asset.authority.checked_at),differences?differences+' פערים לבירור':''].filter(Boolean).join(' · ')||'לחצו על חקר כדי לבדוק את נתוני הנכס במקורות הזמינים.','mx-sub');
   if(geo?.recheck||E.current(p)){
-   const count=Object.values(claims).filter(v=>v.found.length).length;
-   el(details,'strong','ממצאים בעניין '+count+' שדות · '+Object.values(claims).filter(v=>v.found.length&&!v.confirmed&&!v.conflict).length+' ממתינים לאימות');
+   const count=Object.values(claims).filter(v=>v.key!=='people'&&v.found.length).length;
+   el(details,'strong','נמצאו נתונים עבור '+count+' שדות · '+Object.values(claims).filter(v=>v.found.length&&!v.confirmed&&!v.conflict).length+' ממתינים לאימות');
   }
   if(geo?.reviewNotes?.length)el(details,'p',geo.reviewNotes.join(' · '),'mx-alert');
+  if(geo?.reviewNotes?.length&&geo.reviewNotes.some(v=>v.includes('קודמת')))el(details,'small','יש לבדוק את מועד הבדיקה מול המקור','mx-alert');
   if(s.conclusion)el(details,'p',s.conclusion,'mx-alert');
   const local=geo?.municipal||E.current(p)?.municipal;
   if(local){
@@ -130,10 +132,12 @@ function bind(c){
     for(const x of local.checks)link(el(d,'div'),x.label+' · '+x.count+' רשומות בנקודה או בכתובת',x.url);
    }
   }
+  for(const x of N.portals(p,geo))link(el(details,'div'),x.title+' · בדיקה ידנית באתר הוועדה',x.url);
   const table=el(details,'table','','mx-compare'),head=el(el(table,'thead'),'tr'),body=el(table,'tbody');
   for(const h of ['נתון','ממצאי החקר','מידע שהתקבל'])el(head,'th',h).scope='col';
   const extraRows=[];
   for(const r of Object.values(claims)){
+   if(r.key==='people')continue;
    if(!r.received&&!r.submitted.length&&!r.found.length&&!['block','parcel','buildingFile','plot','old','people','evacuate','buildings','total','returns','main','service','oldFloors','year'].includes(r.key))continue;
    const tr=el(body,'tr','',r.conflict?'mx-diff':'');const th=el(tr,'th',r.label);th.scope='row';
    if(!r.received&&!r.submitted.length&&!r.found.length&&['service','returns','evacuate','buildings'].includes(r.key)){tr.hidden=true;extraRows.push(tr)}
@@ -149,7 +153,7 @@ function bind(c){
      for(const h of list.slice(5)){el(rest,'b',h.value);link(rest,h.source,h.url)}
     }
    }
-   if(!found.childNodes.length)el(found,'small',r.key==='people'?'דורש מסמך אכלוס או רשימה עדכנית':r.key==='total'?'נדרש אישור תכנוני':'טרם אומת');
+   if(!found.childNodes.length)el(found,'small',r.key==='total'?'נדרש אישור תכנוני':'טרם אומת');
    if(!received.childNodes.length)el(received,'small','טרם נמסר');
   }
   if(extraRows.length)button(details,'הצגת כל השדות',e=>{const show=extraRows[0].hidden;for(const row of extraRows)row.hidden=!show;e.currentTarget.textContent=show?'צמצום הטבלה':'הצגת כל השדות'});
@@ -175,56 +179,19 @@ function bind(c){
    for(const x of official.rows){const n=more(g,x.label+' · '+({ok:'נמצאו רשומות',empty:'ללא התאמות',partial:'חלקי',unavailable:'מקור לא זמין'}[x.state]||'לבדיקה'));
     for(const v of x.items||[])el(n,'p',v);link(n,'מקור הבדיקה',x.source)}
   }
+  for(const x of official?.rows?.flatMap(r=>r.applications||[])||[]){
+   const d=more(details,'בקשה '+x.id+' · '+[x.kind,x.date].filter(Boolean).join(' · '));
+   for(const [k,title] of [['description','תיאור'],['requested','דירות מבוקשות'],['main','שטח עיקרי בבקשה'],['service','שטח שירות בבקשה']])if(x[k])el(d,'div',title+' · '+x[k]);
+   link(d,'פרטי הבקשה בוועדה',x.url);
+  }
   if(geo?.entries?.length){const g=more(details,'תוכניות במפת מינהל התכנון · נדרשת בדיקת תחולה');for(const v of geo.entries)link(el(g,'div'),[v.number,v.name,v.status].filter(Boolean).join(' · '),v.url)}
-  el(details,'p','שטח חלקה אינו שטח מותר לבנייה. דירות, דיירים ובעלי זכויות נספרים בנפרד.','mx-sub');
+  el(details,'p','שטח חלקה אינו שטח מותר לבנייה. יש לאמת דירות קיימות מול מסמכי הבניין.','mx-sub');
  }
  function statusView(){
-  st.replaceChildren();el(st,'h2','סטטוס בדיקת הנכס');
-  el(st,'p',scanNote||'בודק את תיק הנכס…','mx-sub');
-  const docs=documents.docs,manual=docs.filter(x=>x.partial).length;
-  const gap=Object.values(E.rows({p,s,official,geo,documents,verified})).filter(x=>x.conflict).map(x=>x.label);
-  if(gap.length)el(st,'p','נמצאו פערים · '+gap.join(' · '),'mx-alert');
-  if(loaded)el(st,'p',docs.length+' קבצים בבדיקה · '+docs.filter(d=>d.pages).length+' עם טקסט או קריאה מתועדת · '+manual+' דורשים השלמה או עיון ידני');
-  if(s.conclusion)el(st,'p',s.conclusion,'mx-alert');
-  if(s.statusReason)el(st,'p',s.statusReason+' (הוועדה המקומית)');if(s.zoningRules)link(st,'הוראות התוכנית',s.zoningRules);
-  if(official?.rows){el(st,'p','בדיקת רשויות אחרונה · '+stamp(official.at)+' · '+official.rows.filter(v=>['unavailable','partial'].includes(v.state)).length+' מקורות חלקיים או לא זמינים')}
-  const need=Object.values(E.rows({p,s,official,geo,documents,verified})).filter(x=>!x.confirmed&&(x.found.length||['block','parcel','plot','buildingFile','old','people','evacuate','buildings','total','returns','main','service','oldFloors','year'].includes(x.key))).map(x=>x.label);
-  if(need.length)el(st,'p','להשלמת אימות · '+need.join(' · '));
-  if(documents.pairs.length)el(st,'p','זיהויי חלקות בטקסט המסמכים · '+documents.pairs.slice(0,10).join(' · ')+' (מידע שהתקבל במסמכים, נדרשת הצלבה)');
-  const audit=more(st,'פירוט המסמכים שנבדקו');audit.open=documents.docs.length<=6;
-  for(const d of docs){
-   const f=d.file,entry=more(audit,f.name+' · '+(d.mismatch?'חלקה שונה':d.partial?'נדרש עיון':'טקסט נסרק'));
-   link(entry,E.origin(f),f.publicOrigin||drive(f.id));
-   el(entry,'p','עדכון '+stamp(f.modified)+' · '+d.pages+' קטעים זמינים'+(d.pair?' · גוש '+d.pair.block+' חלקה '+d.pair.parcel:''));
-   for(const hit of d.hits)el(entry,'p',E.tags[hit.key]+' · '+hit.value+' · '+hit.part+' (טעון אימות)');
-   const reading=s.readings?.[f.id];if(reading?.modified===f.modified)el(entry,'p',reading.body+' (קריאת מסמך שמורה)');
-   if(f.review?.length)el(entry,'p','עמודים לעיון · '+f.review.join(', '));
-  }
-  const guide=more(st,'בדיקות המשך להתחדשות עירונית');
-  el(guide,'p','בודקים בעלות וייצוג, הסכמים ותמורות, תכנון בתוקף והיתרים, כדאיות, בטוחות, דיור חלופי ומסירה. במסלול בינוי פינוי בודקים גם את השלב הראשון ואת האפשרות לעבור לדירות החדשות לפני ההריסה.');
-  link(guide,'הרשות הממשלתית להתחדשות עירונית · מדריך לדיירים','https://www.gov.il/he/pages/madrich_pinuy_binuy');
-  link(guide,'הרשות הממשלתית · מאגר מתחמים מוכרזים','https://www.gov.il/apps/moch/viewlist/renew/mithamey_maslul_misuy');
-  link(guide,'מסמכי הכרזה לפי בקשת יזמים','https://www.gov.il/he/service/declaration-clearing-area-for-construction');
-  link(guide,'מינהל התכנון · מידע תכנוני','https://mavat.iplan.gov.il/SV1/');
-  button(st,'פתיחת טבלת ההשוואה',()=>activate('data',false))
+  window.EstatePlanning.paint(st,{p,s,geo,official,verified,documents,scanNote},E,ui);
  }
  function drawings(){
-  plansList.replaceChildren();el(plansList,'h2','שרטוטים ותוכניות');
-  const line=el(plansList,'div','','er');
-  button(line,'תוכניות, מדידות וסיור',()=>c.go('gallery',asset.id),'primary');
-  if(edit)button(line,'הוספת שרטוט למדידה',()=>c.go('addVisual',asset.id));
-  if(!c.visuals.some(x=>['floor','site'].includes(x.category)))el(plansList,'p','טרם הוגדר שרטוט מדיד. למדידת אורכים ושטחים ולסיור דרושה תוכנית בקנה מידה מתאים.','mx-alert');
-  for(const [key,label] of [['approvedDrawing','גיליון שטחים מאושר'],['measuredPlan','מפת מדידה'],['planningMap','מפת תחולה']])if(E.pdf(s[key]))link(plansList,label+' (ארכיון הוועדה)',s[key]);
-  const viewer=el(plansList,'div');viewer.hidden=true;
-  for(const f of inventory.filter(f=>f.state!=='generated'&&(f.section===0||f.section===2||/תכנית|תוכנית|תשריט|שרטוט|גרמושק|מדידה/.test(f.name)))){
-   const row=el(plansList,'div','','mx-file');link(row,f.name,drive(f.id));link(row,'('+E.origin(f)+')',f.publicOrigin);
-   if(drive(f.id)&&/\.(pdf|png|jpe?g|webp)$/i.test(f.name))button(row,'צפייה בכרטיס',()=>{
-    viewer.hidden=false;viewer.replaceChildren();el(viewer,'strong',f.name+' ('+E.origin(f)+')');
-    button(viewer,'סגירת התצוגה',()=>{viewer.replaceChildren();viewer.hidden=true});
-    const frame=el(viewer,'iframe');frame.title=f.name;frame.referrerPolicy='no-referrer';
-    frame.src='https://drive.google.com/file/d/'+f.id+'/preview';viewer.scrollIntoView({block:'center'})
-   });
-  }
+  window.EstatePlanList.paint(plansList,{s,geo,official,inventory,visuals:c.visuals,E,edit,loaded,state:planState,add:()=>c.go('addVisual',asset.id),render:c.renderPlan},ui);
  }
  function paint(){overview();comparison();statusView();drawings()}
  function activate(key,user){
@@ -232,11 +199,13 @@ function bind(c){
   for(const [id,b] of Object.entries(buttons)){
    panels[id].hidden=selected!==id;b.setAttribute('aria-expanded',String(selected===id));
   }
+  base.hidden=!!selected;controls.hidden=!!selected;message.hidden=['plans','map'].includes(selected);
+  if(selected)legacy.hidden=true;
   if(!selected)return;
   if(key==='map')map();
   if(user&&key==='status'&&edit&&!inflight)research(true);
   else if(key!=='map'&&edit&&!inflight&&!loaded)loadDrive(false);
-  if(!edit&&!loaded){scanNote='בדיקת תיק פרטי דורשת הרשאת עריכה.';statusView()}
+  if(!edit&&!loaded){scanNote='בדיקת תיק פרטי דורשת הרשאת עריכה.';loaded=true;statusView();drawings()}
   if(user)nav.scrollIntoView({block:'start'});
  }
  async function loadDrive(force){
@@ -273,6 +242,7 @@ function bind(c){
   if(inflight)return;
   if(!c.canWrite()){message.textContent='שמרו תחילה את השינויים בכרטיס והפעילו שוב את הבדיקה.';return}
   inflight=true;runBtn.disabled=true;runBtn.textContent='החקר מתבצע…';
+  const priorGeo=known();
   const notes=[],say=t=>{message.textContent=t};let changed=false,rev=asset.rev;
   const fresh=()=>space.isConnected&&c.isCurrent()&&rev===asset.rev;
   async function apply(payload){
@@ -283,21 +253,27 @@ function bind(c){
   try{
    say(deep?'סורק את תיק הנכס ובודק במקביל את החלקה מול הרשויות…':'מאתר גוש וחלקה ובודק מסמכי תכנון…');
    const driveCheck=loadDrive(true);
-   const [result,coordinate,city]=await Promise.all([
+   const [result,coordinate,city,national]=await Promise.all([
     window.EstateResearch.research({...p,block:'',parcel:''}).catch(()=>null),
     p.block&&p.parcel?window.EstateResearch.research(p).catch(()=>null):null,
-    window.EstateTelAviv?.lookup(p).catch(()=>null)
+    window.EstateTelAviv?.lookup(p).catch(()=>null),N.resolve(p).catch(()=>null)
    ]);
    if(!fresh()){say('הכרטיס השתנה במהלך החקר. כדי למנוע דריסה יש לשמור ולבדוק מחדש.');return}
    const municipal=city?.state==='review'?city:null;
    const mapped=result?.state==='review'?result.cad:null;
-   const byAddress=mapped||municipal?.cad;
-   const identities=[p,mapped,coordinate?.cad,municipal?.cad].filter(Boolean);
+   const byAddress=mapped||municipal?.cad||national?.cad;
+   const identities=[p,mapped,coordinate?.cad,municipal?.cad,national?.cad].filter(Boolean);
    const mismatch=['block','parcel'].some(k=>new Set(identities.filter(v=>v[k]).map(v=>+v[k])).size>1);
-   if(asset.authorityConflict||mismatch||['conflict','ambiguous'].includes(city?.state)||[result,coordinate].some(x=>x?.state==='conflict'||x?.state==='ambiguous'&&!municipal)){
+   if(asset.authorityConflict||mismatch||national?.state==='conflict'||national?.state==='ambiguous'&&!mapped&&!municipal||['conflict','ambiguous'].includes(city?.state)||[result,coordinate].some(x=>x?.state==='conflict'||x?.state==='ambiguous'&&!municipal&&!national?.cad)){
     say('הזיהוי אינו חד משמעי. בדקו את הכתובת, הגוש והחלקה במפ״י. השדות לא שונו.');return
    }
    let g=mapped?result:coordinate?.state==='review'?coordinate:municipal?{state:'review',cad:municipal.cad,entries:[],issues:['maps']}:null;
+   if(!g&&national?.cad){
+    const alternate=await window.EstateResearch.research({...p,block:national.cad.block,parcel:national.cad.parcel}).catch(()=>null);
+    if(['conflict','ambiguous'].includes(alternate?.state)){say('נמצאה סתירה בין מרשם הכתובות למפה. השדות לא שונו.');return}
+    if(alternate?.state==='review')g=alternate;
+    else {g={state:'review',cad:national.cad,entries:[],issues:['maps']};notes.push('זיהוי לפי מרשם הכתובות. נדרש אימות נוסף במפת חלקות')}
+   }
    if(city&&!municipal)notes.push('לא זוהתה כתובת עירונית מדויקת. מוצגים המקורות האחרים ותוצאות קודמות אם ישנן');
    if(municipal?.failed.length)notes.push('הבדיקה העירונית חלקית');
    if(g?.issues?.length)notes.push('לא כל שכבות המפה הארצית זמינות. מוצגים הממצאים מהמקורות שהשיבו');
@@ -312,7 +288,7 @@ function bind(c){
    if(g?.state==='review'&&g.cad){
     const next=window.EstateAuthorities.filled(p,g)||{...p};
     const located={...p.located};
-    for(const k of ['block','parcel'])if(!p[k])located[k]=municipal?'עיריית תל אביב יפו · כתובות':byAddress?'מפת חלקות לפי כתובת':'מסמך בתיק ומפת חלקות';
+    for(const k of ['block','parcel'])if(!p[k])located[k]=municipal?'עיריית תל אביב יפו · כתובות':national?.cad&&!mapped?national.source:byAddress?'מפת חלקות לפי כתובת':'מסמך בתיק ומפת חלקות';
     if(municipal){
      for(const k of ['buildingFile','permitRef']){
       const item=municipal.findings[k];
@@ -327,11 +303,14 @@ function bind(c){
       }
      }
     }
-    if(E.positive(next.block)&&E.positive(next.parcel)&&(municipal||!p.block||!p.parcel)){
+    const priorCity=E.current(p)?.municipal;
+    const cityChanged=municipal&&(!N.same(priorCity?.findings,municipal.findings)||!N.same(priorCity?.failed,municipal.failed)||next.buildingFile!==p.buildingFile||next.permitRef!==p.permitRef);
+    if(E.positive(next.block)&&E.positive(next.parcel)&&(cityChanged||!p.block||!p.parcel)){
      if(next.renewal&&['block','parcel','buildingFile','permitRef'].some(k=>next[k]!==p[k]))next.renewal={...next.renewal,checked:false};
      await apply({...next,located});
     }
-    geo={...g,municipal:municipal||geo?.municipal};official=null;
+    geo={...g,national,municipal:municipal||geo?.municipal};official=null;
+    if(!g.entries?.length&&g.issues?.length&&priorGeo?.entries?.length){geo.entries=priorGeo.entries;notes.push('תוכניות ארציות מבדיקה קודמת · '+stamp(priorGeo.recheck))}
     if(!byAddress)notes.push('הכתובת לא אומתה בנפרד. הבדיקה לפי גוש וחלקה');
     documents=E.scan(p,inventory,sourcePages,s);
    }else notes.push('מפת החלקות לא החזירה זיהוי חדש');
@@ -345,10 +324,13 @@ function bind(c){
    if(!fresh()){say('הכרטיס השתנה במהלך החקר. כדי למנוע דריסה יש לשמור ולבדוק מחדש.');return}
    if(lookup.some(x=>['mismatch','identity'].includes(x.reason?.message))){say('חוסר התאמה בזיהוי החלקה במקור חיצוני. יש לרענן ולבדוק מול הוועדה.');return}
    const current=lookup[0].value,registry=lookup[1].value;
-   if(!current)notes.push('אין תשובה עדכנית מהשירות הממשלתי');else{
+   if(!current){
+    official=priorGeo?.inspection;
+    notes.push('אין תשובה עדכנית מהשירות הממשלתי'+(official?' · מוצגת בדיקה מיום '+stamp(official.at):''));
+   }else{
     official=current;
     const entry=current.rows.find(r=>r.buildings?.length);
-    if(entry?.state==='ok'&&entry.buildings.length===1&&!p.buildingFile)await apply({...p,buildingFile:entry.buildings[0],located:{...p.located,buildingFile:'ועדה מקומית'}});
+    if((entry?.state==='ok'||entry?.applications?.some(a=>a.file===entry.buildings?.[0]))&&entry.buildings.length===1&&!p.buildingFile)await apply({...p,buildingFile:entry.buildings[0],located:{...p.located,buildingFile:'ועדה מקומית'}});
     if(entry?.buildings.length>1)notes.push('יש לזהות את הבניין המתאים מבין כמה תיקים');
     if(current.rows.some(x=>['partial','unavailable'].includes(x.state)))notes.push('חלק מבדיקות הרשויות דורשות השלמה');
    }
@@ -357,20 +339,25 @@ function bind(c){
    if(registry?.findings){
     const location=Object.fromEntries(['market','city','street','house','block','parcel'].map(k=>[k,String(p[k]||'')]));
     const register={at:registry.at,findings:registry.findings};
-    await apply({...p,survey:{...E.current(p),location,register}});
+    if(!N.same(E.current(p)?.register?.findings,register.findings))await apply({...p,survey:{...E.current(p),location,register}});
    }
    await driveCheck;
-   documents=E.scan(p,inventory,sourcePages,s);
+   if(loaded)documents=E.scan(p,inventory,sourcePages,s);else if(priorGeo?.documentHits)documents.hits=priorGeo.documentHits;
    if(!loaded||scanNote.includes('לא אומתה'))notes.push(scanNote);
    if(!fresh()){say('הכרטיס השתנה במהלך החקר. כדי למנוע דריסה יש לשמור ולבדוק מחדש.');return}
    const snapshot={...(geo||{state:'unavailable',entries:[],issues:['maps']}),revision:rev,date:g?.cad?c.today():geo?.date||'',inspection:official,recheck:new Date().toISOString(),reviewNotes:notes.slice()};
    if(registry)snapshot.crossCheck={...registry,url:registry.parcelUrl,date:registry.at};
-   if(new Blob([JSON.stringify(snapshot)]).size>=460000&&snapshot.municipal?.plans){
-    snapshot.municipal={...snapshot.municipal,plans:snapshot.municipal.plans.slice(0,25)};notes.push('רשימת תוכניות מקוצרת. הרשימה המלאה בקישור למפה');
-   }
-   if(new Blob([JSON.stringify(snapshot)]).size<460000){
-    await c.save('research',asset.title,snapshot,asset.id);geo=snapshot;notes.push('ממצאי החקר נשמרו');
-   }else notes.push('המידע גדול לשמירה. יש לחזור למקורות');
+   else if(priorGeo?.crossCheck)snapshot.crossCheck=priorGeo.crossCheck;
+   snapshot.addressKey=N.addressKey(p);
+   snapshot.documentHits=documents.hits;
+   snapshot.driveScan=space.dataset.scanned||null;
+   if(current)N.matchProjects(current,snapshot);
+   say('שומר את ממצאי החקר ובודק שהתקבלו בכרטיס…');
+   await N.persist(snapshot,async payload=>{
+    if(!fresh())throw Error('changed');
+    return c.save('research',asset.title,payload,asset.id);
+   });
+   geo=snapshot;notes.push('ממצאי החקר נשמרו בכרטיס');
    if(!fresh()){say('הכרטיס השתנה במהלך החקר. כדי למנוע דריסה יש לשמור ולבדוק מחדש.');return}
    if(admin){
     const request_id=crypto.randomUUID();
@@ -379,10 +366,10 @@ function bind(c){
     files.dispatchEvent(new Event('mxRefresh'));
    }else notes.push('איסוף נוסף לדרייב דורש מנהל');
    say(notes.join(' · '));paint()
-  }catch{say('לא ניתן לאמת את השלמת החקר. המידע הקודם נשמר. יש לרענן את הכרטיס ולבדוק את המקורות.')}
+  }catch{say('לא ניתן לאמת את שמירת כל הממצאים. יש לרענן את הכרטיס ולבדוק שוב.')}
   finally{
    inflight=false;runBtn.disabled=!edit;runBtn.textContent='חקר';
-   if(changed&&fresh()){resume={id:asset.id,key:selected||'data',notice:message.textContent};c.refresh(resume.key)}
+   if(changed&&fresh()&&selected!=='plans'){resume={id:asset.id,key:selected||'data',notice:message.textContent};c.refresh(resume.key)}
   }
  }
  files.addEventListener('driveSnapshot',e=>{

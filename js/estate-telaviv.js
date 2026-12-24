@@ -63,7 +63,7 @@ async function lookup(p,request=read){
  if(policy.length===1)add('policy',policy[0].zone_desc,801,false);
  for(const x of planning.sort((a,b)=>(a.t_hekef==='כלל עירונית')-(b.t_hekef==='כלל עירונית')||b.tr_shinuy_status-a.tr_shinuy_status)){
   if(!number(x.id_taba)||!clean(x.taba)||plans.length>=250)continue;
-  plans.push({number:clean(x.taba),name:clean(x.shem_taba),status:clean(x.t_status),scope:clean(x.t_hekef),
+  plans.push({updated:x.tr_shinuy_status||null,number:clean(x.taba),name:clean(x.shem_taba),status:clean(x.t_status),scope:clean(x.t_hekef),
     url:'https://gisn.tel-aviv.gov.il/tabaot/docs.aspx?'+new URLSearchParams({id_taba:x.id_taba,st_taba:clean(x.taba),mode:'internet'})});
  }
  const matches=requests.filter(x=>!Number(x.protected)&&key(x.addresses)===key(street+house)&&

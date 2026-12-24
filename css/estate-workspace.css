@@ -53,3 +53,33 @@
 #estate .mx-address{font-size:23px;line-height:1.25;margin-inline-end:8px}
 #estate .mx-nav{scroll-margin-top:112px}
 @media(max-width:620px){#estate .mx-address{flex-basis:100%}#estate .mx-nav{scroll-margin-top:125px}}
+#estate #mxSpace [hidden]{display:none!important}
+#estate .mx-verdict{background:#193e32;border:1px solid #55816c;border-inline-start:5px solid #f4d08f;border-radius:13px;padding:16px 19px;line-height:1.5}
+#estate .mx-verdict h2{font-size:clamp(21px,2vw,26px);color:#ffdda6;margin:4px 0}
+#estate .mx-kpis{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0;text-align:center}
+#estate .mx-kpis>div{display:flex;flex-direction:column;align-items:center;justify-content:space-between;background:#071f17;color:#edf9f0;padding:12px 5px;border-radius:10px;border:1px solid #386650}
+#estate .mx-kpis b{font-size:22px;color:#ffe6b1}
+#estate .mx-status th:first-child{width:33%}
+#estate #mx-status .mx-sub{display:block;margin-block:4px}
+#estate .mx-select{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0}
+#estate .mx-select button[aria-pressed=true]{background:#f3d59a;color:#0a281c}
+#estate .mx-document{width:100%;color:#effdf7;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,30%) auto;gap:12px;align-items:center;text-align:right;background:#133229;border:1px solid #42634f;border-radius:12px;white-space:normal;overflow-wrap:anywhere;margin:8px 0;padding:14px 16px;font:18px/1.4 Arial;cursor:pointer}
+#estate .mx-document small{display:block;color:#bfded0;font-size:16px}
+#estate .mx-document>b{color:#f9d69a}
+#estate .mx-document:is(:hover,:focus-visible){background:#24503d;border-color:#eac385}
+#estate .mx-view{scroll-margin-top:120px}
+#estate .mx-view iframe{min-height:60vh;width:100%;background:#fff}
+#estate .mx-view p{white-space:pre-line}
+#estate .mx-view .mx-single{grid-template-columns:minmax(0,1fr)}
+#estate .mx-view .artImage{height:auto;min-height:200px}
+#estate .mx-view .artImage img{width:100%;max-height:54vh;object-fit:contain}
+#estate .mx-view figcaption button{min-height:48px;margin:6px;font-size:18px}
+#estate .mx-summary a{color:#b4f1df;font-size:16px;overflow-wrap:anywhere}
+@media(max-width:650px){
+ #estate .mx-document{grid-template-columns:minmax(0,1fr) auto;gap:7px;padding:11px}
+ #estate .mx-document>span:first-child{grid-column:1/-1}
+ #estate .mx-kpis{gap:5px}
+ #estate .mx-kpis small{font-size:16px}
+ #estate .mx-kpis b{font-size:18px}
+ #estate .mx-status th,#estate .mx-status td{padding:10px 7px;font-size:17px}
+}

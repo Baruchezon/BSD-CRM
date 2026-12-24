@@ -33,22 +33,33 @@ function scan(p,inventory,sources,summary={}){
   if(prior?.body&&prior.modified===f.modified)pages.push({part:'קריאה קודמת',text:prior.body});
   const doc={file:f,partial:f.state!=='indexed'||!pages.length,hits:[],pages:pages.length};
   docs.push(doc);
-  const ids={block:new Set(),parcel:new Set()},candidates=[];
+  const ids={block:new Set(),parcel:new Set()},candidates=[],addresses=new Set();
+  const addr=x=>normalize(x).replace(/^רחוב\s+/,'').replace(/[\s,]+/g,'');
   for(const page of pages){
    for(const raw of String(page.text||'').split(/[\r\n\f]/)){
     const line=normalize(raw);if(!line||line.length>500)continue;
     for(const m of line.matchAll(/(?:^|\s)(גוש|חלקה)\s*(?:מספר|מס)?\s*[:=|]?\s*(\d{1,8})(?![\d.,/\-])/gu))
      if(!/תת\s*$/.test(line.slice(0,m.index)))ids[m[1]==='גוש'?'block':'parcel'].add(m[2]);
+    const address=line.match(/^כתובת(?: הנכס)?\s*[:=|]\s*(.+)$/);
+    if(address)addresses.add(addr(address[1]));
+    const status=root.EstatePlanning?.extract(raw,page.part);
+    if(status)candidates.push(status);
     for(const [key,rx] of labels){const match=line.match(rx);if(match)candidates.push({key,value:match[1],part:page.part})}
    }
   }
+  const exactAddress=p.street&&p.house&&p.city&&addresses.size===1&&addresses.has(addr(p.street+' '+p.house+' '+p.city));
+  if(exactAddress&&!ids.block.size&&!ids.parcel.size&&p.block&&p.parcel){
+   doc.addressOnly=true;
+   ids.block.add(String(p.block));ids.parcel.add(String(p.parcel));
+  }
   if(ids.block.size===1&&ids.parcel.size===1){
    const block=[...ids.block][0],parcel=[...ids.parcel][0];
-   doc.pair={block,parcel};idPairs.add(block+'/'+parcel);
+   if(!doc.addressOnly){doc.pair={block,parcel};idPairs.add(block+'/'+parcel)}
+   if(addresses.size&&!exactAddress){doc.mismatch=true;continue}
    if(!p.block||!p.parcel||+p.block!==+block||+p.parcel!==+parcel){doc.mismatch=!!(p.block&&+p.block!==+block||p.parcel&&+p.parcel!==+parcel);continue}
    for(const c of candidates){
     if(hits.some(v=>v.key===c.key&&v.value===c.value&&v.fileId===f.id))continue;
-    const item={...c,fileId:f.id,source:origin(f)+' · '+f.name+' · '+(c.part||'מסמך'),url:f.publicOrigin||'https://drive.google.com/open?id='+encodeURIComponent(f.id),public:pdf(f.publicOrigin)};
+    const item={...c,fileId:f.id,source:origin(f)+(doc.addressOnly?' · לפי כתובת בלבד':'')+' · '+f.name+' · '+(c.part||'מסמך'),url:f.publicOrigin||'https://drive.google.com/open?id='+encodeURIComponent(f.id),public:pdf(f.publicOrigin)};
     hits.push(item);doc.hits.push(item);
    }
   }
@@ -70,6 +81,7 @@ function rows(ctx){
  const survey=current(p);
  for(const list of [survey?.municipal?.findings,survey?.register?.findings,geo?.municipal?.findings,geo?.crossCheck?.findings])
   for(const [k,h] of Object.entries(list||{}))if(Object.hasOwn(tags,k)&&h)add(k,h.value,h.source,h.url,h.confirmed===true);
+ if(geo?.national?.cad)for(const k of ['block','parcel'])add(k,geo.national.cad[k],geo.national.source,geo.national.url,false);
  const map=geo?.state==='review'&&geo.cad;
  const parcelURL='https://www.gov.il/apps/mapi/parcel_address/parcel_address.html';
  for(const k of ['block','parcel']){

@@ -713,10 +713,10 @@
       "</section>"
     );
   }
-  function loadGallery(id) {
-    const nodes = [...root.querySelectorAll("[data-art]")];
+  function loadGallery(id, host=root) {
+    const nodes = [...host.querySelectorAll("[data-art]")];
     if (!nodes.length) return;
-    const filter = $("artFilter");
+    const filter = host.querySelector("#artFilter");
     if (filter)
       filter.onchange = () =>
         nodes.forEach(
@@ -725,7 +725,7 @@
               !!filter.value &&
               filter.value !== n.parentElement.dataset.category),
         );
-    const print = root.querySelector("[data-act=print]");
+    const print = host.querySelector("[data-act=print]");
     const itemFor = n => {
       const visual=visualsFor(id).find(x=>x.id===n.dataset.art);
       const p=find(id)?.payload||{},img=n.querySelector("img");
@@ -1061,7 +1061,7 @@
     if (!locked) {
       textCache = new WeakMap();
       visuals = sheets;
-      records = out;
+      records = window.EstateNation?.restore(out)||out;
       role = level;
     }
   }
@@ -2398,6 +2398,14 @@
       const first=root.querySelector(".er-photos");
       if(first&&files)first.before(files);
       if(urban)window.EstateWorkspace.bind({root,sb,asset:r,edit:edit(),admin:admin(),facts:facts(r.id),visuals:visualsFor(r.id),save,latest:()=>latest(find(r.id))?.payload,today:C.today,auto:requestTour,
+        researchHistory:()=>window.EstateNation.restore(rows("research").filter(x=>x.asset_id===r.id)).sort((x,y)=>y.created_at.localeCompare(x.created_at)).map(x=>x.payload),
+        renderPlan:(node,visual)=>{
+          const div=document.createElement("div");node.append(div);
+          div.innerHTML=gallery(r.id,r.payload,"mini",[visual.id]);
+          div.querySelector(".artGrid")?.classList.add("mx-single");
+          div.querySelectorAll("[data-act]").forEach(x=>x.remove());
+          loadGallery(r.id,div);
+        },
         intake:()=>{if(leave()){dirty=false;intake(r,true)}},refresh:tab=>{if(segment==="open"&&focus===r.id){window.EstateWorkspace.resume(r.id,tab);go("open",r.id,true)}},
         isCurrent:()=>find(r.id)?.rev===r.rev&&!dirty&&!locked,
         canWrite:()=>!busy&&!dirty&&!locked&&edit(),agent:find(p.agentId)?.title,go});

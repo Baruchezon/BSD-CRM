@@ -32,7 +32,7 @@ async function lookup(p,picks,read=browserRead,preview){
  if(selected(0,1,2,3,4,5)){
   const addresses=identity.addresses||[];
   const exact=identity.gush_suffix===0&&addresses.length===1&&p.street&&p.house&&
-    norm(addresses[0].street)===norm(p.street)&&norm(String(addresses[0].house??'')+(addresses[0].suffix||''))===norm(p.house)&&
+    (root.EstateNation?root.EstateNation.addressMatches(p,addresses[0]):norm(addresses[0].street)===norm(p.street)&&norm(String(addresses[0].house??'')+(addresses[0].suffix||''))===norm(p.house))&&
     (!gaz?.street_name_src||norm(gaz.street_name_src)===norm(p.street));
   const finding=(value,source)=>({value:String(value),source:'גרסאות לעם · '+source,url:out.parcelUrl,confirmed:false});
   out.findings={};
@@ -126,8 +126,25 @@ async function lookup(p,picks,read=browserRead,preview){
    if(x.available!==true||x.parcel_key!==item.parcel_key||x.cube?.id!==id||!Array.isArray(x.features)||x.count!==x.features.length)throw Error();
    const rows=x.features.slice(0,50).map(fields);
    if(x.count>rows.length)out.truncated=true;
+   if(id==='urban_renewal'){
+    out.complexes=rows.map(r=>Object.entries(r).filter(([k,v])=>v&&/שם מתחם|מספר מתחם|סטטוס|שם המתחם|מספר תכנית|הכרזה|שם תכנית|mispar|shem|project|status|mit[hc]/i.test(k)).slice(0,12).map(([k,v])=>k+' · '+v));
+    out.complexSource=base+path+'/layer/'+id;
+   }else if(id==='planning_area'){
+    out.districts=[...new Set(rows.map(v=>v.mt_heb).filter(Boolean))];
+   }else if(id==='reg_76f0e069'){
+    out.jerusalem=[];
+    for(const v of x.features.slice(0,50)){
+     const r=Object.fromEntries(v.fields.map(z=>[z.key,String(z.value??'').trim().slice(0,350)]));
+     if(+r['גוש']!==block||+r['מחלקה']>parcel||+(r['עד חלקה']||r['מחלקה'])<parcel||
+       norm(r['רחוב'])!==norm(p.street)||!p.house||norm(r['מספר בית'])!==norm(p.house))continue;
+     const url=r['קישור לתיק'];
+     if(!url.startsWith('https://ykpubdata.jerusalem.muni.il/#/Details?'))continue;
+     out.jerusalem.push({request:r['מספר תיק'],status:r['סטטוס'],kind:r['סוג בקשה'],description:r['מהות הבקשה'],date:r['תאריך סטטוס'],url});
+    }
+    if(out.jerusalem.length===1)out.findings.request={value:out.jerusalem[0].request,source:'רישוי ירושלים · גרסאות לעם',confirmed:false,url:out.jerusalem[0].url};
+   }
    if(id==='mavat_plans'){
-    out.plans=rows.filter(v=>v.pl_number).map(v=>({number:v.pl_number,name:v.pl_name,status:v.internet_short_status,
+    out.plans=rows.filter(v=>v.pl_number).map(v=>({number:v.pl_number,name:v.pl_name,status:v.internet_short_status,updated:v.last_update_date,
      url:/^https:\/\/mavat\.iplan\.gov\.il\/SV4\/[\d/]+$/.test(v.pl_url)?v.pl_url:''}));
    }else if(id==='reg_c3432698'){
     if(rows.some(v=>+v['גוש']!==block||+v['חלקה']!==parcel||!v['סוג בעלות']))throw Error();
