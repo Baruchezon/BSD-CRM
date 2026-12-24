@@ -25,8 +25,8 @@ const files={
  '/':['public/index.html','text/html; charset=utf-8'],
  '/app.js':['public/app.js','text/javascript; charset=utf-8'],
  '/app.css':['public/app.css','text/css; charset=utf-8'],
- '/matrix-logo':['../assets/matrix-brand.webp','image/webp'],
- '/bsd-logo':['../assets/estate-wide.webp','image/webp']
+ '/matrix-logo':['public/matrix-brand.webp','image/webp'],
+ '/bsd-logo':['public/estate-wide.webp','image/webp']
 };
 async function handle(req,res){
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Strict-Transport-Security','max-age=31536000');res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive');res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
@@ -53,5 +53,5 @@ async function handle(req,res){
  deny(404,'פעולה לא זמינה בסביבת הבדיקה');
 }
 const server=http.createServer((req,res)=>handle(req,res).catch(e=>{if(res.headersSent){res.end();return}if(e.code==='23505')return json(res,409,{error:'רשומה קיימת'});if(e.code==='23503')return json(res,400,{error:'מזהה מקושר אינו קיים'});if(!e.status)console.error('request failed',e.code||e.name);json(res,e.status||500,{error:e.status?e.message:'אירעה שגיאה. נסו שוב.'})}));
-server.requestTimeout=30000;server.headersTimeout=10000;server.listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('MATRIX preview listening'));
+server.requestTimeout=30000;server.headersTimeout=10000;async function start(){const check=await db("select current_user='matrix_runtime' as role_ok, not has_schema_privilege(current_user,'matrix_private','USAGE') as archive_locked, not has_table_privilege(current_user,'matrix_app.audit','UPDATE') and not has_table_privilege(current_user,'matrix_app.audit','DELETE') as audit_locked, (select count(*) from matrix_app.migration_status where verified) as verified");const v=check.rows[0];if(!v.role_ok||!v.archive_locked||!v.audit_locked||Number(v.verified)!==14)throw Error('MATRIX database readiness verification failed');console.log('MATRIX database readiness: restricted runtime and 14 verified snapshot files');server.listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('MATRIX preview listening'));}start().catch(e=>{console.error('MATRIX startup failure',e.code||e.name);pool.end().finally(()=>process.exit(1))});
 process.on('SIGTERM',()=>{server.close(()=>pool.end().finally(()=>process.exit(0)));setTimeout(()=>process.exit(1),10000).unref()});
