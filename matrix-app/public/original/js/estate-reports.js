@@ -1,10 +1,11 @@
 (() => {
   'use strict';
   const names={summary:'תקציר מנהלים',rights:'זכויות ותכנון',plans:'שרטוטים ושטחים',market:'חקר שוק ועסקאות השוואה',valuation:'הערכת שווי',finance:'ניתוח כלכלי ומימון',risk:'כדאיות וסיכונים',gaps:'סתירות ומסמכים חסרים',investors:'משקיעים מתאימים',decision:'המלצה להמשך טיפול'};
-  const states={collected:'האיסוף הסתיים',queued:'בתור',running:'בהפקה',waiting:'בהמתנה',done:'נשמר בדרייב',draft:'טיוטה בדרייב',missing:'חסרים נתונים',failed:'נכשל'};
+  const states={collected:'האיסוף הסתיים',queued:'בתור',running:'בהפקה',waiting:'בהמתנה',done:'נשמר בדרייב',draft:'טיוטה בדרייב',missing:'חסרים נתונים',failed:'נכשל',local_draft:'טיוטה מקומית'};
   const valid=id=>/^[a-zA-Z0-9_-]{10,150}$/.test(id||'');
   const live=r=>['queued','running','waiting'].includes(r.state);
   const complete=r=>['done','draft'].includes(r.state)&&valid(r.drive_id);
+  const local=r=>r?.state==='local_draft'&&r.local_available===true;
   const fmt=v=>new Date(v).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Jerusalem'});
   function el(parent,tag,text='',cls=''){
     const o=document.createElement(tag);
@@ -31,7 +32,7 @@
     renew.onclick=()=>{
       if(!admin||renew.disabled)return;
       connectingUntil=Date.now()+30*60000;clearTimeout(timer);timer=setTimeout(update,5000);
-      window.open('drive-renew.html','_blank','noopener,noreferrer');
+      note.textContent='נדרש חיבור OAuth ייעודי ל־MATRIX דרך הגדרות השרת. אין להעתיק הרשאות מקונקט 360.';
     };
     const il=asset.payload.market==='IL';
     const sourceList=[],collect=el(box,'details');collect.hidden=!admin||!il;
@@ -97,15 +98,18 @@
     cleanup.observe(root,{childList:true,subtree:true});
     async function media(id){
       if(!valid(id))throw Error();
-      const base=new URL(window.BSD_CONFIG.CONNECTED_DOCUMENTS_API_URL);
-      if(base.origin!=='https://bsd-sale-file-builder.onrender.com')throw Error();
-      const session=(await sb.auth.getSession()).data?.session;
-      if(!session||!box.isConnected)throw Error();
-      const res=await fetch(new URL('/api/connect360/estate/'+encodeURIComponent(asset.id)+'/media/'+id,base),{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
+      const res=await fetch('/api/estate/'+encodeURIComponent(asset.id)+'/media/'+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
       if(!res.ok||!box.isConnected)throw Error();
       return res.blob();
     }
     function links(target,r){
+      if(local(r)){
+        const url='/api/estate/'+encodeURIComponent(asset.id)+'/reports/'+encodeURIComponent(r.id);
+        const view=el(target,'a','צפייה בטיוטה');view.href=url;
+        const print=el(target,'button','הדפסה / שמירת PDF');print.onclick=()=>window.open(url,'_blank','noopener,noreferrer');
+        el(target,'small','להדפסה או שמירת PDF השתמש בתפריט ההדפסה בדפדפן. טרם נשמר בדרייב.');
+        return;
+      }
       const id=r.drive_id,url='https://drive.google.com/file/d/'+id+'/view';
       const view=el(target,'a','צפייה');view.href=url;
       view.onclick=async e=>{
@@ -237,11 +241,11 @@
         if(coverage?.revision===asset.rev&&batch[0].state==='collected')for(const text of (coverage.notes||[]).slice(0,3))el(statusPlan,'div',text);
       }
       const finished=batch.filter(x=>!live(x)).length;
-      note.textContent=gather?('איסוף חומרים בלבד · '+states[batch[0].state]+' · '+(batch[0].reason||'ללא הפקת דוח')):(batch.length?'בקשה אחרונה · נשמרו '+batch.filter(complete).length+' מתוך '+batch.length+' · הסתיימו '+finished+' בקשות. ':'')+
-        (active?(!connected?'הבקשה שמורה ותמשיך עם חידוש החיבור.':'אפשר לסגור את הכרטיס. התור ימשיך ברקע.'):admin?'כל דוח נשמר בנפרד בדרייב. הפקה חוזרת שומרת גרסה נוספת.':'הפקת דוחות זמינה למנהל.');
+      note.textContent=gather?('איסוף חומרים בלבד · '+states[batch[0].state]+' · '+(batch[0].reason||'ללא הפקת דוח')):(batch.length?'בקשה אחרונה · נשמרו בדרייב '+batch.filter(complete).length+' · טיוטות מקומיות '+batch.filter(local).length+' · הסתיימו '+finished+' בקשות. ':'')+
+        (active?(!connected?'הבקשה שמורה ותמשיך עם חידוש החיבור.':'אפשר לסגור את הכרטיס. התור ימשיך ברקע.'):admin?'עד חיבור דרייב עצמאי, הפקת דוח יוצרת טיוטה מקומית בלבד. הפקה חוזרת שומרת גרסה נוספת.':'הפקת דוחות זמינה למנהל.');
       const older=[];old.replaceChildren();
       for(const [k,r] of rows){
-        const list=data.filter(x=>x.report===k),last=list[0],pdf=list.find(complete);
+        const list=data.filter(x=>x.report===k),last=list[0],pdf=list.find(x=>complete(x)||local(x));
         r.status.dataset.status=last?.state||'';
         r.status.textContent=last?(live(last)&&!connected?'ממתין לדרייב':states[last.state]):'טרם הופק';
         if(last)el(r.status,'small',fmt(last.updated_at));
@@ -252,7 +256,7 @@
           if(pdf!==last)el(r.links,'small','גרסה קודמת · '+fmt(pdf.updated_at));
           links(r.links,pdf);
         }
-        older.push(...list.filter(x=>complete(x)&&x!==pdf));
+        older.push(...list.filter(x=>(complete(x)||local(x))&&x!==pdf));
       }
       history.hidden=!older.length;oldTitle.textContent='גרסאות קודמות ('+older.length+')';
       for(const r of older){
@@ -269,7 +273,7 @@
       try{
         const jobs=[];
         for(let start=0;;start+=200){
-          const r=await sb.from('estate_report_jobs').select('id,batch,seq,report,state,reason,drive_id,updated_at,created_at,collection_result').eq('asset_id',asset.id).order('created_at',{ascending:false}).order('seq').range(start,start+199);
+          const r=await sb.from('estate_report_jobs').select('id,batch,seq,report,state,reason,drive_id,updated_at,created_at,collection_result,local_available,asset_rev').eq('asset_id',asset.id).order('created_at',{ascending:false}).order('seq').range(start,start+199);
           if(r.error)throw r.error;
           jobs.push(...r.data);
           if(r.data.length<200)break;
@@ -292,6 +296,7 @@
     });
     generate.onclick=async()=>{
       if(!admin||!ready||submitting||active||!(selection().length+checks().length))return;
+      if(checks().length){note.textContent='איסוף מסמכים ממתין להרשאת Google Drive עצמאית. אפשר לבטל את סימון האיסוף ולהפיק טיוטות מהנתונים השמורים.';return;}
       submitting=true;sync();requestId||=crypto.randomUUID();
       try{
         const args={deal:asset.id,picked:selection(),request_id:requestId};
@@ -307,3 +312,4 @@
   }
   window.EstateReports={bind};
 })();
+
