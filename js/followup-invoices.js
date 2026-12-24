@@ -1,6 +1,9 @@
 // Weekly follow-up only. Read exact NEXUS BSD open-invoice snapshot; never write a financial record.
 (function(root){
 'use strict';
+const V=typeof module==='object'&&module.exports?require('./followup-visibility.js'):root.BSDFollowupVisibility;
+const invoiceKey=r=>'invoices:'+r.id;
+const invoiceSignature=r=>V.signature([r.total,r.paid,r.credited,r.remaining,r.issue_date,r.document_number]);
 const endpoint='https://qwpgxoxgxuyvjfrfshea.supabase.co/functions/v1/nexus-bsd-followup';
 const uuid=v=>/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(v||'');
 const money=v=>Number(v).toLocaleString('he-IL',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₪';
@@ -21,19 +24,10 @@ function validate(s){
  if(Math.round(s.total*100)!==s.rows.reduce((a,r)=>a+Math.round(r.remaining*100),0))throw Error('יתרות נקסוס לא אומתו');
  return s;
 }
-if(typeof module==='object'&&module.exports)module.exports={split,validate,money};
+if(typeof module==='object'&&module.exports)module.exports={split,validate,money,invoiceKey,invoiceSignature};
 if(!root?.document)return;
-let db,owner,redraw,snapshot=null,prefs=new Set(),error='',loading=false,saving=false,hiddenExpanded=false;
-function init(client,profile,render){db=client;owner=profile.id;redraw=render;}
-async function readPrefs(){
- let out=[];
- for(let offset=0;offset<10000;offset+=250){
-  const {data,error}=await db.from('bsd_followup_invoice_visibility').select('invoice_id,hidden').eq('owner_id',owner).order('invoice_id').range(offset,offset+249);
-  if(error||!Array.isArray(data))throw Error('לא ניתן לאמת את התצוגה האישית');
-  out.push(...data);if(data.length<250)return new Set(out.filter(r=>r.hidden).map(r=>r.invoice_id));
- }
- throw Error('רשימת תצוגה לא מלאה');
-}
+let db,owner,redraw,visibility,snapshot=null,prefs=new Set(),error='',loading=false,saving=false,hiddenExpanded=false;
+function init(client,profile,render){db=client;owner=profile.id;redraw=render;visibility=V.create(db,owner);}
 async function refresh(){
  if(!db||loading||saving)return;loading=true;redraw?.();
  try{
@@ -41,11 +35,12 @@ async function refresh(){
   if(!token)throw Error('נדרשת התחברות מחדש');
   const response=await Promise.all([
    root.fetch(endpoint,{method:'POST',headers:{authorization:'Bearer '+token,'x-crm-apikey':root.BSD_CONFIG.SUPABASE_PUBLISHABLE_KEY},cache:'no-store',signal:AbortSignal.timeout(20000)}),
-   readPrefs()
+   visibility.load()
   ]);
   if(!response[0].ok)throw Error(response[0].status===401||response[0].status===403?'אין הרשאת קריאה לנקסוס':'לא ניתן לקרוא כרגע את נקסוס');
   const result=validate(await response[0].json());
-  snapshot=result;prefs=response[1];error='';
+  await visibility.reconcile(result.rows.map(r=>[invoiceKey(r),invoiceSignature(r)]),['invoices:']);
+  snapshot=result;prefs=new Set(result.rows.filter(r=>visibility.hidden(invoiceKey(r),invoiceSignature(r))).map(r=>r.id));error='';
  }catch(e){snapshot=null;error=e.message||'לא ניתן לאמת נתונים מול נקסוס';}
  finally{loading=false;redraw?.();}
 }
@@ -53,8 +48,8 @@ async function setHidden(id,hidden){
  if(saving||loading||!snapshot?.rows.some(r=>r.id===id))return;
  saving=true;redraw?.();
  try{
-  const {data,error:err}=await db.from('bsd_followup_invoice_visibility').upsert({owner_id:owner,invoice_id:id,hidden,updated_at:new Date().toISOString()},{onConflict:'owner_id,invoice_id'}).select('invoice_id,hidden').single();
-  if(err||data?.invoice_id!==id||data?.hidden!==hidden)throw Error('העדפת התצוגה לא נשמרה');
+  const row=snapshot.rows.find(r=>r.id===id);
+  await visibility.set(invoiceKey(row),invoiceSignature(row),hidden);
   if(hidden)prefs.add(id);else prefs.delete(id);
   error='';
  }catch(e){error=e.message||'שמירת התצוגה נכשלה';}
@@ -63,10 +58,10 @@ async function setHidden(id,hidden){
 function node(tag,value,cls){const e=root.document.createElement(tag);if(value!=null)e.textContent=String(value);if(cls)e.className=cls;return e;}
 function line(r,showHidden){
  const tr=node('tr'),heading=['לקוח / עסק','מספר חשבונית','תאריך חשבונית','סה״כ כולל מע״מ','שולם','זוכה','יתרת חוב כולל מע״מ','פעולות'];
- const values=[r.customer_name||'שם לקוח לא תועד',r.document_number,date(r.issue_date),money(r.total),money(r.paid),money(r.credited),money(r.remaining)];
+ const values=[r.contact_name||r.customer_name||'שם לקוח לא תועד',r.document_number,date(r.issue_date),money(r.total),money(r.paid),money(r.credited),money(r.remaining)];
  for(let i=0;i<heading.length;i++){
   const td=node('td');td.dataset.label=heading[i];
-  if(i===0){td.append(node('div',values[i],'person'));if(r.contact_name&&r.contact_name!==r.customer_name)td.append(node('small',r.contact_name));if(r.phone)td.append(node('small',r.phone));}
+  if(i===0){td.append(node('div',values[i],'person'));if(r.contact_name&&r.customer_name&&r.contact_name!==r.customer_name)td.append(node('small',r.customer_name));}
   else if(i===6){td.append(node('strong',values[i]));}
   else if(i===7){const actions=node('div',null,'action'),btn=node('button',showHidden?'החזר לדוח':'הסר מהדוח');btn.type='button';btn.disabled=saving||loading;btn.onclick=()=>void setHidden(r.id,!showHidden);actions.append(btn);td.append(actions);}
   else td.textContent=values[i];
