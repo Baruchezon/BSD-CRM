@@ -140,10 +140,3 @@ body.cc-page{background:#f3f5f9;color:#17365d;font-family:Arial,"Segoe UI",sans-
 
 @media(max-width:600px){.cc-brand{flex:1 0 100%;justify-content:center}.cc-logo{width:min(300px,100%);height:auto}}
 
-
-.cc-agreements{margin-block:20px;border-block:1px solid #cbd5e1;padding-block:16px}
-.cc-ag-list{max-height:460px;overflow:auto;display:grid;gap:8px;padding:4px}
-.cc-ag-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px;border:1px solid #cbd5e1;border-radius:8px}
-.cc-ag-row .cc-name{flex:1;min-width:160px}
-.cc-hide{min-height:44px;font-size:14pt}
-.cc-ag-row small{font-size:12pt}
