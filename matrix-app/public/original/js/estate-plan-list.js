@@ -24,7 +24,7 @@ function list({s={},geo,official,inventory=[],visuals=[],E}){
  for(const file of inventory){
   if(file.state==='generated'||!file.name||!/^[-\w]{10,150}$/.test(file.id))continue;
   if(![0,2].includes(file.section)&&!/תשריט|תכנית|תוכנית|שרטוט|גרמושק|מדידה|היתר בנ|תב["״]?ע|זכויות בנ|תיק בנ/.test(file.name))continue;
-  const group=/זכויות/.test(file.name)?'זכויות':/תב["״]?ע|תקנון/.test(file.name)?'תוכניות':/היתר|אכלוס|תיק בנ|טופס 4/.test(file.name)?'רישוי':'שרטוטים';
+  const group=/הוראות|זכויות/.test(file.name)?'זכויות':/תב["״]?ע|תקנון/.test(file.name)?'תוכניות':/היתר|אכלוס|תיק בנ|טופס 4/.test(file.name)?'רישוי':file.section===2&&!/תשריט|תוכנית|תכנית/.test(file.name)?'רישוי':'שרטוטים';
   add(group,file.name,'https://drive.google.com/open?id='+file.id,file.modified,'עדכון קובץ',E.origin(file),{file});
  }
  for(const [key,title,group] of [['approvedDrawing','גיליון שטחים מאושר','שרטוטים'],['measuredPlan','מפת מדידה','שרטוטים'],['planningMap','מפת תחולה','תוכניות'],['baseRules','תקנון תוכנית בסיס','זכויות'],['zoningRules','הוראות התוכנית','זכויות'],['cityInfo','דף מידע עירוני','זכויות'],['occupancySource','מסמך אכלוס','רישוי']])if(s[key])add(group,title,s[key],null,'','מסמכי הוועדה');
@@ -39,7 +39,8 @@ function list({s={},geo,official,inventory=[],visuals=[],E}){
   add(group,[x.number,x.name,x.status].filter(Boolean).join(' · '),x.url,x.updated,'עדכון במאגר',x.scope?'עירייה · תחולה לבדיקה':'מינהל התכנון · תחולה לבדיקה');
  }
  const rank={'שרטוטים':0,'רישוי':1,'זכויות':2,'תוכניות':3,'כלליות':4};
- return result.sort((a,b)=>rank[a.group]-rank[b.group]||(dateOf(b.date)?.getTime()||0)-(dateOf(a.date)?.getTime()||0));
+ const priority=x=>x.file?(/תוכניות|תכניות|טבלאות שטחים/.test(x.title)&&/\.pdf$/i.test(x.title)?0:/\.sgn$/i.test(x.title)?4:1):x.visual?2:5;
+ return result.sort((a,b)=>priority(a)-priority(b)||rank[a.group]-rank[b.group]||(dateOf(b.date)?.getTime()||0)-(dateOf(a.date)?.getTime()||0));
 }
 function paint(host,ctx,ui){
  const {el,button,link}=ui;
@@ -50,23 +51,26 @@ function paint(host,ctx,ui){
  const show=()=>{
   state.open=null;host.replaceChildren();
   const h=el(host,'div','','mx-meta');
-  el(h,'h2','שרטוטים ותוכניות · '+entries.length);
+  const count=entries.filter(x=>x.file).length;
+  el(h,'h2','שרטוטים ותוכניות · '+count+' קבצים בתיק');
+  if(ctx.refresh)button(h,'רענון קבצים',async e=>{e.currentTarget.disabled=true;await ctx.refresh()});
+  if(ctx.note)el(host,'small',ctx.note);
   if(ctx.edit)button(h,'הוספת שרטוט',ctx.add);
   if(!entries.length){el(host,'p',ctx.loaded?'לא נמצאו מסמכים להצגה בתיק ובחקר האחרון.':'בודק אילו מסמכים זמינים…');return}
   const bar=el(host,'div','','mx-select');
   const box=el(host,'div');
-  const groups=['הכול','שרטוטים','רישוי','זכויות','תוכניות','כלליות'].filter(g=>g==='הכול'||entries.some(x=>x.group===g));
+  const groups=['קבצים בתיק','הכול','שרטוטים','רישוי','זכויות','תוכניות','כלליות'].filter(g=>g==='הכול'||g==='קבצים בתיק'&&count||entries.some(x=>x.group===g));
   function filter(group){
-   state.filter=group;box.replaceChildren();
+   if(count||group!=='הכול')state.filter=group;box.replaceChildren();
    for(const b of bar.children)b.setAttribute('aria-pressed',String(b.textContent===group));
-   for(const x of entries.filter(x=>group==='הכול'||x.group===group)){
+   for(const x of entries.filter(x=>group==='הכול'||group==='קבצים בתיק'&&x.file||x.group===group)){
     const b=button(box,'',()=>open(x),'mx-document');
     const label=el(b,'span');el(label,'b',x.title);el(label,'small',[x.group,x.source].filter(Boolean).join(' · '));
     el(b,'span',(x.date?x.when+' · ':'')+age(x.date));el(b,'b','לצפייה ‹');
    }
   }
   for(const g of groups)button(bar,g,()=>filter(g),'btn');
-  filter(groups.includes(state.filter)?state.filter:'הכול');
+  filter(groups.includes(state.filter)?state.filter:count?'קבצים בתיק':'הכול');
  };
  function open(x){
   state.open=x.id;host.replaceChildren();
@@ -79,14 +83,16 @@ function paint(host,ctx,ui){
   if(x.visual)ctx.render(view,x.visual);
   else{
    if(x.text)el(view,'p',x.text);
-   if(x.file||ctx.E.pdf(x.url)){
+   if(x.file&&root.EstateSheet&&[0,2].includes(x.file.section)){
+    root.EstateSheet.open(view,tools,x,ctx,ui);
+   }else if(x.file||ctx.E.pdf(x.url)){
     const frame=el(view,'iframe');frame.title=x.title;frame.referrerPolicy='no-referrer';
     frame.src=x.file?'https://drive.google.com/file/d/'+x.file.id+'/preview':x.url;
    }else if(!x.text&&x.url){
     const a=link(view,'פתיחת המסמך באתר הרשות',x.url);
     a.className='primary';a.click();
    }
-   if(x.group==='שרטוטים'&&ctx.edit)button(view,'הוספת תמונת תוכנית למדידות ולסיור',ctx.add);
+   if(x.group==='שרטוטים'&&ctx.edit&&!x.file)button(view,'הוספת תמונת תוכנית למדידות ולסיור',ctx.add);
   }
   view.scrollIntoView({block:'start'});
  }
