@@ -1108,7 +1108,7 @@
     root.className = "";
     root.dir = lang === "he" ? "rtl" : "ltr";
     root.lang = lang;
-    document.title = "BSD | " + title;
+    document.title = "MATRIX | " + title;
     const nav = menuKeys()
       .map(
         (k) =>
@@ -1124,7 +1124,7 @@
       )
       .join("");
     root.innerHTML =
-      '<div class="mask" data-act="menu"></div><aside><img class="logo estate-sidebar-brand" src="connect360-brand.svg?v=brand20261223v3" alt="Connect 360, Powered by BSD">' +
+      '<div class="estate-masthead"><img class="estate-matrix-logo" src="assets/matrix-brand.webp?v=20261224" alt="MATRIX, Powered by BSD"><img class="estate-division-logo" src="assets/estate-round.webp" alt="BSD נדל״ן"></div><div class="mask" data-act="menu"></div><aside>' +
       btn("menu", "× " + t("סגירה", "Close", "Κλείσιμο"), "mobile") +
       nav +
       '<a class="back" href="app.html">' +
@@ -1139,9 +1139,6 @@
           "</span>",
         "mobile",
       ) +
-      '<div class="estate-brandhead"><img class="estate-brandmark mobile" src="connect360-brand.svg?v=brand20261223v3" alt="Connect 360, Powered by BSD"><b class="estate-unit">' +
-      t("BSD נדל״ן", "BSD Real Estate", "BSD Ακίνητα") +
-      "</b></div>" +
       '<a href="app.html" class="to360">' +
       ic("briefcase-business") +
       t("חזרה לקונקט 360", "Back to Connect360", "Πίσω στο Connect360") +
