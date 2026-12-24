@@ -1,6 +1,6 @@
 'use strict';
 const http=require('node:http'), fs=require('node:fs/promises'),path=require('node:path');
-const {Pool}=require('pg'), S=require('./security.cjs'), V=require('./version.cjs'), Legacy=require('./legacy.cjs'), W=require('./estate-write.cjs'), I=require('./integrations.cjs'), Drive=require('./drive.cjs'), SSO=require('./sso.cjs'), DriveOAuth=require('./drive-oauth.cjs');
+const {Pool}=require('pg'), S=require('./security.cjs'), V=require('./version.cjs'), Legacy=require('./legacy.cjs'), W=require('./estate-write.cjs'), I=require('./integrations.cjs'), Drive=require('./drive.cjs'), SSO=require('./sso.cjs'), DriveOAuth=require('./drive-oauth.cjs'), Zero=require('./zero.cjs');
 if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');
 const pool=new Pool({connectionString:process.env.DATABASE_URL, max:4, connectionTimeoutMillis:10000, idleTimeoutMillis:10000, statement_timeout:10000});
 const db=(q,a=[])=>pool.query(q,a);
@@ -110,6 +110,17 @@ async function handle(req,res){
   admin(user);if(!S.uuid(officialRoute[1]))deny(400,'מזהה לא תקין');
   if(m==='POST')await body(req);
   return json(res,200,await I.authority(db,user,officialRoute[1],m==='POST'));
+ }
+ if(p==='/api/zero/assets'&&m==='GET'){admin(user);return json(res,200,await Zero.assets(db))}
+ const zeroRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/zero(?:\/(calculate|save|[a-f0-9-]{36}))?(?:\/(drive))?$/i);
+ if(zeroRoute){
+   admin(user);const [,id,sub,sync]=zeroRoute;if(!S.uuid(id))deny(400,'מזהה נכס לא תקין');
+   if(m==='GET'&&!sub)return json(res,200,await Zero.get(db,id));
+   if(m==='POST'&&sub==='calculate'&&!sync){const b=await body(req,250000);const {result}=await Zero.evaluate(db,id,b);return json(res,200,result)}
+   if(m==='POST'&&sub==='save'&&!sync){const b=await body(req,250000),c=await pool.connect();try{await c.query('BEGIN');await c.query('select pg_advisory_xact_lock(57392143)');const result=await Zero.save((q,a=[])=>c.query(q,a),user,id,b);await c.query('COMMIT');return json(res,200,result)}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e}finally{c.release()}}
+   if(sub&&S.uuid(sub)&&m==='GET'&&!sync){const html=await Zero.open(db,id,sub);await audit(user,'zero_report_view',id,{report:sub});res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html)}
+   if(sub&&S.uuid(sub)&&m==='POST'&&sync){await body(req);return json(res,200,await Zero.syncDrive(db,user,id,sub))}
+   deny(404,'הפעולה אינה זמינה');
  }
  const reportReadiness=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/report-readiness$/i);
  if(reportReadiness&&m==='GET'){admin(user);if(!S.uuid(reportReadiness[1]))deny(400,'מזהה נכס לא תקין');return json(res,200,await I.reportReadiness(db,reportReadiness[1]));}
