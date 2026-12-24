@@ -3,3 +3,5 @@ test('passwords salted and verified',async()=>{let h=await s.passwordHash('a-lon
 test('tokens unique, stored by hash',()=>{a.notEqual(s.token(),s.token());a.match(s.hashToken('token'),/^[0-9a-f]{64}$/)});
 test('external staging deny, revoked deny',()=>{delete process.env.MATRIX_EXTERNAL_ENABLED;a.equal(s.userAllowed({enabled:true,role:'member'}),false);a.equal(s.userAllowed({enabled:false,role:'admin'}),false);a.equal(s.userAllowed({enabled:true,role:'admin'}),true)});
 test('origin exact, secure cookie',()=>{a.equal(s.sameOrigin('https://matrix.example','matrix.example'),true);a.equal(s.sameOrigin('https://evil.example','matrix.example'),false);a.match(s.sessionCookie('x'),/HttpOnly; Secure; SameSite=Strict/)});
+
+test('email normalization and minimum eight characters',async()=>{a.equal(s.email(' Test@Example.COM '),'test@example.com');a.equal(s.validEmail('test@example.com'),true);a.equal(s.validEmail('not@email'),false);a.equal(s.validPassword('1234567'),false);a.equal(s.validPassword('Abcdef12'),true);const h=await s.passwordHash('Abcdef12');a.equal(await s.passwordVerify('Abcdef12',h),true)});

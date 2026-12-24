@@ -10,6 +10,7 @@ CREATE TABLE matrix_app.assets (
 CREATE TABLE matrix_app.users (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), username text NOT NULL UNIQUE CHECK(username ~ '^[a-z][a-z0-9._]{2,49}$'), display_name text NOT NULL, email text, phone text, role text NOT NULL CHECK(role IN ('admin','member')), enabled boolean NOT NULL DEFAULT true, password_hash text, invite_hash text UNIQUE, invite_until timestamptz, last_login timestamptz, created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX matrix_users_email_unique ON matrix_app.users (lower(btrim(email))) WHERE email IS NOT NULL;
 CREATE TABLE matrix_app.grants (
  user_id uuid NOT NULL REFERENCES matrix_app.users(id), asset_id uuid NOT NULL REFERENCES matrix_app.assets(id), action text NOT NULL CHECK(action IN ('view','edit','report','upload','download')), PRIMARY KEY(user_id,asset_id,action)
 );
