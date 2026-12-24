@@ -1124,7 +1124,7 @@
       )
       .join("");
     root.innerHTML =
-      '<div class="estate-masthead"><img class="estate-matrix-logo" src="assets/matrix-brand.webp?v=20261224" alt="MATRIX, Powered by BSD"><img class="estate-division-logo" src="assets/estate-round.webp" alt="BSD נדל״ן"></div><div class="mask" data-act="menu"></div><aside>' +
+      '<div class="estate-masthead"><img class="estate-matrix-logo" src="assets/matrix-brand.webp?v=20261224" alt="MATRIX, Powered by BSD"><img class="estate-division-logo" src="assets/estate-wide.webp" alt="BSD נדל״ן"></div><div class="mask" data-act="menu"></div><aside>' +
       btn("menu", "× " + t("סגירה", "Close", "Κλείσιμο"), "mobile") +
       nav +
       '<a class="back" href="app.html">' +
