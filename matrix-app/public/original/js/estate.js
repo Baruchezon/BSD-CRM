@@ -83,7 +83,7 @@
       compare: t("השוואת השקעות", "Compare investments", "Σύγκριση επενδύσεων"),
       deals: t("הזדמנויות", "Opportunities", "Ευκαιρίες"),
       world: t("נדל״ן בחו״ל", "International", "Εξωτερικό"),
-      access: t("הרשאות", "Permissions", "Δικαιώματα"),
+      access: t("משתמשים והרשאות", "Users and permissions", "Χρήστες και δικαιώματα"),
       business: t(
         "חזרה לקונקט 360",
         "Back to businesses",
@@ -3669,6 +3669,20 @@
       )
     );
   }
+  // Standalone management stays inside the shared Connect360 visual shell.
+  function matrixAdmin(tab) {
+    if (!admin()) { go("home", "", true); return; }
+    const titles={assets:L("asset"),brokers:L("agent"),users:t("משתמשים והרשאות","Users and permissions","Χρήστες και δικαιώματα"),audit:t("היסטוריית משתמשים","User history","Ιστορικό χρηστών"),migration:t("אימות העברה","Migration verification","Έλεγχος μεταφοράς")};
+    if (!Object.hasOwn(titles,tab)) tab="users";
+    segment=tab==="brokers"?"agent":tab==="assets"?"asset":"access";
+    frame(titles[tab], '<div id="matrixAdminPanel" class="stack"></div>');
+    const host=$("matrixAdminPanel");
+    window.MatrixAdmin.mount(host,tab,{
+      navigate(next){ if(leave()){dirty=false;matrixAdmin(next)} },
+      saved(){dirty=false},
+      user:profile
+    }).catch(()=>{if(host.isConnected)host.textContent=savingError()});
+  }
   function go(k, id = "", force = false) {
     if (locked || (!force && !leave())) return false;
     dirty = false;
@@ -3693,18 +3707,14 @@
       return true;
     }
     if (k === "agent" || k === "broker" || r?.kind === "agent") {
-      location.assign(
-        "brokers.html?from=estate" +
-          (id ? "&open=" + encodeURIComponent(id) : ""),
-      );
+      matrixAdmin("brokers");
       return true;
     }
     if (k === "home") home();
     else if (k === "newHome" && edit()) form("asset", null, null, "IL", true);
     else if (k === "log" && edit()) logForm(id);
     else if (k === "access" && admin()) {
-      frame(L(k), "…");
-      access().catch(() => toast(savingError()));
+      matrixAdmin("users");
     } else if (k === "evidence") sources();
     else if (k === "match") matchPage(id);
     else if (k === "compare") compare(id);
@@ -3977,7 +3987,9 @@
         (x) =>
           x.reference_code && x.reference_code === requestAsset?.toUpperCase(),
       )?.id || requestAsset;
-    if (requestRecord && find(requestRecord)) go("open", requestRecord);
+    const matrixTab=searchParams.get("matrixTab");
+    if (admin() && ["assets","brokers","users","audit","migration"].includes(matrixTab)) matrixAdmin(matrixTab);
+    else if (requestRecord && find(requestRecord)) go("open", requestRecord);
     else if (find(incoming)?.kind === "asset") go("open", incoming);
     else { go("home"); if(requestRecord) toast(t("הרשומה אינה זמינה או שההרשאה השתנתה","Record unavailable or access changed","Η εγγραφή δεν είναι διαθέσιμη")); }
     async function validate() {
