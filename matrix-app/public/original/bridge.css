@@ -2,3 +2,117 @@
 
 /* Standalone MATRIX must not show the navigation back to Connect360. */
 #estate a.to360[href="app.html"],#estate aside a.back[href="app.html"],#estate #loading a[href="app.html"]{display:none!important}
+
+/* Standalone black and gold palette. Color declarations only; original geometry, breakpoints, states and print layouts remain intact. */
+@media screen{
+#estate{--bg:#090909;--line:#655334;--panel:#171717;--dim:#c7bca8;--ink:#f5f3ee;}
+body{background-color:#090909;}
+#estate button:hover, #estate a:hover{background-color:#3c3020;}
+#estate aside{background-color:#121212;}
+#estate .logo{background-color:#1b1b1b;}
+#estate aside button.active{background-color:#34291b;}
+#estate aside small{color:#b4aa9b;}
+#estate header{background-color:#121212;}
+#estate .btn, #estate .back{background-color:#30271c;border-top-color:#79603b;border-right-color:#79603b;border-bottom-color:#79603b;border-left-color:#79603b;}
+#estate .primary{color:#241c12;}
+#estate .primary:hover{color:#241c12;}
+#estate label{color:#ece2d3;}
+#estate input, #estate select, #estate textarea{border-top-color:#6c5736;border-right-color:#6c5736;border-bottom-color:#6c5736;border-left-color:#6c5736;background-color:#101010;}
+#estate .note{background-color:#222222;}
+#estate .notice{background-color:#242424;}
+#estate .estate-sidebar-brand{background-color:#101010;}
+#estate .estate-content-brand{background-color:#101010;}
+#estate .estate-masthead{background-color:#0a0a0a;}
+#estate header{box-shadow:#0d0d0d40 0px 8px 20px;}
+#estate .to360{color:#241c12;}
+#estate #hits{background-color:#181818;border-top-color:#6c5736;border-right-color:#6c5736;border-bottom-color:#6c5736;border-left-color:#6c5736;}
+#estate .pills span{background-color:#232323;color:#efe5d6;}
+#estate .node{background-color:#222222;border-top-color:#6c5736;border-right-color:#6c5736;border-bottom-color:#6c5736;border-left-color:#6c5736;}
+#estate .artImage{color:#241c12;}
+#estate .artZoom{background-color:#171717;}
+#estate .artZoom::backdrop{background-color:#0a0a0ae8;}
+#estate .artZoom .artScroll{background-color:#e7ddce;}
+#estate .artGestureHint{color:#f4eadb;}
+#estate .estateSheet::backdrop{background-color:#0a0a0ae8;}
+#estate .anonSheet a.primary{color:#241c12;}
+#estate .etPanel button[aria-pressed="true"], #estate #etSave, #estate #etApply{color:#241c12;}
+#estate #etHistory span, #estate #etBasis{color:#dfd5c6;}
+#estate #etOutput{background-color:#111111;}
+#estate .etEdges{border-top-color:#6c5736;}
+#estate #etPan[aria-pressed="true"]{color:#241c12;}
+#estate #etScale{background-color:#121212;}
+#estate #etFinish{color:#241c12;}
+#estate #etAuto{background-color:#121212;}
+#estate #etAuto.etReady{box-shadow:#3a3a3a 0px 0px 0px 1px inset;}
+#estate .epBatch{background-color:#090909;}
+#estate .epDialog .epPDF{color:#241c12;}
+#estate .epView{background-color:#272727;}
+.walk{border-top-color:#6c5736;border-right-color:#6c5736;border-bottom-color:#6c5736;border-left-color:#6c5736;background-color:#181818;}
+.walk::backdrop{background-color:#0d0d0ddd;}
+.walkHead{border-bottom-color:#6c5736;}
+.walk .walkPanel small{color:#dfd5c6;}
+:is(#estate, .walk) button:is(.walk button), :is(#estate, .walk) .walkPad button{border-top-color:#6c5736;border-right-color:#6c5736;border-bottom-color:#6c5736;border-left-color:#6c5736;background-color:#272727;}
+:is(#estate, .walk) button:is(.walk button):hover{background-color:#3c3c3c;}
+:is(#estate, .walk) button:is(.walk button)[aria-pressed="true"]{color:#241c12;}
+.walkStage{background-color:#ece2d3;}
+.walkBadge, .walkHint, .walkPad{background-color:#181818e8;}
+.walkLens{background-color:#181818ef;}
+#estate .walk .routeSelector{background-color:#121212;}
+#estate #portfolioRows .record:hover, #estate #portfolioRows .record:focus-visible{background-color:#242424;}
+#estate .er-photos figure{background-color:#131313;}
+#estate .er-photos img{background-color:#0d0d0d;}
+#estate .er-zoom::backdrop{background-color:#0a0a0ad9;}
+#estate .er-do{background-color:#232323;}
+#estate .er-line:has(:checked){background-color:#25252566;}
+#estate .er-links a, #estate .er-links button{background-color:#242424;}
+#estate .er-links a:hover, #estate .er-links button:hover{background-color:#333333;}
+#estate .eq{border-top-color:#6c5736;border-right-color:#6c5736;border-bottom-color:#6c5736;border-left-color:#6c5736;}
+#estate .eq textarea{background-color:#111111;}
+#estate .eq textarea::placeholder{color:#d6ccbd;}
+#estate .eq-form button{color:#241c12;}
+#estate .eq-log article{background-color:#1f1f1f;color:#fff8e9;}
+#estate #estateAuthority{border-top-color:#918778;border-right-color:#918778;border-bottom-color:#918778;border-left-color:#918778;}
+#estateAuthority .az-caption{color:#dbd1c2;}
+#estateAuthority .az-doc{border-bottom-color:#6c5736;}
+#estate #estateAuthority details{border-top-color:#6c5736;border-right-color:#6c5736;border-bottom-color:#6c5736;border-left-color:#6c5736;}
+#estateAuthority .az-grid > div, #estateAuthority article{background-color:#222222;}
+#estateAuthority td, #estateAuthority th{border-bottom-color:#6c5736;}
+#estateAuthority th{background-color:#2d2d2d;}
+#estate .az-quick{background-color:#202020;}
+#estate #estateAuthority .rn-grid label, #estate #estateAuthority .rn-cost label{color:#fff6e7;}
+#estate #estateAuthority .rn-form input:not([type="checkbox"]){background-color:#191919;}
+#estate #mxSpace, #estate .mx-form{color:#fff8e9;}
+#estate .mx-form h3{border-top-color:#6c5736;}
+#estate .mx-form label{color:#e9dfd0;}
+#estate .mx-form :is(input, select, textarea){background-color:#121212;}
+#estate .mx-card, #estate .mx-panel{border-top-color:#6c5736;border-right-color:#6c5736;border-bottom-color:#6c5736;border-left-color:#6c5736;background-color:#181818;}
+#estate .mx-panel{background-color:#151515;}
+#estate .mx-tag{background-color:#313131;border-top-color:#6c5736;border-right-color:#6c5736;border-bottom-color:#6c5736;border-left-color:#6c5736;}
+#estate .mx-nav .mx-tab{background-color:#272727;}
+#estate .mx-nav .mx-tab:hover{background-color:#353535;}
+#estate .mx-nav .mx-tab[aria-expanded="true"]{color:#241c12;}
+#estate .mx-tab[aria-expanded="true"] svg{stroke:#6c5736;}
+#estate .mx-summary{background-color:#131313;}
+#estate .mx-summary > div{border-bottom-color:#6c5736;}
+#estate .mx-notes > div{border-bottom-color:#6c5736;}
+#estate #mxSpace .mx-sub, #estate .mx-form .mx-sub{color:#d2c8b9;}
+#estate .mx-live:not(:empty){background-color:#272727;}
+#estate .mx-panel iframe{background-color:#202020;}
+#estate .mx-panel details{border-top-color:#6c5736;border-right-color:#6c5736;border-bottom-color:#6c5736;border-left-color:#6c5736;}
+#estate .mx-compare{border-top-color:#6c5736;border-right-color:#6c5736;border-bottom-color:#6c5736;border-left-color:#6c5736;}
+#estate .mx-compare th, #estate .mx-compare td{border-bottom-color:#6c5736;}
+#estate .mx-compare thead th{background-color:#323232;}
+#estate .mx-compare tr:nth-child(2n){background-color:#1d1d1d;}
+#estate .mx-compare td:last-child{border-right-color:#6c5736;}
+#estate .mx-compare small, #estate .mx-compare a{color:#ddd3c4;}
+#estate .mx-file{border-bottom-color:#6c5736;}
+#estate .mx-compare, #estate .mx-compare tbody th, #estate .mx-compare td{color:#fff8e9;}
+#estate .mx-verdict{background-color:#252525;}
+#estate .mx-kpis > div{background-color:#121212;color:#fff5e6;border-top-color:#6c5736;border-right-color:#6c5736;border-bottom-color:#6c5736;border-left-color:#6c5736;}
+#estate .mx-select button[aria-pressed="true"]{color:#241c12;}
+#estate .mx-document{color:#fff8e9;background-color:#1e1e1e;border-top-color:#6c5736;border-right-color:#6c5736;border-bottom-color:#6c5736;border-left-color:#6c5736;}
+#estate .mx-document small{color:#ded4c5;}
+#estate .mx-document:is(:hover, :focus-visible){background-color:#303030;}
+#estate{--bg:#090909;--panel:#171717;--line:#655334;--dim:#c7bca8;--ink:#f5f3ee;--g:#efce89;}
+#estate .matrix-original-version{color:#c7bca8;}
+}
