@@ -12,11 +12,11 @@
     <link rel="icon" href="assets/estate-round.webp" />
     <link rel="stylesheet" href="css/estate.css?v=matrix20261224v2" />
     <link rel="stylesheet" href="css/estate-catalog.css?v=touch23" />
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
-    <script src="js/config.js?v=brand20261202"></script>
-    <script src="js/supabaseClient.js?v=202611181930"></script>
-    <script src="js/auth.js?v=202612221058"></script>
-    <script src="js/permissions.js?v=202611231240"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
+    <script defer src="js/config.js?v=brand20261202"></script>
+    <script defer src="js/supabaseClient.js?v=202611181930"></script>
+    <script defer src="js/auth.js?v=matrixteam2412"></script>
+    <script defer src="js/permissions.js?v=202611231240"></script>
     <link rel="stylesheet" href="css/estate-tools.css?v=dim231226c" />
     <link rel="stylesheet" href="css/estate-print.css?v=231226p1" />
     <link rel="stylesheet" href="css/estate-tour.css?v=building2312a" />
@@ -24,41 +24,70 @@
     <link rel="stylesheet" href="css/estate-qa.css?v=qa2312" />
     <link rel="stylesheet" href="css/estate-authorities.css?v=renew2412a" />
     <link rel="stylesheet" href="css/estate-workspace.css?v=plans2412a" />
+    <link rel="stylesheet" href="css/estate-members.css?v=matrixteam2412" />
   </head>
   <body>
     <div id="estate" data-no-i18n>
-      <div class="estate-masthead"><img class="estate-matrix-logo" src="assets/matrix-brand.webp?v=20261224" alt="MATRIX, Powered by BSD"><img class="estate-division-logo" src="assets/estate-wide.webp" alt="BSD נדל״ן"></div>
-      <div id="loading" class="center">
-        <p>MATRIX · BSD נדל״ן</p>
-        <a href="app.html">חזרה לקונקט 360</a>
-      </div>
+      <div class="mx-initial" inert="" aria-busy="true" aria-label="טעינת נתוני הנדל״ן"><div class="estate-masthead"><img class="estate-matrix-logo" src="assets/matrix-brand.webp?v=20261224" alt="MATRIX, Powered by BSD"><img class="estate-division-logo" src="assets/estate-wide.webp" alt="BSD נדל״ן"></div><div class="mask"></div><aside><button type="button" class="mobile">× סגירה</button>
+<button type="button" class="active"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#layout-dashboard"></use></svg>לוח בקרה</button>
+<small>ניהול פעילות</small><button type="button" class=""><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#building-2"></use></svg>נכסים</button>
+<button type="button" class=""><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#building-2"></use></svg>דירות מגורים</button>
+<button type="button" class=""><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#users"></use></svg>משקיעים ורוכשים</button>
+<button type="button" class=""><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#handshake"></use></svg>מתווכים</button>
+<button type="button" class=""><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#target"></use></svg>התאמות</button>
+<button type="button" class=""><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#list-checks"></use></svg>מרכז מעקב</button>
+<small>בדיקות ודוחות</small><button type="button" class=""><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#scan-search"></use></svg>בדיקת נכס</button>
+<button type="button" class=""><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#file-chart-column"></use></svg>דוח נכס 360</button>
+<button type="button" class=""><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#shield-check"></use></svg>מקורות ובקרה</button>
+<button type="button" class=""><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#image"></use></svg>שרטוטים והדמיות</button>
+<button type="button" class=""><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#layers"></use></svg>תב״ע וזכויות בנייה</button>
+<small>השקעות</small><button type="button" class=""><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#chart-no-axes-combined"></use></svg>כדאיות השקעה</button>
+<button type="button" class=""><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#landmark"></use></svg>מימון</button>
+<button type="button" class=""><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#calculator"></use></svg>השוואת השקעות</button>
+<button type="button" class=""><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#sparkles"></use></svg>הזדמנויות</button>
+<button type="button" class=""><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#globe"></use></svg>נדל״ן בחו״ל</button>
+<a class="back"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#briefcase-business"></use></svg>חזרה לקונקט 360</a></aside><main><header><button type="button" class="mobile"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#menu"></use></svg><span class="estate-menu-label">תפריט</span></button>
+<a class="to360"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#briefcase-business"></use></svg>חזרה לקונקט 360</a><div class="omni" style="display:block"><div data-gs-ready="1"></div></div><span class="push desktop"></span><select class="push" aria-label="Language"><option value="he" selected="">עברית</option><option value="en">English</option><option value="el">Ελληνικά</option></select><button type="button" class="" aria-label="רענון"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#refresh-cw"></use></svg></button>
+</header><div class="body stack"><div class="er spread"><h1>MATRIX</h1><div class="er"><button type="button" class="btn"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#scan-search"></use></svg>בדיקת נכס</button>
+<button type="button" class="primary"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#file-chart-column"></use></svg>דוח נכס 360</button>
+</div></div><section class="card stack"><div class="er spread"><h2>נכסים ועסקאות</h2></div><div class="er portfolioFilters"><input type="search" aria-label="חיפוש לפי קוד, כתובת או סוג עסקה" placeholder="חיפוש לפי קוד, כתובת או סוג עסקה"><select aria-label="מבנה העסקה"><option value="">כל סוגי העסקאות</option></select><span aria-live="polite"></span></div><div>טוען נתונים…</div></section><div class="metrics"><button type="button" class="metric"><div class="er"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#building-2"></use></svg>נכסים</div><b>…</b></button>
+<button type="button" class="metric"><div class="er"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#users"></use></svg>משקיעים ורוכשים</div><b>…</b></button>
+<button type="button" class="metric"><div class="er"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#target"></use></svg>התאמות</div><b>…</b></button>
+<button type="button" class="metric"><div class="er"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#file-chart-column"></use></svg>דוח נכס 360</div><b>…</b></button>
+</div><section class="card stack"><div class="er spread"><h2>מרכז מעקב</h2></div></section><div class="er spread"><h2>כלים למשקיע</h2></div><div class="metrics"><button type="button" class="metric"><div class="er"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#layers"></use></svg>תב״ע וזכויות בנייה</div></button>
+<button type="button" class="metric"><div class="er"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#chart-no-axes-combined"></use></svg>כדאיות השקעה</div></button>
+<button type="button" class="metric"><div class="er"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#calculator"></use></svg>השוואת השקעות</div></button>
+<button type="button" class="metric"><div class="er"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><use href="assets/estate-icons.svg#globe"></use></svg>נדל״ן בחו״ל</div></button>
+</div><section class="card stack"><div class="er spread"><h2>מקורות ובקרה</h2><button type="button" class="btn">פתיחה</button>
+</div></section></div></main></div>
     </div>
-    <script src="js/estate-core.js?v=1"></script>
-    <script src="js/estate-catalog.js?v=2"></script>
-    <script src="js/estate-research.js?v=tlv2412"></script>
-    <script src="js/estate-scale.js?v=dim231226c"></script>
-    <script src="js/estate-touch.js?v=touch23"></script>
-    <script src="js/estate-tools.js?v=touch23"></script>
-    <script src="js/estate-print.js?v=231226p1"></script>
-    <script src="js/bsd-search.js?v=202612131200"></script>
-    <script src="js/globalSearch.js?v=202612230715"></script>
-    <script src="js/estate-files.js?v=web231226d"></script>
-    <script src="js/estate-registers.js?v=nation2412"></script>
-    <script src="js/estate-reports.js?v=mx2412c"></script>
-    <script src="js/estate-qa.js?v=tlv2412"></script>
-    <script src="js/estate-renewal.js?v=nation2412"></script>
-    <script src="js/estate-renewal-view.js?v=nation2412"></script>
-    <script src="js/estate-zero.js?v=renew2412a"></script>
-    <script src="js/estate-official.js?v=mx2412c"></script>
-    <script src="js/estate-authorities.js?v=mx2412c"></script>
-    <script src="js/estate-intake.js?v=nation2412"></script>
-    <script src="js/estate-findings.js?v=plans2412a"></script>
-    <script src="js/estate-telaviv.js?v=nation2412"></script>
-    <script src="js/estate-national.js?v=nation2412"></script>
-    <script src="js/estate-planning.js?v=nation2412"></script>
-    <script src="js/estate-sheet.js?v=plans2412a"></script>
-    <script src="js/estate-plan-list.js?v=plans2412a"></script>
-    <script src="js/estate-workspace.js?v=plans2412a"></script>
-    <script src="js/estate.js?v=plans2412a"></script>
+    <script defer src="js/estate-core.js?v=1"></script>
+    <script defer src="js/estate-catalog.js?v=2"></script>
+    <script defer src="js/estate-research.js?v=tlv2412"></script>
+    <script defer src="js/estate-scale.js?v=dim231226c"></script>
+    <script defer src="js/estate-touch.js?v=touch23"></script>
+    <script defer src="js/estate-tools.js?v=touch23"></script>
+    <script defer src="js/estate-print.js?v=231226p1"></script>
+    <script defer src="js/bsd-search.js?v=202612131200"></script>
+    <script defer src="js/globalSearch.js?v=202612230715"></script>
+    <script defer src="js/estate-files.js?v=web231226d"></script>
+    <script defer src="js/estate-registers.js?v=nation2412"></script>
+    <script defer src="js/estate-reports.js?v=mx2412c"></script>
+    <script defer src="js/estate-qa.js?v=tlv2412"></script>
+    <script defer src="js/estate-renewal.js?v=nation2412"></script>
+    <script defer src="js/estate-renewal-view.js?v=nation2412"></script>
+    <script defer src="js/estate-zero.js?v=renew2412a"></script>
+    <script defer src="js/estate-official.js?v=mx2412c"></script>
+    <script defer src="js/estate-authorities.js?v=mx2412c"></script>
+    <script defer src="js/estate-intake.js?v=nation2412"></script>
+    <script defer src="js/estate-findings.js?v=plans2412a"></script>
+    <script defer src="js/estate-telaviv.js?v=nation2412"></script>
+    <script defer src="js/estate-national.js?v=nation2412"></script>
+    <script defer src="js/estate-planning.js?v=nation2412"></script>
+    <script defer src="js/estate-sheet.js?v=plans2412a"></script>
+    <script defer src="js/estate-plan-list.js?v=plans2412a"></script>
+    <script defer src="js/estate-workspace.js?v=plans2412a"></script>
+    <script defer src="js/estate-members.js?v=matrixteam2412"></script>
+    <script defer src="js/estate.js?v=matrixteam2412"></script>
   </body>
 </html>

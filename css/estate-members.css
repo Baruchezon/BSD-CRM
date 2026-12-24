@@ -1,0 +1,25 @@
+#estate .mx-initial {pointer-events:none}
+#estate #matrixMembers [hidden],#estate .mx-join [hidden]{display:none!important}
+#estate #matrixMembers label,#estate #matrixMembers small,#estate .mx-join label,#estate .mx-join small{font-size:16px;line-height:1.55}
+#estate #matrixMembers strong,#estate #matrixMembers button,#estate .mx-join button{font-size:18px}
+#estate #matrixMembers .mm-guide{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+#estate .mm-guide div{border-inline-start:3px solid var(--g);padding-inline-start:14px}
+#estate .mm-guide strong,#estate .mm-person strong,#estate .mm-state{color:var(--g);display:block}
+#estate #matrixMembers input[type=search]{width:min(100%,350px)}
+#estate .mm-person{border-block-start:1px solid var(--line);display:grid;gap:14px;padding:20px 0}
+#estate .mm-person select{width:auto;min-width:145px}
+#estate .mm-person small{display:block;text-align:right}
+#estate .mm-send{gap:10px}
+#estate .mm-send span{color:var(--dim)}
+#estate .mm-send button{min-height:44px}
+#estate .mx-join{max-width:570px;margin:0 auto;padding:clamp(16px,6vw,62px) 16px}
+#estate .mx-join p{margin:0;font-size:18px}
+#estate .mx-join img{max-width:85%;width:280px;margin:0 auto 18px;display:block}
+#estate .mx-join button{min-height:48px}
+@media(max-width:690px){
+ #estate #matrixMembers .mm-guide{grid-template-columns:1fr}
+ #estate .mm-send span{width:100%}
+ #estate .mm-send button{flex:1 1 auto}
+ #estate .mm-person select{flex:1 1 auto}
+ #estate #matrixMembers .cols{grid-template-columns:1fr}
+}

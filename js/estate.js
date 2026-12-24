@@ -83,7 +83,7 @@
       compare: t("השוואת השקעות", "Compare investments", "Σύγκριση επενδύσεων"),
       deals: t("הזדמנויות", "Opportunities", "Ευκαιρίες"),
       world: t("נדל״ן בחו״ל", "International", "Εξωτερικό"),
-      access: t("הרשאות", "Permissions", "Δικαιώματα"),
+      access: t("משתמשים והרשאות", "Users and permissions", "Χρήστες και δικαιώματα"),
       business: t(
         "חזרה לקונקט 360",
         "Back to businesses",
@@ -1041,6 +1041,7 @@
       deny();
       throw Error("access");
     }
+    async function loadRecords() {
     const out = [];
     for (let n = 0; ; n += 200) {
       let batch = check(
@@ -1055,9 +1056,11 @@
       out.push(...batch);
       if (batch.length < 200) break;
     }
-    out.push(...(await directory(out)));
-    await window.EstateAuthorities?.enrich(sb,out);
-    const sheets = await readVisuals();
+    const [agents] = await Promise.all([directory(out),window.EstateAuthorities?.enrich(sb,out)]);
+    out.push(...agents);
+    return out;
+    }
+    const [out,sheets] = await Promise.all([loadRecords(),readVisuals()]);
     if (!locked) {
       textCache = new WeakMap();
       visuals = sheets;
@@ -3579,83 +3582,8 @@
   }
   async function access() {
     if (!admin()) return;
-    const users = check(
-        await sb
-          .from("profiles")
-          .select("id,full_name,role,status")
-          .eq("status", "active")
-          .order("full_name"),
-      ),
-      team = check(await sb.from("estate_team").select("*"));
-    if (segment !== "access" || locked) return;
-    frame(
-      L("access"),
-      note(
-        t(
-          "הרשאות לצוות פנימי בלבד. צפייה חושפת את כל רשומות הנדל״ן, כולל פרטי קשר. עריכה מאפשרת גם הוספה ושינוי. אימות וניהול הגישה נשארים בידי המנהל.",
-          "Internal staff only. Viewers can see all real estate records including contacts. Editors can add and update. Verification and access control are admin only.",
-          "Εσωτερική χρήση. Η προβολή περιλαμβάνει όλες τις εγγραφές και τις επαφές. Μόνο ο διαχειριστής επαληθεύει και εκχωρεί πρόσβαση.",
-        ),
-      ) +
-        card(
-          users
-            .map(
-              (u) =>
-                '<div class="er spread subrow"><b>' +
-                esc(u.full_name || u.id.slice(0, 8)) +
-                "</b>" +
-                (u.role === "admin"
-                  ? L("admin")
-                  : row(
-                      select(
-                        "level",
-                        ["none", "read", "edit"],
-                        team.find((x) => x.member === u.id)?.level || "none",
-                        L("access"),
-                        "level" + u.id,
-                      ) + btn("grant", L("save"), "btn", u.id),
-                    )) +
-                "</div>",
-            )
-            .join(""),
-        ),
-    );
-  }
-  async function grant(id) {
-    if (!admin()) return;
-    let level = $("level" + id).value;
-    if (
-      !confirm(
-        t(
-          "לאשר את שינוי ההרשאה לצוות הנדל״ן?",
-          "Confirm staff permission change?",
-          "Επιβεβαίωση αλλαγής πρόσβασης;",
-        ),
-      )
-    )
-      return;
-    const q = sb.from("estate_team");
-    if (level === "none") check(await q.delete().eq("member", id));
-    else if (check(await q.select("member").eq("member", id).maybeSingle()))
-      check(
-        await sb
-          .from("estate_team")
-          .update({ level })
-          .eq("member", id)
-          .select()
-          .single(),
-      );
-    else
-      check(
-        await sb
-          .from("estate_team")
-          .insert({ member: id, level })
-          .select()
-          .single(),
-      );
-    dirty = false;
-    await access();
-    toast(t("ההרשאה עודכנה", "Permission updated", "Ενημερώθηκε"));
+    frame(L("access"), '<div id="matrixMembers" class="stack"></div>');
+    await window.MatrixMembers.mount($("matrixMembers"),{sb,profile,clean:()=>{dirty=false},dirty:()=>{dirty=true}});
   }
   function leave() {
     return (
@@ -3703,7 +3631,6 @@
     else if (k === "newHome" && edit()) form("asset", null, null, "IL", true);
     else if (k === "log" && edit()) logForm(id);
     else if (k === "access" && admin()) {
-      frame(L(k), "…");
       access().catch(() => toast(savingError()));
     } else if (k === "evidence") sources();
     else if (k === "match") matchPage(id);
@@ -3886,10 +3813,6 @@
       });
       return;
     }
-    if (k === "grant") {
-      operate(() => grant(id));
-      return;
-    }
     if (k === "backlist") go(id);
     else if (k === "cancel") go(find(focus) ? "open" : "home", focus);
     else go(k, id);
@@ -3950,7 +3873,7 @@
     }
   });
   try {
-    profile = await requireAuth();
+    profile = await requireAuth({returnToEstate:true});
     if (!profile) return;
     if (
       profile.status !== "active" ||

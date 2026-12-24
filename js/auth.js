@@ -116,7 +116,7 @@ function renderToolsMenu(role){
 }
 
 // שומר על כל מסך פנימי - מפנה ל-login אם אין session פעיל, ומחזיר את הפרופיל
-async function requireAuth({returnToHubCards = false} = {}) {
+async function requireAuth({returnToHubCards = false, returnToEstate = false} = {}) {
   let session = null;
   try {
     const result = window.bsdDeadline
@@ -144,7 +144,8 @@ async function requireAuth({returnToHubCards = false} = {}) {
   }
 
   if (!session) {
-    if (returnToHubCards) window.location.replace('login.html?next=digital-card-hub');
+    if (returnToEstate) window.location.replace('login.html?next=matrix');
+    else if (returnToHubCards) window.location.replace('login.html?next=digital-card-hub');
     else window.location.href = 'login.html';
     return null;
   }

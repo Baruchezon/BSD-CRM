@@ -22,3 +22,8 @@ verify_jwt = false
 
 [functions.valuation-repeat-alert]
 verify_jwt = false
+
+[functions.matrix-members]
+# Activation uses single-use email tokens. All management calls require getUser
+# and an active system administrator checked against the live profiles table.
+verify_jwt = false

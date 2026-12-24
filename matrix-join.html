@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://zcdlegcvfirwzitfxjcs.supabase.co; base-uri 'none'; form-action 'none'">
+<title>הפעלת חשבון | MATRIX</title>
+<link rel="icon" href="assets/estate-round.webp">
+<link rel="stylesheet" href="css/estate.css?v=matrix20261224v2">
+<link rel="stylesheet" href="css/estate-members.css?v=matrixteam2412">
+<script src="js/estate-join.js?v=matrixteam2412" defer></script>
+</head>
+<body>
+<div id="estate">
+ <div class="mx-join">
+  <img src="assets/matrix-brand.webp?v=20261224" alt="MATRIX">
+  <section class="card stack">
+   <h1>הפעלת חשבון</h1>
+   <p id="info" role="status">בודק את הקישור…</p>
+   <form id="verify" class="stack" hidden>
+    <label>אימייל שהוגדר בהזמנה<input required name="email" type="email" autocomplete="email" dir="ltr" maxlength="254"></label>
+    <button class="primary">שליחת קישור אישי לאימייל</button>
+   </form>
+   <form id="activate" class="stack" hidden>
+    <label>הסיסמה שלך<input required id="pw" name="password" type="password" dir="ltr" minlength="14" maxlength="72" autocomplete="new-password"></label>
+    <div class="er"><button type="button" class="btn" id="reveal">הצגה</button><button type="button" class="btn" id="newPass">יצירת סיסמה אחרת</button></div>
+    <small>אפשר להשתמש בסיסמה שהמערכת יצרה או לבחור סיסמה אחרת בת 14 תווים לפחות. שמרו אותה במנהל הסיסמאות שלכם.</small>
+    <label class="check"><input type="checkbox" id="saved" required>שמרתי את הסיסמה שלי</label>
+    <button class="primary">הפעלת החשבון</button>
+   </form>
+   <a class="btn" href="login.html?next=matrix">כניסה למערכת</a>
+  </section>
+ </div>
+</div>
+</body>
+</html>

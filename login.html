@@ -57,6 +57,10 @@
 <script src="js/auth.js?v=202611181930"></script>
 <script>
 function continueAfterLogin(){
+  if (new URLSearchParams(location.search).get('next') === 'matrix'){
+    location.replace('real-estate.html');
+    return;
+  }
   if (new URLSearchParams(location.search).get('next') === 'digital-card-hub'){
     location.replace('digital-cards.html?from=hub');
   } else if (new URLSearchParams(location.search).get('next') === 'followup-center'){
