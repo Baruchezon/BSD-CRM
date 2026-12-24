@@ -9,12 +9,8 @@ function capacity(net,rule){
 }
 async function lookup(sb,asset){
  const p=asset.payload;
-   const session=(await sb.auth.getSession()).data?.session;
-   if(!session?.access_token)throw Error();
-   const endpoint=new URL(window.BSD_CONFIG.CONNECTED_DOCUMENTS_API_URL);
-   if(endpoint.origin!=='https://bsd-sale-file-builder.onrender.com')throw Error();
-   const r=await fetch(new URL('/api/connect360/estate/'+encodeURIComponent(asset.id)+'/official',endpoint),{
-    headers:{Authorization:'Bearer '+session.access_token},signal:AbortSignal.timeout(65000),cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
+   const r=await fetch('/api/estate/'+encodeURIComponent(asset.id)+'/official',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'same-origin',signal:AbortSignal.timeout(65000),cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
 
    if(r.status===409)throw Error('identity');
    if(!r.ok)throw Error();
@@ -50,6 +46,11 @@ function bind({box,asset,sb,s,p,el,group,link,button,fmt}){
   b.disabled=true;answer.textContent='בודק את גבולות החלקה, הוועדה, התוכניות וסוגי הבעלות…';
   try{
    const d=await lookup(sb,asset);if(!box.isConnected)return;
+   show(d);
+  }catch(e){answer.textContent=e.message==='identity'?'זיהוי החלקה חסר או שפרטי הנכס השתנו. יש לרענן את הכרטיס ולבדוק את הגוש והחלקה.':'אין תשובה מלאה מהשרת. נסו שוב או פתחו את המקור ישירות.'}
+  finally{b.disabled=false}
+ },true);
+ function show(d){
    answer.replaceChildren();
    const incomplete=d.rows.filter(v=>v.state==='unavailable'||v.state==='partial').length;
    el(answer,'strong',new Date(d.at).toLocaleString('he-IL',{timeZone:'Asia/Jerusalem'})+' · '+(d.rows.length-incomplete)+' מתוך '+d.rows.length+' בדיקות מלאות');
@@ -63,12 +64,12 @@ function bind({box,asset,sb,s,p,el,group,link,button,fmt}){
     for(const item of v.items||[])el(row,'p',item);
     if(/^https:\/\/(?:data\.gov\.il|ags\.iplan\.gov\.il|handasi\.complot\.co\.il)\//.test(v.source))link(row,'מקור הבדיקה',v.source);
    }
-  }catch(e){answer.textContent=e.message==='identity'?'זיהוי החלקה חסר או שפרטי הנכס השתנו. יש לרענן את הכרטיס ולבדוק את הגוש והחלקה.':'אין תשובה מלאה מהשרת. נסו שוב או פתחו את המקור ישירות.'}
-  finally{b.disabled=false}
- },true);
+ }
+ fetch('/api/estate/'+encodeURIComponent(asset.id)+'/official',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(d&&d.rev===asset.rev&&box.isConnected&&!b.disabled&&Array.isArray(d.rows))show(d)}).catch(()=>{});
  b.disabled=!p.block||!p.parcel||asset.authorityConflict||asset.authorityOffline;
- el(dest,'p',b.disabled?'דרושים גוש וחלקה מזוהים וכרטיס מעודכן.':'בדיקה לקריאה בלבד ללא הפקה. חפיפה במפה מחייבת בדיקת תחולה. סיווג בעלות אינו נסח. נתוני מסים נבדקים בנפרד.','az-caption');
+ el(dest,'p',b.disabled?'דרושים גוש וחלקה מזוהים וכרטיס מעודכן.':'בדיקה מול מקורות ציבוריים. התוצאה נשמרת בכרטיס ללא הפקת דוח. חפיפה במפה מחייבת בדיקת תחולה. סיווג בעלות אינו נסח. נתוני מסים נבדקים בנפרד.','az-caption');
 }
 const api={bind,capacity,lookup};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else scope.EstateOfficial=api;
 })(globalThis);
+
