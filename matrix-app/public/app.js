@@ -21,7 +21,7 @@ function notice(text){return el('div',text,'notice')}
 async function dashboard(){
  app.replaceChildren();account.replaceChildren(el('div',me.displayName),btn('יציאה',async()=>{await api('/logout','POST',{});location.href='/'},'secondary'));
  app.append(notice('סביבת בדיקה נפרדת. שינויים כאן אינם מעדכנים את קונקט 360. גישה חיצונית עדיין נעולה; הדוחות, Drive והחיבור האוטומטי בהליך מעבר.'));
- const nav=el('nav');for(const [key,label] of [['assets','נכסים'],['brokers','מתווכים'],['users','משתמשים והרשאות'],['audit','היסטוריית משתמשים'],['migration','אימות העברה']])if(me.role==='admin'||key==='assets')nav.append(btn(label,()=>setTab(key),tab===key?'':'secondary'));app.append(nav);
+ const nav=el('nav');nav.append(btn('חזרה למטריקס',()=>location.assign('/original/real-estate.html'),'secondary'));for(const [key,label] of [['assets','נכסים'],['brokers','מתווכים'],['users','משתמשים והרשאות'],['audit','היסטוריית משתמשים'],['migration','אימות העברה']])if(me.role==='admin'||key==='assets')nav.append(btn(label,()=>setTab(key),tab===key?'':'secondary'));app.append(nav);
  if(tab==='assets'){const rows=await api('/assets'),s=section('נכסים');if(me.role==='admin')s.append(btn('הוספת נכס',()=>editAsset({})));s.append(table(['קוד','נכס','עיר','סוג','מחיר','פעולה'],rows.map(a=>[a.reference_code,a.title,a.city,a.category,a.price,btn('פתיחת נכס',()=>openAsset(a.id),'secondary')])));app.append(s)}
  if(tab==='brokers'){const rows=await api('/brokers'),s=section('מתווכים ומביאי עסקאות');s.append(btn('מתווך חדש',()=>brokerForm(s)));s.append(table(['שם','טלפון','אימייל','מקור','קישור מקור'],rows.map(a=>[a.first_name+' '+a.last_name,a.phone,a.email,a.notes,a.source_id?'Connect360':'MATRIX'])));app.append(s)}
  if(tab==='users'){const users=await api('/users'),assets=await api('/assets'),s=section('משתמשים והרשאות');s.append(btn('משתמש חדש',()=>userForm(s)));s.append(table(['שם','שם משתמש','הרשאה','מצב','פעולה'],users.map(u=>[u.display_name,u.email,u.role,u.enabled?(u.activated?'פעיל':'ממתין להפעלה'):'מושבת',u.role==='admin'?'מנהל':btn('ניהול הרשאות',()=>grantForm(s,u,assets),'secondary')])));app.append(s)}
@@ -42,7 +42,7 @@ function wirePasswordEye(form){
   button.onclick=()=>{const show=input.type==='password';input.type=show?'text':'password';button.setAttribute('aria-pressed',String(show));button.setAttribute('aria-label',show?'הסתר סיסמה':'הצג סיסמה');button.title=show?'הסתר סיסמה':'הצג סיסמה';button.classList.toggle('active',show)};
  }
 }
-async function enter(){if(new URLSearchParams(location.search).get('manage')==='1')return dashboard();location.replace('/original/real-estate.html')}
+async function enter(){const query=new URLSearchParams(location.search);if(query.get('manage')==='1'){const preferred=query.get('tab');if(['assets','brokers','users','audit','migration'].includes(preferred))tab=preferred;return dashboard()}location.replace('/original/real-estate.html')}
 async function init(){
  const activation=location.hash.match(/^#activate=([A-Za-z0-9_-]{43})$/);
  if(activation){
