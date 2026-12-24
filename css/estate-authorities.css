@@ -31,3 +31,10 @@
 #estate .az-quick label:first-child{flex:3 1 230px}
 #estate .az-quick button{align-self:end}
 @media(max-width:650px){#estate #estateAuthority details {scroll-margin-top:158px}}
+#estate #estateAuthority .rn-form{display:block;scroll-margin-top:150px}
+#estateAuthority .rn-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));margin:12px 0}
+#estate #estateAuthority .rn-grid label,#estate #estateAuthority .rn-cost label{display:flex;flex-direction:column;justify-content:flex-end;min-width:0;gap:6px;color:#eefaf5;font-size:17px}
+#estate #estateAuthority .rn-form input:not([type=checkbox]){font-size:18px;min-height:46px;width:100%;min-width:0;background:#102921;border:1px solid #81ad96;color:white;padding:8px;border-radius:8px}
+#estateAuthority .rn-cost{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;align-items:center;border-bottom:1px solid #49816b;padding:12px 0}
+#estateAuthority .rn-cost>b,#estateAuthority .rn-message,#estateAuthority .rn-subtotal{color:#ffdb96}
+@media(max-width:650px){#estateAuthority .rn-cost{grid-template-columns:1fr 1fr}#estateAuthority .rn-cost>div{grid-column:1/-1}}

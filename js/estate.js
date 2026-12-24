@@ -1098,7 +1098,7 @@
           .insert({ kind, title, payload, asset_id: asset_id || null });
     const saved = check(await q.select().single());
     records = [saved, ...records.filter((r) => r.id !== saved.id)];
-    dirty = false;
+    dirty = kind!=="asset" && !!root.querySelector(".rn-form[data-dirty=yes]");
     return saved;
   }
   const menuKeys = () =>
@@ -1794,7 +1794,7 @@
           })
           .join("") || none();
     }
-    if(edit())window.EstateAuthorities?.quick({parent:$("azQuick"),assets,save,today:C.today,open:id=>go("open",id),created:r=>go("open",r.id,true)});
+    if(edit())window.EstateAuthorities?.quick({parent:$("azQuick"),assets,save,today:C.today,open:id=>go("open",id),created:async(r,res)=>{await window.EstateAuthorities.intake(sb,r,res,admin());go("open",r.id,true)}});
     $("portfolioQuery").oninput = paintPortfolio;
     $("dealFilter").onchange = paintPortfolio;
     paintPortfolio();
@@ -2143,6 +2143,11 @@
         f.querySelectorAll("[type=checkbox]").forEach(
           (el) => (data[el.name] = el.checked),
         );
+        if(kind==="asset" && p.renewal){
+          if(["market","city","street","house","block","parcel"].some(k=>p[k]&&p[k]!==data[k]))return toast("טבלת התחדשות שמורה לנכס. לזיהוי אחר יש לפתוח כרטיס נפרד.");
+          data.renewal={...p.renewal};
+          if(["type","subtype","currency","planRef","buildingFile","planStage","permitRef","block","parcel"].some(k=>(p[k]||"")!==(data[k]||"")))data.renewal.checked=false;
+        }
         if(kind==="asset" && p.feasibility && locationKey(p)===locationKey(data))data.feasibility=p.feasibility;
         if (extended && !validateCatalog(kind, data)) return;
         if(kind === "evidence" && data.metric === "comparable"){
@@ -2231,13 +2236,15 @@
         const s = await save(kind, title, data, assetId, r?.id);
         if (kind === "asset") {
           await readAll();
-          go("open", s.id, true);
+          if(r)go("open", s.id, true);
+          else if(data.market==="IL")toast("הנכס נשמר. בודקים חלקה, תוכניות ותיק בניין…");
           if (
             !r ||
             locationKey(p) !== locationKey(data) ||
             latest(s)?.payload.state === "queued"
           )
-            await runResearch(s, true);
+            await runResearch(find(s.id)||s, true, !r);
+          if(!r && !locked)go("open",s.id,true);
           return;
         }
         go("open", kind === "evidence" ? assetId : s.id, true);
@@ -2362,7 +2369,7 @@
       window.EstateAuthorities?.bind({root,sb,asset:r,edit:edit(),save,today:C.today,facts:facts(r.id),
         research:latest(r)?.payload, tasks:newTask().filter(x=>x.asset_id===r.id),
         onOpen:id=>go("open",id,true),onEvidence:()=>go("add:evidence",r.id),
-        refresh:()=>operate(()=>runResearch(r))});
+        markChanged:()=>{dirty=true},currentRev:()=>find(r.id)?.rev,refresh:()=>{if(leave()){dirty=false;operate(()=>runResearch(r))}}});
       window.EstateReports?.bind({root,sb,asset:r,visuals:visualsFor(r.id),admin:admin(),edit:edit()});
       window.EstateQA?.bind({root,sb,asset:r,facts:facts(r.id),visuals:visualsFor(r.id),edit:edit()});
       window.EstateFiles?.bind({root,sb,t,asset:r,visuals:visualsFor(r.id),edit:edit(),auto:requestTour}).catch(()=>{});
@@ -2701,7 +2708,7 @@
         ),
     );
   }
-  async function runResearch(a, auto = false) {
+  async function runResearch(a, auto = false, initial = false) {
     if (!a || !edit() || find(a.id)?.rev !== a.rev) return;
     const status = $("researchState");
     if (status)
@@ -2710,7 +2717,7 @@
         "Saved. Checking maps and plans…",
         "Αποθηκεύτηκε. Έλεγχος χαρτών…",
       );
-    const out = await R.research(a.payload);
+    const out = await R.research(a.payload).catch(()=>({state:"unavailable",entries:[],issues:["maps"]}));
     if (locked || find(a.id)?.rev!==a.rev) return;
     if (locked) return;
     try {
@@ -2726,7 +2733,8 @@
         { ...out, date: C.today(), revision: a.rev },
         a.id,
       );
-      if (segment === "open" && focus === a.id) go("open", a.id, true);
+      if(initial)await window.EstateAuthorities?.intake(sb,a,out,admin());
+      if (!initial && (!dirty||!root.querySelector(".rn-form[data-dirty=yes]")) && segment === "open" && focus === a.id) go("open", a.id, true);
     } catch {
       if (status)
         status.textContent = t(

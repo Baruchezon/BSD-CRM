@@ -30,7 +30,7 @@ function bind(ctx){
  const num=x=>Number(x).toLocaleString('he-IL',{maximumFractionDigits:0}),pct=x=>x.toFixed(2)+'%';
  const refs=el(box,'div','','az-row');
  link(refs,'מידע נדל״ן ברשות המסים',sales);
- if(edit&&s.study&&/^[\w-]+$/.test(s.study))link(refs,'פתיחת דוח האפס הראשוני',file(s.study));
+ if(p.type!=='renewal'&&edit&&s.study&&/^[\w-]+$/.test(s.study))link(refs,'פתיחת דוח האפס הראשוני',file(s.study));
  if(s.appraisal&&/^[\w-]+$/.test(s.appraisal))link(refs,'דוח השמאי המקורי',file(s.appraisal));
  if(s.marketUrl?.startsWith('https://www.market2.co.il/'))link(refs,'מקור מחירי הרחוב · מרקט 2',s.marketUrl);
  if(edit)button(refs,'הוספת עסקה להשוואה',onEvidence);
@@ -58,6 +58,10 @@ function bind(ctx){
   el(box,'p','אומדן השוואתי ראשוני לפי '+verified.length+' עסקאות שאושרו בכרטיס · '+num(mid)+' למ״ר כפול '+p.size+' מ״ר · '+num(mid*p.size)+' '+p.currency+' לפני התאמות');
  }else el(box,'p','לחישוב שווי השוואתי נדרשים שטח מתאים ושלוש עסקאות סגורות שאושרו בכרטיס. כרגע אושרו '+verified.length+'.');
  if(p.currency!=='ILS'){el(box,'p','תחשיב דוח אפס זמין בכרטיס שקלי');return}
+ if(p.type==='renewal'){
+  if(!window.EstateRenewal||!window.EstateRenewalView){el(box,'p','טבלת ההתחדשות לא נטענה. יש לרענן את הכרטיס.','az-warn');return}
+  window.EstateRenewalView.bind(ctx);return
+ }
  const empty={source:'',vat:'',units:[],costs:['קרקע, מיסים ודיירים','בנייה ישירה','תכנון ואגרות','ניהול ופיקוח','שיווק ומשפטיות','בלתי צפוי'].map(x=>[x,'']),finance:'',mode:'budget',loan:'',rate:'',months:'',fees:'',equity:''};
  let m=structuredClone(p.feasibility||s.baseline||empty);
  const panel=el(box,'div');

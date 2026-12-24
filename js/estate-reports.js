@@ -59,15 +59,22 @@
     const selection=()=>[...rows].filter(([,r])=>r.check.checked).map(([k])=>k);
     let connectingUntil=0;
     let active=false,submitting=false,ready=false,timer,reading=false,reload=false,requestId;
+    const renewal=il&&asset.payload.type==='renewal';
+    const financeReady=()=>!renewal||(window.EstateRenewal?.calculate(asset.payload).ready&&!root.querySelector('.rn-form[data-dirty=yes]')&&!asset.authorityConflict);
+    const notice=el(box,'p','','er-note');
+    parent.addEventListener('renewalChange',sync);
     function sync(){
+      const enabled=financeReady();
+      if(!enabled&&rows.has('finance'))rows.get('finance').check.checked=false;
+      notice.textContent=enabled?'':'דוח אפס ממתין להשלמת טבלת ההתחדשות, לאימות המקורות ולשמירה בכרטיס.';
       const n=selection().length,busy=active||submitting||!ready;
-      all.checked=n===rows.size;all.indeterminate=n>0&&n<rows.size;
+      const available=rows.size-(enabled?0:1);all.checked=n===available;all.indeterminate=n>0&&n<available;
       const count=checks().length;
       all.disabled=busy;generate.disabled=busy||!(n+count);
       head.textContent='איסוף חומרים לבחירה · '+count+' נבחרו';
       for(const input of [...sourceList,allData,clearData])input.disabled=busy;
       parent.dispatchEvent(new CustomEvent('collectionReady',{detail:{admin,busy,checks:checks(),reports:n}}));
-      for(const r of rows.values())r.check.disabled=busy;
+      for(const [key,r] of rows)r.check.disabled=busy||key==='finance'&&!enabled;
       summary.textContent=n+' מתוך '+rows.size+' נבחרו';
       generate.textContent=submitting?'שומר בקשה…':active?'הפקה בתור':count&&!n?'איסוף בלבד ללא דוח':n?'הפקת דוחות ('+n+')':'הפקת דוחות';
     }
@@ -75,7 +82,7 @@
       if(!admin&&k==='investors')continue;
       const row=el(box,'div','','er-line'),title=el(row,'label'),check=el(title,'input');
       check.type='checkbox';check.hidden=!admin;check.onchange=()=>{requestId=null;sync()};
-      el(title,'span',k==='finance'&&asset.payload.market==='IL'?'דוח אפס או ניתוח מימון':name);
+      el(title,'span',k==='finance'&&il?(renewal?'דוח אפס להתחדשות עירונית':'דוח אפס או ניתוח מימון'):name);
       rows.set(k,{check,status:el(row,'div','טוען…','er-status'),links:el(row,'div','','er-links'),reason:el(row,'small','','er-reason')});
     }
     all.onchange=()=>{requestId=null;for(const r of rows.values())r.check.checked=all.checked;sync()};
@@ -224,6 +231,11 @@
         }
       }
       const gather=batch.length===1&&batch[0].report==='materials';
+      const statusPlan=root.querySelector('#intakeStatus');
+      if(statusPlan&&gather){
+        statusPlan.textContent='איסוף מסמכים בלבד · '+states[batch[0].state]+' · '+(batch[0].reason||'תב״ע ותיק בניין מחייבים אימות');
+        if(coverage?.revision===asset.rev&&batch[0].state==='collected')for(const text of (coverage.notes||[]).slice(0,3))el(statusPlan,'div',text);
+      }
       const finished=batch.filter(x=>!live(x)).length;
       note.textContent=gather?('איסוף חומרים בלבד · '+states[batch[0].state]+' · '+(batch[0].reason||'ללא הפקת דוח')):(batch.length?'בקשה אחרונה · נשמרו '+batch.filter(complete).length+' מתוך '+batch.length+' · הסתיימו '+finished+' בקשות. ':'')+
         (active?(!connected?'הבקשה שמורה ותמשיך עם חידוש החיבור.':'אפשר לסגור את הכרטיס. התור ימשיך ברקע.'):admin?'כל דוח נשמר בנפרד בדרייב. הפקה חוזרת שומרת גרסה נוספת.':'הפקת דוחות זמינה למנהל.');
