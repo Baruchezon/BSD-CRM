@@ -35,6 +35,7 @@
     task: "list-checks",
     check: "scan-search",
     report: "file-chart-column",
+    zero: "calculator",
     evidence: "shield-check",
     gallery: "image",
     plan: "layers",
@@ -72,6 +73,7 @@
         "Σχέδια και εικόνες",
       ),
       report: t("דוח נכס 360", "Property 360 report", "Έκθεση 360"),
+      zero: t("דוחות אפס ודוחות שמאי", "Feasibility and appraisal reports", "Εκθέσεις σκοπιμότητας"),
       evidence: t("מקורות ובקרה", "Sources & review", "Πηγές και έλεγχος"),
       plan: t(
         "תב״ע וזכויות בנייה",
@@ -1102,7 +1104,7 @@
     return saved;
   }
   const menuKeys = () =>
-    Object.keys(icons).filter((k) => k !== "access" || admin());
+    Object.keys(icons).filter((k) => !["access","zero"].includes(k) || admin());
   function frame(title, content) {
     if (locked) return;
     root.className = "";
@@ -2327,7 +2329,7 @@
       edit() && (r.kind !== "evidence" || admin() || C.grade(p) !== "verified");
     const actions = row(
       (canEdit ? btn("edit", ic("pen-line") + L("edit"), "btn", r.id) : "") +
-        (asset ? copyCode(r) : "") +
+        (asset ? copyCode(r) + (admin() ? btn("zero", L("zero"), "btn", r.id) : "") : "") +
         (["asset","investor"].includes(r.kind) ? btn("meetingSheet", t("דף לפגישה · צפייה והדפסה","Meeting sheet · preview and print","Δελτίο συνάντησης"),"btn",r.id) : "") +
         (asset && r.reference_code
           ? btn(
@@ -2368,7 +2370,7 @@
     const urban=asset&&p.type==="renewal"&&p.market==="IL"&&window.EstateWorkspace;
     frame(
       named(r),
-      (urban?'<section id="mxSpace" dir="rtl"></section><div class="stack" id="mxLegacy" hidden>':"")+
+      (urban?(admin()?row(btn("zero", L("zero"), "btn", r.id)):"")+'<section id="mxSpace" dir="rtl"></section><div class="stack" id="mxLegacy" hidden>':"")+
       actions +
         (asset&&p.market==="IL"?'<section class="card" id="estateAuthority"></section>':"") +
         (asset ? '<section class="card estateFiles" id="estateFiles"></section>' : "") +
@@ -3708,6 +3710,12 @@
     }
     if (k === "agent" || k === "broker" || r?.kind === "agent") {
       matrixAdmin("brokers");
+      return true;
+    }
+    if (k === "zero" && admin()) {
+      frame(L("zero"), '<div id="matrixZeroPanel" class="stack"></div>');
+      const host=$("matrixZeroPanel");
+      import("./matrix-zero.js").then(mod=>mod.mount(host,id,{dirty(v){if(host.isConnected)dirty=v},openAsset(a){go("open",a)}})).catch(()=>{if(host.isConnected)host.textContent="לא ניתן לטעון את מחולל דוחות האפס";});
       return true;
     }
     if (k === "home") home();
