@@ -1554,15 +1554,10 @@
           F("referrer") +
           F("refPhone", "tel"),
       ) +
-      '<div id="quickAgent" hidden><a href="brokers.html?from=estate" target="_blank" rel="noopener">' +
-      t(
-        "הוספה או סיווג בקונקט 360",
-        "Manage in Connect360",
-        "Διαχείριση στο Connect360",
-      ) +
-      "</a>" +
+      '<div id="quickAgent" hidden>' +
+      btn("newMatrixBroker", "צור מתווך חדש") +
       btn("reloadBrokers", ic("refresh-cw") + L("agent")) +
-      "</div>" +
+      '<div id="matrixQuickBrokerForm"></div></div>' +
       head(L("plan")) +
       cols(
         F("buildingFile") + F("lot") +
@@ -3831,6 +3826,20 @@
             )
             .catch(() => prompt(L("asset"), code))
         : prompt(L("asset"), code);
+      return;
+    }
+    if (k === "newMatrixBroker") {
+      const holder=$("matrixQuickBrokerForm");
+      if(!holder)return;
+      holder.replaceChildren();
+      import("./matrix-forms.js").then(m=>m.brokerForm(holder,async saved=>{
+        const cards=await directory(records);
+        records=records.filter(x=>x.kind!=="agent").concat(cards);
+        if(!$("agentId"))return;
+        $("agentId").innerHTML=options(cards.filter(r=>r.payload.available).map(r=>r.id),saved.id,L("agent"),v=>named(find(v)));
+        $("agentId").value=saved.id;
+        $("agentId").dispatchEvent(new Event("change",{bubbles:true}));
+      })).catch(e=>toast(e.message));
       return;
     }
     if (k === "reloadBrokers") {
