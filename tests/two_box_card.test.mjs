@@ -25,7 +25,7 @@ const hiddenWrapper = id => {
   return html.slice(open, html.indexOf('>', open) + 1);
 };
 
-test('card markup: only two visible free-text boxes, the rest hidden (not deleted)', () => {
+test('card markup: description, notes and both summaries are editable', () => {
   assert.match(html, /📋 כל המידע על העסק \(פנימי\)/);
   assert.equal((html.match(/<textarea id="short_description"/g) || []).length, 1);
   assert.equal((html.match(/<textarea id="anon_summary"/g) || []).length, 1);
@@ -34,8 +34,8 @@ test('card markup: only two visible free-text boxes, the rest hidden (not delete
   assert.match(html, /<div class="section-h" id="bizNotesHeading" data-biz-tab="notes"[^>]*>\s*<span>📝 הערות<\/span>/);
   assert.match(html, /<div class="field full" id="bizNotesField">[\s\S]{0,400}<textarea id="notes" rows="14"[^>]*>\$\{esc\(biz\?\.notes\)\}<\/textarea>/);
   assert.equal((html.match(/<textarea id="notes"/g) || []).length, 1);
-  // internal summary still in the form (save payload untouched), inside a display:none wrapper
-  assert.match(html, /<div id="bizLegacyInternalSummaryHidden" style="display:none;">[\s\S]{0,300}<textarea id="internal_business_summary" readonly/);
+  assert.match(html, /<label for="internal_business_summary">[^<]+<\/label>\s*<textarea id="internal_business_summary" rows="10"/);
+  assert.doesNotMatch(html, /<textarea id="internal_business_summary"[^>]*readonly/);
   assert.match(hiddenWrapper('bizAnonNameLegacyField'), /display:none/);
   assert.match(html, /<div style="display:none;margin-top:8px;"><!-- 06\.10\.2026[^]*?הפק PDF מהתקציר הקצר הזה/);
 });

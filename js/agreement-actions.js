@@ -48,14 +48,15 @@
   function sendFnName(table){ return table === 'businesses' ? 'sendAgreementForBiz' : 'sendAgreementFromCard'; }
 
   // Buttons row. status/pdfPath come from the record; canSend = canSendAgreement().
-  function actionsRow(table, id, status, pdfPath, canSend){
+  function actionsRow(table, id, status, pdfPath, canSend, driveView=false){
     const signed = status === 'יש הסכם חתום';
     const has = !!pdfPath;
     const b = (label, js, cls, title) => `<button type="button" class="btn ${cls || 'btn-ghost'} agr-act" ${js ? `onclick="${js}"` : 'disabled'}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
     const parts = [];
     let more = '';
+    if (signed && driveView) parts.push(b('צפייה בהסכם החתום', `BSDSignedView.open('${table}','${id}',this)`, 'btn-primary'));
     if (has){
-      parts.push(b('👁 צפייה בהסכם', `BSDAgreements.view('${table}','${id}')`));
+      if (!signed || !driveView) parts.push(b('👁 צפייה בהסכם', `BSDAgreements.view('${table}','${id}')`));
       parts.push(b('🖨 הדפסה', `BSDAgreements.print('${table}','${id}')`));
       parts.push(b('⬇ הורדה', `BSDAgreements.download('${table}','${id}')`));
     }

@@ -20,7 +20,7 @@ function sandbox(saved = null, blocked = false) {
   const element = id => elements[id] ||= {value:id === 'fSearch' ? '' : id === 'fSort' ? 'updated_desc' : 'all',innerHTML:'',textContent:'',hidden:false,attributes:{},classList:{items:new Set(),toggle(name,force){const on = force ?? !this.items.has(name);if(on)this.items.add(name);else this.items.delete(name);return on;}},setAttribute(name,value){this.attributes[name]=value;}};
   const buttons = ['compact','detailed'].map(value=>({...element('layout-'+value),dataset:{businessLayout:value}}));
   const store = new Map(saved ? [['bsd:business-list-layout',saved]] : []);
-  const c = {ALL_BIZ:[{...base}],ALL_USERS:[],BIZ_VIEW_MODE:'active',CURRENT_PROFILE:{role:'admin',id:'u1'},VIP_PUBLICATION_BY_BIZ:{},VIP_STATUS_KNOWN:false,PORTAL_ACCOUNT_BY_BIZ:{},PORTAL_STATUS_KNOWN:false,BROKER_NAME_BY_ID:{},window:{},notesTooltip:()=> 'הערות',notesIconStyle:()=>'',primarySummaryBadge:()=>'',extendedSummaryBadge:()=>'',userName:()=>'',creatorColor:()=>'',agreementBadge:()=>'',BSDAgreements:{light:status=>`<span class="agr-light">${status}</span>`},BSDOrigin:{html:()=>''},anonStatusBadge:()=>'',facebookRequestBadge:()=>'',filesIndicatorBadge:()=>'',distributionBadge:()=>'',document:{getElementById:element,querySelector:()=>null,querySelectorAll:()=>buttons},localStorage:{getItem(key){if(blocked)throw Error('blocked');return store.get(key);},setItem(key,value){if(blocked)throw Error('blocked');store.set(key,value);}}};
+  const c = {syncBizAgreementTabs(){},bsdListElsewhere(){},BSDLanguage:{label:(_,value)=>value},ALL_BIZ:[{...base}],ALL_USERS:[],BIZ_VIEW_MODE:'active',CURRENT_PROFILE:{role:'admin',id:'u1'},VIP_PUBLICATION_BY_BIZ:{},VIP_STATUS_KNOWN:false,PORTAL_ACCOUNT_BY_BIZ:{},PORTAL_STATUS_KNOWN:false,BROKER_NAME_BY_ID:{},window:{},notesTooltip:()=> 'הערות',notesIconStyle:()=>'',primarySummaryBadge:()=>'',extendedSummaryBadge:()=>'',userName:()=>'',creatorColor:()=>'',agreementBadge:()=>'',BSDAgreements:{light:status=>`<span class="agr-light">${status}</span>`},BSDOrigin:{html:()=>''},anonStatusBadge:()=>'',facebookRequestBadge:()=>'',filesIndicatorBadge:()=>'',distributionBadge:()=>'',document:{getElementById:element,querySelector:()=>null,querySelectorAll:()=>buttons},localStorage:{getItem(key){if(blocked)throw Error('blocked');return store.get(key);},setItem(key,value){if(blocked)throw Error('blocked');store.set(key,value);}}};
   c.renderArchiveTable=()=>c.syncBizArchiveChrome();
   vm.createContext(c);
   for(const name of ['esc','fmtMoney','fmtPhone','fmtDate','waPhoneDigits','waBtn','bizNumberBadge','listingStateStamp','isShownOnPublicSite','isPortalConnected','bizFlag','businessFlagsRow','businessIdentityCell','canSendAgreement','canManageBiz','readBusinessListLayout','applyBusinessListLayout','setBusinessListLayout','toggleBusinessExtraFilters','businessRowMenu','compactBusinessAgreement','compactBusinessContacts','compactBusinessRow','syncBizArchiveChrome','renderTable'])vm.runInContext(fn(name),c);
@@ -42,7 +42,7 @@ test('compact mode displays full escaped long business names and only relevant l
 
 test('both layouts share filtering, sorting and empty results',()=>{
   const {c,element}=sandbox();
-  c.ALL_BIZ=[{...base},{...base,id:'b2',internal_name:'מסעדה',business_number:'BSD-B-1002',asking_price:500000,agreement_status:'נשלח הסכם לחתימה'}];
+  c.ALL_BIZ=[{...base,created_at:'2026-12-24'},{...base,created_at:'2026-12-23',id:'b2',internal_name:'מסעדה',business_number:'BSD-B-1002',asking_price:500000,agreement_status:'נשלח הסכם לחתימה'}];
   element('fSearch').value='1002';c.renderTable();
   assert.match(element('bizBody').innerHTML,/מסעדה/);assert.ok(!element('bizBody').innerHTML.includes('מינימרקט'));
   c.setBusinessListLayout('detailed');assert.match(element('bizBody').innerHTML,/מסעדה/);assert.ok(!element('bizBody').innerHTML.includes('biz-strip-name'));
@@ -81,7 +81,8 @@ test('compact agreement uses one status button and routes PDF and send actions b
   const record={...base,agreement_pdf_path:'agreements/businesses/b1.pdf'};
   const signed=c.compactBusinessRow(record,'row-signed');
   assert.match(signed,/biz-strip-agreement-button agr-signed[^>]+aria-controls="biz-agreement-b1"/);
-  assert.match(signed,/viewAgreementPdf\('businesses','b1'\)/);
+  assert.match(signed,/BSDSignedView.open\('businesses','b1',this\)/);
+  assert.match(c.compactBusinessAgreement({...base,agreement_pdf_path:null}),/צפייה בהסכם החתום/);
   assert.match(signed,/downloadAgreementPdf\('businesses','b1'\)/);
   assert.equal(signed.match(/sendAgreementForBiz\('b1'\)/g)?.length,1);
 

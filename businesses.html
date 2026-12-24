@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612241653';
+    var PAGE_BUILD = '202612241717';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -556,7 +556,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
 <link rel="manifest" href="manifest-connect360.json?v=brand20261202">
 <meta name="apple-mobile-web-app-title" content="Connect360">
-<link rel="stylesheet" href="css/smart-business-card.css?v=202612140715">
+<link rel="stylesheet" href="css/smart-business-card.css?v=202612241710">
 </head>
 <body>
 
@@ -744,8 +744,9 @@
 <script src="js/outreachModule.js?v=202610181800"></script>
 <script src="js/anonAgreementMark.js?v=202610061550"></script>
 <script src="js/anonSummarySend.js?v=202612171853"></script>
-<script src="js/agreement-actions.js?v=202612151700"></script>
-<script src="js/smart-business-card.js?v=202612131200"></script>
+<script src="js/agreement-actions.js?v=202612241710"></script>
+<script src="js/signed-view.js?v=202612241710"></script>
+<script src="js/smart-business-card.js?v=202612241710"></script>
 <script>
 let ALL_BIZ = [];
 let ARCHIVED_BIZ = [];
@@ -1688,8 +1689,8 @@ function agreementBanner(status, agreementNumber, tableName, recordId, pdfPath, 
     const canSend = typeof canSendAgreement === 'function' && canSendAgreement();
     const waSlot2 = window.BSDWhatsAppCard ? window.BSDWhatsAppCard.slot(tableName, recordId) : '';
     setTimeout(() => window.BSDAgreements.loadVersions(tableName, recordId), 0);
-    return window.BSDAgreements.statusBar(tableName, recordId, s, { number: agreementNumber, date: pdfUploadedAt, hasFile: !!pdfPath })
-      + window.BSDAgreements.actionsRow(tableName, recordId, s, pdfPath, canSend)
+    return window.BSDAgreements.statusBar(tableName, recordId, s, { number: agreementNumber, date: pdfUploadedAt, hasFile: pdfPath || (tableName==="businesses" && ["admin","manager"].includes(CURRENT_PROFILE?.role)) ? undefined : false })
+      + window.BSDAgreements.actionsRow(tableName, recordId, s, pdfPath, canSend, ['admin','manager'].includes(CURRENT_PROFILE?.role))
       + window.BSDAgreements.versionsBox(tableName, recordId) + waSlot2;
   }
   const uploadWidget = manualAgreementUploadWidget(tableName, recordId);
@@ -1848,17 +1849,18 @@ function compactBusinessAgreement(b){
   const value = b.agreement_status || 'אין הסכם';
   const kind = value === 'יש הסכם חתום' ? 'signed' : value === 'נשלח הסכם לחתימה' ? 'sent' : 'none';
   const label = kind === 'signed' ? 'הסכם חתום' : kind === 'sent' ? 'הסכם נשלח לחתימה' : value;
+  const showDrive = kind==='signed' && ['admin','manager'].includes(CURRENT_PROFILE?.role);
   const hasPdf = !!b.agreement_pdf_path;
   return `<div class="biz-strip-agreement">
     <button type="button" class="biz-strip-agreement-button agr-${kind}" data-record-menu aria-expanded="false" aria-controls="biz-agreement-${esc(b.id)}" onclick="BSDRecordActions.toggleMenu(event)">
       ${esc(label)}<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
     </button>
     <div class="bsd-forms-menu biz-strip-agreement-menu" id="biz-agreement-${esc(b.id)}">
-      <button type="button" ${hasPdf ? `onclick="viewAgreementPdf('businesses','${b.id}')"` : 'disabled'}>צפייה בהסכם</button>
+      ${showDrive ? `<button type="button" onclick="event.stopPropagation();BSDSignedView.open('businesses','${b.id}',this)">צפייה בהסכם החתום</button>` : `<button type="button" ${hasPdf ? `onclick="viewAgreementPdf('businesses','${b.id}')"` : 'disabled'}>צפייה בהסכם</button>`}
       <button type="button" ${hasPdf ? `onclick="BSDAgreements.print('businesses','${b.id}')"` : 'disabled'}>הדפסת הסכם</button>
       <button type="button" ${hasPdf ? `onclick="downloadAgreementPdf('businesses','${b.id}')"` : 'disabled'}>הורדת הסכם</button>
       ${canSendAgreement() ? `<button type="button" onclick="sendAgreementForBiz('${b.id}')">${kind === 'signed' ? 'שליחה חוזרת של הסכם' : 'שליחת הסכם'}</button>` : ''}
-      ${hasPdf ? '' : '<p>אין קובץ הסכם שמור</p>'}
+      ${hasPdf || showDrive ? '' : '<p>אין קובץ הסכם שמור</p>'}
     </div>
   </div>`;
 }
@@ -1879,7 +1881,7 @@ function compactBusinessRow(b, rowCls){
         <button type="button" class="biz-strip-name" onclick="event.stopPropagation();openBizForm('${b.id}')">${BSDLanguage.label(b,esc(b.internal_name || 'עסק ללא שם'))}</button>
         <bdi class="biz-strip-price" aria-label="מחיר מבוקש">${fmtMoney(b.asking_price)}</bdi>
       </div>
-      ${`<div class="biz-strip-meta">${BSDAgreements.light(b.agreement_status, !!b.agreement_pdf_path)}${b.business_number ? `<span>${bizNumberBadge(b)}</span>` : ''}${meta.map(value => `<span><bdi>${esc(value)}</bdi></span>`).join('')}</div>`}
+      ${`<div class="biz-strip-meta">${BSDAgreements.light(b.agreement_status, !!b.agreement_pdf_path || ['admin','manager'].includes(CURRENT_PROFILE?.role))}${b.business_number ? `<span>${bizNumberBadge(b)}</span>` : ''}${meta.map(value => `<span><bdi>${esc(value)}</bdi></span>`).join('')}</div>`}
       <div class="biz-strip-bottom">
         ${b.status || b.listing_status === 'sold' || b.listing_status === 'removed' ? `<div class="biz-strip-state">${b.status ? `<span class="badge">${esc(b.status)}</span>` : ''}${listingStateStamp(b)}</div>` : ''}
         <div class="biz-strip-flags">${businessFlagsRow(b)}</div>
@@ -1887,7 +1889,7 @@ function compactBusinessRow(b, rowCls){
           ${compactBusinessAgreement(b)}
           ${compactBusinessContacts(b)}
           <button type="button" class="biz-strip-open" onclick="openBizForm('${b.id}')">פתח כרטיס <span aria-hidden="true">←</span></button>
-          ${businessRowMenu(b)}
+          ${businessRowMenu(b,false)}
         </div>
       </div>
     </td>
@@ -2534,8 +2536,9 @@ function openBizForm(id){
         <button type="button" class="btn btn-ghost" style="margin-top:10px;" onclick="previewAnonCard('${biz.id}')">👁️ תצוגה מקדימה - איך זה נראה אנונימי</button>
       </div>
 
-      <div id="bizLegacyInternalSummaryHidden" style="display:none;"><!-- 06.10.2026: «תקציר עסקי פנימי מלא» מוסתר (לא נמחק). תוכנו מוצג לקריאה תחת «כל המידע על העסק». -->
-        <textarea id="internal_business_summary" readonly tabindex="-1" aria-hidden="true">${esc(biz.internal_business_summary)}</textarea>
+      <div class="field full">
+        <label for="internal_business_summary">תקציר עסקי פנימי מלא</label>
+        <textarea id="internal_business_summary" rows="10" style="width:100%">${esc(biz.internal_business_summary)}</textarea>
       </div>
 
       <div class="section-h" style="margin-top:14px;">📁 תיק מכירה (כולל מצגת אנונימית להעלאה)</div>
