@@ -4,6 +4,7 @@
 const base='https://www.over.org.il/api/';
 const clean=v=>String(v??'').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,100);
 const norm=v=>clean(v).replace(/^רחוב\s+/,'').replace(/[^\p{L}\d]/gu,'').replace(/יי/g,'י');
+const cityKey=v=>norm(v).replace(/^תלאביב(?:יפו)?$/,'תלאביביפו');
 const num=v=>/^\d{1,8}$/.test(v)&&Number(v)>0;
 const validDate=v=>/^\d{4}-\d\d-\d\d$/.test(v)&&Date.parse(v)<=Date.now()&&new Date(v).toISOString().slice(0,10)===v;
 const fields=f=>Object.fromEntries(f.fields.map(x=>[x.key,clean(x.value)]));
@@ -14,7 +15,7 @@ async function browserRead(url){
  if(!r.ok||Number(r.headers.get('Content-Length'))>2500000)throw Error('status');
  const t=await r.text();if(t.length>2500000)throw Error('size');return t;
 }
-async function lookup(p,picks,read=browserRead){
+async function lookup(p,picks,read=browserRead,preview){
  const out={at:new Date().toISOString(),notes:[],issues:[],checks:[],plans:[],history:[],nearby:[],mapParcel:[],mapNearby:[]};
  const add=s=>out.notes.push(s);
  const request=async path=>JSON.parse(await read(base+path));
@@ -23,16 +24,30 @@ async function lookup(p,picks,read=browserRead){
  if(!num(p.block)||!num(p.parcel)||p.market&&p.market!=='IL')throw Error('identity');
  const result=await request(path),item=result.data?.[0],identity=item?.identity,city=clean(identity?.settlement?.name);
  if(result.count!==1||result.data.length!==1||identity?.gush!==block||identity?.helka!==parcel||!city||
-    (p.city&&norm(p.city)!==norm(city))||!Number.isInteger(identity.gush_suffix)||identity.gush_suffix<0||
+    (p.city&&cityKey(p.city)!==cityKey(city))||!Number.isInteger(identity.gush_suffix)||identity.gush_suffix<0||
     item.parcel_key!==[block,identity.gush_suffix,parcel].join('-'))throw Error('mismatch');
  const stated=item.sources?.parcels?.fields,gaz=item.sources?.gazetteer?.fields;
  out.key=item.parcel_key;out.city=city;out.parcelUrl=base+path;
  add([city,'גוש '+block,'חלקה '+parcel,+stated?.legal_area>0?'שטח רשום '+stated.legal_area+' מ״ר':'',clean(stated?.status)].filter(Boolean).join(' · '));
  if(selected(0,1,2,3,4,5)){
+  const addresses=identity.addresses||[];
+  const exact=identity.gush_suffix===0&&addresses.length===1&&p.street&&p.house&&
+    norm(addresses[0].street)===norm(p.street)&&norm(String(addresses[0].house??'')+(addresses[0].suffix||''))===norm(p.house)&&
+    (!gaz?.street_name_src||norm(gaz.street_name_src)===norm(p.street));
+  const finding=(value,source)=>({value:String(value),source:'גרסאות לעם · '+source,url:out.parcelUrl,confirmed:false});
+  out.findings={};
+  if(+stated?.legal_area>0)out.findings.plot=finding(stated.legal_area,'רישום חלקה');
+  if(exact){
+   if(num(gaz?.n_dwellings))out.findings.old=finding(gaz.n_dwellings,'גזטיר נכסים בחלקה');
+   if(+gaz?.building_year_min>=1800&&+gaz.building_year_min<=new Date().getFullYear()&&gaz.building_year_min===gaz.building_year_max)out.findings.year=finding(gaz.building_year_min,'גזטיר נכסים');
+   if(num(gaz?.floors_max))out.findings.floorMax=finding(gaz.floors_max,'גזטיר נכסים');
+   if(num(addresses[0].zip7))out.findings.postcode=finding(addresses[0].zip7,'מרשם כתובות');
+  }
   const names=(identity.addresses||[]).slice(0,8).map(a=>[clean(a.street),clean(a.house)+clean(a.suffix)].join(' '));
   if(names.length)add('כתובות משויכות במפה · '+names.join(' · '));
   if(+gaz?.n_dwellings>0)add('גזטיר הנכסים · '+gaz.n_dwellings+' יחידות מגורים'+(+gaz.building_year_min>0?' · שנת בנייה מוקדמת '+gaz.building_year_min:'')+' · נדרש אימות בהיתר');
  }
+ if(preview)preview(out);
  const work=[];
  function task(label,path,fn){
   work.push(async()=>{
@@ -50,11 +65,11 @@ async function lookup(p,picks,read=browserRead){
     if(!validDate(x.last_deal)||!validDate(x.scraped_at?.slice(0,10))||x.dataset_id!==source.split('/').pop())throw Error();
     out.last=x.last_deal;out.snapshot=x.scraped_at.slice(0,10);return null;
    });
-   const same=v=>norm(v.settlement)===norm(city)&&(!v.settlement_code||!identity.settlement.code||+v.settlement_code===+identity.settlement.code);
+   const same=v=>cityKey(v.settlement)===cityKey(city)&&(!v.settlement_code||!identity.settlement.code||+v.settlement_code===+identity.settlement.code);
    function sales(x,own,street){
     if(!Array.isArray(x.data)||x.count!==x.data.length||!Number.isInteger(x.total)||x.total<x.count||x.offset!==0)throw Error();
     if(own?(x.query.gush!==block||x.query.helka!==parcel):
-      (norm(x.query.settlement)!==norm(city)||(street?norm(x.query.street)!==norm(street):x.query.gush!==block)))throw Error();
+      (cityKey(x.query.settlement)!==cityKey(city)||(street?norm(x.query.street)!==norm(street):x.query.gush!==block)))throw Error();
     const list=[],seen=new Set();
     for(const v of x.data){
      if(!same(v)||!validDate(v.date)||!(Number.isFinite(v.amount)&&v.amount>0&&v.amount<1e12))continue;
@@ -88,7 +103,7 @@ async function lookup(p,picks,read=browserRead){
    function mapSales(x,own){
     if(!Array.isArray(x.data)||x.count!==x.data.length||!Number.isInteger(x.total)||x.total<x.count||x.offset!==0)throw Error();
     if(own?(x.query.gush!==block||x.query.helka!==parcel):
-     (norm(x.query.settlement)!==norm(city)||(street?norm(x.query.street)!==norm(street):x.query.gush!==block)))throw Error();
+     (cityKey(x.query.settlement)!==cityKey(city)||(street?norm(x.query.street)!==norm(street):x.query.gush!==block)))throw Error();
     const list=new Map();
     for(const v of x.data){
      if(!same(v)||!validDate(v.deal_date)||!num(v.gush)||!num(v.parcel)||!(Number.isFinite(v.deal_amount)&&v.deal_amount>0&&v.deal_amount<1e12))continue;
@@ -132,7 +147,7 @@ async function lookup(p,picks,read=browserRead){
  if(selected(7))for(const id of ['preservation','antiquities','urban_renewal','rmi_tender_lots'])layer(id);
  if(selected(2,3,4)&&city==='ירושלים')layer('reg_76f0e069');
  async function run(){while(work.length)await work.shift()()}
- await Promise.all([run(),run(),run()]);
+ await Promise.all(Array.from({length:5},run));
  if(selected(6)){
   add('עסקאות רשות המסים דרך גרסאות לעם · '+(out.snapshot?'עותק מיום '+out.snapshot+' · עסקה אחרונה במאגר '+out.last:'מועד העדכון לא אומת')+' · אין אימות ישיר בזמן אמת');
   if(out.mapParcel.length||out.mapNearby.length){

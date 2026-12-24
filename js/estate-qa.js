@@ -35,6 +35,15 @@ function answer(input,{sources=[],facts=[],asset={},visuals=[],hits=[],inventory
  }
  if(p.type==='renewal'){
   const i=p.intake||{};
+  const survey=scope.EstateFindings?.current(p);
+  const keys=/כמה דירות קיימות|מספר דירות קיימות|כמה יחידות קיימות|כמה דירות יש/.test(q)?['old']:
+    /כמה קומות|מספר הקומות/.test(q)?['oldFloors','floorMax','newFloors']:
+    /שנת בנייה|שנת בניה|מתי נבנה/.test(q)?['year']:
+    /היתר|כמה דירות אפשר|מה מותר לבנות|תיק בניין/.test(q)?['buildingFile','permitRef','permitDate','stage','permitUnits','expires']:[];
+  for(const k of keys)for(const h of [survey?.municipal?.findings?.[k],survey?.register?.findings?.[k]])if(h){
+   add(scope.EstateFindings.tags[k]+' · '+h.value+(h.confirmed?'':' · טעון אימות'));ref(h.source,h.url);
+  }
+  if(keys.includes('permitUnits')&&out.length)add('לבדיקת זכויות נוספות יש לבדוק את התוכניות וההיתר החתום.');
   if(/כמה דיירים|מספר דיירים|כמה אנשים|כמה מתגוררים/.test(q)){
    if(i.people)add('דיירים לפי מביא העסקה · '+i.people+' (מידע שהתקבל)');
    add('מספר הדיירים בפועל דורש רשימת אכלוס עדכנית. מספר דירות או תתי חלקות אינו מספיק לקביעתו.');

@@ -2152,6 +2152,7 @@
         f.querySelectorAll("[type=checkbox]").forEach(
           (el) => (data[el.name] = el.checked),
         );
+        if(kind==="asset" && p.survey && locationKey(p)===locationKey(data))data.survey=p.survey;
         if(kind==="asset" && p.intake){
           data.intake=structuredClone(p.intake);
           if(!["city","street","house"].every(k=>p[k]===data[k]))return toast("כרטיס זה משויך לכתובת ולחומרי החקר. לנכס אחר יש לפתוח כרטיס נפרד.");

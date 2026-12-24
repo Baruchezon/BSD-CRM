@@ -14,6 +14,7 @@
       .replace(/[^\p{L}\d]/gu, "")
       .replace(/יי/g, "י")
       .toLowerCase();
+  const cityKey = v => simplify(v).replace(/^תלאביב(?:יפו)?$/, "תלאביביפו");
   async function get(base, args) {
     const res = await fetch(
       base + "?" + new URLSearchParams({ ...args, f: "json" }),
@@ -43,7 +44,7 @@
         c.score >= 94 &&
         a.Country === "ISR" &&
         a.Addr_type === "PointAddress" &&
-        simplify(a.City) === simplify(p.city) &&
+        cityKey(a.City) === cityKey(p.city) &&
         simplify(a.StName) === simplify(p.street) &&
         simplify(a.AddNum) === simplify(p.house)
       );
@@ -92,9 +93,9 @@
     });
     if(a?.Addr_type!=="PointAddress" || !a.Address || !a.City || (a.CountryCode && a.CountryCode!=="ISR"))return;
     const m=a.Address.match(/^(.+?)\s+(\d+[א-תa-zA-Z]?)$/);
-    if(!m || simplify(cad.city)!==simplify(a.City))return;
+    if(!m || cityKey(cad.city)!==cityKey(a.City))return;
     const candidate={street:m[1],house:m[2],city:a.City};
-    if(Object.keys(candidate).some(k=>p[k] && simplify(p[k])!==simplify(candidate[k])))return;
+    if(Object.keys(candidate).some(k=>p[k] && (k==="city"?cityKey:simplify)(p[k])!==(k==="city"?cityKey:simplify)(candidate[k])))return;
     const check=await point(candidate);
     if(!check)return;
     const data=await get(parcels+"/query",{...spatial(check),outFields:"GUSH_NUM,PARCEL,GUSH_SUFFI"});
@@ -136,7 +137,7 @@
         (!ids &&
           ((p.block && p.block != a.GUSH_NUM) ||
             (p.parcel && p.parcel != a.PARCEL))) ||
-        (a.LOCALITY_N && p.city && simplify(a.LOCALITY_N) !== simplify(p.city))
+        (a.LOCALITY_N && p.city && cityKey(a.LOCALITY_N) !== cityKey(p.city))
       )
         return fault("conflict");
       result.cad = {

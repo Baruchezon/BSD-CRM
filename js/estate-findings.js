@@ -1,6 +1,10 @@
 (function(root){
 'use strict';
-const tags={block:'גוש',parcel:'חלקה',buildingFile:'תיק בניין',plot:'שטח חלקה רשום במ״ר',old:'דירות קיימות',people:'דיירים קיימים',evacuate:'בניינים לפינוי',buildings:'בניינים בסיום',total:'דירות בסיום',returns:'דירות תמורה',main:'שטח עיקרי במ״ר',service:'שטח שירות במ״ר'};
+const tags={block:'גוש',parcel:'חלקה',buildingFile:'תיק בניין',plot:'שטח חלקה רשום במ״ר',old:'דירות קיימות',people:'דיירים קיימים',evacuate:'בניינים לפינוי',buildings:'בניינים בסיום',total:'דירות בסיום',returns:'דירות תמורה',main:'שטח עיקרי במ״ר',service:'שטח שירות במ״ר',
+ structure:'סוג מבנה',year:'שנת בנייה',oldFloors:'קומות ברישום המבנה',floorMax:'קומה מרבית בגזטיר',columns:'מבנה על עמודים',neighborhood:'שכונה',postcode:'מיקוד',
+ zoning:'ייעוד במפה',zoningPlan:'תוכנית קובעת ייעוד',policy:'אזור מדיניות תמ״א',preserve:'שימור',danger:'מבנה מסוכן',
+ request:'מספר בקשה',permitRef:'מספר היתר',permitDate:'תאריך היתר',expires:'תוקף רשום בהיתר',stage:'שלב רישוי רשום',license:'מסלול רישוי',start:'תחילת עבודה רשומה',siteStage:'מצב אתר הבנייה',
+ permitUnits:'יחידות דיור ברישום ההיתר',newFloors:'קומות מגורים בבקשה',demoFloors:'קומות להריסה בבקשה',demolition:'שטח להריסה בבקשה במ״ר'};
 const positive=x=>/^[1-9]\d{0,7}$/.test(String(x||''));
 const labels=[
  ['old',/(?:דירות קיימות|יחידות דיור קיימות|יחד קיימות|דירות במצב הקיים)/],
@@ -51,6 +55,10 @@ function scan(p,inventory,sources,summary={}){
  }
  return {hits,docs,pairs:[...idPairs]};
 }
+function current(p){
+ const v=p.survey;
+ if(v&&['market','city','street','house','block','parcel'].every(k=>String(p[k]||'')===v.location?.[k]))return v;
+}
 function rows(ctx){
  const {p,s={},official,geo,documents={hits:[]},verified=[]}=ctx,i=p.intake||{},out={};
  for(const [k,label] of Object.entries(tags))out[k]={key:k,label,received:i[k]??'',found:[],submitted:[]};
@@ -59,28 +67,32 @@ function rows(ctx){
   const list=out[k][received?'submitted':'found'];
   if(!list.some(x=>String(x.value)===String(value)&&x.source===source))list.push({value:String(value),source,url,confirmed});
  };
+ const survey=current(p);
+ for(const list of [survey?.municipal?.findings,survey?.register?.findings,geo?.municipal?.findings,geo?.crossCheck?.findings])
+  for(const [k,h] of Object.entries(list||{}))if(Object.hasOwn(tags,k)&&h)add(k,h.value,h.source,h.url,h.confirmed===true);
  const map=geo?.state==='review'&&geo.cad;
  const parcelURL='https://www.gov.il/apps/mapi/parcel_address/parcel_address.html';
  for(const k of ['block','parcel']){
   if(official)add(k,official[k],'שכבת חלקות מפ״י',parcelURL,true);
   else if(s[k])add(k,s[k],'מסמכי הוועדה',s.cityInfo,true);
-  else if(map)add(k,map[k],'זיהוי במפת חלקות',parcelURL);
-  else if(p[k]&&!i[k])add(k,p[k],p.located?.[k]||'כרטיס הנכס · לבדיקה',parcelURL);
+  else if(map&&!out[k].found.length)add(k,map[k],'זיהוי במפת חלקות',parcelURL);
+  else if(p[k]&&!i[k]&&!out[k].found.length)add(k,p[k],p.located?.[k]||'כרטיס הנכס · לבדיקה',parcelURL);
  }
  if(official?.area)add('plot',official.area,'שכבת חלקות מפ״י',parcelURL,true);
  else if(s.area)add('plot',s.area,'מידע חלקה שנבדק',s.cityInfo,true);
- else if(map)add('plot',map.area,'שכבת חלקות',parcelURL);
+ else if(map&&!out.plot.found.length)add('plot',map.area,'שכבת חלקות',parcelURL);
  const archive=official?.rows?.find(x=>x.buildings);
  for(const x of archive?.buildings||[])add('buildingFile',x,'ארכיון הוועדה',archive.source,archive.buildings.length===1&&archive.state==='ok');
  if(s.buildingFile)add('buildingFile',s.buildingFile,'תיק הוועדה המקומית',s.occupancySource||s.cityInfo,true);
- else if(p.buildingFile&&!archive?.buildings?.length)add('buildingFile',p.buildingFile,'פרטי הכרטיס');
+ else if(p.buildingFile&&!archive?.buildings?.length&&!out.buildingFile.found.some(h=>+h.value===+p.buildingFile))add('buildingFile',p.buildingFile,'פרטי הכרטיס');
+ if(p.permitRef&&!out.permitRef.found.some(h=>h.value===String(p.permitRef)))add('permitRef',p.permitRef,'פרטי הכרטיס');
  if(positive(s.existingUnits?.value))add('old',s.existingUnits.value,s.existingUnits.source,s.existingUnits.url,true);
  for(const f of verified)if(f.metric==='currentUnits'&&positive(f.value))add('old',f.value,f.source+' · '+f.asof,f.url,true);
  for(const hit of documents.hits)add(hit.key,hit.value,hit.source,hit.url,false,!hit.public);
  for(const r of Object.values(out)){
   const values=[...r.found,...r.submitted].map(x=>x.value);
   if(r.received!=='')values.push(r.received);
-  r.conflict=new Set(values.map(Number)).size>1;
+  r.conflict=new Set(values.map(v=>Number.isFinite(+v)?+v:String(v).trim())).size>1;
   r.confirmed=r.found.find(x=>x.confirmed);
   r.match=!r.conflict&&!!r.confirmed&&(r.received!==''||r.submitted.length>0);
  }
@@ -97,6 +109,6 @@ function prefill(p,s,facts=[]){
  }
  return out
 }
-const api={rows,scan,tags,origin,pdf,prefill,positive};
+const api={current,rows,scan,tags,origin,pdf,prefill,positive};
 if(typeof module!=='undefined')module.exports=api;else root.EstateFindings=api;
 })(globalThis);
