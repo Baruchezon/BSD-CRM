@@ -345,8 +345,8 @@
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=menu20261223v4"></script>
-<script src="js/record-actions.js?v=202611260805"></script>
-<script src="js/whatsapp-api.js?v=202612221800"></script><script src="js/wa-tracking.js?v=202612221800"></script>
+<script src="js/record-actions.js?v=phone20261224v2"></script>
+<script src="js/whatsapp-api.js?v=phone20261224v2"></script><script src="js/wa-tracking.js?v=202612221800"></script>
 <link rel="stylesheet" href="css/broker-followup.css?v=202612211940">
 <script src="js/broker-followup.js?v=202612220845"></script>
 <script src="js/buyer-followup.js?v=202612220845"></script>
@@ -1276,18 +1276,19 @@ async function manualAgreementRefreshAfterUpload(tableName, recordId){
 
 function fmtPhone(phone){
   if (!phone) return '—';
-  const p = String(phone);
-  if (/^0\d{9}$/.test(p)) return p.slice(0,3) + '-' + p.slice(3);
-  if (/^0\d{8}$/.test(p)) return p.slice(0,2) + '-' + p.slice(2);
-  return p;
+  const raw=String(phone), v=raw.replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').trim();
+  if(!/^\+?[0-9().\s\u2010-\u2015\u2212-]+$/u.test(v))return raw;
+  let d=v.replace(/\D/g,'');
+  if(/^(?:00972|972)/.test(d))d='0'+d.replace(/^(?:00972|972)0?/,'');
+  else if(v.startsWith('+')||d.startsWith('00'))return raw;
+  if(/^0[57]\d{8}$/.test(d))return d.slice(0,3)+'-'+d.slice(3);
+  if(/^0[23489]\d{7}$/.test(d))return d.slice(0,2)+'-'+d.slice(2);
+  return raw;
 }
 function waPhoneDigits(phone){
-  if (!phone) return null;
-  let d = String(phone).replace(/\D/g,'');
-  if (!d) return null;
-  if (d.startsWith('972')) return d;
-  if (d.startsWith('0')) return '972' + d.slice(1);
-  return null;
+  if(!phone)return null;
+  const local=fmtPhone(phone).replace(/-/g,'');
+  return /^(?:0[57]\d{8}|0[23489]\d{7})$/.test(local)?'972'+local.slice(1):null;
 }
 function waBtn(phone){
   const d = waPhoneDigits(phone);

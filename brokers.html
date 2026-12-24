@@ -216,7 +216,7 @@
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=menu20261223v4"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
-<script src="js/whatsapp-api.js?v=202612221800"></script><script src="js/wa-tracking.js?v=202612221800"></script>
+<script src="js/whatsapp-api.js?v=phone20261224v2"></script><script src="js/wa-tracking.js?v=202612221800"></script>
 <style>
 .be-box,.be-log{padding:12px;border-radius:12px;background:#eff7f3;color:#133d30;border:1px solid #b6d5c9}
 .be-log:empty{display:none}.be-log h4{margin:9px 0}.be-badge{border-radius:10px;padding:3px 9px;background:#d7eee2;color:#0c4534;font-weight:bold}
@@ -242,6 +242,17 @@ let MATCH_COUNT_BY_BROKER = {}; // broker_id -> מספר התאמות (עסקי�
 let REFERRED_BIZ_COUNT_BY_BROKER = {}; // broker_id -> מספר עסקים שהוא הביא/הפנה ל-BSD
 let VIEW_MODE = 'active';
 
+function fmtPhone(phone){
+  if (!phone) return '—';
+  const raw=String(phone), v=raw.replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').trim();
+  if(!/^\+?[0-9().\s\u2010-\u2015\u2212-]+$/u.test(v))return raw;
+  let d=v.replace(/\D/g,'');
+  if(/^(?:00972|972)/.test(d))d='0'+d.replace(/^(?:00972|972)0?/,'');
+  else if(v.startsWith('+')||d.startsWith('00'))return raw;
+  if(/^0[57]\d{8}$/.test(d))return d.slice(0,3)+'-'+d.slice(3);
+  if(/^0[23489]\d{7}$/.test(d))return d.slice(0,2)+'-'+d.slice(2);
+  return raw;
+}
 function esc(s){ if(s===undefined||s===null) return ''; return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmtDate(iso){ if(!iso) return '—'; try{ return new Date(iso).toLocaleDateString('he-IL'); }catch(e){ return iso; } }
 function fmtDateTime(iso){ if(!iso) return '—'; try{ return new Date(iso).toLocaleString('he-IL'); }catch(e){ return iso; } }
@@ -433,7 +444,7 @@ async function sendAgreementForBroker(id){
         <div class="field"><label for="brokerAgreementName">שם מלא</label>
           <input id="brokerAgreementName" name="name" value="${esc(broker?.full_name || [broker?.first_name, broker?.last_name].filter(Boolean).join(' '))}" maxlength="100" required></div>
         <div class="field"><label for="brokerAgreementPhone">טלפון לוואטסאפ</label>
-          <input type="tel" dir="ltr" id="brokerAgreementPhone" name="phone" value="${esc(broker?.phone || '')}" maxlength="32" required></div>
+          <input type="tel" dir="ltr" id="brokerAgreementPhone" name="phone" value="${esc(broker?.phone?fmtPhone(broker.phone):'')}" maxlength="32" required></div>
         <div class="field"><label for="brokerAgreementEmail">דוא״ל</label>
           <input type="email" dir="ltr" id="brokerAgreementEmail" name="email" value="${esc(broker?.email || '')}" maxlength="100"></div>
         <div class="field"><label for="brokerAgreementOffice">שם המשרד או החברה</label>
@@ -706,7 +717,7 @@ function renderTable(){
       </div>
       <div class="broker-meta">${BrokerEstate.badge(b)}</div><div class="broker-meta">
         ${b.office_name ? `<span>${esc(b.office_name)}</span>` : ''}
-        ${b.phone ? `<a dir="ltr" href="tel:${esc(b.phone)}">${esc(b.phone)}</a>` : ''}
+        ${b.phone ? `<a dir="ltr" href="tel:${esc(b.phone)}">${esc(fmtPhone(b.phone))}</a>` : ''}
         ${b.email ? `<a dir="ltr" href="mailto:${esc(b.email)}">${esc(b.email)}</a>` : ''}
       </div>
       <div class="broker-actions">
@@ -750,7 +761,7 @@ function openBrokerForm(id, section){
         <div class="section-h">פרטי קשר</div>
         ${fieldRow('first_name','שם פרטי *', b?.first_name)}
         ${fieldRow('last_name','שם משפחה *', b?.last_name)}
-        ${fieldRow('phone','טלפון *', b?.phone)}
+        ${fieldRow('phone','טלפון *', b?.phone?fmtPhone(b.phone):'', 'tel')}
         ${fieldRow('email','דוא"ל', b?.email, 'email')}
         ${fieldRow('office_name','שם החברה או המשרד', b?.office_name)}
         ${fieldRow('city','עיר מגורים', b?.city)}

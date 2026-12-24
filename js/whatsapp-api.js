@@ -67,8 +67,15 @@
     return table === 'businesses' ? 'businesses.html?open=' + e : table === 'leads' ? 'leads.html?open=' + e : 'brokers.html';
   }
   function fmtPhone(e164) {
-    const d = String(e164 || '');
-    return d.startsWith('972') && d.length >= 11 ? '0' + d.slice(3, 5) + '-' + d.slice(5) : (d ? '+' + d : '');
+    const raw=String(e164 || '');
+    if(!raw)return '';
+    const d=normalize077(raw);
+    if(d&&/^972(?:[57]\d{8}|[23489]\d{7})$/.test(d)){
+      const local='0'+d.slice(3), n=local.length===10?3:2;
+      return local.slice(0,n)+'-'+local.slice(n);
+    }
+    if(d)return '+'+d;
+    return /^[1-9]\d{7,14}$/.test(raw)?'+'+raw:raw;
   }
   function fmtTime(iso, now) {
     if (!iso) return '';

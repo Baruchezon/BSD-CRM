@@ -1,7 +1,7 @@
 (function(W){
  'use strict';
  const $=id=>document.getElementById(id), esc=W.esc;
- const phone=p=>'<bdi dir="ltr">'+esc(W.fmtPhone(p).replace(/-/g,''))+'</bdi>';
+ const phone=p=>'<bdi dir="ltr">'+esc(W.fmtPhone(p))+'</bdi>';
  const name=r=>[r.full_name||r.owner_name||[r.first_name,r.last_name].filter(Boolean).join(' '),r.internal_name].filter(Boolean).join(' · ');
  const types={leads:['full_name'],businesses:['owner_name','internal_name'],brokers:['full_name'],training_leads:['first_name','last_name']};
  async function lookup(q){

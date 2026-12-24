@@ -90,12 +90,14 @@ window.BSDRecordActions = (() => {
       const whatsapp = international
         ? dial.slice(1)
         : /^0[1-9]\d{7,8}$/.test(digits) ? '972' + digits.slice(1) : '';
+      const local=/^972(?:[57]\d{8}|[23489]\d{7})$/.test(whatsapp)?'0'+whatsapp.slice(3):'';
+      const label=local?local.slice(0,local.length===10?3:2)+'-'+local.slice(local.length===10?3:2):raw;
       const key = whatsapp || dial;
       if (seen.has(key)) continue;
       seen.add(key);
 
       groups.push(`<span class="bsd-card-contact-group">
-        <a class="bsd-contact-call" href="tel:${dial}" aria-label="חייג למספר ${dial}">חייג <bdi>${raw}</bdi></a>
+        <a class="bsd-contact-call" href="tel:${dial}" aria-label="חייג למספר ${dial}">חייג <bdi>${label}</bdi></a>
         ${/^[1-9]\d{6,14}$/.test(whatsapp) ? `<a class="bsd-contact-wa" href="https://wa.me/${whatsapp}" target="_blank" rel="noopener" aria-label="WhatsApp למספר ${dial}">WhatsApp</a>` : ''}
       </span>`);
     }

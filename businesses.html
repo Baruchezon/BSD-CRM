@@ -710,8 +710,8 @@
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181945"></script>
 <script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=menu20261223v4"></script>
-<script src="js/record-actions.js?v=202612020508"></script>
-<script src="js/whatsapp-api.js?v=202612221800"></script><script src="js/wa-tracking.js?v=202612221800"></script>
+<script src="js/record-actions.js?v=phone20261224v2"></script>
+<script src="js/whatsapp-api.js?v=phone20261224v2"></script><script src="js/wa-tracking.js?v=202612221800"></script>
 <script src="js/whatsapp-card.js?v=202612221800"></script>
 <script src="js/sessionExpired.js?v=202610071530"></script>
 <script src="js/permissions.js?v=202611231240"></script>
@@ -763,19 +763,19 @@ function fmtDateTime(iso){ if(!iso) return '—'; try{ return new Date(iso).toLo
 function fmtMoney(n){ if(n===null||n===undefined||n==='') return '—'; return Number(n).toLocaleString('he-IL') + ' ₪'; }
 function fmtPhone(phone){
   if (!phone) return '—';
-  let d = String(phone).replace(/\D/g,'');
-  if (d.startsWith('972')) d = '0' + d.slice(3);
-  if (d.length === 10 && d.startsWith('0')) return d.slice(0,3) + '-' + d.slice(3);
-  if (d.length === 9 && d.startsWith('0')) return d.slice(0,2) + '-' + d.slice(2);
-  return String(phone);
+  const raw=String(phone), v=raw.replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').trim();
+  if(!/^\+?[0-9().\s\u2010-\u2015\u2212-]+$/u.test(v))return raw;
+  let d=v.replace(/\D/g,'');
+  if(/^(?:00972|972)/.test(d))d='0'+d.replace(/^(?:00972|972)0?/,'');
+  else if(v.startsWith('+')||d.startsWith('00'))return raw;
+  if(/^0[57]\d{8}$/.test(d))return d.slice(0,3)+'-'+d.slice(3);
+  if(/^0[23489]\d{7}$/.test(d))return d.slice(0,2)+'-'+d.slice(2);
+  return raw;
 }
 function waPhoneDigits(phone){
-  if (!phone) return null;
-  let d = String(phone).replace(/\D/g,'');
-  if (!d) return null;
-  if (d.startsWith('972')) return d;
-  if (d.startsWith('0')) return '972' + d.slice(1);
-  return null;
+  if(!phone)return null;
+  const local=fmtPhone(phone).replace(/-/g,'');
+  return /^(?:0[57]\d{8}|0[23489]\d{7})$/.test(local)?'972'+local.slice(1):null;
 }
 function waBtn(phone){
   const d = waPhoneDigits(phone);
@@ -3484,7 +3484,7 @@ function renderSendAnonBuyerInfo(){
     <div style="background:#f7f5ef;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:.85rem;">
       <div><b>${esc(buyerLabel)}</b></div>
       <div>📧 ${esc(buyer.email || 'אין אימייל')}</div>
-      <div>📞 ${esc(buyer.phone || 'אין טלפון')}</div>
+      <div>📞 ${buyer.phone ? esc(fmtPhone(buyer.phone)) : 'אין טלפון'}</div>
     </div>
     ${missing ? `<div style="background:#fbe9e7;color:#b3402c;border-radius:8px;padding:10px 12px;font-size:.85rem;">⚠️ לקונה הזה אין ${channel === 'whatsapp' ? 'טלפון שמור' : 'כתובת אימייל שמורה'}.</div>` : ''}
   `;
@@ -7089,7 +7089,7 @@ function updatePresoValidation(){
     <div style="background:#f7f5ef;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:.85rem;">
       <div><b>${esc(buyerLabel)}</b></div>
       <div>📧 ${esc(buyer.email || 'אין אימייל')}</div>
-      <div>📞 ${esc(buyer.phone || 'אין טלפון')}</div>
+      <div>📞 ${buyer.phone ? esc(fmtPhone(buyer.phone)) : 'אין טלפון'}</div>
     </div>
     ${blocked
       ? `<div style="background:#fbe9e7;color:#b3402c;border-radius:8px;padding:10px 12px;font-size:.85rem;">

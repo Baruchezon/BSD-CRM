@@ -341,8 +341,8 @@
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=menu20261223v4"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
-<script src="js/record-actions.js?v=202611260805"></script>
-<script src="js/whatsapp-api.js?v=202612221800"></script><script src="js/wa-tracking.js?v=202612221800"></script>
+<script src="js/record-actions.js?v=phone20261224v2"></script>
+<script src="js/whatsapp-api.js?v=phone20261224v2"></script><script src="js/wa-tracking.js?v=202612221800"></script>
 <link rel="stylesheet" href="css/broker-followup.css?v=202612211940">
 <script src="js/broker-followup.js?v=202612220845"></script>
 <script src="js/buyer-followup.js?v=202612220845"></script>
@@ -384,14 +384,21 @@ let LEAD_HAS_RECORDING = null;
 function esc(s){ if(s===undefined||s===null) return ''; return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmtDate(iso){ if(!iso) return '—'; try{ return new Date(iso).toLocaleDateString('he-IL'); }catch(e){ return iso; } }
 function fmtDateTime(iso){ if(!iso) return '—'; try{ return new Date(iso).toLocaleString('he-IL'); }catch(e){ return iso; } }
-function fmtPhone(p){ if(!p) return ''; return p; }
+function fmtPhone(phone){
+  if (!phone) return '';
+  const raw=String(phone), v=raw.replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').trim();
+  if(!/^\+?[0-9().\s\u2010-\u2015\u2212-]+$/u.test(v))return raw;
+  let d=v.replace(/\D/g,'');
+  if(/^(?:00972|972)/.test(d))d='0'+d.replace(/^(?:00972|972)0?/,'');
+  else if(v.startsWith('+')||d.startsWith('00'))return raw;
+  if(/^0[57]\d{8}$/.test(d))return d.slice(0,3)+'-'+d.slice(3);
+  if(/^0[23489]\d{7}$/.test(d))return d.slice(0,2)+'-'+d.slice(2);
+  return raw;
+}
 function waPhoneDigits(phone){
-  if (!phone) return null;
-  let d = String(phone).replace(/\D/g,'');
-  if (!d) return null;
-  if (d.startsWith('972')) return d;
-  if (d.startsWith('0')) return '972' + d.slice(1);
-  return null;
+  if(!phone)return null;
+  const local=fmtPhone(phone).replace(/-/g,'');
+  return /^(?:0[57]\d{8}|0[23489]\d{7})$/.test(local)?'972'+local.slice(1):null;
 }
 function waBtn(phone){
   const d = waPhoneDigits(phone);
@@ -868,7 +875,7 @@ async function renderY2026ReviewTable(){
     <tr style="cursor:pointer;" data-lead-id="${esc(r.id)}" onclick="openY2026ReviewDetail('${r.id}')">
       <td class="lead-identity">
         ${leadTitleButton(r.full_name || 'שם לא זוהה', `openY2026ReviewDetail('${r.id}')`)}
-        <div class="sub-name">${esc(r.phone || '—')}${r.email ? ' · ' + esc(r.email) : ''}</div>
+        <div class="sub-name">${esc(r.phone?fmtPhone(r.phone):'—')}${r.email ? ' · ' + esc(r.email) : ''}</div>
       </td>
       <td data-column="classification" data-label="סיווג">${classificationBadge(r.classification)}</td>
       <td data-column="existence" data-label="קיים במערכת">${existsBadges(matches)}</td>
@@ -926,7 +933,7 @@ async function openY2026ReviewDetail(id){
     <h3 style="margin:0 0 14px;color:var(--navy);border-right:4px solid var(--gold);padding-right:10px;">${esc(r.full_name || 'שם לא זוהה')}</h3>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;font-size:.85rem;">
       <div><label style="display:block;font-size:.72rem;color:#999;">שם מלא</label><input id="y2rName" value="${esc(r.full_name||'')}" style="width:100%;padding:6px 8px;border:1px solid #d8d3c4;border-radius:6px;"></div>
-      <div><label style="display:block;font-size:.72rem;color:#999;">טלפון</label><input id="y2rPhone" value="${esc(r.phone||'')}" dir="ltr" style="width:100%;padding:6px 8px;border:1px solid #d8d3c4;border-radius:6px;"></div>
+      <div><label style="display:block;font-size:.72rem;color:#999;">טלפון</label><input id="y2rPhone" value="${esc(r.phone?fmtPhone(r.phone):'')}" dir="ltr" style="width:100%;padding:6px 8px;border:1px solid #d8d3c4;border-radius:6px;"></div>
       <div><label style="display:block;font-size:.72rem;color:#999;">מייל</label><input id="y2rEmail" value="${esc(r.email||'')}" dir="ltr" style="width:100%;padding:6px 8px;border:1px solid #d8d3c4;border-radius:6px;"></div>
       <div><label style="display:block;font-size:.72rem;color:#999;">תאריך פנייה</label><div style="padding:6px 0;">${fmtDateTime(r.received_at)}</div></div>
     </div>
@@ -1943,7 +1950,7 @@ function renderWebsiteLeadIntro(r){
       ${esc(r.website_purpose_guess || 'טרם דיברו עם הלקוח.')} — הסיווג להלן הוא ניחוש בלבד, לא סופי.
     </div>
     <div style="margin-bottom:10px;"><div style="font-size:.75rem;color:#999;">שם</div><div style="font-size:.95rem;font-weight:700;">${esc(personName)}</div></div>
-    ${r.phone ? `<div style="margin-bottom:10px;"><div style="font-size:.75rem;color:#999;">טלפון</div><div style="font-size:.9rem;" dir="ltr">${esc(r.phone)}</div></div>` : ''}
+    ${r.phone ? `<div style="margin-bottom:10px;"><div style="font-size:.75rem;color:#999;">טלפון</div><div style="font-size:.9rem;" dir="ltr">${esc(fmtPhone(r.phone))}</div></div>` : ''}
     ${r.email ? `<div style="margin-bottom:10px;"><div style="font-size:.75rem;color:#999;">אימייל</div><div style="font-size:.9rem;" dir="ltr">${esc(r.email)}</div></div>` : ''}
     ${r.city ? `<div style="margin-bottom:10px;"><div style="font-size:.75rem;color:#999;">עיר</div><div style="font-size:.9rem;">${esc(r.city)}</div></div>` : ''}
     <div style="margin-bottom:6px;"><div style="font-size:.75rem;color:#999;margin-bottom:3px;">תוכן הפנייה</div>
@@ -2013,7 +2020,7 @@ function renderWebsiteLeadConversationForm(r){
       </div>
       <div>
         <label style="display:block;font-size:.8rem;color:#665;margin-bottom:4px;font-weight:700;">טלפון</label>
-        <input id="wlPhone" value="${esc(r.phone || '')}" dir="ltr" style="width:100%;border:1px solid #d8d3c4;border-radius:8px;padding:8px 10px;font-family:inherit;font-size:.88rem;">
+        <input id="wlPhone" value="${esc(r.phone?fmtPhone(r.phone):'')}" dir="ltr" style="width:100%;border:1px solid #d8d3c4;border-radius:8px;padding:8px 10px;font-family:inherit;font-size:.88rem;">
       </div>
       <div>
         <label style="display:block;font-size:.8rem;color:#665;margin-bottom:4px;font-weight:700;">אימייל</label>
