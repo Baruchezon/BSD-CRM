@@ -128,3 +128,15 @@ test('archiving and blocking revoke sessions, restoring does not enable',async()
  await U.lifecycle(db,actor,id,'block');a.ok(calls.some(q=>q.includes('user_id,action,detail')));
  await a.rejects(U.lifecycle(db,actor,actor.id,'archive'),e=>e.status===400);
 });
+test('WhatsApp invitations use the exact pending recipient and fail closed without independent provider',async()=>{
+ const WA=require('./invite-whatsapp.cjs'),id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',tok=s.token();
+ a.equal(WA.e164('054-1234567'),'972541234567');a.equal(WA.e164('+972 54 1234567'),'972541234567');a.equal(WA.e164('123'),null);
+ const saved=Object.fromEntries(['MATRIX_WA077_PHONE_ID','MATRIX_WA077_TOKEN','MATRIX_WA077_INVITE_TEMPLATE'].map(k=>[k,process.env[k]]));
+ try{for(const k of Object.keys(saved))delete process.env[k];await a.rejects(WA.send(()=>{}, {id},id,{token:tok,consent:true}),e=>e.status===503);
+ process.env.MATRIX_WA077_PHONE_ID='12345678';process.env.MATRIX_WA077_TOKEN='fake';process.env.MATRIX_WA077_INVITE_TEMPLATE='matrix_account_activation';
+ let payload,log;const db=async(q,args)=>{if(q.startsWith('select')){a.equal(args[1],s.hashToken(tok));return{rows:[{display_name:'QA',email:'qa@example.invalid',phone:'0541234567'}]}}log=args[2];return{rows:[]}};
+ const request=async(url,options)=>{a.equal(url,'https://graph.facebook.com/v23.0/12345678/messages');payload=JSON.parse(options.body);return{ok:true,json:async()=>({messages:[{id:'mock-provider-id'}]})}};
+ await a.rejects(WA.send(db,{id},id,{token:tok,consent:false},request),e=>e.status===400);
+ a.deepEqual(await WA.send(db,{id},id,{token:tok,consent:true},request),{accepted:true});a.equal(payload.to,'972541234567');a.equal(payload.template.components[1].parameters[0].text,tok);a.ok(!log.includes(tok));
+ }finally{for(const [k,v] of Object.entries(saved))if(v===undefined)delete process.env[k];else process.env[k]=v}
+});
