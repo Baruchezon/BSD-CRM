@@ -83,3 +83,10 @@
  #estate .mx-kpis b{font-size:18px}
  #estate .mx-status th,#estate .mx-status td{padding:10px 7px;font-size:17px}
 }
+#estate .mx-paper{background:white;overflow:auto;max-height:72vh;max-width:100%;direction:ltr;overscroll-behavior:contain}
+#estate .mx-paper canvas{display:block;width:100%;height:auto;max-width:none}
+#estate .mx-paper.wide canvas{width:max(185%,1250px)}
+#estate .mx-select select{width:auto;max-width:100%;min-height:46px;font-size:18px}
+#estate .mx-view [hidden]{display:none!important}
+#estate .mx-view .mx-select{margin:12px 0}
+#estate .mx-view{min-width:0;overflow-wrap:anywhere}
