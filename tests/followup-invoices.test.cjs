@@ -21,3 +21,14 @@ test('debt section is in the existing weekly report before unsigned agreements, 
  const cc=fs.readFileSync(require.resolve('../control-center.html'),'utf8');
  a.doesNotMatch(cc,/ccAgList|ccShowHidden/);
 });
+test('existing update action hides linked CRM records only in weekly view without touching their cards',()=>{
+ const {viewRows,viewHidden,visibilityWrites}=require('../js/followup-center.js');
+ const contact={table:'businesses',id:'business',agreement_status:'נשלח הסכם לחתימה',members:[{table:'businesses',id:'business'},{table:'leads',id:'lead'}]};
+ const other={table:'leads',id:'other'};
+ const set=new Set(['leads:lead']);
+ a.equal(viewHidden(contact,set),true);a.deepEqual(viewRows([contact,other],set,true),[other]);a.deepEqual(viewRows([contact,other],set,false),[contact,other]);
+ const writes=visibilityWrites(contact,'owner',true,'time');a.equal(writes.length,2);a(writes.every(v=>v.hidden&&v.owner_id==='owner'));
+ a.equal(contact.agreement_status,'נשלח הסכם לחתימה');
+ const source=fs.readFileSync(require.resolve('../js/followup-center.js'),'utf8');
+ a.match(source,/allowed.push\(viewHidden/);a.match(source,/from\('bsd_control_visibility'\).upsert\(write/);
+});
