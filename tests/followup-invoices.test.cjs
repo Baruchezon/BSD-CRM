@@ -16,19 +16,18 @@ test('debt section is in the existing weekly report before unsigned agreements, 
  a(weekly.indexOf('BSDFollowupInvoices?.render')>=0);
  a(weekly.indexOf('BSDFollowupInvoices?.render')<weekly.indexOf("once('מוכרים שנשלח להם הסכם ולא חתמו'"));
  const invoice=fs.readFileSync(require.resolve('../js/followup-invoices.js'),'utf8');
- a.match(invoice,/bsd_followup_invoice_visibility/);
+ a.match(invoice,/visibility\.set\(invoiceKey/);
  a.doesNotMatch(invoice,/\.from\('(?:businesses|leads|documents|payments)'\)/);
  const cc=fs.readFileSync(require.resolve('../control-center.html'),'utf8');
  a.doesNotMatch(cc,/ccAgList|ccShowHidden/);
 });
-test('existing update action hides linked CRM records only in weekly view without touching their cards',()=>{
- const {viewRows,viewHidden,visibilityWrites}=require('../js/followup-center.js');
- const contact={table:'businesses',id:'business',agreement_status:'נשלח הסכם לחתימה',members:[{table:'businesses',id:'business'},{table:'leads',id:'lead'}]};
- const other={table:'leads',id:'other'};
- const set=new Set(['leads:lead']);
- a.equal(viewHidden(contact,set),true);a.deepEqual(viewRows([contact,other],set,true),[other]);a.deepEqual(viewRows([contact,other],set,false),[contact,other]);
- const writes=visibilityWrites(contact,'owner',true,'time');a.equal(writes.length,2);a(writes.every(v=>v.hidden&&v.owner_id==='owner'));
- a.equal(contact.agreement_status,'נשלח הסכם לחתימה');
+test('tracking dismissal is scoped to the visibility store, not customer records',()=>{
  const source=fs.readFileSync(require.resolve('../js/followup-center.js'),'utf8');
- a.match(source,/allowed.push\(viewHidden/);a.match(source,/from\('bsd_control_visibility'\).upsert\(write/);
+ a.match(source,/visibility\.set\(id,sig,hidden\)/);
+ a.match(source,/data-hide=/);a.match(source,/data-task-hide=/);a.match(source,/data-meeting-hide=/);
+ a.match(source,/olderAgreements/);a.match(source,/data-restore=/);
+ a.doesNotMatch(source,/bsd_control_visibility/);
+ const helper=fs.readFileSync(require.resolve('../js/followup-visibility.js'),'utf8');
+ a.match(helper,/bsd_followup_visibility/);
+ a.doesNotMatch(helper,/\.from\('(?:businesses|leads|tasks|brokers|documents|payments)'\)/);
 });
