@@ -59,7 +59,8 @@ async function handle(req,res){
  const version=versionNow();res.setHeader('X-Matrix-Version',version.version);res.setHeader('X-Matrix-Version-Day',version.day);
  if(m==='GET'&&p==='/api/version')return json(res,200,version);
  if(m==='GET'&&p==='/healthz')return json(res,200,{ok:true,stage:'preview'});
- if(m==='GET'&&p==='/original/app.html'){res.writeHead(302,{Location:'https://baruchezon.github.io/BSD-CRM/app.html'});return res.end()}
+ if(m==='GET'&&p==='/original/brokers.html'){const who=await session(req);res.writeHead(302,{Location:who?.role==='admin'?'/?manage=1&tab=brokers':'/'});return res.end()}
+ if(m==='GET'&&p==='/original/app.html'){res.writeHead(302,{Location:'/'});return res.end()}
  if(m==='GET'&&p.startsWith('/original/')){
   const rel=p.slice('/original/'.length);
   if(!/^(?:real-estate\.html|bridge\.(?:js|css)|(?:js|css|assets)\/[a-zA-Z0-9_.-]+\.(?:js|css|svg|webp|png))$/.test(rel))deny(404,'Not found');
