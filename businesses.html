@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612230745';
+    var PAGE_BUILD = '202612241653';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -706,6 +706,7 @@
 
 <script src="js/customer-language.js?v=202612190825"></script>
 <script src="js/config.js?v=202612200910"></script>
+<script src="js/newest-list.js?v=202612241653"></script>
 <script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181945"></script>
@@ -1122,6 +1123,9 @@ async function loadBusinesses(options={}){
     }
     return false;
   }
+  const previous = options.background ? new Map([...ALL_BIZ, ...ARCHIVED_BIZ].map(r => [r.id, r.updated_at])) : null;
+  const sameRows = previous && data && data.length === previous.size && data.every(r => previous.has(r.id) && previous.get(r.id) === r.updated_at);
+  if (sameRows) return true;
   paintBusinessRows(data);
   saveBusinessPageCache();
   scheduleBusinessIndicators();
@@ -6875,7 +6879,13 @@ async function saveBiz(e){
   bsdBizResetDirty();
   if (window.BSDSession) BSDSession.clearDraft(bsdBizDraftKey(bizId));
   closeModal();
-  await loadBusinesses();
+  if (!bizId){
+    BSDNewestList.reset({fSearch:'', fStatus:'all', fField:'all', fAgreement:'all', fCreatedBy:'all', fSort:'created_desc'});
+    switchBizTab('mine');
+    setBizViewMode('active');
+  }
+  await loadBusinesses({forceRefresh:true, skipUrlHandling:!bizId});
+  if (!bizId) BSDNewestList.top();
   // 05.10.2026: התקציר נשמר בשמירה הכללית - רק הגרסה האחרונה של ה-PDF נשארת.
   if (anonTextSent) bsdQueueAnonPdfSync(bizId);
   if (portalRequested && savedBizId){
@@ -7348,6 +7358,7 @@ async function deleteBiz(id){
   const restored = restoreBusinessPageCache();
   const loaded = await loadBusinesses({ revalidate:true, preserveExisting:restored, skipUrlHandling:restored, maxAgeMs:0 });
   if (restored) await maybeHandleUrlParams();
+  BSDNewestList.watch({ enabled: () => !!CURRENT_PROFILE && BIZ_TAB === 'mine', refresh: () => loadBusinesses({forceRefresh:true, skipUrlHandling:true, background:true}) });
   if (!loaded) return;
   const anonParams = new URLSearchParams(location.search);
   if (anonParams.has('anonBroker')) openAnonSummarySendModal({

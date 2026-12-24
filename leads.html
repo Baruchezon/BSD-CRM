@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612230715';
+    var PAGE_BUILD = '202612241653';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -340,6 +340,7 @@
 
 <script src="js/customer-language.js?v=202612190825"></script>
 <script src="js/config.js?v=202612200910"></script>
+<script src="js/newest-list.js?v=202612241653"></script>
 <script src="js/agreement-actions.js?v=202612151700"></script>
 <script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
@@ -462,6 +463,13 @@ function restoreLeadsListState(state){
     BSDListReturn.revealRow(state.anchorId);
   }
 }
+let leadResetNewOnBack = false;
+function showNewestBuyerList(){
+  BSDNewestList.reset({fSearch:'', fAgreement:'all', fCreatedBy:'all', fSort:'created_desc'});
+  setLeadViewMode('active');
+  switchLeadTypeTab('all');
+  BSDNewestList.top();
+}
 function restoreLeadsListFromHistory(){
   const st = history.state;
   if (!st || !st.list || st.bsdFrom === 'leads-hub') return;
@@ -530,7 +538,11 @@ window.addEventListener('popstate', function(event){
     const stillCard = event.state && event.state.bsdCardType === 'lead';
     if (overlay && overlay.classList.contains('open') && !stillCard) hideLeadOverlay();
     if (!stillCard && event.state && event.state.list && event.state.bsdListType === 'leads'){
-      restoreLeadsListState(event.state.list);
+      if (leadResetNewOnBack){
+        leadResetNewOnBack = false;
+        showNewestBuyerList();
+        history.replaceState({bsdListType:'leads', list:captureLeadsListState(null)}, '', location.pathname);
+      } else restoreLeadsListState(event.state.list);
     }
   } finally {
     leadSuppressHistoryBack = false;
@@ -1926,8 +1938,12 @@ async function saveLead(e){
   // הנחה שגויה שהסינון-לפי-הסכם הוא עיצוב תקין; זו בדיוק ההנחה שהתבררה
   // כשגויה ותוקנה בשורש.
   toast('נשמר בהצלחה');
+  // After creation the old list snapshot must not hide the just-saved record.
+  if (!leadId && history.state?.bsdCardType === 'lead' && !history.state.bsdFrom) leadResetNewOnBack = true;
   closeModal();
-  await loadLeads();
+  if (!leadId) showNewestBuyerList();
+  await loadLeads({forceRefresh:true, skipUrlHandling:!leadId});
+  if (!leadId) showNewestBuyerList();
   } finally {
     bsdSetButtonLoading(submitBtn, false);
   }
@@ -2268,6 +2284,7 @@ function renderArchiveLeadsTable(){
   switchLeadTypeTab('all');
   if (restored) await maybeHandleUrlParams();
   restoreLeadsListFromHistory();
+  BSDNewestList.watch({ enabled: () => !!CURRENT_PROFILE, refresh: () => loadLeads({forceRefresh:true, skipUrlHandling:true}) });
   if (!loaded) return;
   Promise.allSettled([loadUsers(), loadRatingLevels(), loadMatchCounts(), loadNotesSummary('leads')])
     .then(() => {

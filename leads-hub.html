@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612230715';
+    var PAGE_BUILD = '202612241653';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -336,6 +336,7 @@
 
 <script src="js/customer-language.js?v=202612190825"></script>
 <script src="js/config.js?v=202612200910"></script>
+<script src="js/newest-list.js?v=202612241653"></script>
 <script src="js/exposure.js?v=20261209-v1"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
@@ -647,6 +648,8 @@ async function loadAll(){
   const leadData = (allLeadData || []).filter(r => !ownOnly || r.created_by === CURRENT_PROFILE.id);
   if (bizErr){ toast('שגיאה בטעינת עסקים: ' + bizErr.message); }
   if (leadErr){ toast('שגיאה בטעינת לידים: ' + leadErr.message); }
+  // Never erase a verified inbox when one of its sources failed to load.
+  if (bizErr || leadErr) return false;
 
   ALL_BUSINESSES = bizData || [];
   LEAD_HAS_RECORDING = null;
@@ -708,10 +711,12 @@ async function loadAll(){
   if (cntReviewHidden) cntReviewHidden.textContent = Y2026_REVIEW_HIDDEN_ROWS.length;
   renderHiddenY2026Link();
 
-  await loadNotesSummary();
   applyY2026ViewVisibility();
   if (CURRENT_TAB === 'y2026' && Y2026_VIEW_MODE === 'new') renderY2026ReviewTable();
   else renderTable();
+  await loadNotesSummary();
+  if (CURRENT_TAB !== 'y2026' || Y2026_VIEW_MODE !== 'new') renderTable();
+  return true;
 }
 
 function switchTab(tab){
@@ -1646,14 +1651,15 @@ async function saveManualLead(){
     }).select('id,website_intake_stage').single();
     if (error) throw new Error(error.message);
     if (!data || !['new','contacted'].includes(data.website_intake_stage)) throw new Error('שמירת הליד לא אושרה');
-    // 10.12.2026 (בקשת ברוך): נשארים באותה לשונית ובאותו מקום שבו היינו.
-    const keepTab = CURRENT_TAB || 'manual';
-    const keepScroll = window.BSDListReturn ? BSDListReturn.snapshotScroll() : null;
+    // New records must be immediately visible; ordinary card edits still retain position.
     closeModal();
-    await loadAll();
-    switchTab(keepTab);
-    if (keepScroll && window.BSDListReturn) requestAnimationFrame(() => BSDListReturn.applyScroll(keepScroll));
-    toast(keepTab === 'manual' ? 'הליד נשמר וממתין לטיפול' : 'הליד נשמר וממתין לטיפול בלשונית «לידים»');
+    hubRestorePending = null;
+    BSDNewestList.reset({fSearch:'', fCallStatus:'', exposureFilterSource:'', exposureFilterAwareness:'', exposureFilterFrom:'', exposureFilterTo:'', exposureFilterSide:''});
+    switchTab('manual');
+    const loaded = await loadAll();
+    BSDNewestList.top();
+    toast(loaded && currentRows().some(row => row.id === data.id)
+      ? 'הליד נשמר ומופיע ברשימת הלידים' : 'הליד נשמר. לא הצלחנו לאמת את הופעתו ברשימה כרגע');
   } catch(e) {
     document.getElementById('manualError').textContent = e.message;
   } finally { btn.disabled = false; }
@@ -2867,6 +2873,7 @@ async function rejectWebsiteLead(id){
     const snap = hubReturnSnapshot();
     if (snap) restoreHubListState(snap);
   }
+  BSDNewestList.watch({ enabled: () => !!CURRENT_PROFILE, refresh: () => loadAll() });
 })();
 </script>
 <script src="js/advisor-leads.js?v=20261012a"></script>
