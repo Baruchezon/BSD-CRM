@@ -13,3 +13,6 @@ Release gates:
 * Synchronize broker contact fields only over validated server-to-server endpoints, with conflict review, allowlisted fields and stable source IDs; don't share Connect360 credentials or other tables.
 * Refresh source data before cutover; verify hashes/integrity and retain rollback. Do not activate on this snapshot without confirming no later source changes.
 * This preview is not a substitute for the complete module. Asset/contact edits are preview-only.
+
+## Versioning
+The header shows the daily MATRIX working version. Day 1 is December 24, 2026. The operational day starts at 06:00 in Asia/Jerusalem; the major number advances daily. Successful runtime startup registers the unique Render Git commit in the private release ledger, incrementing the minor version once per new code revision. An unchanged restart does not increment it. Time rollover displays the next daily baseline version even without a code deploy. The commit ID is not exposed publicly.

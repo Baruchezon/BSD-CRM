@@ -24,6 +24,7 @@ CREATE INDEX audit_user_time ON matrix_app.audit(user_id,at DESC);
 CREATE INDEX audit_asset_time ON matrix_app.audit(asset_id,at DESC);
 CREATE INDEX matrix_session_user_idx ON matrix_app.sessions(user_id);
 CREATE TABLE matrix_app.login_attempts (key text PRIMARY KEY, attempts integer NOT NULL, window_start timestamptz NOT NULL);
+CREATE TABLE matrix_app.release_log (commit_sha text PRIMARY KEY, release_day date NOT NULL, minor integer NOT NULL CHECK(minor >= 0), deployed_at timestamptz NOT NULL DEFAULT now(), UNIQUE(release_day,minor));
 CREATE TABLE matrix_app.migration_status (name text PRIMARY KEY, rows integer NOT NULL, verified boolean NOT NULL);
 INSERT INTO matrix_app.brokers(id,first_name,last_name,phone,email,notes,broker_scope,source_id)
 SELECT (payload->>'id')::uuid,COALESCE(payload->>'first_name',''),COALESCE(payload->>'last_name',''),COALESCE(payload->>'phone',''),payload->>'email',concat_ws(E'\n',payload->>'short_note',payload->>'notes'),COALESCE(payload->>'broker_scope','estate'),(payload->>'id')::uuid

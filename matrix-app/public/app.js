@@ -1,12 +1,18 @@
 'use strict';
 const app=document.getElementById('app'), account=document.getElementById('account');
-let me=null,tab='assets',viewing=null,lastHeartbeat=0;
+let me=null,tab='assets',viewing=null,lastHeartbeat=0,releaseInfo=null;
+const dayFmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'});
+function workingDate(){const p=Object.fromEntries(dayFmt.formatToParts(new Date()).map(x=>[x.type,x.value]));const d=new Date(Date.UTC(+p.year,+p.month-1,+p.day));if(+p.hour<6)d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)}
+function paintVersion(){if(!releaseInfo)return;const day=workingDate(),delta=Math.round((Date.parse(day)-Date.parse(releaseInfo.day))/86400000),major=Number(releaseInfo.version.split('.')[0]);const vers=delta>0?(major+delta)+'.0':releaseInfo.version;document.getElementById('version-number').textContent='גרסה '+vers;const when=delta>0?day:releaseInfo.day;document.getElementById('version-date').dateTime=when;document.getElementById('version-date').textContent=when.split('-').reverse().join('.')}
+function versionHeaders(response){const version=response.headers.get('X-Matrix-Version'),day=response.headers.get('X-Matrix-Version-Day');if(version&&day){releaseInfo={version,day};paintVersion()}}
+async function freshVersion(){try{const r=await fetch('/api/version',{cache:'no-store'});if(r.ok){releaseInfo=await r.json();paintVersion()}}catch{}}
+setInterval(paintVersion,60000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')freshVersion()});window.addEventListener('focus',freshVersion);freshVersion();
 const el=(name,text,cls)=>{const n=document.createElement(name);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
 const btn=(text,fn,cls='')=>{const n=el('button',text,cls);n.type='button';n.onclick=()=>Promise.resolve(fn()).catch(showError);return n};
 const fields=(names,values={})=>{const f=el('div',undefined,'grid');for(const [id,label,type] of names){let l=el('label',label),x=el(type==='textarea'?'textarea':'input');x.name=id;if(type&&type!=='textarea')x.type=type;x.value=values[id]??'';l.append(x);f.append(l)}return f};
 const val=f=>Object.fromEntries(new FormData(f).entries());
 function table(headers,rows){const t=el('table'),thead=el('thead'),tr=el('tr');headers.forEach(h=>tr.append(el('th',h)));thead.append(tr);t.append(thead);const tb=el('tbody');for(const row of rows){const tr=el('tr');row.forEach(x=>{const td=el('td'); if(x instanceof Node)td.append(x);else td.textContent=x??'';tr.append(td)});tb.append(tr)}t.append(tb);const wrapper=el('div',undefined,'scroll');wrapper.append(t);return wrapper}
-async function api(url,method='GET',data){const r=await fetch('/api'+url,{method,headers:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),credentials:'same-origin'});const j=await r.json();if(!r.ok)throw Error(j.error||'אירעה שגיאה');return j}
+async function api(url,method='GET',data){const r=await fetch('/api'+url,{method,headers:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),credentials:'same-origin'});versionHeaders(r);const j=await r.json();if(!r.ok)throw Error(j.error||'אירעה שגיאה');return j}
 function showError(e){let m=document.getElementById('message');if(!m){m=el('p',undefined,'error');m.id='message';app.prepend(m)}m.textContent=e.message;m.className='error'}
 function section(title){const s=el('section',undefined,'card');s.append(el('h2',title));return s}
 function stopView(){viewing=null;lastHeartbeat=0}
@@ -36,6 +42,7 @@ function wirePasswordEye(form){
   button.onclick=()=>{const show=input.type==='password';input.type=show?'text':'password';button.setAttribute('aria-pressed',String(show));button.setAttribute('aria-label',show?'הסתר סיסמה':'הצג סיסמה');button.title=show?'הסתר סיסמה':'הצג סיסמה';button.classList.toggle('active',show)};
  }
 }
+async function enter(){if(new URLSearchParams(location.search).get('manage')==='1')return dashboard();location.replace('/original/real-estate.html')}
 async function init(){
  const activation=location.hash.match(/^#activate=([A-Za-z0-9_-]{43})$/);
  if(activation){
@@ -46,10 +53,10 @@ async function init(){
   let passLabel=el('label','סיסמה חדשה'),wrap=el('span',undefined,'password-field'),pass=el('input');pass.name='password';pass.type='password';pass.dir='ltr';pass.required=true;pass.minLength=8;pass.maxLength=128;pass.autocomplete='new-password';let eye=el('button','👁','password-eye');eye.type='button';eye.setAttribute('aria-label','הצג סיסמה');eye.setAttribute('aria-pressed','false');wrap.append(pass,eye);passLabel.append(wrap);
   f.append(emailLabel,passLabel,el('p','לפחות 8 תווים. מומלץ לבחור סיסמה ייחודית שקשה לנחש.','muted'),el('button','שמירה וכניסה'));
   s.append(f);app.replaceChildren(s);wirePasswordEye(f);
-  f.onsubmit=async e=>{e.preventDefault();const b=val(f);try{await api('/activate','POST',{token:activation[1],email:b.email,password:b.password});me=await api('/me');await dashboard()}catch(e){showError(e)}};return
+  f.onsubmit=async e=>{e.preventDefault();const b=val(f);try{await api('/activate','POST',{token:activation[1],email:b.email,password:b.password});me=await api('/me');await enter()}catch(e){showError(e)}};return
  }
- try{me=await api('/me');await dashboard()}catch{
-  const f=document.getElementById('login');if(f){wirePasswordEye(f);f.onsubmit=async e=>{e.preventDefault();try{await api('/login','POST',val(f));me=await api('/me');await dashboard()}catch(e){showError(e)}}}
+ try{me=await api('/me');await enter()}catch{
+  const f=document.getElementById('login');if(f){wirePasswordEye(f);f.onsubmit=async e=>{e.preventDefault();try{await api('/login','POST',val(f));me=await api('/me');await enter()}catch(e){showError(e)}}}
  }
 }
 

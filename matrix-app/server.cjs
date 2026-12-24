@@ -1,10 +1,19 @@
 'use strict';
 const http=require('node:http'), fs=require('node:fs/promises'),path=require('node:path');
-const {Pool}=require('pg'), S=require('./security.cjs');
+const {Pool}=require('pg'), S=require('./security.cjs'), V=require('./version.cjs'), Legacy=require('./legacy.cjs');
 if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');
 const pool=new Pool({connectionString:process.env.DATABASE_URL, max:4, connectionTimeoutMillis:10000, idleTimeoutMillis:10000, statement_timeout:10000});
 const db=(q,a=[])=>pool.query(q,a);
-const qn='matrix_app.';
+let release=null;
+async function registerRelease(){
+ const commit=process.env.RENDER_GIT_COMMIT; if(!/^[0-9a-f]{40}$/i.test(commit||''))throw Error('Missing release commit');
+ const c=await pool.connect();try{await c.query('BEGIN');await c.query('select pg_advisory_xact_lock(57392141)');
+ const found=await c.query('select release_day::text,minor from matrix_app.release_log where commit_sha=$1',[commit]);
+ if(found.rowCount)release=found.rows[0];else{const day=V.businessDay();const r=await c.query('select max(minor) as last from matrix_app.release_log where release_day=$1::date',[day]);const minor=V.nextMinor(day,r.rows[0].last);await c.query('insert into matrix_app.release_log(commit_sha,release_day,minor) values($1,$2::date,$3)',[commit,day,minor]);release={release_day:day,minor}}
+ await c.query('COMMIT');
+ }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e}finally{c.release()}
+}
+const versionNow=()=>V.displayVersion(release?.release_day,release?.minor??0);
 function deny(status,message){const e=Error(message);e.status=status;throw e}
 function json(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))}
 function clean(v,n=300){return String(v??'').trim().slice(0,n)}
@@ -47,13 +56,26 @@ const files={
 async function handle(req,res){
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Strict-Transport-Security','max-age=31536000');res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive');res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
  const u=new URL(req.url,'https://matrix.invalid'),p=u.pathname,m=req.method;
+ const version=versionNow();res.setHeader('X-Matrix-Version',version.version);res.setHeader('X-Matrix-Version-Day',version.day);
+ if(m==='GET'&&p==='/api/version')return json(res,200,version);
  if(m==='GET'&&p==='/healthz')return json(res,200,{ok:true,stage:'preview'});
+ if(m==='GET'&&p==='/original/app.html'){res.writeHead(302,{Location:'https://baruchezon.github.io/BSD-CRM/app.html'});return res.end()}
+ if(m==='GET'&&p.startsWith('/original/')){
+  const rel=p.slice('/original/'.length);
+  if(!/^(?:real-estate\.html|bridge\.(?:js|css)|(?:js|css|assets)\/[a-zA-Z0-9_.-]+\.(?:js|css|svg|webp|png))$/.test(rel))deny(404,'Not found');
+  if(rel==='real-estate.html'){const who=await session(req);if(!who||who.role!=='admin'){res.writeHead(302,{Location:'/'});return res.end()}await audit(who,'original_preview_open');}
+  res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; frame-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  const ct=rel.endsWith('.html')?'text/html; charset=utf-8':rel.endsWith('.css')?'text/css; charset=utf-8':rel.endsWith('.js')?'text/javascript; charset=utf-8':rel.endsWith('.svg')?'image/svg+xml':rel.endsWith('.webp')?'image/webp':'image/png';
+  try{const content=await fs.readFile(path.join(__dirname,'public','original',rel));res.writeHead(200,{'Content-Type':ct});return res.end(content)}catch(e){deny(404,'Not found')}
+ }
  if(m==='GET'&&files[p]){const [f,ct]=files[p];try{let x=await fs.readFile(path.join(__dirname,f));res.writeHead(200,{'Content-Type':ct});return res.end(x)}catch{deny(404,'Not found')}}
  if(!p.startsWith('/api/'))deny(404,'Not found');
  if(m!=='GET'&&!S.sameOrigin(req.headers.origin,req.headers.host))deny(403,'Invalid origin');
  if(m==='POST'&&p==='/api/login')return login(req,res);
  if(m==='POST'&&p==='/api/activate')return activate(req,res);
  const user=await requireUser(req);
+ if(m==='POST'&&p==='/api/legacy/read'){admin(user);return json(res,200,await Legacy.read(db,user,await body(req)))}
+ if(m==='POST'&&p==='/api/legacy/rpc'){admin(user);return json(res,200,await Legacy.rpc(db,user,await body(req)))}
  if(m==='GET'&&p==='/api/me')return json(res,200,{id:user.id,username:user.email,displayName:user.display_name,role:user.role,preview:true,externalEnabled:process.env.MATRIX_EXTERNAL_ENABLED==='true'});
  if(m==='POST'&&p==='/api/logout'){await db('delete from matrix_app.sessions where token_hash=$1',[S.hashToken(cookie(req))]);await audit(user,'logout');res.setHeader('Set-Cookie',S.sessionCookie('',0));return json(res,200,{ok:true})}
  if(m==='GET'&&p==='/api/assets'){const r=user.role==='admin'?await db('select '+adminAsset+' from matrix_app.assets a where not archived order by updated_at desc limit 200'):await db('select '+safeAsset+" from matrix_app.assets a join matrix_app.grants g on g.asset_id=a.id where not a.archived and g.user_id=$1 and g.action='view' order by a.updated_at desc limit 200",[user.id]);return json(res,200,r.rows)}
@@ -69,5 +91,5 @@ async function handle(req,res){
  deny(404,'פעולה לא זמינה בסביבת הבדיקה');
 }
 const server=http.createServer((req,res)=>handle(req,res).catch(e=>{if(res.headersSent){res.end();return}if(e.code==='23505')return json(res,409,{error:'רשומה קיימת'});if(e.code==='23503')return json(res,400,{error:'מזהה מקושר אינו קיים'});if(!e.status)console.error('request failed',e.code||e.name);json(res,e.status||500,{error:e.status?e.message:'אירעה שגיאה. נסו שוב.'})}));
-server.requestTimeout=30000;server.headersTimeout=10000;async function start(){const check=await db("select current_user='matrix_runtime' as role_ok, not has_schema_privilege(current_user,'matrix_private','USAGE') as archive_locked, not has_table_privilege(current_user,'matrix_app.audit','UPDATE') and not has_table_privilege(current_user,'matrix_app.audit','DELETE') as audit_locked, (select count(*) from matrix_app.migration_status where verified) as verified");const v=check.rows[0];if(!v.role_ok||!v.archive_locked||!v.audit_locked||Number(v.verified)!==14)throw Error('MATRIX database readiness verification failed');console.log('MATRIX database readiness: restricted runtime and 14 verified snapshot files');server.listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('MATRIX preview listening'));}start().catch(e=>{console.error('MATRIX startup failure',e.code||e.name);pool.end().finally(()=>process.exit(1))});
+server.requestTimeout=30000;server.headersTimeout=10000;async function start(){const check=await db("select current_user='matrix_runtime' as role_ok, not has_schema_privilege(current_user,'matrix_private','USAGE') as archive_locked, not has_table_privilege(current_user,'matrix_app.audit','UPDATE') and not has_table_privilege(current_user,'matrix_app.audit','DELETE') as audit_locked, (select count(*) from matrix_app.migration_status where verified) as verified");const v=check.rows[0];if(!v.role_ok||!v.archive_locked||!v.audit_locked||Number(v.verified)!==14)throw Error('MATRIX database readiness verification failed');await registerRelease();console.log('MATRIX database readiness: restricted runtime and 14 verified snapshot files');console.log('MATRIX version '+versionNow().version);server.listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('MATRIX preview listening'));}start().catch(e=>{console.error('MATRIX startup failure',e.code||e.name);pool.end().finally(()=>process.exit(1))});
 process.on('SIGTERM',()=>{server.close(()=>pool.end().finally(()=>process.exit(0)));setTimeout(()=>process.exit(1),10000).unref()});

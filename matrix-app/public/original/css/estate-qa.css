@@ -1,0 +1,20 @@
+#estate .eq{border:1px solid #36745f;overflow-wrap:anywhere;min-width:0}
+#estate .eq-row,#estate .eq-chips,#estate .eq-refs{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#estate .eq-row{justify-content:space-between}
+#estate .eq h2{font-size:22px;margin:0}
+#estate .eq-note{color:#f8d59b;font-size:15px;line-height:1.55;margin:7px 0}
+#estate .eq-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;margin:12px 0}
+#estate .eq textarea{resize:vertical;min-height:62px;width:100%;padding:12px;font:17px/1.45 Arial,sans-serif;border:1px solid #4b8c78;background:#091d18;color:#fff;border-radius:10px}
+#estate .eq textarea::placeholder{color:#bad4ca}
+#estate .eq-form button{background:#e9c478;color:#112719;padding:10px 21px;font-size:18px}
+#estate .eq .btn{min-height:42px}
+#estate .eq summary,#estate .eq a{cursor:pointer;color:#9ee8d2;font-size:15px;line-height:1.6}
+#estate .eq-refs{margin:6px 0;gap:6px 14px;font-size:14px}
+#estate .eq a{text-decoration:underline;text-underline-offset:3px}
+#estate .eq-log{position:relative;max-height:52vh;overflow:auto;scrollbar-width:thin}
+#estate .eq-log article{padding:12px 14px;margin:10px 0;background:#10342c;border-radius:10px;font:18px/1.55 Arial,sans-serif;color:#f3faf8}
+#estate .eq-log strong{color:#ffdb92}
+#estate .eq-log p{margin:5px 0;white-space:pre-line}
+#estate .eq-log details p{font-size:16px}
+@media(max-width:500px){#estate .eq-chips{display:grid;grid-template-columns:1fr 1fr}#estate .eq-chips button{white-space:normal;font-size:14px;padding:6px}#estate .eq-form button{padding:8px 12px}#estate .eq-row button{padding:6px 10px}}
+@media print{#estate .eq{display:none!important}}
