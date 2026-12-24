@@ -8,9 +8,9 @@ async function api(path,data){
  if(r.status===401){location.replace('/');throw Error('נדרשת התחברות')};let result;try{result=await r.json()}catch{throw Error('לא התקבלה תשובה תקינה')};if(!r.ok)throw Error(result.error||'הפעולה נכשלה');return result;
 }
 const types={new_build:'הקמת בניין חדש',renewal:'התחדשות עירונית · פינוי בינוי'};
-const kind={sale:'דירות יזם',owner:'דירות תמורה',commercial:'מסחר ומשרדים',extra:'חניה / תקבולים נוספים'};
+const kind={sale:'דירות יזם',garden:'דירות גן',roof:'פנטהאוז',owner:'דירות תמורה',commercial:'מסחר ומשרדים',extra:'חניה / תקבולים נוספים'};
 const sourceLabels={planning:'תכנון וזכויות · מקור ותאריך',prices:'מחירי מכר · מקור ותאריך',costSource:'עלויות · מקור ותאריך',taxSource:'מיסוי ומע״מ · מקור ותאריך',financeSource:'מימון וערבויות · מקור ותאריך',agreement:'תמורות · מקור ההסכמות'};
-const basisLabels={saleArea:'מ״ר דירות יזם',ownerArea:'מ״ר דירות תמורה',commercialArea:'מ״ר מסחר',balconyArea:'מ״ר מרפסות',core:'מ״ר ליבה',basement:'מ״ר מרתפים',yard:'מ״ר פיתוח',demolition:'מ״ר הריסה',rentUnits:'משקי בית × חודשים',families:'משקי בית',existing:'דירות קיימות',months:'חודשים',percentDirect:'% עלות בנייה ישירה',percentGross:'% מכר ברוטו'};
+const basisLabels={standardArea:'מ״ר דירות יזם רגילות',gardenHomeArea:'מ״ר דירות גן',roofHomeArea:'מ״ר פנטהאוז',roofOutsideArea:'מ״ר מרפסות גג',saleArea:'מ״ר דירות יזם',ownerArea:'מ״ר דירות תמורה',commercialArea:'מ״ר מסחר',balconyArea:'מ״ר מרפסות',core:'מ״ר ליבה',basement:'מ״ר מרתפים',yard:'מ״ר פיתוח',demolition:'מ״ר הריסה',rentUnits:'משקי בית × חודשים',families:'משקי בית',existing:'דירות קיימות',months:'חודשים',percentDirect:'% עלות בנייה ישירה',percentGross:'% מכר ברוטו'};
 const numericKeys=new Set(['months','totalHomes','existing','replacement','families','rentMonths','limitHomes']);
 const optional=new Set(['plot','limitHomes','limitAbove','limitBelow','equity']);
 const clone=x=>JSON.parse(JSON.stringify(x));
@@ -88,13 +88,13 @@ export async function mount(host,selected='',hooks={}){
    for(const [k,label] of Object.entries(sourceLabels)){if(k==='agreement'&&model.mode!=='renewal')continue;input(eg,label,model.sources[k],v=>{model.sources[k]=v;touch()})}
    const units=group(content,'תמהיל דירות, מסחר והכנסות',true);
    E(units,'p','שטח פנימי כולל ממ״ד. שטח חוץ בשדה נפרד. דירות תמורה אינן מניבות הכנסה. מחירי יחידה כוללים את שטח החוץ.','mz-help');
-   const tb=table(units,['סוג','תיאור','כמות','שטח פנימי ליח׳','שטח מרפסת ליח׳','בסיס מחיר','מחיר','מחיר חוץ למ״ר','מע״מ','מקור','']);
+   const tb=table(units,['סוג','תיאור','כמות','שטח פנימי ליח׳','שטח חוץ ליח׳','סוג חוץ','בסיס מחיר','מחיר','מחיר חוץ למ״ר','מע״מ','מקור','']);
    function showUnits(){tb.replaceChildren();for(const [i,x] of model.mix.entries()){
     const tr=E(tb,'tr'),cell=()=>E(tr,'td'),change=(k,v)=>{x[k]=v;touch()};
     select(cell(),'סוג',model.mode==='renewal'?kind:Object.fromEntries(Object.entries(kind).filter(([k])=>k!=='owner')),x.kind,v=>{change('kind',v);showUnits()});
     input(cell(),'תיאור',x.label,v=>change('label',v));
     for(const [k,label] of [['count','כמות'],['area','שטח פנימי'],['outside','מרפסת']])input(cell(),label,x[k],v=>change(k,v),true,k==='count');
-    const own=x.kind==='owner';
+    select(cell(),'סוג חוץ',{balcony:'מרפסת',roof:'מרפסת גג',garden:'גינה'},x.outsideKind||'balcony',v=>change('outsideKind',v));const own=x.kind==='owner';
     if(own){for(let j=0;j<4;j++)E(cell(),'span','לא חל')}else{
       select(cell(),'בסיס מחיר',{sqm:'למ״ר',unit:'ליחידה'},x.priceMode,v=>{change('priceMode',v);showUnits()});input(cell(),'מחיר',x.rate,v=>change('rate',v),true);if(x.priceMode==='unit')E(cell(),'span','כלול');else input(cell(),'מחיר חוץ',x.outRate,v=>change('outRate',v),true);
       select(cell(),'מע״מ',{gross:'כולל',net:'לפני מע״מ',exempt:'פטור מאומת'},x.tax,v=>change('tax',v))
@@ -110,11 +110,12 @@ export async function mount(host,selected='',hooks={}){
      const rate=input(E(row,'td'),basis.startsWith('percent')?'שיעור %':'מחיר ₪',x.rate,v=>{x.rate=v;touch()},true);
      input(E(row,'td'),'מקור',x.source,v=>{x.source=v;touch()});blank.push({x,q,rate,manual,k})
     }
-    b(section,'סימון סעיפים ריקים כלא חלים',()=>{if(!confirm('לרשום אפס בסעיפים ריקים בקבוצה זו בלבד? ודא שאכן אינם חלים. חישובי חובה יישארו בבקרה.'))return;for(const z of blank){if(['sale','owner','commercial','demolition','rent'].includes(z.k))continue;if(z.manual&&String(z.x.qty??'').trim()===''&&String(z.x.rate??'').trim()===''){z.x.qty='0';z.q.value='0';z.x.rate='0';z.rate.value='0'}else if(String(z.x.rate??'').trim()===''){z.x.rate='0';z.rate.value='0'}}touch()})
+    b(section,'סימון סעיפים ריקים כלא חלים',()=>{if(!confirm('לרשום אפס בסעיפים ריקים בקבוצה זו בלבד? ודא שאכן אינם חלים. חישובי חובה יישארו בבקרה.'))return;for(const z of blank){if(['sale','gardenHome','roofHome','owner','commercial','demolition','rent'].includes(z.k))continue;if(z.manual&&String(z.x.qty??'').trim()===''&&String(z.x.rate??'').trim()===''){z.x.qty='0';z.q.value='0';z.x.rate='0';z.rate.value='0'}else if(String(z.x.rate??'').trim()===''){z.x.rate='0';z.rate.value='0'}}touch()})
    }
    const finance=group(content,'מימון, ערבויות והון עצמי',true),fg=E(finance,'div',undefined,'mz-grid');
-   for(const k of ['finance','guarantees','equity'])input(fg,ctx.fields[k]+(k==='equity'?' (אם ידוע)':''),model.data[k],v=>{model.data[k]=v;touch()},true);
-   E(finance,'p','עלות המימון היא סכום לכל התקופה, לא שיעור ריבית שנתי. ערבויות יש להזין רק אם אינן כלולות במימון.','mz-help');
+   select(fg,'שיטת חישוב מימון',{budget:'תקציב כולל',rate:'ריבית על אשראי ממוצע'},model.financeMode||'budget',v=>{model.financeMode=v;touch();render()});
+   if(model.financeMode==='rate'){for(const [k,l] of [['avgLoan','יתרת אשראי ממוצעת ₪'],['annualRate','ריבית שנתית %'],['bankFees','עמלות בנק ₪']])input(fg,l,model.data[k],v=>{model.data[k]=v;touch()},true)}else input(fg,ctx.fields.finance,model.data.finance,v=>{model.data.finance=v;touch()},true);for(const k of ['guarantees','equity'])input(fg,ctx.fields[k]+(k==='equity'?' (אם ידוע)':''),model.data[k],v=>{model.data[k]=v;touch()},true);
+   E(finance,'p','במסלול ריבית, החישוב הוא יתרת אשראי ממוצעת כפול ריבית שנתית ומשך הפרויקט בשנים, בתוספת עמלות. ערבויות יש להזין רק אם אינן כלולות במימון.','mz-help');
    const flow=group(content,'תזרים רבעוני',false);E(flow,'p','אחוזי הוצאות והכנסות רבעוניים בנפרד, כל צד מסתכם ב 100%. ללא תזרים אין אומדן שיא אשראי.','mz-help');
    const flowTable=table(flow,['רבעון','אחוז הוצאה','אחוז הכנסה']);function showFlow(){flowTable.replaceChildren();model.flow.forEach((q,i)=>{const r=E(flowTable,'tr');E(r,'td',String(i+1));input(E(r,'td'),'הוצאה %',q.cost,v=>{q.cost=v;touch()},true);input(E(r,'td'),'הכנסה %',q.revenue,v=>{q.revenue=v;touch()},true)})}showFlow();
    b(flow,'יצירת רבעונים לפי תקופת הפרויקט',()=>{const n=Math.ceil(+model.data.months/3);if(!(n>0&&n<=60)){status.textContent='יש להזין תקופה תקינה';return}if(model.flow.length&&!confirm('להחליף את התזרים הקיים?'))return;model.flow=Array.from({length:n},()=>({cost:'',revenue:''}));touch();showFlow()});b(flow,'ללא תזרים בשלב זה',()=>{model.flow=[];touch();showFlow()});
