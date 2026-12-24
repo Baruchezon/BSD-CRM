@@ -1,6 +1,6 @@
 'use strict';
 const http=require('node:http'), fs=require('node:fs/promises'),path=require('node:path');
-const {Pool}=require('pg'), S=require('./security.cjs'), V=require('./version.cjs'), Legacy=require('./legacy.cjs');
+const {Pool}=require('pg'), S=require('./security.cjs'), V=require('./version.cjs'), Legacy=require('./legacy.cjs'), W=require('./estate-write.cjs');
 if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');
 const pool=new Pool({connectionString:process.env.DATABASE_URL, max:4, connectionTimeoutMillis:10000, idleTimeoutMillis:10000, statement_timeout:10000});
 const db=(q,a=[])=>pool.query(q,a);
@@ -18,7 +18,7 @@ function deny(status,message){const e=Error(message);e.status=status;throw e}
 function json(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))}
 function clean(v,n=300){return String(v??'').trim().slice(0,n)}
 const audit=async(u,action,asset=null,detail={})=>db('INSERT INTO matrix_app.audit(user_id,asset_id,action,detail) VALUES($1,$2,$3,$4)',[u?.id||null,asset,action,JSON.stringify(detail)]);
-async function body(req){if(!String(req.headers['content-type']||'').includes('application/json'))deny(415,'JSON required');let buffers=[],size=0;for await(const b of req){size+=b.length;if(size>32768)deny(413,'Too large');buffers.push(b)}try{let x=JSON.parse(Buffer.concat(buffers));if(!x||Array.isArray(x)||typeof x!=='object')throw Error();return x}catch{deny(400,'Invalid JSON')}}
+async function body(req,limit=32768){if(!String(req.headers['content-type']||'').includes('application/json'))deny(415,'JSON required');let buffers=[],size=0;for await(const b of req){size+=b.length;if(size>limit)deny(413,'Too large');buffers.push(b)}try{let x=JSON.parse(Buffer.concat(buffers));if(!x||Array.isArray(x)||typeof x!=='object')throw Error();return x}catch{deny(400,'Invalid JSON')}}
 function cookie(req){return (req.headers.cookie||'').match(/(?:^|;\s*)__Host-matrix=([a-zA-Z0-9_-]{43})(?:;|$)/)?.[1]||''}
 async function session(req){const t=cookie(req);if(!t)return null;const r=await db('select u.id,u.username,u.email,u.display_name,u.role,u.enabled,s.created_at,s.last_seen from matrix_app.sessions s join matrix_app.users u on u.id=s.user_id where s.token_hash=$1 and s.expires_at>now() and s.last_seen>now()-interval \'30 minutes\'',[S.hashToken(t)]);const u=r.rows[0];if(!S.userAllowed(u))return null;await db('update matrix_app.sessions set last_seen=now() where token_hash=$1',[S.hashToken(t)]);return u}
 async function requireUser(req){const u=await session(req);if(!u)deny(401,'נדרשת התחברות');return u}
@@ -57,7 +57,7 @@ async function handle(req,res){
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Strict-Transport-Security','max-age=31536000');res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive');res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
  const u=new URL(req.url,'https://matrix.invalid'),p=u.pathname,m=req.method;
  const version=versionNow();res.setHeader('X-Matrix-Version',version.version);res.setHeader('X-Matrix-Version-Day',version.day);
- if(m==='GET'&&p==='/api/version')return json(res,200,version);
+ if(m==='GET'&&p==='/api/version'){res.setHeader('Access-Control-Allow-Origin','*');return json(res,200,version)}
  if(m==='GET'&&p==='/healthz')return json(res,200,{ok:true,stage:'preview'});
  if(m==='GET'&&p==='/original/brokers.html'){const who=await session(req);res.writeHead(302,{Location:who?.role==='admin'?'/?manage=1&tab=brokers':'/'});return res.end()}
  if(m==='GET'&&p==='/original/app.html'){res.writeHead(302,{Location:'/'});return res.end()}
@@ -76,6 +76,11 @@ async function handle(req,res){
  if(m==='POST'&&p==='/api/activate')return activate(req,res);
  const user=await requireUser(req);
  if(m==='POST'&&p==='/api/legacy/read'){admin(user);return json(res,200,await Legacy.read(db,user,await body(req)))}
+ if(m==='POST'&&p==='/api/legacy/write'){
+  admin(user);const b=await body(req,1600000),client=await pool.connect();
+  try{await client.query('BEGIN');await client.query('select pg_advisory_xact_lock(57392142)');const result=await W.write((q,a=[])=>client.query(q,a),user,b,Legacy.projectRow);await client.query('COMMIT');return json(res,200,result)}
+  catch(e){await client.query('ROLLBACK').catch(()=>{});if(['MATRIX_VALIDATION','MATRIX_SCOPE','MATRIX_IMMUTABLE','PGRST116'].includes(e.code))return json(res,200,{data:null,error:{code:e.code,message:e.message}});throw e}finally{client.release()}
+ }
  if(m==='POST'&&p==='/api/legacy/rpc'){admin(user);return json(res,200,await Legacy.rpc(db,user,await body(req)))}
  if(m==='GET'&&p==='/api/me')return json(res,200,{id:user.id,username:user.email,displayName:user.display_name,role:user.role,preview:true,externalEnabled:process.env.MATRIX_EXTERNAL_ENABLED==='true'});
  if(m==='POST'&&p==='/api/logout'){await db('delete from matrix_app.sessions where token_hash=$1',[S.hashToken(cookie(req))]);await audit(user,'logout');res.setHeader('Set-Cookie',S.sessionCookie('',0));return json(res,200,{ok:true})}
