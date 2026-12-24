@@ -73,8 +73,17 @@ async function handle(req,res){
   try{const content=await fs.readFile(path.join(__dirname,'public','original',rel));res.writeHead(200,{'Content-Type':ct});return res.end(content)}catch(e){deny(404,'Not found')}
  }
  if(m==='GET'&&files[p]){const [f,ct]=files[p];try{let x=await fs.readFile(path.join(__dirname,f));res.writeHead(200,{'Content-Type':ct});return res.end(x)}catch{deny(404,'Not found')}}
+ if(m==='GET'&&['/drive-picker','/drive-picker.js'].includes(p)){
+  const who=await requireUser(req);if(!DriveOAuth.ownerAdmin(who))deny(403,'בחירת קבצים זמינה לבעל החשבון בלבד');
+  if(p==='/drive-picker'){
+   res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' https://apis.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.gstatic.com; connect-src 'self' https://*.googleapis.com https://apis.google.com https://docs.google.com; frame-src https://docs.google.com https://drive.google.com https://accounts.google.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+   res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(await fs.readFile(path.join(__dirname,'public','drive-picker.html')));
+  }
+  res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});return res.end(await fs.readFile(path.join(__dirname,'public','drive-picker.js')));
+ }
  if(p==='/api/drive/callback'&&m==='GET'){
-  try{await DriveOAuth.finish(db,u.searchParams,DriveOAuth.browserNonce(req));Drive.clearCache();res.setHeader('Set-Cookie',DriveOAuth.nonceCookie('',0));res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><title>MATRIX</title><h1>ההרשאה נקלטה</h1><p>גישה לתיקיית העסקאות נבדקה. שמירת הדוחות בדרייב דורשת בדיקת כתיבה נפרדת.</p><a href="/original/real-estate.html">חזרה למטריקס</a></html>')}
+  try{await DriveOAuth.finish(db,u.searchParams,DriveOAuth.browserNonce(req));Drive.clearCache();res.setHeader('Set-Cookie',DriveOAuth.nonceCookie('',0));res.writeHead(303,{Location:'/drive-picker'});return res.end()}
   catch(e){res.setHeader('Set-Cookie',DriveOAuth.nonceCookie('',0));return json(res,e.status||503,{error:e.status?e.message:'חיבור Google לא הושלם'})}
  }
  if(p==='/api/sso/challenge'&&['OPTIONS','POST'].includes(m)){
@@ -114,6 +123,8 @@ async function handle(req,res){
   if(!['/api/me','/api/logout','/api/zero/assets'].includes(p)&&!/^\/api\/estate\/[a-f0-9-]{36}\/(?:zero(?:\/.*)?|official|registers|reports(?:\/.*)?|files|media\/.*)$/i.test(p)){await audit(user,'access_denied',null,{path:p.slice(0,200)});deny(403,'אין הרשאה לפעולה זו')}
  }
 
+ if(p==='/api/drive/picker-token'&&m==='POST'){if(!DriveOAuth.ownerAdmin(user))deny(403,'בחירת קבצים זמינה לבעל החשבון בלבד');await body(req);await rate('drive-picker:'+user.id,20);await audit(user,'matrix_drive_picker_open');return json(res,200,await Drive.pickerToken())}
+ if(p==='/api/drive/picker-selection'&&m==='POST'){if(!DriveOAuth.ownerAdmin(user))deny(403,'בחירת קבצים זמינה לבעל החשבון בלבד');const b=await body(req);const result=await Drive.validateSelection(b.ids);await audit(user,'matrix_drive_picker_selected',null,{count:result.count});return json(res,200,result)}
  if(p==='/api/drive/connect'&&m==='POST'){admin(user);await body(req);const result=await DriveOAuth.begin(db,user,cookie(req));res.setHeader('Set-Cookie',result.cookie);return json(res,200,{url:result.url})}
  const mediaRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/media\/([a-zA-Z0-9_-]{10,150})$/i);
  if(mediaRoute&&m==='GET'){

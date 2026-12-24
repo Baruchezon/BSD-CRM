@@ -217,8 +217,9 @@
       if (!box.isConnected) return;
       const action = root.querySelector(".er-reports [data-drive-renew]");
       renew.hidden = !(
-        h?.status === "DRIVE_AUTH_REQUIRED" && action?.dataset.admin === "true"
+        ["DRIVE_AUTH_REQUIRED","DRIVE_SELECTION_REQUIRED","DRIVE_CONNECTED","DRIVE_UNAVAILABLE"].includes(h?.status) && action?.dataset.admin === "true"
       );
+      if (action) renew.textContent = action.textContent;
       const wasOnline = online;
       online = connected;
       if (!f || f.asset_id !== asset.id) return;
@@ -449,3 +450,4 @@
   }
   window.EstateFiles = { start, bind };
 })();
+

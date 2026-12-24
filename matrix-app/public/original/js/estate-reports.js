@@ -29,8 +29,10 @@
     renew.dataset.driveRenew="";
     renew.dataset.admin=String(admin);
     renew.hidden=true;
+    let driveSelection=false;
     renew.onclick=async()=>{
       if(!admin||renew.disabled)return;
+      if(driveSelection){location.assign('/drive-picker');return;}
       connectingUntil=Date.now()+30*60000;clearTimeout(timer);timer=setTimeout(update,5000);
       try{
         const r=await fetch('/api/drive/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'same-origin',redirect:'error',cache:'no-store'});
@@ -218,9 +220,11 @@
       const ok=connected&&(!edit||!!f?.folder&&!f?.issue&&!!f.last_scan);
       if(connected&&ok)connectingUntil=0;
       if(edit)parent.dispatchEvent(new CustomEvent('driveSnapshot',{detail:{f,h,connected}}));
-      health.textContent=!fresh?'מצב החיבור לא אומת':h.status==='DRIVE_AUTH_REQUIRED'?'נדרש חידוש הרשאת Google בשרת':!connected?'דרייב אינו זמין':ok?'דרייב מחובר · '+fmt(h.checked_at):'דרייב מחובר · יש לבדוק את הסנכרון';
+      health.textContent=!fresh?'מצב החיבור לא אומת':h.status==='DRIVE_AUTH_REQUIRED'?'נדרשת הרשאת Google נפרדת':h.status==='DRIVE_SELECTION_REQUIRED'?'יש לבחור את תיקיית העסקאות ב Google':!connected?'דרייב אינו זמין':ok?'תיקיית העסקאות מורשית · '+fmt(h.checked_at):'תיקיית העסקאות מורשית · יש לבדוק את הסנכרון';
       health.classList.toggle('bad',!ok);
-      renew.hidden=!(admin&&h?.status==='DRIVE_AUTH_REQUIRED');
+      driveSelection=['DRIVE_CONNECTED','DRIVE_SELECTION_REQUIRED'].includes(h?.status);
+      renew.textContent=driveSelection?'בחירת קבצים מורשים':'חיבור Google Drive';
+      renew.hidden=!(admin&&(driveSelection||h?.status==='DRIVE_AUTH_REQUIRED'||h?.status==='DRIVE_UNAVAILABLE'));
       if(valid(f?.sections?.[5])){folderLink.href='https://drive.google.com/drive/folders/'+f.sections[5];folderLink.hidden=false}
       gallery(f,connected).catch(()=>{});
       const pending=data.find(live);
@@ -318,4 +322,5 @@
   }
   window.EstateReports={bind};
 })();
+
 

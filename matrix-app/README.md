@@ -20,47 +20,42 @@ The header shows the daily MATRIX working version. Day 1 is December 24, 2026. T
 
 ## Independent Google Drive authorization (MATRIX only)
 
-The existing personal Drive grant for Connect360 must not be reused, copied,
-revoked or changed during this setup. The transactions folder stays in its
-current place and remains owned by the verified owner. Do not share the parent
-BSD real-estate folder, the general BSD folder, or My Drive.
+Use the existing personal Google owner, not a second Gmail account. Do not
+reuse, copy, revoke or change Connect360's existing access. Keep the private
+transactions folder at its existing location. Create a separate Google Cloud
+project and OAuth web client for MATRIX in the same Google account.
 
-1. Select a dedicated, otherwise empty Google user account for MATRIX; it must
-   not be the personal owner or a user account with access to other BSD or
-   personal files. Share only the existing transactions folder with that exact
-   address as a named editor, with no public or domain-wide permission.
-   On a personal My Drive, Google service accounts cannot own uploaded files;
-   a shared-drive service-account migration would be a separate change.
-2. Create a new Google Cloud project and OAuth web client for MATRIX, not the
-   existing Connect360 project or client. Enable Drive API; the callback is
-   https://matrix-bsd.onrender.com/api/drive/callback . Configure Google consent
-   for the dedicated identity and verify production eligibility as required by
-   Google. The request is for identity/email and Drive for the dedicated
-   account only; it does not request any Gmail access. The full Drive scope is
-   required for unattended read/write of pre-existing shared folders; because
-   Google authorization is per identity, never consent using the owner.
-   `drive.file` alone does not grant automatic access to existing descendants.
-3. Set these private variables in the MATRIX web service only:
-   `MATRIX_DRIVE_CLIENT_ID`, `MATRIX_DRIVE_CLIENT_SECRET`,
-   `MATRIX_DRIVE_ACCOUNT_EMAIL` (dedicated user),
-   `MATRIX_DRIVE_OWNER_EMAIL` (verified current folder owner),
-   `MATRIX_DRIVE_FORBIDDEN_PARENT_IDS` (two verified ancestor IDs, comma-separated).
-   Keep the existing `MATRIX_DRIVE_SEAL_KEY` unchanged. Never put values in Git,
-   send secrets in chat, or copy the Connect360 refresh token.
-4. An admin initiates authorization from MATRIX, using only the dedicated
-   account. The callback checks the verified email, exact OAuth scopes, root
-   ownership and private writer grant; both broader BSD parent IDs must be
-   inaccessible. Only then is the encrypted refresh credential stored in the
-   independent database. Old grant formats are rejected. Every access token
-   refresh reruns the checks; missing, expired or suspect authorization fails closed.
-   If the wrong account was selected, remove the grant to the new MATRIX OAuth
-   client only; never remove the existing Connect360 grant.
-5. Live acceptance: confirm healthy service and admin-only authorization;
-   assert denied access to both parent IDs and unauthorized users/assets;
-   download a known PDF without exposing its content; create a named test report
-   only in a dedicated approved test transaction folder and verify returned
-   file ID, checksum, retry without duplicates. Verify actual ownership and
-   storage of new files, and verify the existing Connect360 service still uses
-   its unchanged deployment and grant. Do not enable outside users or call
-   this integration production-ready before these tests succeed. No permanent
-   delete or sharing API is exposed by this integration.
+1. Enable Google Drive and Google Picker APIs in the new project. Create a web
+   application OAuth client, with exact redirect URI
+   https://matrix-bsd.onrender.com/api/drive/callback and JavaScript origin
+   https://matrix-bsd.onrender.com . Configure the OAuth consent screen for
+   production use, subject to Google's verification requirements. Request
+   only openid, userinfo.email and drive.file. Do not add full Drive, read-only
+   Drive or Gmail scopes. Create an API key restricted to the Google Picker
+   API and to https://matrix-bsd.onrender.com/*.
+2. Configure MATRIX service only: MATRIX_DRIVE_CLIENT_ID,
+   MATRIX_DRIVE_CLIENT_SECRET, MATRIX_DRIVE_PROJECT_NUMBER (numeric Cloud project
+   number), MATRIX_DRIVE_PICKER_API_KEY, MATRIX_DRIVE_OWNER_EMAIL and
+   MATRIX_DRIVE_FORBIDDEN_PARENT_IDS (two verified ancestor IDs). Keep the
+   existing MATRIX_DRIVE_SEAL_KEY unchanged. Never put secrets in Git or chat.
+3. The owner admin starts authorization. OAuth verifies the owner email,
+   exact scopes, and denial of access to both BSD parent IDs. If the private
+   transactions root is not yet authorized, it stores the encrypted narrow
+   credential and reports selection required; file operations remain blocked.
+   The owner-only Picker lets the owner select the exact transactions folder,
+   then separately select required property folders, nested folders and
+   existing documents. A folder selection does NOT authorize its existing
+   descendants; manually uploaded files must be explicitly selected, while
+   files created by this OAuth client are available to it. Existing access
+   by Connect360 remains unchanged. Every new access token is checked for
+   isolation; the server validates ancestry and asset manifest on file access.
+   An expired or suspect grant fails closed. An unauthorized choice is never
+   accepted by MATRIX, although Google may grant per-file access when the
+   owner selects a file in Picker. Only choose the intended documents.
+4. Live acceptance: confirm service health; enforce owner-only selection;
+   verify Google scope and both negative parent probes; select transactions
+   root and required test folders/files. Read a selected PDF and verify hash;
+   write an approved test report, confirm file ID and hash and retry without
+   duplicates. Verify Connect360 remains unchanged. Root authorization alone
+   does not establish that every existing document is accessible or that live
+   read/write tests have passed. No permanent deletion or sharing exposed.

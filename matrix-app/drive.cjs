@@ -1,5 +1,5 @@
 'use strict';
-// Dedicated OAuth account, with access to BSD real-estate deals only. No Connect360 refresh token.
+// Same owner, per-file Google OAuth grant. No Connect360 token or Drive-wide grant.
 const S=require('./security.cjs'),W=require('./estate-write.cjs'),OAuth=require('./drive-oauth.cjs');
 const ROOT=OAuth.ROOT;
 const idOk=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{10,150}$/.test(x);
@@ -9,20 +9,20 @@ const configureStore=db=>{storeDb=db};
 const configured=()=>OAuth.ready()&&!!storeDb;
 let cached,pending,generation=0;
 const clearCache=()=>{generation++;cached=null;pending=null;};
-async function token(request=fetch){
+async function token(request=fetch,allowUnselected=false){
  if(!configured())throw error(503,'נדרשת הרשאת Google Drive ייעודית');
- if(cached&&cached.until>Date.now()+60000)return cached.value;
+ if(cached&&cached.until>Date.now()+60000){if(!allowUnselected&&!cached.root)throw error(409,'יש לבחור את תיקיית העסקאות ב Google');return cached.value;}
  if(!pending){const epoch=generation;const task=(async()=>{
    const refresh=await OAuth.refreshToken(storeDb);if(!refresh)throw error(503,'נדרשת הרשאת Google Drive ייעודית');
    const body=new URLSearchParams({client_id:process.env.MATRIX_DRIVE_CLIENT_ID,client_secret:process.env.MATRIX_DRIVE_CLIENT_SECRET,refresh_token:refresh,grant_type:'refresh_token'});
    const r=await request('https://oauth2.googleapis.com/token',{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(12000)});
    if(!r.ok)throw error(503,'הרשאת גוגל אינה זמינה');
    const d=await r.json();if(typeof d.access_token!=='string'||!Number.isFinite(d.expires_in)||d.expires_in<=0||(d.scope&&!OAuth.validScopes(d.scope)))throw error(503,'תשובת אימות לא תקינה');
-   await OAuth.verifyIsolation(d.access_token,request);
+   const root=await OAuth.verifyIsolation(d.access_token,request);
    if(epoch!==generation)throw error(503,'הרשאת Google הוחלפה בזמן הבדיקה');
-   cached={value:d.access_token,until:Date.now()+Math.min(300,d.expires_in)*1000};return cached.value;
+   cached={value:d.access_token,root,until:Date.now()+Math.min(300,d.expires_in)*1000};return cached;
  })();pending=task;task.then(()=>{if(pending===task)pending=null},()=>{if(pending===task)pending=null})}
- return pending;
+ const result=await pending;if(!allowUnselected&&!result.root)throw error(409,'יש לבחור את תיקיית העסקאות ב Google');return result.value;
 }
 async function api(path,params={},request=fetch){
  const u=new URL('https://www.googleapis.com/drive/v3/'+path);u.search=new URLSearchParams(params);
@@ -49,8 +49,29 @@ async function ancestry(start,stop,request=fetch){
  throw error(403,'הקובץ מחוץ לתיק העסקה');
 }
 async function rootStatus(request=fetch){
- if(!configured())return {status:'DRIVE_AUTH_REQUIRED',checked_at:new Date().toISOString()};
- try{if(!await OAuth.refreshToken(storeDb))return {status:'DRIVE_AUTH_REQUIRED',checked_at:new Date().toISOString()};await OAuth.verifyIsolation(await token(request),request);return {status:'DRIVE_CONNECTED',checked_at:new Date().toISOString()}}catch{clearCache();return {status:'DRIVE_UNAVAILABLE',checked_at:new Date().toISOString()}}
+ const status=(status)=>({status,checked_at:new Date().toISOString()});
+ if(!configured())return status('DRIVE_AUTH_REQUIRED');
+ try{
+   if(!await OAuth.refreshToken(storeDb))return status('DRIVE_AUTH_REQUIRED');
+   const root=await OAuth.verifyIsolation(await token(request,true),request);
+   if(!root)clearCache();
+   return status(root?'DRIVE_CONNECTED':'DRIVE_SELECTION_REQUIRED');
+ }catch{clearCache();return status('DRIVE_UNAVAILABLE')}
+}
+async function pickerToken(request=fetch){
+ const access=await token(request,true);
+ const rootSelected=await OAuth.verifyIsolation(access,request);
+ return {accessToken:access,rootSelected,root:ROOT,rootParent:'13hJXpD_V_2mXfviDM7UAuW7qrzFN20iD',appId:process.env.MATRIX_DRIVE_PROJECT_NUMBER,apiKey:process.env.MATRIX_DRIVE_PICKER_API_KEY};
+}
+async function validateSelection(ids,request=fetch){
+ if(!Array.isArray(ids)||!ids.length||ids.length>100||ids.some(x=>!idOk(x)))throw error(400,'בחירת קבצים לא תקינה');
+ clearCache();
+ const access=await token(request,true);
+ if(!await OAuth.verifyIsolation(access,request))throw error(409,'תחילה יש לבחור את תיקיית העסקאות');
+ // Verify every selected ID belongs to the approved root. Files outside the root
+ // are never fetched for content even if the owner accidentally selects them.
+ for(const id of [...new Set(ids)])await ancestry(id,ROOT,request);
+ return {ok:true,count:new Set(ids).size};
 }
 async function media(db,id,fid,request=fetch){
  await W.asset(db,id);
@@ -95,4 +116,4 @@ async function uploadZero(id,folder,name,html,request=fetch){
  if(!res.ok&&res.status!==409)throw error(503,'כתיבה לדרייב נכשלה; הדוח נשמר במטריקס');
  if(!await verify())throw error(503,'לא התקבל אימות שלמות לקובץ בדרייב');
 }
-module.exports={rootStatus,media,ancestry,metadata,configured,configureStore,clearCache,ROOT,zeroFolder,generateId,uploadZero};
+module.exports={rootStatus,pickerToken,validateSelection,media,ancestry,metadata,configured,configureStore,clearCache,ROOT,zeroFolder,generateId,uploadZero};
