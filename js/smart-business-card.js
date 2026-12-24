@@ -70,7 +70,7 @@
   async function action(name){
     if(name==='refresh')await refresh();
     if(name==='generate')await load(true);
-    if(name==='edit-years'){openTab('details');document.getElementById('smartYearEditor')?.scrollIntoView({behavior:'smooth',block:'start'});}
+    if(name==='edit-years'){const edit=document.querySelector('#modalBox .smart-edit-card');if(edit)edit.click();else openTab('details');document.getElementById('smartYearEditor')?.scrollIntoView({behavior:'smooth',block:'start'});}
     if(name==='pdf')await downloadPdf();
   }
   async function downloadPdf(){
@@ -152,8 +152,8 @@
     }
   }
   async function refresh(){
-    if(!active()||!state.business.id)return;
-    const token=state.token;const {data,error}=await root.supabaseClient.from('businesses').select('*').eq('id',state.business.id).single();if(error||state?.token!==token||!active())return;
+    if(!active()||!state.business.id||document.getElementById('bizForm').classList.contains('smart-editing'))return;
+    const token=state.token;const {data,error}=await root.supabaseClient.from('businesses').select('*').eq('id',state.business.id).single();if(error||state?.token!==token||!active()||document.getElementById('bizForm').classList.contains('smart-editing'))return;
     for(const key of fields){
       const el=document.getElementById(key);
       if(!el||String(el.value??'')!==String(state.business[key]??''))continue;
@@ -219,32 +219,57 @@
     const close=document.createElement('button');close.type='button';close.className='btn btn-ghost';close.textContent='סגירה';close.onclick=()=>dialog.close();dialog.append(close);
     contactButton.onclick=()=>dialog.showModal();header.append(contactButton);modal.append(dialog);
   }
-  function mountEditMenu(modal,business){
+  function mountDirectEdit(modal,business){
     if(business&&(business.is_archived||!root.canManageBiz?.(business)))return;
+    const form=modal.querySelector('#bizForm');
+    const scroller=form.querySelector('.biz-tabpanes');
+    const price=form.querySelector('#asking_price');
     const edit=document.createElement('button');
     edit.type='button';edit.className='smart-edit-card';edit.textContent='עריכת כרטיס';
-    edit.setAttribute('aria-haspopup','dialog');
-    const menu=document.createElement('dialog');
-    menu.className='smart-dialog smart-edit-menu';menu.setAttribute('aria-label','עריכת כרטיס העסק');
-    menu.innerHTML='<h3>מה לערוך בכרטיס?</h3><p>לאחר העריכה יש ללחוץ על שמירה בראש הכרטיס.</p>';
-    const choices=[['short_description','תיאור העסק'],['internal_business_summary','תקציר פנימי'],['notes','הערות ושיחות'],['anon_summary','תקציר אנונימי'],['annual_revenue','נתונים כספיים'],['smartYearEditor','נתונים לפי שנים'],['smart_intake_area_sqm','פרטי תפעול'],['bizFilesList','קבצים וחומרים'],['internal_name','פרטי העסק']];
-    for(const [id,label] of choices){
-      if(!document.getElementById(id))continue;
-      const btn=document.createElement('button');btn.type='button';btn.textContent=label;
-      btn.onclick=()=>{
-        const el=document.getElementById(id);if(!el)return;
-        menu.close();openTab(el.closest('.biz-tabpane')?.dataset.tab||'details');
-        for(let p=el.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
-        el.scrollIntoView({block:'center'});
-        if(el.matches('input,textarea,select'))el.focus({preventScroll:true});
-        else el.querySelector('input,button')?.focus({preventScroll:true});
-      };
-      menu.append(btn);
-    }
-    const close=document.createElement('button');close.type='button';close.textContent='סגירה';close.onclick=()=>menu.close();
-    menu.append(close);modal.append(menu);edit.onclick=()=>menu.showModal();
+    edit.setAttribute('aria-controls','bizForm');
     const row=modal.querySelector('.agr-actions-row');
     if(row)row.prepend(edit);else modal.querySelector('.biz-sticky-top').append(edit);
+    // Keep the original inputs, listeners, permissions and save path. Move the whole
+    // financial section together so the first editable field is the asking price.
+    const heading=form.querySelector('#bizFinanceHeading');
+    const financial=[];
+    if(heading){
+      financial.push(heading);
+      for(let el=heading.nextElementSibling;el&&!el.classList.contains('section-h');el=el.nextElementSibling)financial.push(el);
+    }
+    const marker=document.createComment('finance');
+    const opened=[];
+    edit.onclick=()=>{
+      const editing=form.classList.toggle('smart-editing');
+      edit.textContent=editing?'חזרה לתצוגה':'עריכת כרטיס';
+      if(editing){
+        if(heading){
+          heading.before(marker);
+          heading.parentElement.prepend(...financial);
+        }
+        for(const fold of form.querySelectorAll('details:not([open])')){
+          if(!fold.querySelector('textarea,input:not([type="hidden"]),select'))continue;
+          fold.open=true;opened.push(fold);
+        }
+        if(scroller)scroller.scrollTop=0;
+        price?.focus({preventScroll:true});
+      }else{
+        if(marker.parentNode)marker.replaceWith(...financial);
+        for(const fold of opened.splice(0))fold.open=false;
+        openTab('brief');renderBrief();
+        if(scroller)scroller.scrollTop=0;
+      }
+    };
+    for(const input of form.querySelectorAll('#asking_price,#annual_revenue,#operating_profit,#net_profit')){
+      input.inputMode='decimal';input.step='any';
+      input.addEventListener('paste',event=>{
+        const text=event.clipboardData?.getData('text')?.replace(/[\u200e\u200f]/g,'').trim();
+        if(!text||!/^₪?\s*-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*₪?$/.test(text)||!/[₪,]/.test(text))return;
+        event.preventDefault();
+        input.value=text.replace(/[₪,\s]/g,'');
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+      });
+    }
   }
   function mount(business){
     state={business:{...(business||{})},saveBaseline:{...(business||{})},token:++sequence,data:null,stale:false,generating:false,message:'',autoAttempted:false};
@@ -263,7 +288,7 @@
     contact.querySelectorAll('[data-quick]').forEach(button=>button.onclick=()=>quick(button.dataset.quick));
     const existingContacts=modal.querySelector('[data-card-contacts]');if(existingContacts)existingContacts.hidden=true;
     const agreement=modal.querySelectorAll('.biz-sticky-top>.agr-note,.biz-sticky-top>.agr-upload-row');if(agreement.length){const fold=document.createElement('details');fold.className='smart-agreement';fold.innerHTML='<summary>סטטוס ההסכם והמסמכים</summary>';for(const el of agreement)fold.append(el);modal.querySelector('.biz-sticky-top').append(fold);}
-    compactHeader(modal);mountEditMenu(modal,business);
+    compactHeader(modal);mountDirectEdit(modal,business);
     const tracked=['anon_summary_guidance',...document.querySelectorAll('[data-year-field],[data-intake]')].map(x=>typeof x==='string'?x:x.id);if(typeof BIZ_TRACKED_FIELDS!=='undefined')tracked.forEach(key=>{if(!BIZ_TRACKED_FIELDS.includes(key))BIZ_TRACKED_FIELDS.push(key);});
     document.getElementById('bizForm').addEventListener('input',()=>renderBrief());
     document.getElementById('bizForm').addEventListener('change',()=>renderBrief());

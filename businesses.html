@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612241717';
+    var PAGE_BUILD = '202612241722';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -556,7 +556,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
 <link rel="manifest" href="manifest-connect360.json?v=brand20261202">
 <meta name="apple-mobile-web-app-title" content="Connect360">
-<link rel="stylesheet" href="css/smart-business-card.css?v=202612241710">
+<link rel="stylesheet" href="css/smart-business-card.css?v=202612241722">
 </head>
 <body>
 
@@ -746,7 +746,7 @@
 <script src="js/anonSummarySend.js?v=202612171853"></script>
 <script src="js/agreement-actions.js?v=202612241710"></script>
 <script src="js/signed-view.js?v=202612241710"></script>
-<script src="js/smart-business-card.js?v=202612241710"></script>
+<script src="js/smart-business-card.js?v=202612241722"></script>
 <script>
 let ALL_BIZ = [];
 let ARCHIVED_BIZ = [];
@@ -1835,7 +1835,7 @@ function businessRowMenu(b, showAgreement = true){
   return `<div style="position:relative;flex-shrink:0;" onclick="event.stopPropagation()">
             <button type="button" class="row-menu-btn" data-record-menu onclick="BSDRecordActions.toggleMenu(event)" aria-expanded="false" aria-label="פעולות" title="פעולות">⋮</button>
             <div class="bsd-forms-menu" style="display:none;position:absolute;top:100%;right:0;margin-top:4px;background:#152645;border:1px solid rgba(255,255,255,.15);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.45);min-width:180px;z-index:70;overflow:hidden;">
-              <a href="javascript:void(0)" onclick="openBizForm('${b.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;">✏️ ערוך</a>
+              <a href="javascript:void(0)" onclick="openBizForm('${b.id}',true)" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;">✏️ ערוך</a>
               <a href="javascript:void(0)" onclick="openNotesPanel('businesses','${b.id}','${esc((b.internal_name||'רשומה').replace(/'/g,''))}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📝 ${esc(notesTooltip(b.id))}${notesIconStyle(b.id) ? ' 🔵' : ''}</a>
               <a href="javascript:void(0)" onclick="openAddBuyerToMatchModal('${b.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">➕ הוסף קונה להתאמה</a>
               <a href="javascript:void(0)" onclick="openActivityReportModal('${b.id}')" style="display:block;color:#fff;text-decoration:none;padding:11px 16px;font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);">📊 הפק דוח פעילות לעסק</a>
@@ -2035,7 +2035,7 @@ function entityTypeOptions(current){
   return standard.map(([v, label]) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${label}</option>`).join('') + extra;
 }
 function fieldRow(id,label,value,type='text'){
-  return `<div class="field"><label>${label}</label><input type="${type}" id="${id}" value="${esc(value||'')}"></div>`;
+  return `<div class="field"><label for="${id}">${label}</label><input type="${type}" id="${id}" value="${esc(value??'')}"></div>`;
 }
 function fieldRowPhone(id,label,value){
   const v = value ? fmtPhone(value) : '';
@@ -2308,7 +2308,7 @@ function bsdTabifyBizForm(biz){
   }
 }
 
-function openBizForm(id){
+function openBizForm(id, editImmediately=false){
   const biz = id ? (ALL_BIZ.find(b=>b.id===id) || ARCHIVED_BIZ.find(b=>b.id===id)) : null;
   // 06.12.2026: כרטיס שיש לו כפיל - אזהרה לא חוסמת (פעם אחת בסשן לכל זוג)
   if (biz && !biz.is_archived) setTimeout(() => bsdWarnCardDuplicates({
@@ -2754,6 +2754,7 @@ function openBizForm(id){
   if (biz) bsdLoadResearchFiles(biz.id);
   bsdInitAnonSummaryCounter();
   if (biz) bsdRevalidateOpenBizForm(biz.id);
+  if (editImmediately===true) modal.querySelector('.smart-edit-card')?.click();
 }
 
 // ============================================================================

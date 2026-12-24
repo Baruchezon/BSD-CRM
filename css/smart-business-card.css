@@ -151,12 +151,18 @@
 }
 .modal.smart-business-card .smart-edit-card{background:#ffda6b;color:#302000;border:1px solid #956800;border-bottom:3px solid #956800;border-radius:9px;padding:7px 16px;font-weight:800;cursor:pointer}
 .modal.smart-business-card>.biz-sticky-top>.smart-edit-card{grid-column:1/-1}
-.smart-edit-menu[open]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;box-sizing:border-box;max-height:85dvh;overflow:auto;background:#fff;color:#152645}
-.smart-edit-menu::backdrop{background:#0e1b3499}
-.smart-edit-menu h3,.smart-edit-menu p{grid-column:1/-1;margin:0 0 4px}
-.smart-edit-menu button{white-space:normal;cursor:pointer;color:#142849;font-weight:bold;border:1px solid #8ba6cb;border-radius:9px;background:#eef4fc;padding:10px 5px}
-.smart-edit-menu button:first-of-type{background:#ffdf89}
-.smart-edit-menu button:last-child{background:#152645;color:white}
+/* A single scrollable form in edit mode. The existing save button stays in the header. */
+.modal.smart-business-card>#bizForm.smart-editing>.biz-tabbar,
+.modal.smart-business-card>#bizForm.smart-editing .biz-tabpane[data-tab="brief"]{display:none!important}
+.modal.smart-business-card>#bizForm.smart-editing>.biz-tabpanes>.biz-tabpane:not([data-tab="brief"]){display:block!important}
+.smart-editing .biz-tabpane+.biz-tabpane{margin-top:16px}
+.smart-editing .biz-tabpane[data-tab="details"]{margin-top:0}
+.smart-editing #bizFinanceHeading{margin-top:0}
+.smart-editing .field:has(>#asking_price){grid-column:1/-1}
+.smart-editing #asking_price{box-sizing:border-box;direction:ltr;text-align:right;font-size:24px!important;font-weight:800;color:#132744;background:#fff9df;border:2px solid #986900;min-height:50px}
+.smart-editing :is(input,textarea,select):focus{outline:3px solid #2263aa;outline-offset:2px}
+.smart-editing .smart-year-edit,.smart-editing .form-grid>*{min-width:0}
+.smart-editing .field input,.smart-editing .field textarea,.smart-editing .field select{box-sizing:border-box}
 .smart-evidence{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
 .smart-evidence dt{font-weight:bold}
 .smart-evidence dd{margin:4px 0;overflow-wrap:anywhere}
