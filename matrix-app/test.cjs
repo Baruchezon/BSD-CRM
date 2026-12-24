@@ -107,3 +107,5 @@ test('OAuth requires matching browser state, private owned folder and stores enc
   await assert.rejects(G.finish(db,params,nonce,request),e=>e.status===403);
  }finally{names.forEach((n,i)=>{if(old[i]===undefined)delete process.env[n];else process.env[n]=old[i]})}
 });
+
+require('./zero-test.cjs');
