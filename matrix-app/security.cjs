@@ -23,7 +23,7 @@ async function passwordVerify(p,h){
  return crypto.timingSafeEqual(key,Buffer.from(expected,'hex'));
 }
 const externalEnabled = () => process.env.MATRIX_EXTERNAL_ENABLED==='true';
-function userAllowed(u){return !!u&&u.enabled&&(u.role==='admin'||externalEnabled())}
+function userAllowed(u){return !!u&&u.enabled&&!u.archived_at&&((u.role==='admin'&&u.matrix_origin==='owner')||(u.role==='member'&&u.matrix_origin==='matrix'&&u.permissions_configured===true))}
 function sameOrigin(origin,host){try{return origin===`https://${host}`&&new URL(origin).host===host}catch{return false}}
 function sessionCookie(t,maxAge=28800){return `__Host-matrix=${t}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`}
 module.exports={hashToken,token,username,validUsername,email,validEmail,uuid,validPassword,passwordHash,passwordVerify,userAllowed,sameOrigin,sessionCookie};
