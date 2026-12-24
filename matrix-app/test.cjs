@@ -85,28 +85,10 @@ test('SSO staging ticket binds verifier, is single use and rejects unrelated ori
 });
 test('Google OAuth state tokens are encrypted and default integration is closed',()=>{
  const G=require('./drive-oauth.cjs'),old=process.env.MATRIX_DRIVE_SEAL_KEY;
- try{process.env.MATRIX_DRIVE_SEAL_KEY=s.token();const secret='synthetic-refresh-token',sealed=G.seal(secret);assert.ok(!sealed.includes(secret));assert.equal(G.unseal(sealed),secret);assert.notEqual(G.seal(secret),sealed);assert.throws(()=>G.unseal(sealed.slice(0,-3)+'abc'));assert.match(G.nonceCookie(s.token()),/Secure; HttpOnly; SameSite=Lax/);assert.equal(G.ready(),false)}
+ try{process.env.MATRIX_DRIVE_SEAL_KEY=s.token();const secret='synthetic-refresh-token',sealed=G.seal(secret);assert.ok(!sealed.includes(secret));assert.equal(G.unseal(sealed),secret);assert.notEqual(G.seal(secret),sealed);assert.throws(()=>G.unseal(sealed.slice(0,-3)+'abc'));assert.match(G.nonceCookie(s.token()),/Secure; HttpOnly; SameSite=Lax/);assert.equal(G.validScopes('https://www.googleapis.com/auth/drive.readonly'),false)}
  finally{if(old===undefined)delete process.env.MATRIX_DRIVE_SEAL_KEY;else process.env.MATRIX_DRIVE_SEAL_KEY=old}
 });
-test('OAuth requires matching browser state, private owned folder and stores encrypted refresh only',async()=>{
- const G=require('./drive-oauth.cjs'),names=['MATRIX_DRIVE_SEAL_KEY','MATRIX_DRIVE_CLIENT_ID','MATRIX_DRIVE_CLIENT_SECRET'],old=names.map(k=>process.env[k]);let state,consumed=false,saved=null;
- try{
-  process.env[names[0]]=s.token();process.env[names[1]]='fixture-client';process.env[names[2]]='fixture-secret';
-  const admin={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',role:'admin'};
-  const db=async(q,p=[])=>{
-   if(q.startsWith('insert into matrix_app.drive_oauth_states')){state={hash:p[0],cookie:p[1],session:p[2],actor:p[3],sealed_verifier:p[4]};return {rowCount:1,rows:[]}}
-   if(q.startsWith('update matrix_app.drive_oauth_states')){if(consumed||p[0]!==state.hash||p[1]!==state.cookie)return {rowCount:0,rows:[]};consumed=true;return {rowCount:1,rows:[state]}}
-   if(q.startsWith('insert into matrix_app.drive_oauth_credentials'))saved=p[0];return {rowCount:1,rows:[]};
-  };
-  const result=await G.begin(db,admin,s.token()),params=new URL(result.url).searchParams,nonce=result.cookie.match(/=([^;]+)/)[1];params.set('code','fixture-code');
-  assert.equal(params.get('redirect_uri'),G.CALLBACK);
-  const request=async url=>({ok:true,json:async()=>String(url).includes('oauth2.googleapis.com')?{refresh_token:'fixture-refresh',access_token:'fixture-access',scope:G.SCOPES.join(' ')}:{id:G.ROOT,mimeType:'application/vnd.google-apps.folder',ownedByMe:true,shared:false,trashed:false}});
-  await assert.rejects(G.finish(db,params,s.token(),request),e=>e.status===403);
-  assert.equal(await G.finish(db,params,nonce,request),true);
-  assert.equal(G.unseal(saved),'fixture-refresh');assert.ok(!saved.includes('fixture-refresh'));
-  await assert.rejects(G.finish(db,params,nonce,request),e=>e.status===403);
- }finally{names.forEach((n,i)=>{if(old[i]===undefined)delete process.env[n];else process.env[n]=old[i]})}
-});
+require('./drive-security-test.cjs');
 
 require('./zero-test.cjs');
 

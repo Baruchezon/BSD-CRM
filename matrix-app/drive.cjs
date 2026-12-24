@@ -7,19 +7,21 @@ const error=(status,message)=>Object.assign(Error(message),{status});
 let storeDb;
 const configureStore=db=>{storeDb=db};
 const configured=()=>OAuth.ready()&&!!storeDb;
-const clearCache=()=>{cached=null;};
-let cached,pending;
+let cached,pending,generation=0;
+const clearCache=()=>{generation++;cached=null;pending=null;};
 async function token(request=fetch){
  if(!configured())throw error(503,'נדרשת הרשאת Google Drive ייעודית');
  if(cached&&cached.until>Date.now()+60000)return cached.value;
- if(!pending)pending=(async()=>{
+ if(!pending){const epoch=generation;const task=(async()=>{
    const refresh=await OAuth.refreshToken(storeDb);if(!refresh)throw error(503,'נדרשת הרשאת Google Drive ייעודית');
    const body=new URLSearchParams({client_id:process.env.MATRIX_DRIVE_CLIENT_ID,client_secret:process.env.MATRIX_DRIVE_CLIENT_SECRET,refresh_token:refresh,grant_type:'refresh_token'});
    const r=await request('https://oauth2.googleapis.com/token',{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(12000)});
    if(!r.ok)throw error(503,'הרשאת גוגל אינה זמינה');
-   const d=await r.json();if(typeof d.access_token!=='string'||!Number.isFinite(d.expires_in))throw error(503,'תשובת אימות לא תקינה');
-   cached={value:d.access_token,until:Date.now()+Math.min(3600,d.expires_in)*1000};return cached.value;
- })().finally(()=>pending=null);
+   const d=await r.json();if(typeof d.access_token!=='string'||!Number.isFinite(d.expires_in)||d.expires_in<=0||(d.scope&&!OAuth.validScopes(d.scope)))throw error(503,'תשובת אימות לא תקינה');
+   await OAuth.verifyIsolation(d.access_token,request);
+   if(epoch!==generation)throw error(503,'הרשאת Google הוחלפה בזמן הבדיקה');
+   cached={value:d.access_token,until:Date.now()+Math.min(300,d.expires_in)*1000};return cached.value;
+ })();pending=task;task.then(()=>{if(pending===task)pending=null},()=>{if(pending===task)pending=null})}
  return pending;
 }
 async function api(path,params={},request=fetch){
@@ -48,7 +50,7 @@ async function ancestry(start,stop,request=fetch){
 }
 async function rootStatus(request=fetch){
  if(!configured())return {status:'DRIVE_AUTH_REQUIRED',checked_at:new Date().toISOString()};
- try{if(!await OAuth.refreshToken(storeDb))return {status:'DRIVE_AUTH_REQUIRED',checked_at:new Date().toISOString()};const m=await metadata(ROOT,request);if(m.mimeType!=='application/vnd.google-apps.folder')throw Error();return {status:'DRIVE_CONNECTED',checked_at:new Date().toISOString()}}catch{return {status:'DRIVE_UNAVAILABLE',checked_at:new Date().toISOString()}}
+ try{if(!await OAuth.refreshToken(storeDb))return {status:'DRIVE_AUTH_REQUIRED',checked_at:new Date().toISOString()};await OAuth.verifyIsolation(await token(request),request);return {status:'DRIVE_CONNECTED',checked_at:new Date().toISOString()}}catch{clearCache();return {status:'DRIVE_UNAVAILABLE',checked_at:new Date().toISOString()}}
 }
 async function media(db,id,fid,request=fetch){
  await W.asset(db,id);
@@ -80,6 +82,9 @@ async function generateId(request=fetch){
 }
 async function uploadZero(id,folder,name,html,request=fetch){
  if(!idOk(id)||!idOk(folder)||typeof html!=='string'||Buffer.byteLength(html)>1500000)throw error(400,'קובץ לא תקין');
+ // Validate the destination again at the actual write boundary, even on retries.
+ const target=await ancestry(folder,ROOT,request);
+ if(folder===ROOT||target.mimeType!=='application/vnd.google-apps.folder'||target.name!=='דוחות שמאי ודוחות אפס'||target.capabilities?.canAddChildren!==true)throw error(403,'יעד הכתיבה אינו תיקיית דוחות אפס מאומתת');
  const crypto=require('node:crypto'),bytes=Buffer.from(html),checksum=crypto.createHash('md5').update(bytes).digest('hex');
  const verify=async()=>{let m;try{m=await metadata(id,request)}catch(e){if(e.status===404)return false;throw e}
  if(m.parents?.length!==1||m.parents[0]!==folder||m.name!==name||m.mimeType!=='text/html'||m.md5Checksum!==checksum)throw error(409,'תוכן או יעד הקובץ אינם תואמים לדוח');return true};
