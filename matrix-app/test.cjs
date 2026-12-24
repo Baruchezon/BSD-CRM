@@ -49,3 +49,37 @@ test('Drive fails closed without dedicated OAuth',async()=>{
  assert.equal((await D.rootStatus()).status,'DRIVE_AUTH_REQUIRED');
  await assert.rejects(D.metadata('bad'),e=>e.status===400);
 });
+
+test('SSO must fail closed until activated, strict origin and verified source administrator',async()=>{
+ const X=require('./sso.cjs');
+ assert.equal(X.enabled(),false);
+ await assert.rejects(X.issue(()=>{throw Error('must not query')},{challenge:s.token()},'https://baruchezon.github.io'),e=>e.status===403);
+ const uid='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',calls=[];
+ const response=async(url,opts)=>{calls.push(url);return {ok:true,json:async()=>url.includes('/auth/v1/user')?{id:uid,email_confirmed_at:'2026-01-01'}:'admin'}};
+ assert.equal(await X.identity('a.b.c',response,'public-fixture'),uid);
+ assert.equal(calls.length,2);
+ await assert.rejects(X.identity('a.b.c',async u=>({ok:true,json:async()=>u.includes('/auth/v1/user')?{id:uid,email_confirmed_at:'2026-01-01'}:'viewer'}),'public-fixture'),e=>e.status===403);
+ assert.match(X.challenge(s.token()),/^[a-zA-Z0-9_-]{43}$/);
+});
+
+test('SSO staging ticket binds verifier, is single use and rejects unrelated origin',async()=>{
+ const X=require('./sso.cjs'),uid='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',local='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ const before=process.env.MATRIX_SSO_ENABLED,key=process.env.MATRIX_CONNECT360_PUBLIC_KEY;
+ process.env.MATRIX_SSO_ENABLED='true';process.env.MATRIX_CONNECT360_PUBLIC_KEY='test-public-key';
+ const tickets=new Map(),sessions=[];
+ const db=async(q,args=[])=>{
+  if(q.startsWith('select l.matrix_user'))return {rowCount:args[0]===uid?1:0,rows:args[0]===uid?[{matrix_user:local}]:[]};
+  if(q.startsWith('insert into matrix_app.sso_tickets')){tickets.set(args[0],{hash:args[0],matrix_user:args[1],challenge:args[3],used:false});return {rows:[],rowCount:1}}
+  if(q.startsWith('update matrix_app.sso_tickets')){const t=tickets.get(args[0]);if(!t||t.used||t.challenge!==args[1])return {rows:[],rowCount:0};t.used=true;return {rows:[{matrix_user:t.matrix_user}],rowCount:1}}
+  if(q.startsWith('insert into matrix_app.sessions'))sessions.push(args);return {rows:[],rowCount:1};
+ };
+ try{
+  const verifier=s.token(),b={challenge:X.challenge(verifier),access_token:'synthetic'};
+  await assert.rejects(X.issue(db,b,'https://example.invalid',async()=>uid),e=>e.status===403);
+  const {ticket}=await X.issue(db,b,X.ORIGIN,async()=>uid);
+  await assert.rejects(X.exchange(db,{ticket,verifier:s.token()},X.ORIGIN),e=>e.status===403);
+  const session=await X.exchange(db,{ticket,verifier},X.ORIGIN);assert.match(session,/^[\w-]{43}$/);
+  await assert.rejects(X.exchange(db,{ticket,verifier},X.ORIGIN),e=>e.status===403);
+  assert.equal(sessions.length,1);
+ }finally{if(before===undefined)delete process.env.MATRIX_SSO_ENABLED;else process.env.MATRIX_SSO_ENABLED=before;if(key===undefined)delete process.env.MATRIX_CONNECT360_PUBLIC_KEY;else process.env.MATRIX_CONNECT360_PUBLIC_KEY=key}
+});
