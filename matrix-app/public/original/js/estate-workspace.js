@@ -332,9 +332,7 @@ function bind(c){
    if(!fresh()){say('הכרטיס השתנה במהלך החקר. כדי למנוע דריסה יש לשמור ולבדוק מחדש.');return}
    paint();
    say('בודק תוכניות, בעלות, מגבלות ותיק בניין לפי החלקה…');
-   const lookup=await Promise.allSettled([window.EstateOfficial.lookup(sb,asset),window.EstateRegisters.lookup(p,[0,1,2,3,4,5,6,7],undefined,v=>{
-    if(fresh()){say('התקבלו נתוני החלקה. ממשיך בהצלבת מסמכים, תוכניות ועסקאות…');geo={...geo,crossCheck:{findings:v.findings,notes:v.notes,url:v.parcelUrl,date:v.at}};paint()}
-   })]);
+   const lookup=await Promise.allSettled([window.EstateOfficial.lookup(sb,asset),window.MatrixRegistryLookup(asset.id,[0,1,2,3,4,5,6,7])]);
    if(!fresh()){say('הכרטיס השתנה במהלך החקר. כדי למנוע דריסה יש לשמור ולבדוק מחדש.');return}
    if(lookup.some(x=>['mismatch','identity'].includes(x.reason?.message))){say('חוסר התאמה בזיהוי החלקה במקור חיצוני. יש לרענן ולבדוק מול הוועדה.');return}
    const current=lookup[0].value,registry=lookup[1].value;
@@ -398,3 +396,4 @@ function bind(c){
 }
 window.EstateWorkspace={bind,resume(id,key){if(resume?.id!==id)resume={id,key}}};
 })();
+
