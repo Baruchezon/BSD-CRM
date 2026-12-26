@@ -726,6 +726,8 @@
 <script src="js/meetingPrepForm.js?v=202612230715"></script>
 <script src="js/meetingPrepSheet.js?v=202612230715"></script>
 <script src="js/meetingSummaryBox.js?v=202611291845"></script>
+<script src="js/businessMeetingReport.js?v=202612260719"></script>
+<script src="js/businessMeetingRecord.js?v=202612260719"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
 <script src="js/saleFileModule2.js?v=202612230745"></script>
 <script src="js/google-file-generator.js?v=202612230815" defer></script>
@@ -2659,7 +2661,8 @@ function openBizForm(id, editImmediately=false){
       ${biz ? `
       <div class="section-h" style="margin-top:14px;">🎙️ הקלטות ותמלולים</div>
       <div class="field full">
-        ${CURRENT_PROFILE.can_record!==false ? `<button type="button" class="btn btn-ghost" onclick="window.openStandaloneRecording({type:'business', id:'${biz.id}', label:'${esc((biz.internal_name||'עסק').replace(/'/g,''))}', currentProfile:CURRENT_PROFILE, onSaved: () => loadBizMeetings('${biz.id}')})">🔴 הקלט שיחה/פגישה</button>` : ''}
+        ${CURRENT_PROFILE.can_record!==false ? '<button type="button" id="bmStart" disabled>הקלטת פגישה וסיכום אוטומטי</button>' : ''}
+        <div id="bmHistory"></div>
         <button type="button" class="btn btn-ghost" style="margin:8px 0;font-weight:700;" onclick="BSDMeetingPrep.open(ALL_BIZ.find(b=>b.id==='${biz.id}')).catch(e=>toast(e.message,true))">📄 טופס הכנה לפגישה | הדפסה וסיכום</button>
         <button type="button" style="margin:8px 8px 8px 0;font-weight:800;border:0;border-radius:14px;padding:10px 14px;color:#fff;cursor:pointer;background:linear-gradient(135deg,#0e1b34,#1e3a8a);box-shadow:0 5px 0 rgba(8,16,32,.28);" onclick="BSDMeetingSheet.openFromBusiness(ALL_BIZ.find(b=>b.id==='${biz.id}')).catch(e=>toast((e&&e.message)||'לא ניתן להכין את הדף',true))">דף הכנה לפגישה (הדפסה)</button>
         <div id="bizMeetingSummaries" style="margin-top:6px;"></div>
@@ -5137,18 +5140,31 @@ async function loadBizMeetingSummaries(bizId, meetings){
 async function loadBizMeetings(bizId){
   const box = document.getElementById('bizMeetingsList');
   if (!box) return;
-  const { data, error } = await window.supabaseClient.from('match_meetings').select('*').eq('business_id', bizId).is('match_id', null).is('deleted_at', null).order('meeting_date', {ascending:false});
-  loadBizMeetingSummaries(bizId, error ? [] : (data || [])).catch(()=>{});
+  const historyBox = document.getElementById('bmHistory');
+  const token = String(Date.now()) + Math.random();
+  box.dataset.request = token;
+  const { data: rows, error } = await window.supabaseClient.from('match_meetings').select('*').eq('business_id', bizId).is('match_id', null).is('deleted_at', null).order('meeting_date', {ascending:false});
+  if (!box.isConnected || box.dataset.request !== token) return;
+  let recorded = [];
+  const bizCard = ALL_BIZ.find(b=>b.id===bizId) || {id:bizId};
+  if (historyBox && window.BizMeetingRecord) {
+    try {
+      recorded = await window.BizMeetingRecord.mount(historyBox,bizCard,CURRENT_PROFILE,rows||[],()=>loadBizMeetings(bizId));
+    } catch { historyBox.textContent='לא ניתן לטעון את ההקלטות כרגע'; }
+  } else if (historyBox) historyBox.textContent='רכיב ההקלטות לא נטען. רענן את הדף.';
+  if (!box.isConnected || box.dataset.request !== token) return;
+  const data = (rows || []).filter(m=>!recorded.includes(m.id));
+  loadBizMeetingSummaries(bizId, error ? [] : data).catch(()=>{});
   if (error){ box.innerHTML = `<span style="color:#a02c1d;">שגיאה: ${esc(error.message)}</span>`; return; }
-  if (!data || !data.length){ box.innerHTML = '<span style="color:#999;">אין עדיין הקלטות</span>'; return; }
+  if (!data.length){ box.textContent = historyBox?.textContent ? '' : 'אין עדיין הקלטות'; return; }
   const bizName = (ALL_BIZ.find(b=>b.id===bizId)?.internal_name) || 'עסק';
   box.innerHTML = data.map(m=>`
     <div style="border:1px solid #eee;border-radius:8px;padding:8px 10px;margin-bottom:6px;">
       <div style="font-weight:700;">${esc(m.meeting_type||'—')} <span style="font-weight:400;color:#8a93ab;">· ${fmtDate(m.meeting_date)}</span></div>
       ${m.summary_text ? `<div style="font-size:.8rem;color:#555;margin-top:3px;">${esc(m.summary_text).slice(0,140)}${m.summary_text.length>140?'…':''}</div>` : ''}
       <div style="margin-top:6px;display:flex;gap:6px;">
-        <button type="button" class="btn btn-ghost" style="padding:5px 10px;font-size:.78rem;" onclick='window.viewStandaloneMeetingPdf(${JSON.stringify(m)}, ${JSON.stringify(bizName)})'>👁️ צפה</button>
-        <button type="button" class="btn btn-ghost" style="padding:5px 10px;font-size:.78rem;" onclick='window.downloadStandaloneMeetingPdf(${JSON.stringify(m)}, ${JSON.stringify(bizName)})'>📄 הורד PDF</button>
+        <button type="button" class="btn btn-ghost" style="padding:5px 10px;font-size:.78rem;" onclick='window.viewStandaloneMeetingPdf(${esc(JSON.stringify(m))}, ${esc(JSON.stringify(bizName))})'>👁️ צפה</button>
+        <button type="button" class="btn btn-ghost" style="padding:5px 10px;font-size:.78rem;" onclick='window.downloadStandaloneMeetingPdf(${esc(JSON.stringify(m))}, ${esc(JSON.stringify(bizName))})'>📄 הורד PDF</button>
       </div>
     </div>`).join('');
 }
