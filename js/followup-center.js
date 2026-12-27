@@ -184,7 +184,7 @@ function attachHistory(r){
 const T=[['weekly','דוח שבועי'],['newleads','לידים'],['buyers','מעקבי קונים'],['sellers','מוכרים'],['agreements','הסכמים לא חתומים'],['signed','הסכמים חתומים'],['brokers','מתווכים'],['tasks','תזכורות'],['meetings','פגישות היום'],['paused','מושהים'],['archive','ארכיון']];
 let db,profile,visibility,visibilitySaving=false,hiddenExpanded=false,range=rangeFor(7),mode='7',tab=root.location?.hash==='#buyers'?'buyers':'weekly',loading=false,activeDialog=false,state={rows:[],ev:new Map(),ctrl:new Map(),notes:new Map(),calls:new Map(),tasks:[],ops:[],cal:[],sync:null};let loaded=false;
 let allBuyers=false,transferred=new Map(),transferError=false,matchIndex=new Map();
-const matchedFor=r=>members(r).flatMap(m=>matchIndex.get(m.id)||[]);
+const matchedFor=r=>members(r).filter(m=>m.table==='leads'&&m.side==='buyer').flatMap(m=>matchIndex.get(m.id)||[]);
 const buyerSearch=()=>tab==='buyers'&&!!$('search').value.trim();
 const sentFor=r=>members(r).flatMap(m=>transferred.get(m.id)||[]);
 const currentSignature=r=>recordSignature(r,state.ev,state.ctrl);
@@ -219,7 +219,7 @@ function sets(){let R=state.rows.filter(r=>!isHidden(r));return {
  tasks:state.tasks.filter(t=>!taskHidden(t)&&within(t.due_date,range)),future:state.tasks.filter(t=>!taskHidden(t)&&t.due_date>dateKey()&&t.due_date<=shift(dateKey(),6)&&!within(t.due_date,range)),
  meetings:state.cal.filter(e=>!meetingHidden(e)&&dateKey(e.start_at)===dateKey())}}
 async function pages(table,columns,transform=q=>q,client=db){let rows=[];for(let i=0;i<50;i++){let q=transform(client.from(table).select(columns)).range(i*500,i*500+499);let {data,error}=await q;if(error)throw Error(table+': '+error.message);if(!Array.isArray(data))throw Error('תשובה לא תקינה: '+table);rows.push(...data);if(data.length<500)return rows;}throw Error('התקבלה רשימה חלקית: '+table)}
-async function load(){if(loading||visibilitySaving)return;loading=true;$('reload').disabled=true;$('error').textContent='';$('dateLabel').textContent='טוען רשימות…';try{
+async function load(){if(loading||visibilitySaving)return;loading=true;loaded=false;if(tab==='buyers'){$('list').replaceChildren();$('list').textContent='בודק התאמות ועסקים לכל הקונים…'}$('reload').disabled=true;$('error').textContent='';$('dateLabel').textContent='טוען רשימות…';try{
 const lo=shift(range.from,-1)+'T00:00:00Z',hi=shift(range.to,2)+'T00:00:00Z';
 let [L,B,K,E,C,N,P,Q,O,M,S,,transfers,matchRows]=await Promise.all([
 pages('leads','id,first_name,full_name,phone,phone2,client_number,type,lead_side,lead_call_status,handling_status,business_name,requested_field,intake_customer_wants,lead_business_label,intake_conversation_summary,notes,agreement_status,agreement_signed,agreement_email_sent_at,created_at,last_call_at,next_call_due,is_archived,archived_at,archive_reason,is_test,owner_language,country_code,status,updated_at',q=>q.eq('is_test',false).order('id')),
@@ -233,10 +233,13 @@ pages('tasks','id,title,description,due_date,due_time,status,related_type,relate
 pages('bsd_followup_operations','id,record_table,record_id,calendar_state,calendar_event_id,task_id',q=>q.eq('owner_id',profile.id).not('task_id','is',null).order('id')),
 pages('bsd_followup_calendar','*',q=>q.eq('owner_id',profile.id).order('start_at').order('event_id')),
 pages('bsd_followup_calendar_sync','*',q=>q.eq('owner_id',profile.id)),visibility.load(),root.BSDBuyerReview.transfers().catch(()=>null),
-pages('rpt_matches','id,buyer_id,business_id,business_name,business_number,updated_at',q=>q.not('buyer_id','is',null).order('id')).catch(()=>null)]);
+root.BSDBuyerReview.readMatches().catch(()=>null)]);
 matchIndex=new Map();
-for(const m of matchRows||[]){if(!matchIndex.has(m.buyer_id))matchIndex.set(m.buyer_id,[]);matchIndex.get(m.buyer_id).push(m)}
 transferred=new Map();transferError=!transfers||!matchRows;
+if(!transferError){
+ try{matchIndex=root.BSDBuyerReview.indexMatches(matchRows,B)}
+ catch{transferError=true}
+}
 for(const t of transfers||[]){if(!transferred.has(t.buyer_id))transferred.set(t.buyer_id,[]);transferred.get(t.buyer_id).push(t)}
 let ns=new Map(),cs=new Map();for(const n of N){let k=n.table_name+':'+n.record_id;if(within(n.created_at,range)&&!ns.has(k))ns.set(k,n)}for(const c of P){if(within(c.started_at,range)&&!cs.has(c.lead_id))cs.set(c.lead_id,c.started_at)}
 state={rows:canonicalRows([...L.map(lead),...B.map(business),...K.map(broker)]),ev:new Map(E.map(e=>[e.entity+':'+e.id,e])),ctrl:new Map(C.map(c=>[c.record_table+':'+c.record_id,c])),notes:ns,calls:cs,tasks:Q,ops:O,cal:M,sync:S[0]||null};
@@ -245,8 +248,14 @@ loaded=true;render();void root.BSDFollowupInvoices?.refresh();$('dateLabel').tex
 }catch(e){loaded=false;$('list').replaceChildren();$('summary').replaceChildren();$('error').textContent='הנתונים לא נטענו במלואם. '+e.message;$('dateLabel').textContent='לא אומתה טעינת הדוח';}finally{loading=false;$('reload').disabled=false}}
 function search(r){const s=$('search').value.trim().toLowerCase();return !s||[r.name,r.subject,r.phone,displayPhone(r.phone,r.country_code),r.number,r.summary,note(r)?.note_text,...(tab==='buyers'?matchedFor(r).flatMap(m=>[m.business_name,m.business_number]):[]),...members(r).flatMap(m=>[m.name,m.subject,m.phone,displayPhone(m.phone,m.country_code),m.number])].some(v=>String(v||'').toLowerCase().includes(s))}
 function stat(r){let c=control(r);if(r.is_archived)return 'בארכיון';if(paused(r))return c.agreement_mode==='stopped'?'מעקב הסכם הופסק':'מושהה עד '+nice(c.agreement_until);if(deferred(r))return 'נדחה עד '+nice(c.review_after);return (r.table==='businesses'?c.followup_status:null)||statuses[r.lead_call_status]||c.followup_status||'טרם תועד טיפול'}
-function render(){if(!loaded)return;let d=sets();$('tabs').innerHTML=T.map(([id,label])=>'<button role="tab" aria-selected="'+(id===tab)+'" data-tab="'+id+'">'+label+(d[id]?' <span class="count">'+(d[id].length+(id==='agreements'?d.olderAgreements.length+d.unknown.length:0))+'</span>':'')+'</button>').join('');$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
-$('summary').innerHTML=[['לידים בטווח','newleads',d.newleads.length],['ממתינים לחתימה בטווח','agreements',d.agreements.length],['נחתמו בטווח','signed',d.signed.length],['מעקבי קונים','buyers',d.buyers.length],['פגישות היום','meetings',d.meetings.length]].map(([label,id,count])=>'<button data-id="'+id+'">'+label+' <b>'+count+'</b></button>').join('');$('summary').querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.id;render()});
+function selectTab(id){
+ if(loading||visibilitySaving)return;
+ tab=id;
+ if(id==='buyers'){void load();return}
+ render();
+}
+function render(){if(!loaded)return;let d=sets();$('tabs').innerHTML=T.map(([id,label])=>'<button role="tab" aria-selected="'+(id===tab)+'" data-tab="'+id+'">'+label+(id==='buyers'&&transferError?'':d[id]?' <span class="count">'+(d[id].length+(id==='agreements'?d.olderAgreements.length+d.unknown.length:0))+'</span>':'')+'</button>').join('');$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>selectTab(b.dataset.tab));
+$('summary').innerHTML=[['לידים בטווח','newleads',d.newleads.length],['ממתינים לחתימה בטווח','agreements',d.agreements.length],['נחתמו בטווח','signed',d.signed.length],['מעקבי קונים','buyers',transferError?'לא אומת':d.buyers.length],['פגישות היום','meetings',d.meetings.length]].map(([label,id,count])=>'<button data-id="'+id+'">'+label+' <b>'+count+'</b></button>').join('');$('summary').querySelectorAll('button').forEach(b=>b.onclick=()=>selectTab(b.dataset.id));
 $('list').replaceChildren();
 if(!loaded)return;
 let block=(title,rows,kind='activity',detail='')=>table(title,rows.filter(search),kind,detail);
@@ -276,11 +285,17 @@ if(tab==='weekly'){
 else if(tab==='meetings'){meetings(d.meetings)}
 else if(tab==='paused'){block('מעקבים מושהים או שהופסקו בתקופה',d.paused,'paused');let older=state.rows.filter(r=>!isHidden(r)&&!r.is_archived&&(paused(r)||deferred(r))&&!within(control(r).updated_at,range));if(older.length)block('מעקבים מושהים מתקופות קודמות',older,'paused','מוצגים בנפרד כדי שתוכל לחדש מעקב גם לאחר שעבר השבוע')}
 else if(tab==='buyers'){
+ if(transferError){
+   const warning=document.createElement('section');warning.className='panel empty';warning.setAttribute('role','alert');
+   warning.textContent='בדיקת ההתאמות והשליחות לא הושלמה. ';
+   const retry=document.createElement('button');retry.type='button';retry.textContent='בדוק שוב';retry.onclick=load;
+   warning.append(retry);$('list').append(warning);return;
+ }
  const toggle=document.createElement('button');toggle.type='button';toggle.style.cssText='margin-bottom:12px;white-space:normal;max-width:100%';
  toggle.textContent=allBuyers?'חזרה לטווח הדוח':'כל הקונים וההתאמות בכל התקופות';
  toggle.onclick=()=>{allBuyers=!allBuyers;render()};$('list').append(toggle);
  block(allBuyers||buyerSearch()?'מעקבי קונים בכל התקופות':'מעקבי קונים בטווח הדוח',d.buyers,'buyer',
- transferError?'טעינת השליחות נכשלה. יש לרענן את הרשימה.':'חיפוש קונה או עסק כולל את כל התקופות. לחץ על שם הקונה להצגת ההעברות, הדוחות והאזכורים בכרטיס.');
+ 'לחיצה על עסק פותחת את ההתאמה המקורית. לחיצה על שם הקונה פותחת את המעקב בכל התקופות.');
 }
 else block(({sellers:'מוכרים',brokers:'מתווכים',archive:'כרטיסים שהועברו לארכיון'})[tab],d[tab]||[],tab==='archive'?'archive':'activity');
  renderHidden();
@@ -290,8 +305,8 @@ let box=document.createElement('section');box.className='panel';box.innerHTML='<
 const dates={buyer:'תאריך שליחה רשום',signed:'תאריך חתימה',agreement:'תאריך שליחה',call:'שיחה אחרונה',created:'תאריך קליטה',archive:'תאריך ארכיון',paused:'עדכון מעקב',activity:'פעילות בטווח'};
 const getDate=r=>kind==='buyer'?latest(sentFor(r).map(t=>t.sent_at)):kind==='signed'?signedDate(r,state.ev):kind==='agreement'?sentDate(r,state.ev):kind==='archive'?r.archived_at:kind==='paused'?control(r).updated_at:kind==='created'?r.leadCreatedAt:kind==='call'?([r.last_call_at,callAt(r)].filter(v=>within(v,range)).sort().at(-1)):([r.created_at,r.last_call_at,note(r)?.created_at,callAt(r),sentDate(r,state.ev)].filter(v=>within(v,range)).sort().at(-1));
 const cell=(label,content)=>'<td data-label="'+esc(label)+'">'+content+'</td>';
-let body=rows.map((r,i)=>{let n=note(r),stamp=getDate(r);return '<tr>'+cell('לקוח','<button type="button" class="person card-open" '+(kind==='buyer'?'data-review':'data-edit')+'="'+i+'">'+esc(r.name)+'</button>'+(displayBusinessName(r)?'<small>'+esc(displayBusinessName(r))+'</small>':''))+cell('טלפון',window.BSDPeopleContact.render(normPhone(r.phone,r.country_code)?'+'+normPhone(r.phone,r.country_code):r.phone,{table:r.table,id:r.id,name:r.name,blocked:!!r.is_archived||!!r.do_not_call}))+cell(dates[kind],esc(nice(stamp))+(kind==='buyer'&&matchedFor(r).length?'<small>התאמות · '+new Set(matchedFor(r).map(m=>m.business_id)).size+'</small>':''))+cell('סטטוס','<span class="tag '+(effectiveSigned(r,state.ev)?'ok':r.agreement_status===ACTIVE?'wait':'')+'">'+esc(effectiveSigned(r,state.ev)?SIGNED:r.agreement_status||'אין הסכם')+'</span><small>'+esc(stat(r))+'</small>')+cell('סיכום','<div class="note">'+esc(n?.note_text||r.summary||'אין תיעוד')+'</div>'+(n?'<small>הערה '+nice(n.created_at)+'</small>':'<small>סיכום בכרטיס</small>'))+cell('פעולות','<div class="action">'+(r.type==='buyer'&&r.side==='buyer'&&!r.is_archived?'<button class="green" data-review="'+i+'">מעקב עסקאות</button>':'')+(effectiveSigned(r,state.ev)?'<button type="button" data-view-signed="'+i+'">צפייה בהסכם החתום</button>':'')+'<button type="button" class="gold" data-edit="'+i+'">עדכן</button><button type="button" class="danger" data-hide="'+i+'">הסר מהמעקב</button><a class="btn" href="'+href(r)+'" target="_blank" rel="noopener">כרטיס</a>'+members(r).filter(m=>key(m)!==key(r)).map(m=>'<a class="btn" href="'+href(m)+'" target="_blank" rel="noopener">'+(m.table==='leads'?'ליד מקושר':m.table==='brokers'?'כרטיס מתווך':'עסק נוסף')+'</a>').join('')+'</div>')+'</tr>'}).join('');
-box.innerHTML+='<div class="scroll"><table class="list"><colgroup><col style="width:19%"><col style="width:12%"><col style="width:11%"><col style="width:16%"><col style="width:27%"><col style="width:15%"></colgroup><thead><tr><th>לקוח / עסק</th><th>טלפון</th><th>'+dates[kind]+'</th><th>סטטוס</th><th>מה נאמר בשיחה / הערה</th><th>פעולות</th></tr></thead><tbody>'+body+'</tbody></table></div>';box.querySelectorAll('[data-view-signed]').forEach(button=>button.onclick=()=>{
+let body=rows.map((r,i)=>{let n=note(r),stamp=getDate(r);return '<tr>'+cell('לקוח','<button type="button" class="person card-open" '+(kind==='buyer'?'data-review':'data-edit')+'="'+i+'">'+esc(r.name)+'</button>'+(displayBusinessName(r)?'<small>'+esc(displayBusinessName(r))+'</small>':''))+cell('טלפון',window.BSDPeopleContact.render(normPhone(r.phone,r.country_code)?'+'+normPhone(r.phone,r.country_code):r.phone,{table:r.table,id:r.id,name:r.name,blocked:!!r.is_archived||!!r.do_not_call}))+cell(dates[kind],esc(nice(stamp))+(kind==='buyer'&&matchedFor(r).length?'<small>התאמות · '+new Set(matchedFor(r).map(m=>m.business_id)).size+'</small>':''))+cell('סטטוס','<span class="tag '+(effectiveSigned(r,state.ev)?'ok':r.agreement_status===ACTIVE?'wait':'')+'">'+esc(effectiveSigned(r,state.ev)?SIGNED:r.agreement_status||'אין הסכם')+'</span><small>'+esc(stat(r))+'</small>')+cell(kind==='buyer'?'התאמות וסיכום':'סיכום',(kind==='buyer'?root.BSDBuyerReview.matchList(matchedFor(r)):'')+'<div class="note">'+esc(n?.note_text||r.summary||'אין תיעוד')+'</div>'+(n?'<small>הערה '+nice(n.created_at)+'</small>':'<small>סיכום בכרטיס</small>'))+cell('פעולות','<div class="action">'+(r.type==='buyer'&&r.side==='buyer'&&!r.is_archived?'<button class="green" data-review="'+i+'">מעקב עסקאות</button>':'')+(effectiveSigned(r,state.ev)?'<button type="button" data-view-signed="'+i+'">צפייה בהסכם החתום</button>':'')+'<button type="button" class="gold" data-edit="'+i+'">עדכן</button><button type="button" class="danger" data-hide="'+i+'">הסר מהמעקב</button><a class="btn" href="'+href(r)+'" target="_blank" rel="noopener">כרטיס</a>'+members(r).filter(m=>key(m)!==key(r)).map(m=>'<a class="btn" href="'+href(m)+'" target="_blank" rel="noopener">'+(m.table==='leads'?'ליד מקושר':m.table==='brokers'?'כרטיס מתווך':'עסק נוסף')+'</a>').join('')+'</div>')+'</tr>'}).join('');
+box.innerHTML+='<div class="scroll"><table class="list"><colgroup><col style="width:19%"><col style="width:12%"><col style="width:11%"><col style="width:16%"><col style="width:27%"><col style="width:15%"></colgroup><thead><tr><th>לקוח / עסק</th><th>טלפון</th><th>'+dates[kind]+'</th><th>סטטוס</th><th>'+(kind==='buyer'?'עסקים בהתאמות וסיכום':'מה נאמר בשיחה / הערה')+'</th><th>פעולות</th></tr></thead><tbody>'+body+'</tbody></table></div>';box.querySelectorAll('[data-view-signed]').forEach(button=>button.onclick=()=>{
  const row=rows[Number(button.dataset.viewSigned)];
  const target=members(row).filter(m=>m.agreement_status===SIGNED).sort((a,b)=>String(signedDate(b,state.ev)||'').localeCompare(String(signedDate(a,state.ev)||'')))[0]||row;
  root.BSDSignedView.open(target.table,target.id,button);

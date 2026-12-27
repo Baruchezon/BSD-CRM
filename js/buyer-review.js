@@ -228,15 +228,61 @@ function snapshotEvents(snapshots,map){
  return events;
 }
 
+// Both the list and the buyer dialog read the same records as matches-workspace.
+// Compare by record IDs only. A name or a phone can belong to multiple buyers.
+const listFields='id,buyer_id,business_id,counterparty_type,status,status_changed_at,created_at,updated_at,last_action,last_action_at,material_sent_at,material_type,vip_email_sent_at';
+async function readMatches(ids){
+ const details=',buyer_response,notes,meeting_summary,stopped_reason,report_log,report_profile,match_reason,match_source,final_result,next_action,next_action_at,report_next,report_next_at';
+ const where=q=>ids?q.in('buyer_id',ids):q.not('buyer_id','is',null);
+ const [direct,reports]=await Promise.all([
+   read('matches',listFields+(ids?details:''),where),
+   read('rpt_matches','id,buyer_id,business_id,business_name,business_number,updated_at,status,status_changed_at,created_at,buyer_response,final_result,last_action,last_action_at',where)
+ ]);
+ const ignored=new Set(direct.filter(m=>m.counterparty_type==='broker').map(m=>m.id));
+ const belongs=m=>!!m.id&&!!m.buyer_id&&!!m.business_id&&!ignored.has(m.id)&&(!ids||ids.includes(m.buyer_id));
+ return {matches:direct.filter(belongs),reports:reports.filter(belongs)};
+}
+function indexMatches({matches,reports},businesses){
+ const catalog=new Map(businesses.map(b=>[b.id,b]));
+ const records=new Map(),byBuyer=new Map();
+ for(const [rows,direct] of [[reports,false],[matches,true]]){
+   for(const m of rows){
+     const b=catalog.get(m.business_id);
+     if(!b||b.is_test||m.counterparty_type==='broker'||!m.buyer_id)continue;
+     const old=records.get(m.id);
+     if(old&&(old.business_id!==m.business_id||old.buyer_id!==m.buyer_id))
+       throw Error('פרטי ההתאמה השתנו בזמן הבדיקה. יש לרענן את הרשימה.');
+     records.set(m.id,{...old,...m,direct,business_name:b.internal_name||b.anon_display_name||old?.business_name||m.business_name||'עסק ללא שם',business_number:b.business_number||m.business_number||old?.business_number});
+   }
+ }
+ for(const m of records.values()){
+   if(!byBuyer.has(m.buyer_id))byBuyer.set(m.buyer_id,[]);
+   byBuyer.get(m.buyer_id).push(m);
+ }
+ for(const list of byBuyer.values())list.sort((a,b)=>time(b.updated_at||b.created_at)-time(a.updated_at||a.created_at));
+ return byBuyer;
+}
+function matchLink(m,label){
+ const detail=[m.status,m.created_at?'התאמה מיום '+when(m.created_at):'',m.material_sent_at?'חומר נשלח ביום '+when(m.material_sent_at):'',m.vip_email_sent_at?'דיוור VIP ביום '+when(m.vip_email_sent_at):''].filter(Boolean);
+ return '<a class="br-match" target="_blank" rel="noopener" href="match-detail.html?id='+encodeURIComponent(m.id)+'"><strong>'+esc(label)+'</strong> ↗'+
+  (detail.length?'<span>'+esc(detail.join(' · '))+'</span>':'')+'</a>';
+}
+function matchList(rows){
+ if(!rows.length)return '';
+ const links=rows.map(m=>matchLink(m,m.business_name));
+ return '<div class="br-links">'+links.slice(0,2).join('')+
+ (links.length>2?'<details><summary>עוד '+(links.length-2)+' התאמות</summary>'+links.slice(2).join('')+'</details>':'')+'</div>';
+}
+
 async function load(buyer){
  const ids=(buyer.members||[buyer]).filter(b=>!b.table||b.table==='leads'&&b.side==='buyer').map(b=>b.id);
  const byBuyer=q=>q.in('buyer_id',ids);
  const calls=filter=>read('phone_calls','id,ai_gist,ai_body,transcript,started_at',q=>filter(q).eq('is_hidden',false).eq('is_test',false));
  const messages=filter=>read('whatsapp_messages','id,lead_id,client_request_id,direction,message_text,media_filename,status,sent_at,created_at,received_at,ambiguous_match,is_test',q=>filter(q).eq('is_test',false));
- const [cards,rows,links,notes,meetings,direct,linked,api,manual,logs,convs,reportRows,businesses]=await Promise.all([
+ const [cards,rows,matchData,notes,meetings,direct,linked,api,manual,logs,convs,businesses]=await Promise.all([
   read('leads','id,first_name,full_name,phone,type,lead_side,is_archived,is_test,phone_wa_active,whatsapp_opt_out_at,whatsapp_opt_in_at,updated_at,notes,intake_conversation_summary,intake_conversation_notes,intake_customer_wants,intake_important_details,meeting_summary,current_business_info,business_id,matched_business_numbers,business_name,lead_business_label,requested_field,public_description',q=>q.in('id',ids)),
   transfers(ids),
-  read('matches','id,buyer_id,business_id,counterparty_type,status,status_changed_at,updated_at,buyer_response,notes,meeting_summary,stopped_reason,report_log,report_profile,match_reason,match_source,final_result,created_at,last_action,last_action_at',byBuyer),
+  readMatches(ids),
   read('record_notes','id,note_text,created_at',q=>q.eq('table_name','leads').in('record_id',ids)),
   read('match_meetings','id,business_id,meeting_date,summary_text,decisions,notes,raw_transcript',q=>byBuyer(q).is('deleted_at',null)),
   calls(q=>q.in('lead_id',ids)),Promise.all(ids.map(id=>calls(q=>q.contains('existing_lead_ids',[id])))),
@@ -244,16 +290,17 @@ async function load(buyer){
   read('whatsapp_send_log','id,template_key,confirmed_sent,message_text,opened_at,confirmed_at',q=>q.eq('entity_type','lead').in('entity_id',ids)),
   read(journal,'*',byBuyer),
   read('whatsapp_conversations','id',q=>q.eq('record_table','leads').in('record_id',ids).eq('ambiguous',false)),
-  read('rpt_matches','id,buyer_id,business_id,status,status_changed_at,created_at,buyer_response,final_result,last_action,last_action_at',byBuyer),
   read('businesses','id,internal_name,business_number,anon_display_name,anonymous_name,field,category,subcategory,city,owner_name,is_test')
  ]);
  const card=cards.find(c=>c.id===buyer.id),W=root.BSDWhatsApp;
  if(!card||cards.length!==ids.length||card.is_archived||card.is_test||card.type!=='buyer'||card.lead_side==='seller'||
    cards.some(c=>W.normalize077(c.phone)!==W.normalize077(buyer.phone)))throw Error('פרטי הקונה השתנו. יש לרענן את הרשימה.');
- const matches=links.filter(m=>m.counterparty_type!=='broker'),mids=matches.map(m=>m.id);
- const map=new Map(matches.map(m=>[m.id,m.business_id]));
- const reports=reportRows.filter(r=>!links.some(m=>m.id===r.id&&m.counterparty_type==='broker'));
- for(const r of reports)map.set(r.id,r.business_id);
+ const {matches,reports}=matchData;
+ const index=indexMatches(matchData,businesses);
+ const checked=ids.flatMap(id=>index.get(id)||[]);
+ const map=new Map(checked.map(m=>[m.id,m.business_id])),mids=[...map.keys()];
+ const unavailable=matches.some(m=>!map.has(m.id)&&!businesses.some(b=>b.id===m.business_id&&b.is_test));
+ if(unavailable)throw Error('חסרים פרטי עסק מההתאמות. יש לרענן לפני פנייה לקונה.');
  const [snapshots,activities,mnotes,changes,extra]=await Promise.all([
   group('business_client_reports','id,business_id,snapshot,deleted_at','business_id',[...new Set([...map.values()].filter(Boolean))],q=>q.is('deleted_at',null)),
   group('match_activity_log','id,match_id,occurred_at,description,buyer_response,note,action_type','match_id',mids,q=>q.is('deleted_at',null)),
@@ -296,6 +343,17 @@ async function load(buyer){
    add('סטטוס בהתאמה',m.status_changed_at,m.business_id,m.status);
  }
  const {biz,unresolved}=discover({businesses,rows,cards,matches,reports,events,logs});
+ const byDeal=new Map(biz.map(b=>[b.id,b]));
+ for(const m of checked){
+   const deal=byDeal.get(m.business_id);
+   if(!deal)throw Error('לא ניתן להציג את כל ההתאמות. יש לרענן את הכרטיס.');
+   (deal.matchRows??=[]).push(m);
+   // Tasks are plans. They are displayed separately and never prove delivery.
+   if(m.material_type)deal.evidence.push({source:'סוג החומר בהתאמה',text:m.material_type,at:m.material_sent_at});
+   for(const [label,action,at] of [['הפעולה הבאה',m.next_action,m.next_action_at],['המשך טיפול בדוח',m.report_next,m.report_next_at]]){
+     if(action)deal.evidence.push({source:label,text:action,at});
+   }
+ }
  for(const b of biz)b.safe=root.BSDBuyerFollowup.description(b,root.BSDBrokerFollowup.describe);
  const {findings,unknown}=analyse(biz,events.filter(e=>!e.manualId&&e.source!=='פרטי ההתאמה').sort((a,b)=>time(a.at)-time(b.at)));
  const {byBusiness,pending,unlinked}=history(biz,logs,api,manual);
@@ -306,7 +364,7 @@ async function load(buyer){
    b.history=byBusiness.get(b.id);b.count=b.history.filter(h=>h.success).length;
  }
  const blocked=cards.some(c=>c.whatsapp_opt_out_at&&time(c.whatsapp_opt_out_at)>=time(c.whatsapp_opt_in_at));
- return {biz,card,blocked,unknown,pending,unlinked,unresolved};
+ return {biz,card,blocked,unknown,pending,unlinked,unresolved,matchCount:checked.length};
 }
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const when=t=>time(t)?new Date(t).toLocaleDateString('he-IL',{timeZone:'Asia/Jerusalem',day:'2-digit',month:'2-digit',year:'numeric'}):'ללא תאריך';
@@ -327,6 +385,7 @@ function line(b,i){
  const count=b.count?'פניות שנשלחו · '+b.count:b.history.length?'טרם התקבל אישור שליחה':'טרם תועדה פנייה';
  return '<article class="'+(b.locked?'br-stop':'')+'">'+
  '<label>'+(b.locked||b.review?'':'<input type="checkbox" data-i="'+i+'">')+'<strong>'+esc(title(b))+'</strong></label>'+
+ (b.matchRows||[]).map(m=>matchLink(m,m.direct?'פתח התאמה':'פתח התאמה מהדוח')).join('')+
  evidence(b)+
  (f?'<details><summary class="br-state">'+statusLabels[f.kind]+' · '+esc(f.source)+(f.at?' · '+when(f.at):'')+'</summary><div class="br-text">'+esc(f.excerpt)+'</div></details>':'')+
  '<b class="'+(b.count?'br-ok':'br-new')+'">'+count+'</b>'+b.history.map(previous).join('')+
@@ -361,7 +420,7 @@ async function open(buyer,done){
    try{
      [data,st]=await Promise.all([load(buyer),check()]);
      if(!d.open)return;
-     const {card,biz,pending,unlinked,unknown,unresolved}=data;
+     const {card,biz,pending,unlinked,unknown,unresolved,matchCount}=data;
      d.scrollTop=0;
      el('strong').textContent=card.full_name;el('bdi').textContent=card.phone||'';
      const rawName=String(card.first_name||card.full_name||'').trim().replace(/^(?:מר|גברת|גב׳|ד״ר)\s+/,'');
@@ -376,7 +435,7 @@ async function open(buyer,done){
        '<button class="br-primary" data-confirm="'+i+'">שלחתי בוואטסאפ</button> <button data-cancel="'+i+'">לא שלחתי</button></section>').join('');
      const verified=biz.filter(b=>!b.review).length;
      const lines=biz.map((b,i)=>(b.review&&i===verified?'<h3>התאמות ואזכורים לבדיקה · '+(biz.length-verified)+'</h3>':'')+line(b,i)).join('');
-     box.innerHTML=heads+
+     box.innerHTML='<div class="br-total">התאמות שנבדקו · '+matchCount+' &nbsp; | &nbsp; עסקים מכל המקורות · '+biz.length+'</div>'+heads+
        (unresolved.length?'<details class="br-warning"><summary>תיעוד העברה ללא זיהוי ודאי של העסק ('+unresolved.length+')</summary>'+unresolved.map(x=>previous({state:x.source,at:x.at,text:x.text})).join('')+'</details>':'')+
        (unknown.length?'<details class="br-warning"><summary>תגובות בלי שיוך ודאי לעסק · לבדיקה ('+unknown.length+')</summary>'+unknown.map(x=>previous({state:x.source,at:x.at,text:x.text})).join('')+'</details>':'')+
        (unlinked.length?'<details><summary>הודעות וואטסאפ קודמות ללא שיוך ודאי למעקב ('+unlinked.length+')</summary>'+unlinked.map(previous).join('')+'</details>':'')+
@@ -500,7 +559,7 @@ async function open(buyer,done){
  }
  await refresh();
 }
-const api={intent,analyse,history,combine,draft,discover,deliverySignal,snapshotEvents,load,transfers,open};
+const api={readMatches,indexMatches,matchList,intent,analyse,history,combine,draft,discover,deliverySignal,snapshotEvents,load,transfers,open};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.BSDBuyerReview=api;
 })(typeof window==='undefined'?globalThis:window);

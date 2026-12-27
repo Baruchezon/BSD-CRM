@@ -92,3 +92,19 @@ test('report-only match, manual confirmation and explicit refusal remain distinc
  const conflict=scan({reports,events:[{business:'a',text:'קיבל מצגת. עדיין לא נשלח חומר'}]}).biz[0];
  assert.equal(conflict.review,true);
 });
+const {indexMatches,matchList}=require('../js/buyer-review.js');
+test('buyer list includes matches absent from the report, keyed by IDs with the actual match status',()=>{
+ const m={id:'m1',buyer_id:'first',business_id:'a',status:'הקונה לא מעוניין'};
+ const second={id:'m2',buyer_id:'second',business_id:'b',status:'התאמה חדשה'};
+ const index=indexMatches({matches:[m,second,{...m,id:'broker',counterparty_type:'broker'}],reports:[{...m,status:'התאמה חדשה'}]},biz);
+ assert.equal(index.get('first').length,1);
+ assert.equal(index.get('first')[0].status,m.status);
+ assert.equal(index.get('second')[0].business_name,b.internal_name);
+ const list=matchList(index.get('second'));
+ assert.match(list,/match-detail.html\?id=m2/);assert.doesNotMatch(list,/m1|הדר הצפון/);
+ assert.match(matchList([{...m,business_name:'<img>'}]),/&lt;img&gt;/);
+});
+test('a mismatched business for the same match ID is never shown',()=>{
+ const m={id:'m',business_id:'a',buyer_id:'buyer'};
+ assert.throws(()=>indexMatches({matches:[m],reports:[{...m,business_id:'b'}]},biz),/פרטי ההתאמה/);
+});

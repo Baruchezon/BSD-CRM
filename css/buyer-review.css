@@ -49,3 +49,10 @@ dialog.br{width:min(1080px,97vw);max-width:97vw;max-height:94dvh;padding:0;margi
 .br article details[open]>.br-text{font-size:17px;max-height:240px;overflow:auto}
 .br .br-list h3{margin:16px 0 8px}
 .br [data-verify]{margin-top:8px;display:block}
+.br-total{margin-bottom:12px;color:#ffe197;font-weight:bold}
+.br-match{display:block;color:#ffe197;line-height:1.45;white-space:normal;overflow-wrap:anywhere;font-size:17px;padding:8px 0;text-decoration:none}
+.br-match strong{text-decoration:underline;text-underline-offset:3px}
+.br-match span{display:block;color:#dfebfa;font-size:16px}
+.br-links{margin-bottom:8px;border-bottom:1px solid #547297;padding-bottom:4px}
+.br-links .br-match+.br-match{border-top:1px solid #425873}
+.br-links summary{color:#ffe197;cursor:pointer;padding-block:8px}

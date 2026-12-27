@@ -14,13 +14,17 @@ window.live=true;
 window.testlog=[];
 const buyer={id:'b1',type:'buyer',lead_side:'buyer',full_name:'אורי לוי',phone:'0501234567',phone_wa_active:false,created_at:'2025-02-01',is_test:false};
 window.tables={leads:[buyer],bsd_buyer_transfers:['1','2','3'].map(business_id=>({buyer_id:'b1',business_id,sent_at:'2026-04-0'+business_id})),
- businesses:['מאפייה בצפון','בית הקפה במרכז','חנות בגדים בשרון'].map((anon_display_name,i)=>({id:String(i+1),internal_name:['הדר הצפון','קפה אביב','הבגד שלי'][i],anon_display_name,business_number:'00'+(i+1)})),
+ businesses:['מאפייה בצפון','בית הקפה במרכז','חנות בגדים בשרון'].map((anon_display_name,i)=>({id:String(i+1),is_test:false,internal_name:['הדר הצפון','קפה אביב','הבגד שלי'][i],anon_display_name,business_number:'00'+(i+1)})),
  matches:[{id:'m1',business_id:'1',buyer_id:'b1'}],
  record_notes:[{table_name:'leads',record_id:'b1',note_text:'בדקתי את הדר הצפון וזה לא מעניין אותי. לגבי קפה אביב תן לי לחשוב ואחזור אליך',created_at:'2026-04-01'}],
  whatsapp_messages:[],bsd_buyer_followups:[]};
 window.supabaseClient={auth:{getSession:async()=>({data:{session:{}}})},from(t){
  let rows=tables[t]||[],write;
- return {select(){return this},order(){return this},eq(k,v){rows=rows.filter(x=>x[k]===v);return this},in(k,v){rows=rows.filter(x=>v.includes(x[k]));return this},is(k,v){rows=rows.filter(x=>x[k]==v);return this},contains(){return this},lt(){return this},gte(){return this},not(){return this},range(){return Promise.resolve({data:structuredClone(rows)})},
+ return {select(){return this},order(){return this},eq(k,v){rows=rows.filter(x=>x[k]===v);return this},in(k,v){rows=rows.filter(x=>v.includes(x[k]));return this},is(k,v){rows=rows.filter(x=>x[k]==v);return this},contains(){return this},lt(){return this},gte(){return this},not(){return this},range(){
+   if(t==='matches'&&window.failMatches)return Promise.resolve({error:{message:'offline'}});
+   if(t==='matches'&&window.delayMatches)return new Promise(resolve=>window.finishMatches=()=>resolve({data:structuredClone(rows)}));
+   return Promise.resolve({data:structuredClone(rows)})
+ },
  insert(r){if(!writable)throw Error('db');write={...r,created_at:new Date().toISOString()};tables[t].push(write);return this},update(r){write=r;return this},single(){if(write.id)return {data:write};return {data:Object.assign(rows[0],write)}}
  }
 }};
@@ -54,8 +58,24 @@ with sync_playwright() as p:
   loc=page.locator
   try:
    page.get_by_text('כל הקונים וההתאמות',exact=False).click()
+   assert loc('.br-links a').first.get_attribute('href')=='match-detail.html?id=m1'
+   assert 'הדר הצפון' in loc('.br-links').inner_text()
+   page.evaluate("window.delayMatches=true")
+   loc('#reload').click()
+   page.wait_for_function("!!window.finishMatches")
+   assert loc('.person[data-review]').count()==0
+   page.evaluate("window.delayMatches=false;window.finishMatches()")
+   loc('.person[data-review]').wait_for()
+   page.evaluate("window.failMatches=true")
+   loc('#reload').click()
+   page.get_by_text('בדיקת ההתאמות והשליחות לא הושלמה',exact=False).wait_for()
+   assert loc('.person[data-review]').count()==0
+   page.evaluate("window.failMatches=false")
+   page.get_by_text('בדוק שוב',exact=True).click()
    loc('.person[data-review]').click()
    loc('dialog.br article').first.wait_for()
+   assert loc('dialog.br .br-match').first.get_attribute('href')=='match-detail.html?id=m1'
+   assert 'התאמות שנבדקו · 1' in loc('dialog.br .br-total').inner_text()
    assert loc('.br-stop input').count()==0 and loc('.br-stop').count()==1
    assert loc('.br input[type=checkbox]').count()==2
    loc('.br input[data-i="1"]').check()
