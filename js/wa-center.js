@@ -23,7 +23,7 @@
    }));
    return {records:results.flatMap(r=>r.records),partial:results.some(r=>r.error)};
  }
- function compose(open,update){
+ function compose(open,update,prefill){
    const d=document.createElement('dialog');d.dir='rtl';d.className='wac-new';
    d.setAttribute('aria-label','הודעה חדשה דרך 077');
    d.innerHTML='<div class="wac-row"><strong>הודעה חדשה דרך 077</strong><button type="button" class="btn btn-ghost">סגירה</button></div>'+
@@ -189,7 +189,18 @@
      go.onclick=()=>submit(false);tpl.onclick=()=>submit(true);
    }
    document.body.append(d);d.showModal();
+   if(prefill){
+     const digits=W.normalize077("+"+prefill.phone);
+     if(digits){input.value="+"+digits;
+       if(Object.hasOwn(types,prefill.table)&&prefill.id)select({table:prefill.table,id:prefill.id,phone:digits,name:prefill.name});
+       else d.querySelector("form").requestSubmit();
+     }
+   }
  }
+ W.openListComposer=function(target){
+   if(!W.enabled())return;
+   compose(id=>window.open("whatsapp-inbox.html?c="+encodeURIComponent(id),"_blank","noopener,noreferrer"),async()=>{},target);
+ };
  window.initWaCenter=function(state,openConv,refresh){
    let view='',seq=0,limit=60;
    const list=$('waBoard'),grid=document.querySelector('#waMain .wa-grid');
