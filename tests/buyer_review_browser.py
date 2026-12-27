@@ -3,7 +3,7 @@ from playwright.sync_api import sync_playwright
 from pathlib import Path
 import re, os
 base=Path(__file__).resolve().parents[1]
-scripts=['whatsapp-api','people-list-contact','followup-visibility','broker-followup','buyer-followup','buyer-review','followup-center']
+scripts=['connect360-navigation','whatsapp-api','people-list-contact','followup-visibility','broker-followup','buyer-followup','buyer-review','followup-center']
 mock="""window.requireAuth=async()=>({role:'admin',status:'active',id:'admin'});
 window.BSDReportingLive={start(){}};
 window.BSD_CONFIG={WHATSAPP_API_UI:true};
@@ -37,6 +37,8 @@ window.open=()=>({close(){},location:{set href(url){testlog.push(url)}}});
 html=re.sub(r'<script[^>]*></script>', '', (base/'followup-center.html').read_text())
 html=re.sub(r'<link[^>]*>', '',html).replace('</head>', '<style>'+(base/'css/buyer-review.css').read_text()+(base/'css/people-list-contact.css').read_text()+'</style></head>')
 html=html.replace('</body>', ''.join('<script>'+ (base/('js/'+s+'.js')).read_text()+'</script>' for s in scripts)+'<script>'+mock+'</script></body>')
+control=re.sub(r'<script[^>]*></script>', '', (base/'control-center.html').read_text())
+control=control.replace('</body>', '<script>window.supabaseClient={auth:{getUser:async()=>({data:{user:{id:"admin"}}})},from(){return {select(){return this},eq(){return this},order(){return this},single(){return {data:{role:"admin",status:"active"}}},range(){return {data:[]}}}}};</script>'+''.join('<script>'+(base/('js/'+s+'.js')).read_text()+'</script>' for s in ['connect360-navigation','control-center-preview'])+'</body>')
 with sync_playwright() as p:
  browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'))
  for width in [390,820,1300]:
@@ -45,8 +47,10 @@ with sync_playwright() as p:
   errors=[]
   page.on('pageerror',lambda e: errors.append(str(e)))
   page.on('dialog',lambda d:d.accept())
-  page.route('**/*',lambda r:r.fulfill(content_type='text/html',body=html) if r.request.url.startswith('https://test.invalid/') else r.abort())
-  page.goto('https://test.invalid/followup-center.html#buyers')
+  page.route('**/*',lambda r:r.fulfill(content_type='text/html',body=control if 'control-center' in r.request.url else html) if r.request.url.startswith('https://test.invalid/') and r.request.resource_type=='document' else r.abort())
+  page.goto('https://test.invalid/control-center.html')
+  page.get_by_role('link',name='מעקבי קונים',exact=True).click()
+  assert page.url.endswith('followup-center.html#buyers')
   loc=page.locator
   try:
    page.get_by_text('כל הקונים שקיבלו',exact=False).click()
