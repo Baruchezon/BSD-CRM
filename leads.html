@@ -348,13 +348,17 @@
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=menu20261223v4"></script>
 <script src="js/record-actions.js?v=phone20261224v2"></script>
-<script src="js/whatsapp-api.js?v=phone20261224v2"></script><script src="js/wa-tracking.js?v=202612221800"></script><script src="js/wa-center.js?v=people20261227"></script><script src="js/people-list-contact.js?v=2026122711"></script>
+<script src="js/whatsapp-api.js?v=20261227d1"></script><script src="js/wa-tracking.js?v=202612221800"></script><script src="js/wa-center.js?v=people20261227"></script><script src="js/people-list-contact.js?v=2026122711"></script>
 <link rel="stylesheet" href="css/broker-followup.css?v=202612211940">
 <link rel="stylesheet" href="css/buyer-review.css?v=20261227matches3">
 <script src="js/broker-followup.js?v=20261227review1"></script>
 <script src="js/buyer-followup.js?v=20261227review1"></script>
 <script src="js/buyer-review.js?v=20261227matches3"></script>
 <script src="js/whatsapp-card.js?v=202612221800"></script>
+<link rel="stylesheet" href="css/buyer-deal.css?v=20261227d1">
+<script src="js/drive-docs.js?v=20261227d1"></script>
+<script src="js/anonSummarySend.js?v=20261227d1"></script>
+<script src="js/buyer-deal.js?v=20261227d1"></script>
 <script src="js/permissions.js?v=202611231240"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/push.js?v=202610051500"></script>
@@ -1394,6 +1398,7 @@ function openLeadForm(id, forcedType, prefillData){
   modal.innerHTML = `
     <h3>${lead ? 'עריכת' : 'הוספת'} ${typeLabel}${lead ? ' · ' + esc(lead.full_name || [lead.first_name,lead.last_name].filter(Boolean).join(' ') || 'ללא שם') : ''}</h3>
     <div class="bsd-card-contacts" data-card-contacts></div>
+    ${lead && type==='buyer' && !lead.is_archived && !isGrantOnlyViewer(lead) ? (window.BSDBuyerDeal?.button(CURRENT_PROFILE,lead.id) || '') : ''}
     ${lead && !isGrantOnlyViewer(lead) ? `<button type="button" class="btn btn-primary" style="margin:8px 0" onclick="BSDMeetingSheet.openFromLead(ALL_LEADS.find(l=>l.id==='${lead.id}')||ARCHIVED_LEADS.find(l=>l.id==='${lead.id}')).catch(e=>toast(e.message,true))">דף לפגישה · צפייה והדפסה</button>` : ''}
     ${(lead && isGrantOnlyViewer(lead)) ? `<div style="background:#eef4fb;border:1px solid #cddcef;border-radius:8px;padding:10px 12px;font-size:.82rem;color:#1a3d8f;margin-bottom:10px;">🔓 <b>שוחרר אליי</b> — צפייה בלבד, ללא אפשרות עריכה, מחיקה או שחרור לאחרים.</div>` : ''}
     ${lead ? agreementBanner(lead.agreement_status, lead.agreement_number, 'leads', lead.id, lead.agreement_pdf_path, lead.agreement_pdf_uploaded_at, lead.agreement_pdf_uploaded_by) : ''}
@@ -1666,6 +1671,9 @@ async function revokeLeadAccessGrant(grantId, leadId){
 }
 
 // סעיף 6 באפיון: מה קיבל הקונה - אילו עסקים אנונימיים, מתי, ממי, ובאיזה סטטוס
+window.addEventListener('bsd:buyer-deal-sent',e=>{
+  if(document.querySelector('#modalBox [data-deal-buyer]')?.dataset.dealBuyer===e.detail.buyer)loadAnonReceived(e.detail.buyer);
+});
 async function loadAnonReceived(buyerId){
   const box = document.getElementById('anonReceivedBox');
   if (!box) return;

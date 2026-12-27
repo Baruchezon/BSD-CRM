@@ -701,7 +701,9 @@
       return 'recorded';
     }
     const nowIso = new Date().toISOString();
-    const actionText = `נשלח לקונה תקציר אנונימי (PDF) בוואטסאפ: ${p.file.name}`;
+    const drive = p.source === 'drive';
+    const origin = drive ? 'תיק מכירה בגוגל דרייב · '+via+' · '+p.driveId : '';
+    const actionText = drive ? 'תקציר אנונימי בוואטסאפ '+via+' · '+p.file.name : `נשלח לקונה תקציר אנונימי (PDF) בוואטסאפ: ${p.file.name}`;
     let matchId = null, action = 'failed';
     const ctx = { nowIso, actionText, bizId: p.biz.id, buyerId: buyer.id, userId: me && me.id };
     let { data: existing, error: findErr } = await sb().from('matches').select('id,status').eq('business_id', p.biz.id).eq('buyer_id', buyer.id).maybeSingle();
@@ -721,22 +723,24 @@
       matchId = plan.id; action = 'updated';
     }
     try {
-      await sb().from('match_activity_log').insert({
+      const entry = await sb().from('match_activity_log').insert({
         match_id: matchId, action_type: 'תקציר אנונימי נשלח', description: actionText,
-        note: p.source === 'saved' ? `PDF שמור${p.savedFile && p.savedFile.version_number ? ' גרסה ' + p.savedFile.version_number : ''}` : 'PDF הופק מהתקציר האנונימי העדכני',
+        note: drive ? origin : p.source === 'saved' ? `PDF שמור${p.savedFile && p.savedFile.version_number ? ' גרסה ' + p.savedFile.version_number : ''}` : 'PDF הופק מהתקציר האנונימי העדכני',
         attached_file_id: p.savedFile ? p.savedFile.id : null, performed_by: me && me.id,
       });
-    } catch (e){ console.warn('[anonSend] match_activity_log', e); }
+      if (drive && entry.error) throw entry.error;
+    } catch (e){ if (drive) throw e; console.warn('[anonSend] match_activity_log', e); }
     try {
       const { error } = await sb().from('anon_distributions').insert({
         business_id: p.biz.id, buyer_id: buyer.id, sender_user_id: me && me.id, match_id: matchId,
-        distribution_type: p.savedFile ? 'extended' : 'primary',
+        distribution_type: drive || p.savedFile ? 'extended' : 'primary',
         anon_file_id: p.savedFile ? p.savedFile.id : null, anon_file_source: p.savedFile ? 'sale_file' : null,
-        summary_snapshot: p.savedFile ? null : p.text,
-        channel: 'whatsapp', delivery_status: 'sent', subject: 'תקציר אנונימי', message: `${p.file.name} (${via === 'share' ? 'שיתוף קובץ' : 'הורדה וצירוף'})`,
+        summary_snapshot: drive || p.savedFile ? null : p.text,
+        channel: 'whatsapp', delivery_status: 'sent', subject: 'תקציר אנונימי', message: drive ? p.file.name+' · '+origin : `${p.file.name} (${via === 'share' ? 'שיתוף קובץ' : 'הורדה וצירוף'})`,
       });
+      if (error && drive) throw error;
       if (error) console.warn('[anonSend] anon_distributions', error.message);
-    } catch (e){ console.warn('[anonSend] anon_distributions', e); }
+    } catch (e){ if (drive) throw e; console.warn('[anonSend] anon_distributions', e); }
     const log = g('bsdLogActivity');
     if (typeof log === 'function') { try { log('anon_summary_sent_whatsapp', 'businesses', p.biz.id, { buyer_id: buyer.id, match_id: matchId, source: p.source, file_id: p.savedFile ? p.savedFile.id : null, via }); } catch (_e){} }
     return action;

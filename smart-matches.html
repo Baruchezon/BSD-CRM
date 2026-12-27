@@ -244,6 +244,12 @@
 <script src="js/smart-match-picker.js?v=202611092340"></script>
 <script src="js/listReturn.js?v=202611092100"></script>
 <script src="js/pdfPipeline.js?v=202612010938"></script>
+<script src="js/whatsapp-api.js?v=20261227d1"></script>
+<script src="js/wa-tracking.js?v=202612221800"></script>
+<link rel="stylesheet" href="css/buyer-deal.css?v=20261227d1">
+<script src="js/drive-docs.js?v=20261227d1"></script>
+<script src="js/anonSummarySend.js?v=20261227d1"></script>
+<script src="js/buyer-deal.js?v=20261227d1"></script>
 <script src="js/smart-match-report.js?v=brand20261202"></script>
 <script>
 // 05.10.2026 (בקשת ברוך): מסך מלא לכפתור «התאמות AI חכמות» (שדרוג "קבל הצעות התאמה חכמות").
@@ -265,6 +271,10 @@ const BUCKET_CLASS = { high:'high', good:'good', mid:'check', low:'low' };
 
 let profileId;
 const pendingMatches = new Set();
+let dealProfile=null;
+window.addEventListener('bsd:buyer-deal-sent',e=>{
+  if(DATA && [...(DATA.suggestions||[]),...(DATA.already_matched||[])].some(x=>x.buyer_id===e.detail.buyer&&x.business_id===e.detail.business))loadSuggestions();
+});
 let DATA = null, STATE = { bucket:'high', group:'list' };
 let TARGETS = { buyers: [], businesses: [] }, TARGET_TYPE = 'business', requestId = 0;
 function resetResults(){
@@ -768,6 +778,7 @@ function cardHtml(s, idx){
   if (b.city) chips.push(`<span class="chip gray">👤 גר ב${esc(b.city)}</span>`);
   const stop = 'onclick="event.stopPropagation()"';
   const contacts = [];
+  if(window.BSDBuyerDeal)contacts.push(BSDBuyerDeal.button(dealProfile,s.buyer_id,s.business_id));
   if (b.phone) contacts.push(`<a class="ic" href="${telHref(b.phone)}" ${stop}>📞 ${esc(b.phone)}</a><a class="ic wa" href="${waHref(b.phone)}" target="_blank" rel="noopener" ${stop}>WhatsApp</a>`);
   if (!s._existing) {
     const saving = pendingMatches.has(matchPairKey(s.business_id, s.buyer_id));
@@ -885,6 +896,7 @@ document.querySelectorAll('#fGroup button').forEach(b => b.addEventListener('cli
   const fullAccess = profile.role === 'admin' || profile.role === 'manager';
   if (!fullAccess && profile.role !== 'agent_authorized' && !profile.can_use_ai_match){ document.getElementById('noAccess').style.display = 'block'; return; }
   profileId = profile.id;
+  dealProfile = profile;
   document.getElementById('headerUserInfo').textContent = ((profile.full_name && profile.full_name.trim()) ? profile.full_name : profile.email);
   document.getElementById('mainWrap').style.display = 'block';
   if (window.BSDListReturn) BSDListReturn.armScrollRestoration();

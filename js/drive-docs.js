@@ -227,7 +227,19 @@
     return (result?.documents || []).filter(doc => (TILE_BY_TYPE[doc.docType] || 'other') === tileKey);
   }
 
-  window.BsdDriveDocs = { list, cached, invalidate, openViewer, rowsHtml, tilesHtml, forTile, when, TILE_BY_TYPE };
+  // Request the same business-scoped PDF shown in the sales folder.
+  // Server rechecks access, folder membership and current version on download.
+  async function anonymousPdf(bizId, doc) {
+    if (!doc || doc.docType !== 'anonymous' || doc.mimeType !== 'application/pdf' || !/^[a-zA-Z0-9_-]{10,}$/.test(doc.id)) {
+      throw new Error('אפשר לצרף תקציר אנונימי בפורמט PDF בלבד.');
+    }
+    const response = await call(route(bizId) + '/' + encodeURIComponent(doc.id) + '?inline=1', { timeout: 60000 });
+    const blob = await response.blob();
+    if (blob.size < 500 || blob.size > 16000000 || await blob.slice(0,5).text() !== '%PDF-' ||
+        !(await blob.slice(-1024).text()).includes('%%EOF')) throw new Error('הקובץ אינו PDF תקין או גדול מדי לשליחה.');
+    return blob;
+  }
+  window.BsdDriveDocs = { anonymousPdf, list, cached, invalidate, openViewer, rowsHtml, tilesHtml, forTile, when, TILE_BY_TYPE };
 
   // ---------- מקטע «מסמכים בגוגל דרייב» בכרטיס העסק: נטען לבד ----------
   async function fillSection(section, force) {

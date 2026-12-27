@@ -133,7 +133,7 @@
   function mayConfirm() { const p = profile(); return !!p && p.status === 'active' && (p.role === 'admin' || p.role === 'manager' || p.can_send_agreement === true); }
   const SEND_ACTIONS = new Set(['send_template', 'send_agreement', 'send_text', 'send_document', 'send_direct']);
 
-  async function call(action, payload) {
+  async function call(action, payload, options = {}) {
     const sb = root.supabaseClient;
     const { data } = await sb.auth.getSession();
     const token = data && data.session && data.session.access_token;
@@ -144,7 +144,7 @@
       const r = await fetch(fnUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, apikey: cfg().SUPABASE_PUBLISHABLE_KEY },
         body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({ ok: false, error: 'bad_response' }));
-      if(r.ok&&action.startsWith('send_'))root.BSDWhatsApp?.delivery?.afterSend(j);
+      if(r.ok&&action.startsWith('send_')&&!options.deferReceipt)root.BSDWhatsApp?.delivery?.afterSend(j);
       return Object.assign({ httpStatus: r.status }, j);
     } catch (e) { return { ok: false, error: 'network', detail: e && e.message }; }
   }
