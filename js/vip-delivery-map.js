@@ -5,7 +5,7 @@
   const dateFormat = new Intl.DateTimeFormat('he-IL', {
     timeZone: 'Asia/Jerusalem', dateStyle: 'short', timeStyle: 'short'
   });
-  const dateLabel = value => value ? dateFormat.format(new Date(value)) : 'מועד לא תועד';
+  const dateLabel = value => value && Number.isFinite(Date.parse(value)) ? dateFormat.format(new Date(value)) : 'מועד לא תועד';
   const numberLabel = value => Number(value).toLocaleString('he-IL');
   const businessCount = count => count === 1 ? 'עסק אחד' : numberLabel(count) + ' עסקים';
   const buyerCount = count => count === 1 ? 'קונה אחד' : numberLabel(count) + ' קונים';
@@ -242,8 +242,122 @@
     prev.addEventListener('click', () => showDetails(activePair, detailOffset - pageSize));
     next.addEventListener('click', () => showDetails(activePair, detailOffset + pageSize));
 
-    return { count, load };
+    // In the subscriber card, keep the roster unchanged and show only this
+    // customer's confirmed deliveries using the same permission-aware RPC.
+    const cardRequests = new WeakMap();
+    async function renderSubscriber(container, row, isDemo) {
+      if (!container) return;
+      const token = {};
+      cardRequests.set(container, token);
+      const current = () => container.isConnected && cardRequests.get(container) === token;
+      const buyerName = [row.first_name, row.last_name].filter(Boolean).join(' ') || 'נרשם';
+      const status = container.querySelector('[data-vip-card-status]');
+      const body = container.querySelector('[data-vip-card-graph]');
+      status.textContent = 'טוען עסקים שנשלחו ללקוח…';
+      body.innerHTML = '';
+      let pairs;
+      try {
+        const result = await request({}, isDemo);
+        if (!Array.isArray(result?.pairs)) throw new Error('Invalid delivery overview');
+        pairs = result.pairs.filter(pair => pair.subscriber_id === row.id)
+          .sort((a,b) => (Date.parse(b.last_sent_at) || 0) - (Date.parse(a.last_sent_at) || 0) ||
+            String(a.business_number).localeCompare(String(b.business_number)));
+      } catch {
+        if (!current()) return;
+        status.textContent = 'לא ניתן לטעון את היסטוריית השליחות. ';
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'vip-map-open';
+        retry.textContent = 'נסה שוב';
+        retry.onclick = () => renderSubscriber(container, row, isDemo);
+        status.append(retry);
+        return;
+      }
+      if (!current()) return;
+      status.textContent = pairs.length ? businessCount(pairs.length) + ' · ' +
+        sendCount(pairs.reduce((sum,pair) => sum + (Number(pair.send_count) || 0), 0)) : '';
+      body.innerHTML = `<div dir="rtl" class="vip-map-diagram vip-map-reverse vip-card-diagram">
+        <div class="vip-map-anchor vip-map-buyer">
+          <span>לקוח VIP</span><strong>${escape(buyerName)}</strong>
+          <span>${pairs.length ? 'קיבל ' + businessCount(pairs.length) : 'אין שליחות מאומתות'}</span>
+        </div>
+        <ul class="vip-map-branches" aria-label="עסקים שנשלחו ללקוח">
+          ${pairs.length ? pairs.map((pair,i) => `<li>
+            <span class="vip-map-arrow" aria-hidden="true"></span>
+            <div class="vip-card-branch">
+              <div class="vip-map-node vip-map-business">
+                <button type="button" class="vip-map-node-name" data-card-pair="${i}" aria-expanded="false" aria-controls="vip-card-delivery-${i}">
+                  <strong>${escape(pair.business_name || pair.business_number || 'עסק')}</strong>
+                  <span>${escape(pair.business_number || '')} · ${sendCount(Number(pair.send_count))}</span>
+                  <span>נשלח לאחרונה: ${escape(dateLabel(pair.last_sent_at))}</span>
+                  <span class="vip-card-detail-label">פרטי שליחה</span>
+                </button>
+              </div>
+              <div id="vip-card-delivery-${i}" class="vip-map-details vip-card-detail" hidden aria-live="polite"></div>
+            </div>
+          </li>`).join('') : '<li class="vip-card-empty">עדיין לא נמצאו עסקים שנשלחו ללקוח באימייל מאומת.</li>'}
+        </ul>
+      </div>`;
+      for (const button of body.querySelectorAll('[data-card-pair]')) {
+        const index = Number(button.dataset.cardPair);
+        const pair = pairs[index];
+        const detail = body.querySelector('#vip-card-delivery-' + index);
+        let detailToken = 0;
+        let offset = 0;
+        async function page(nextOffset) {
+          const requestToken = ++detailToken;
+          detail.textContent = 'טוען פרטי שליחה…';
+          try {
+            const result = await request({ p_business_number: pair.business_number,
+              p_subscriber_id: row.id, p_offset: nextOffset }, isDemo);
+            if (!Array.isArray(result?.deliveries)) throw new Error('Invalid delivery details');
+            if (!current() || requestToken !== detailToken || detail.hidden) return;
+            offset = nextOffset;
+            detail.innerHTML = result.deliveries.length ? `<ul class="vip-map-send-list">
+              ${result.deliveries.map(send => `<li>
+                <strong>${escape(dateLabel(send.sent_at))} · אימייל</strong>
+                ${send.recipient_email ? `<span>נמען: <bdi>${escape(send.recipient_email)}</bdi></span>` : ''}
+                ${send.subject ? `<span>נושא: ${escape(send.subject)}</span>` : ''}
+                ${send.file_name ? `<span>קובץ שנשלח: ${escape(send.file_name)}</span>` : ''}
+                ${Number(send.match_pct) > 0 ? `<span>התאמה: ${escape(send.match_pct)}%</span>` : ''}
+                ${send.match_reason ? `<span>סיבת ההתאמה: ${escape(send.match_reason)}</span>` : ''}
+              </li>`).join('')}</ul>` : '<p>אין פרטי שליחה זמינים.</p>';
+            if (Number(pair.send_count) > pageSize) {
+              const nav = document.createElement('div');
+              nav.className = 'delivery-footer';
+              for (const [label, destination, disabled] of [
+                ['הקודם', offset - pageSize, offset === 0],
+                ['הבא', offset + pageSize, offset + pageSize >= Number(pair.send_count)]
+              ]) {
+                const control = document.createElement('button');
+                control.type = 'button'; control.textContent = label; control.disabled = disabled;
+                control.onclick = () => page(destination);
+                nav.append(control);
+              }
+              detail.append(nav);
+            }
+          } catch {
+            if (!current() || requestToken !== detailToken || detail.hidden) return;
+            detail.textContent = 'פרטי השליחה לא נטענו. ';
+            const retry = document.createElement('button');
+            retry.type = 'button'; retry.className = 'vip-map-open'; retry.textContent = 'נסה שוב';
+            retry.onclick = () => page(nextOffset);
+            detail.append(retry);
+          }
+        }
+        button.onclick = () => {
+          const opening = detail.hidden;
+          detail.hidden = !opening;
+          button.setAttribute('aria-expanded', String(opening));
+          if (opening) page(0);
+          else detailToken++;
+        };
+      }
+    }
+
+    return { count, load, renderSubscriber };
   }
 
   window.BSDVIPDeliveryMap = { create, sample };
 })();
+

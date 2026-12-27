@@ -31,7 +31,7 @@
 <title>קונים VIP נרשמים | Connect360</title>
 <link rel="stylesheet" href="css/style.css?v=brand20261223v3">
 <link rel="stylesheet" href="css/lead-rows.css?v=202611261305">
-<link rel="stylesheet" href="css/vip-delivery-map.css?v=202611260655">
+<link rel="stylesheet" href="css/vip-delivery-map.css?v=202612271001">
 <link rel="stylesheet" href="css/record-actions.css?v=202612101900">
 <style>
 /* 10.12.2026: תפריט ⋮ בשורת נרשם VIP */
@@ -337,7 +337,7 @@ tr.row:hover{background:#f8fbff}
 <script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/site-buyers.js?v=202612100900"></script>
 <script src="js/record-actions.js?v=202612101900"></script>
-<script src="js/vip-delivery-map.js?v=202611260640"></script>
+<script src="js/vip-delivery-map.js?v=202612271001"></script>
 <script>
 const UI = window.BSDSiteBuyers;
 const API = (window.BSD_CONFIG && window.BSD_CONFIG.SUPABASE_URL || '') + '/functions/v1/business-alert-admin';
@@ -802,9 +802,15 @@ function openRow(id){
   const sendHtml = sends.length
     ? sends.map(send => `<div class="vip-send-item"><b>${UI.esc(send.internal_name || 'שם העסק לא זמין')}</b> · ${UI.esc(send.business_number || '')}<br><span>${UI.esc(vipDate(send.sent_at,true))} · אימייל</span><br>נושא: ${UI.esc(send.subject || 'לא תועד')}<br>חומר: ${UI.esc(send.file_name || send.content_source || 'לא תועד')}</div>`).join('')
     : '<span class="muted">'+(row._vipHistoryFailed ? 'לא ניתן לטעון את היסטוריית השליחות' : 'אין שליחות אימייל מאומתות ביומן')+'</span>';
-  document.getElementById('drawer').innerHTML = `<div class="drawer"><aside class="sheet">
+  document.getElementById('drawer').innerHTML = `<div class="drawer"><aside class="sheet vip-client-sheet">
     <button class="soft" id="closeDrawer" type="button">סגירה</button>
     <h2>${UI.esc(row.first_name || '')} ${UI.esc(row.last_name || '')}</h2>
+    <section class="vip-map vip-client-map" id="vipClientMap" aria-labelledby="vipClientMapTitle">
+      <h3 id="vipClientMapTitle">עסקים שנשלחו ללקוח</h3>
+      <p class="muted">שליחות באימייל שאושרו על ידי ספק הדיוור. לחיצה על עסק מציגה את כל פרטי השליחה.</p>
+      <div class="vip-map-status" data-vip-card-status role="status"></div>
+      <div data-vip-card-graph></div>
+    </section>
     <p class="muted">${UI.esc(UI.statusLabel(row.status))}${row.handled_at ? ' · טופל' : ''} · ${UI.esc(UI.sourceBadge(row))}${row.utm_campaign ? ' · ' + UI.esc(row.utm_campaign) : ''}</p>
     <p><b>נרשם:</b> ${row.created_at ? UI.esc(new Date(row.created_at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' })) : '—'}<br>
     <b>טלפון:</b> <span dir="ltr">${UI.esc(row.phone || '')}</span> <a class="soft" id="doDial" href="${UI.esc(phoneHref)}">חיוג</a><br>
@@ -834,7 +840,7 @@ function openRow(id){
     ${row.resubscribed_at ? `<b>חזר להרשמה:</b> ${UI.esc(new Date(row.resubscribed_at).toLocaleString('he-IL'))}<br>` : ''}
     <b>מקור הגעה:</b> ${UI.esc(utm || '—')}<br>
     <b>שיוך ומקור:</b> ${UI.esc(BSDOrigin.text(row))}<br><b>עמוד:</b> ${UI.esc(row.source_url || '—')}</p>
-    <div class="views"><b>היסטוריית מיילים</b><p>${stat ? `${UI.esc(stat.emails)} מיילים · ${UI.esc(stat.businesses)} עסקים · אחרון: ${UI.esc(vipDate(stat.last_sent_at,true))}` : "נתוני סיכום לא זמינים"}</p><p class="muted">השם הפנימי גלוי רק כאן, לא בפנייה לנרשם.</p><div>${sendHtml}</div></div>
+    <details class="views"><summary>יומן מיילים מפורט</summary><p>${stat ? `${UI.esc(stat.emails)} מיילים · ${UI.esc(stat.businesses)} עסקים · אחרון: ${UI.esc(vipDate(stat.last_sent_at,true))}` : "נתוני סיכום לא זמינים"}</p><p class="muted">השם הפנימי גלוי רק כאן, לא בפנייה לנרשם.</p><div>${sendHtml}</div></details>
     <div class="views"><b>עמודים שנצפו</b><div>${viewHtml}</div></div>
     <div class="views" id="matchBox"><b>עסקים שמתאימים</b><div class="muted">טוען התאמות…</div></div>
     <div class="views"><b>יומן שיחות</b>
@@ -912,6 +918,7 @@ function openRow(id){
   document.getElementById('convert').onclick = () => row.crm_lead_id ? (location.href = 'leads.html?open=' + encodeURIComponent(row.crm_lead_id)) : convert(row);
   const agrBtn = document.getElementById('doAgreement');
   if (agrBtn) agrBtn.onclick = () => vipSendAgreement(row.id);
+  deliveryMap.renderSubscriber(document.getElementById('vipClientMap'), row, sample);
   loadMatches(row);
   document.getElementById('reactivate').onclick = () => setStatus(row, 'active', true);
   document.querySelectorAll('[data-status]').forEach(button => {
@@ -941,6 +948,11 @@ async function act(row, kind){
     const result = await api('send_email', { id: row.id });
     if (!result.allowed || result.ok === false){ toast(UI.reasonText(result.error)); return; }
     toast('האימייל נשלח');
+    if (document.getElementById('drawer').dataset.open === row.id) {
+      deliveryMap.renderSubscriber(document.getElementById('vipClientMap'), row, sample);
+    }
+    await refreshVipEmailStats();
+    paint();
   } catch (error) {
     toast(error.message);
   }
@@ -1291,3 +1303,4 @@ document.querySelectorAll('[data-goto-view]').forEach(btn => btn.addEventListene
 </script>
 </body>
 </html>
+
