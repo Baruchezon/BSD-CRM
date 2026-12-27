@@ -13,3 +13,8 @@ test('report displays independent status and avoids inserting markup',()=>{
  const h=R.html([{first_name:'<script>',kind:'followup',progress:'replied',touches:2,vip:true,contact_day:'2026-12-27'}]);
  assert.match(h,/התקבלה תגובה/);assert.match(h,/2 פניות/);assert.match(h,/VIP/);assert.doesNotMatch(h,/<script>/);
 });
+
+test('054 handoff is not a confirmed send; identifies VIP safely',()=>{
+ const h=R.weekly([{contact_name:'דוד לוי',status:'הוכנה פנייה',notes:[{stage:'הוכנה פנייה',date:'2026-12-27',text:'פנייה יזומה ללקוח VIP בוואטסאפ. הוכנה הודעה.'}]}],false,new Date('2026-12-27T17:30Z'));
+ assert.match(h,/דוד/);assert.match(h,/לקוח VIP/);assert.match(h,/השליחה טרם אומתה/);assert.doesNotMatch(h,/שלחנו|לוי/);
+});

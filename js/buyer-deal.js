@@ -140,8 +140,13 @@ async function dispatch(item,text,mode,onStep){
   const [fresh]=await Promise.all([apiStatus(item),verify(item,text)]);
   check(JSON.stringify(fresh)===JSON.stringify(mode),invalid);
   async function send(action,payload){
-    onStep(action);
     const request=W.uuid();
+    if(item.quickAnonymous&&item.user.role==='admin'&&action!=='send_text'){
+      const saved=await sb().from('bsd_buyer_followups').insert({id:request,channel:'077',buyer_id:item.b.id,business_ids:[item.z.id],body:item.outgoing||text,contact_kind:'anonymous'}).select('id').single();
+      check(!saved.error&&saved.data?.id===request,'לא ניתן להכין תיעוד לפנייה.');
+      item.receiptDraft=request;
+    }
+    onStep(action);
     const result=await W.call(action,{...target,...payload,client_request_id:request},{deferReceipt:true});
     check(result?.ok&&result.id&&!result.simulated&&!result.duplicate&&![result.status,result.message_status].some(s=>['failed','undelivered','rejected','uncertain','refused','canceled'].includes(s)),
       'השליחה לא אושרה. יש לבדוק את השיחה בטרם ניסיון נוסף. '+(result?.error?W.errorText(result.error):''));
@@ -215,7 +220,9 @@ async function openQuick(btn){
       const link=await createOfferLink(item);
       if(!d.open||finished)return;
       const body=text.replace('צירפתי תקציר אנונימי קצר לעיונך.','הנה קישור לתקציר אנונימי קצר לעיונך:')+'\n'+link;
-      prepared={body,href:'https://wa.me/'+item.phone+'?text='+encodeURIComponent(body),at:Date.now()};
+      const {data:auth}=await sb().auth.getSession();
+      check(auth?.session?.access_token,'יש להתחבר מחדש.');
+      prepared={token:auth.session.access_token,body,href:'https://wa.me/'+item.phone+'?text='+encodeURIComponent(body),at:Date.now()};
       // An actual link opens WhatsApp directly under the user's gesture.
       // On phones use the same tab so the OS may hand off to the installed app;
       // on computers open the chat in a fresh tab without focusing Connect360.
@@ -237,8 +244,13 @@ async function openQuick(btn){
     if(item.user.role==='admin'&&!draftPromise){
       const id=W.uuid();
       draftPromise=(async()=>{
-        const saved=await sb().from('bsd_buyer_followups').insert({id,channel:'054',buyer_id:bid,business_ids:[fixed],body,contact_kind:'contact'}).select('id').single();
-        check(!saved.error&&saved.data?.id===id,'לא ניתן לשמור טיוטת פנייה.');
+        // Keep the request alive during a mobile handoff; never delay the actual click.
+        const cfg=root.BSD_CONFIG;
+        const r=await fetch(new URL('/rest/v1/bsd_buyer_followups',cfg.SUPABASE_URL),{
+          method:'POST',keepalive:true,headers:{apikey:cfg.SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+prepared.token,'Content-Type':'application/json',Prefer:'return=minimal'},
+          body:JSON.stringify({id,channel:'054',buyer_id:bid,business_ids:[fixed],body,contact_kind:'anonymous'})
+        });
+        check(r.ok,'לא ניתן לשמור טיוטת פנייה.');
       })().catch(()=>{
         draftPromise=null;
         if(d.open&&!finished)out.textContent='פתיחת וואטסאפ אינה תלויה בתיעוד. הטיוטה לא נשמרה.';
@@ -256,7 +268,14 @@ async function openQuick(btn){
       out.textContent='שולח את התקציר האנונימי דרך 077…';
       await dispatch(item,text,mode,x=>{step=x});
       finished=true;
-      try{out.textContent='הבקשה התקבלה אצל הספק. '+await register(item,'077')}
+      try{
+        if(item.receiptDraft){
+          const saved=await sb().from('anon_distributions').select('id').eq('id',item.receiptDraft).maybeSingle();
+          check(!saved.error,'לא ניתן לבדוק את אישור השליחה.');
+          out.textContent=saved.data?'השליחה תועדה בהתאמות, בפורטל ובדוח הפרסום.':'הבקשה התקבלה אצל הספק. הפנייה מתועדת; אישור הספק יעדכן את מצב השליחה אוטומטית.';
+          root.dispatchEvent(new CustomEvent('bsd:buyer-deal-sent',{detail:{buyer:bid,business:fixed}}));
+        }else out.textContent='הבקשה התקבלה אצל הספק. '+await register(item,'077');
+      }
       catch{out.textContent='הבקשה התקבלה אצל הספק, אך התיעוד לא אומת. אין לשלוח שוב לפני בדיקה.'}
     }catch(e){
       if(step){finished=true;out.textContent='לא התקבל אישור שליחה מלא. יש לבדוק את שיחת 077 לפני ניסיון נוסף.';}
