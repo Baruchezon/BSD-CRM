@@ -166,3 +166,27 @@
 .view-switch button { font: inherit; font-weight: 750; border: 1px solid transparent; border-radius: 8px; padding: 7px 14px; background: transparent; color: #142a49; cursor: pointer; }
 .view-switch [aria-pressed="true"] { background: #223c5e; color: #fff; }
 #schemaBtn { background: #17365D; color: #fff; font-weight: 800; }
+
+
+/* Subscriber card: same RTL tree as matches, without changing the roster. */
+.sheet.vip-client-sheet { width: min(1000px, 100%); box-sizing: border-box; }
+.vip-client-map { --map-ink: #142a49; --map-wire: #54778b; margin: 14px 0 20px; }
+.vip-client-map h3 { font-size: 1.25rem; color: var(--map-ink); margin: 0 0 6px; }
+.vip-client-map p { margin: 5px 0 10px; }
+.vip-card-diagram { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.vip-card-branch { min-width: 0; }
+.vip-card-diagram .vip-map-node-name { width: 100%; padding: 8px; min-height: 54px; }
+.vip-card-diagram .vip-map-node-name strong { font-size: 1.05rem; }
+.vip-card-diagram .vip-map-node-name span { font-size: .9rem; }
+.vip-card-detail-label { font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.vip-card-diagram .vip-map-node-name[aria-expanded="true"] { background: #fff; }
+.vip-card-detail { margin-top: 6px; font-size: .9rem; color: var(--map-ink); }
+.vip-card-diagram .vip-card-empty { display: block; padding: 12px; color: var(--map-ink); }
+.vip-client-sheet summary { cursor: pointer; font-weight: 800; }
+@media (max-width: 560px) {
+  .sheet.vip-client-sheet { padding: 12px; }
+  .vip-card-diagram { --branch-width: 18px; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); padding: 8px; }
+  .vip-card-diagram .vip-map-node-name { padding: 6px 2px; }
+  .vip-card-diagram .vip-map-node-name span { font-size: .82rem; }
+  .vip-card-detail { padding: 7px; }
+}
