@@ -220,6 +220,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
 <link rel="manifest" href="manifest-connect360.json?v=brand20261202">
 <meta name="apple-mobile-web-app-title" content="Connect360">
+<link rel="stylesheet" href="css/people-list-contact.css?v=2026122711">
 </head>
 <body>
 
@@ -347,7 +348,7 @@
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=menu20261223v4"></script>
 <script src="js/record-actions.js?v=phone20261224v2"></script>
-<script src="js/whatsapp-api.js?v=phone20261224v2"></script><script src="js/wa-tracking.js?v=202612221800"></script>
+<script src="js/whatsapp-api.js?v=phone20261224v2"></script><script src="js/wa-tracking.js?v=202612221800"></script><script src="js/wa-center.js?v=people20261227"></script><script src="js/people-list-contact.js?v=2026122711"></script>
 <link rel="stylesheet" href="css/broker-followup.css?v=202612211940">
 <script src="js/broker-followup.js?v=202612220845"></script>
 <script src="js/buyer-followup.js?v=202612220845"></script>
@@ -1076,12 +1077,12 @@ function renderTable(){
     return `<tr class="${rowCls}" data-lead-id="${esc(l.id)}" style="cursor:pointer;" onclick="openLeadForm('${l.id}')">
       <td colspan="11">
         <div class="buyer-strip-heading"><button type="button" class="buyer-strip-name" onclick="event.stopPropagation();openLeadForm('${l.id}')">${BSDLanguage.label(l,esc(personName))}</button>${clientNumberBadge(l)}${typeBadge}</div>
-        <div class="buyer-strip-meta">${BSDAgreements.light(l.agreement_status, !!l.agreement_pdf_path)}<span>${cityCell}</span>${l.phone?`<a dir="ltr" href="tel:${esc(l.phone)}" onclick="event.stopPropagation()">${fmtPhone(l.phone)}</a>`:''}${l.email?`<a dir="ltr" href="mailto:${esc(l.email)}" onclick="event.stopPropagation()">${esc(l.email)}</a>`:''}<span>נקלט: ${fmtDate(l.created_at)}</span></div>
+        <div class="buyer-strip-meta">${BSDAgreements.light(l.agreement_status, !!l.agreement_pdf_path)}<span>${cityCell}</span>${BSDPeopleContact.render([l.phone,l.phone2],{table:"leads",id:l.id,name:personName,blocked:!!l.is_archived||!!l.do_not_call})}${l.email?`<a dir="ltr" href="mailto:${esc(l.email)}" onclick="event.stopPropagation()">${esc(l.email)}</a>`:''}<span>נקלט: ${fmtDate(l.created_at)}</span></div>
         <div class="buyer-strip-bottom">
           ${l.type==='buyer'?`<button class="buyer-match-count" type="button" onclick="event.stopPropagation();openBuyerMatches('${l.id}')">התאמות: ${MATCH_COUNT_BY_BUYER[l.id]||0}</button>`:''}
           <span onclick="event.stopPropagation()">${ratingBadge(l.id)}</span>
           <div class="buyer-strip-actions" onclick="event.stopPropagation()">
-            ${l.phone?`<a href="tel:${esc(l.phone)}" aria-label="חיוג">חיוג</a>${waBtn(l.phone)}`:''}
+            
             ${l.email?`<a href="mailto:${esc(l.email)}">מייל</a>`:''}
             ${l.agreement_pdf_path?`<button type="button" class="buyer-agreement signed" onclick="BSDAgreements.view('leads','${l.id}')">צפייה בהסכם</button>`:''}
             ${canSendAgreement()&&!isGrantOnlyViewer(l)?`<button type="button" onclick="sendAgreementForLead('${l.id}')">${rowCls==='row-signed'?'שלח שוב הסכם':'שלח הסכם'}</button>`:''}
