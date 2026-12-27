@@ -79,10 +79,14 @@
     button.type='button';
     button.className='buyer-followup';
     button.textContent='וואטסאפ לקונה';
+    const review=document.createElement('button');
+    review.type='button';review.className='br-launch';review.textContent='מעקבי קונים';
+    review.onclick=()=>{if(isBuyer())root.BSDBuyerReview.open(lead)};
     const isBuyer=()=>!selector||selector.value==='buyer'||(!selector.value&&!lead.lead_side&&lead.website_inquiry_kind==='buyer');
     button.onclick=()=>{
       if(!isBuyer())return;
-      root.BSDBrokerFollowup.openBuyer(lead,{getDeals,message,description,draftPhone:phone.value});
+      const freeOnly=review.isConnected;
+      root.BSDBrokerFollowup.openBuyer(lead,{getDeals:freeOnly?async()=>[]:getDeals,message,description,draftPhone:phone.value,freeOnly});
     };
     function refresh(){
       const active=isBuyer();
@@ -90,14 +94,18 @@
       const number=String(lead.phone||'').replace(/\D/g,'').replace(/^00/,'').replace(/^0/,'972').replace(/^9720/,'972');
       const primary=Array.from(contacts.querySelectorAll('a.bsd-contact-wa')).find(a=>a.href==='https://wa.me/'+number);
       if(primary)primary.style.display=active?'none':'';
+      review.remove();
       if(!active){button.remove();return}
       if(primary)primary.after(button);
       else contacts.prepend(button);
+      if(root.BSDBuyerReview&&root.BSDWhatsApp?.profile?.()?.role==='admin'&&lead.type==='buyer'){
+        button.textContent='וואטסאפ חופשי';button.after(review);
+      }
     }
     selector?.addEventListener('change',refresh);
     for(const field of card.querySelectorAll('#phone,#phone2,#contact2_phone,#wlPhone'))field.addEventListener('input',refresh);
     refresh();
   }
   if(typeof module!=='undefined'&&module.exports)module.exports={transfers,message,description};
-  else root.BSDBuyerFollowup={bind};
+  else root.BSDBuyerFollowup={bind,description};
 })(typeof window==='undefined'?null:window);

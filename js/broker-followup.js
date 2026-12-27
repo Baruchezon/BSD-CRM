@@ -145,6 +145,7 @@
       el('.bfw-under span').textContent=input.value.length+' / 1600';
       note.textContent=missing?'צריך להוסיף תיאור קצר לכל עסקה שסומנה.':tooLong?'יש לקצר את הנוסח עד 1600 תווים.':
         buyer&&dealsError?'טעינת היסטוריית השליחה נכשלה. אפשר לכתוב הודעה חופשית או לפתוח מחדש.':
+        buyer?.freeOnly?'למעקב מתועד לפי עסק יש לבחור במעקבי קונים בכרטיס.':
         buyer&&!hasDeals?'אין עסקים עם תיעוד שליחה בכרטיס הזה. אפשר לכתוב הודעה חופשית.':
         unselected?'בחרו עסק אחד או יותר, או עברו למלל חופשי.':
         dealsError?'טעינת העסקאות נכשלה. אפשר לכתוב הודעה חופשית או לפתוח מחדש.':
@@ -228,5 +229,5 @@
     if(!options.length){mode='free';input.value=draft}
     render();
   }
-  root.BSDBrokerFollowup={open:b=>open(b),openEstate:(b,rows)=>open(b,null,rows),openBuyer:(b,options)=>open(b,options)};
+  root.BSDBrokerFollowup={describe,open:b=>open(b),openEstate:(b,rows)=>open(b,null,rows),openBuyer:(b,options)=>open(b,options)};
 })(typeof window==='undefined'?null:window);
