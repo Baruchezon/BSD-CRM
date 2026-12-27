@@ -1,4 +1,4 @@
-// מנוע «התאמות AI חכמות» (v8, 10.11.2026).
+// מנוע «התאמות AI חכמות» (v9, 27.12.2026).
 // עדיפות: תחום מדויק, אחר כך אותה ליגה (מסעדה/בית קפה/מאפייה), אחר כך תקציב, ורק אז מיקום ושאר הבקשות.
 // שולל תחום במפורש (לא מזון / לא מסעדות / בלי הסעדה / מלבד) פוסל את העסק. בלי חקר חיצוני.
 // קובץ JS טהור בלי תלות ב-Deno/דפדפן: הפונקציה index.ts מייבאת אותו, והבדיקות מריצות אותו ב-node.
@@ -8,7 +8,7 @@
 //   * מציע רק צירופים שאינם כבר בטבלת ההתאמות, ורק מעל 60%
 //   * לכל הצעה: משפט סיכום, "למה זה מתאים", "מה לא מתאים / לשים לב", ו"איך הגענו לאחוז" - בעברית פשוטה.
 
-export const ENGINE_VERSION = 8;
+export const ENGINE_VERSION = 9;
 export const MIN_SCORE = 61;
 
 // ---------------------------------------------------------------------------
@@ -38,23 +38,50 @@ function tokenIs(token, kw) {
   return false;
 }
 // מחפש ביטוי (מילה אחת או כמה) בתוך רשימת מילים. מחזיר את מיקומי ההתחלה.
-function findPhrase(toks, phrase) {
-  const kws = tokens(phrase);
-  const hits = [];
-  if (!kws.length) return hits;
-  for (let i = 0; i + kws.length <= toks.length; i++) {
-    let ok = true;
-    for (let j = 0; j < kws.length; j++) { if (!tokenIs(toks[i + j], kws[j])) { ok = false; break; } }
-    if (ok) hits.push(i);
+// Invert tokenIs once per token array. Preserve prefix/suffix rules, phrase
+// positions and keyword order. Weak keys keep all private text request-local.
+const indexes = new WeakMap();
+const prefixSet = new Set(PREFIXES);
+function indexWords(toks) {
+  const positions = new Map();
+  for (let i = 0; i < toks.length; i++) {
+    const word = toks[i];
+    for (let start = 0; start <= 2 && start < word.length; start++) {
+      if (start && !prefixSet.has(word.slice(0, start))) continue;
+      for (let end = word.length; end >= word.length - 3 && end > start; end--) {
+        if (end < word.length && end - start <= 2) break;
+        const key = word.slice(start, end);
+        let list = positions.get(key);
+        if (!list) positions.set(key, list = []);
+        if (list[list.length - 1] !== i) list.push(i);
+      }
+    }
   }
-  return hits;
+  indexes.set(toks, positions);
+  return positions;
+}
+const dictionary = new Map();
+function phraseWords(phrase) {
+  return dictionary.get(phrase) || tokens(phrase);
+}
+function findPhrase(toks, phrase) {
+  const kws = phraseWords(phrase);
+  if (!kws.length || !toks.length) return [];
+  const first = (indexes.get(toks) || indexWords(toks)).get(kws[0]);
+  if (!first) return [];
+  if (kws.length === 1) return first;
+  return first.filter(i => {
+    if (i + kws.length > toks.length) return false;
+    for (let j = 1; j < kws.length; j++) if (!tokenIs(toks[i + j], kws[j])) return false;
+    return true;
+  });
 }
 
 // ---------------------------------------------------------------------------
 // תחומים. group = משפחה רחבה (התאמה חלקית בין תחומים שונים באותה משפחה).
 export const SECTORS = [
   { id: 'food_general', label: 'מזון', group: 'food', kw: ['מזון', 'אוכל'] },
-  { id: 'restaurant', label: 'מסעדה / מזון מהיר', group: 'food', kw: ['מסעדה', 'מסעדנות', 'מסעדות', 'שווארמה', 'שוורמה', 'שאורמה', 'פלאפל', 'המבורגר', 'פיצה', 'פיצריה', 'סושי', 'חומוס', 'גריל', 'מזון מהיר', 'טורטיה', 'מקסיקני', 'מקסקני', 'מקסקנית', 'מקסיקנית', 'איטלקית', 'אוכל מוכן', 'הסעדה', 'קייטרינג'] },
+  { id: 'restaurant', label: 'מסעדה / מזון מהיר', group: 'food', kw: ['מסעדה', 'מסעדנות', 'מסעדות', 'שווארמה', 'שוורמה', 'שאורמה', 'פלאפל', 'המבורגר', 'פיצה', 'פיצריה', 'סושי', 'חומוס', 'גריל', 'מזון מהיר', 'טורטיה', 'מקסיקני', 'מקסקני', 'מקסקנית', 'מקסיקנית', 'איטלקית', 'אוכל מוכן', 'הסעדה', 'קייטרינג', 'כריכי בשר', 'מסעדת', 'גלידריה'] },
   { id: 'cafe', label: 'בית קפה', group: 'food', kw: ['בית קפה', 'בתי קפה', 'קפה', 'קונדיטוריה'] },
   { id: 'bakery', label: 'מאפייה', group: 'food', kw: ['מאפיה', 'מאפה', 'מאפים', 'לחם', 'חלות', 'עוגות', 'בית מאפה'] },
   { id: 'catering', label: 'הסעדה / קייטרינג', group: 'food', kw: ['הסעדה', 'קייטרינג', 'שירותי הסעדה'] },
@@ -66,7 +93,7 @@ export const SECTORS = [
   { id: 'retail', label: 'חנות / מסחר קמעונאי', group: 'retail', kw: ['חנות', 'חנויות', 'קמעונאות', 'צעצועים', 'מתנות', 'אקססוריז'] },
   { id: 'building_supply', label: 'חומרי בניין / חשמל', group: 'trade', kw: ['חומרי בנין', 'חומרי בניה', 'צורכי חשמל', 'צרכי חשמל', 'אינסטלציה', 'כלי עבודה'] },
   { id: 'import', label: 'ייבוא / סיטונאות / הפצה', group: 'trade', kw: ['יבוא', 'ייבוא', 'יבואן', 'סיטונאות', 'סיטונאי', 'הפצה', 'מפיץ', 'שיווק והפצה'] },
-  { id: 'ecommerce', label: 'מסחר אונליין', group: 'tech', kw: ['מסחר אלקטרוני', 'איקומרס', 'ecommerce', 'commerce', 'ebay', 'איביי', 'אמזון', 'amazon', 'shopify', 'שופיפיי', 'חנות אינטרנטית', 'חנויות אינטרנטיות', 'חנות אונליין', 'חנות וירטואלית', 'מכירות אונליין', 'מכירה אונליין'] },
+  { id: 'ecommerce', label: 'מסחר אונליין', group: 'tech', kw: ['מסחר אלקטרוני', 'מסחר מקוון', 'איקומרס', 'ecommerce', 'commerce', 'ebay', 'איביי', 'אמזון', 'amazon', 'shopify', 'שופיפיי', 'חנות אינטרנטית', 'חנויות אינטרנטיות', 'חנות אונליין', 'חנות וירטואלית', 'מכירות אונליין', 'מכירה אונליין'] },
   { id: 'factory', label: 'מפעל / ייצור', group: 'industry', kw: ['מפעל', 'מפעלים', 'יצור', 'ייצור', 'יצרן', 'תעשיה', 'תעשייתי', 'נגריה', 'מסגריה', 'הרמה', 'אלומיניום', 'עיבוד שבבי', 'cnc'] },
   { id: 'transport', label: 'הסעות / תחבורה', group: 'transport', kw: ['הסעות', 'היסעים', 'אוטובוסים', 'אוטובוס', 'מיניבוסים', 'מיניבוס', 'תחבורה', 'מוניות', 'מונית', 'הובלות', 'שליחויות', 'לוגיסטיקה'] },
   { id: 'maintenance', label: 'אחזקת מבנים / ניהול ועדי בתים', group: 'services', kw: ['אחזקת מבנים', 'אחזקות', 'אחזקה', 'ניהול מבנים', 'ועדי בתים', 'ועד בית', 'ניהול נכסים', 'ניהול בנינים'] },
@@ -75,16 +102,21 @@ export const SECTORS = [
   { id: 'kids', label: 'ילדים / פנאי / משחקייה', group: 'leisure', kw: ['משחקיה', 'משחקיות', 'מישחקיות', 'ילדים', 'נוער', 'צהרון', 'חוגים', 'נינגה', 'טיפוס', 'ימי הולדת', 'מרכז אתגרי', 'אתגרים'] },
   { id: 'sport', label: 'ספורט / אופניים', group: 'leisure', kw: ['ספורט', 'אופניים', 'אופנים', 'רכיבה', 'כושר', 'סטודיו'] },
   { id: 'beauty', label: 'יופי / אסתטיקה', group: 'health', kw: ['אסתטיקה', 'קוסמטיקה', 'מספרה', 'יופי', 'ציפורניים', 'הזעת יתר', 'רפואה אסתטית', 'קליניקה'] },
-  { id: 'medical', label: 'רפואה / בריאות', group: 'health', kw: ['רפואה', 'מרפאה', 'אמבולנס', 'חירום', 'הידרותרפיה', 'טיפולים במים'] },
+  { id: 'ambulance', label: 'אמבולנסים והסעות רפואיות', group: 'health', kw: ['אמבולנס', 'אמבולנסים', 'הסעות רפואיות', 'הסעת חולים', 'העברת חולים', 'פינוי רפואי', 'רפואת חירום'] },
+  { id: 'automotive', label: 'מוסך ואבזור רכב', group: 'vehicle', kw: ['מוסך', 'מוסכים', 'אבזור רכב', 'אביזרי רכב', 'מיגון רכב', 'ווי גרירה', 'נגררים', 'מוסכי רכב', 'תיקוני רכב', 'שירותי רכב', 'ענף הרכב'] },
+  { id: 'petcare', label: 'טיפוח ושירותים לחיות מחמד', group: 'pets', kw: ['מספרת כלבים', 'מספרה לכלבים', 'טיפוח כלבים', 'חיות מחמד'] },
+  { id: 'furniture', label: 'ריהוט ועיצוב הבית', group: 'retail', kw: ['רהיטים','ריהוט','עיצוב הבית','עיצוב לבית'] },
+  { id: 'marine', label: 'תיירות ימית והשכרת סירות', group: 'hospitality', kw: ['תיירות ימית','השכרת סירות','השכרת יאכטות','ספורט ימי'] },
+  { id: 'medical', label: 'רפואה / בריאות', group: 'health', kw: ['רפואה', 'מרפאה', 'שירותי רפואה', 'שירותים רפואיים', 'שירותי בריאות', 'בריאות', 'מכשור רפואי', 'הידרותרפיה', 'טיפולים במים'] },
   { id: 'hotel', label: 'מלון / אירוח', group: 'hospitality', kw: ['מלון', 'מלונות', 'צימר', 'צימרים', 'אירוח', 'אכסניה', 'הוסטל'] },
   { id: 'events', label: 'אירועים / הפקות', group: 'hospitality', kw: ['אולם אירועים', 'גן אירועים', 'הפקות אירועים', 'הפקת אירועים'] },
   { id: 'laundry', label: 'מכבסה', group: 'services', kw: ['מכבסה', 'מכבסות', 'ניקוי יבש'] },
   { id: 'judaica', label: 'יודאיקה', group: 'industry', kw: ['יודאיקה', 'שופרות', 'שופר'] },
-  { id: 'tv_tech', label: 'טכנולוגיה / אלקטרוניקה', group: 'tech', kw: ['טלויזיה', 'טלוויזיה', 'מתקני טלויזיה', 'אלקטרוניקה', 'מחשבים', 'סלולר', 'הייטק', 'תוכנה', 'דיגיטל'] },
+  { id: 'tv_tech', label: 'טכנולוגיה / אלקטרוניקה', group: 'tech', kw: ['טלויזיה', 'טלוויזיה', 'מתקני טלויזיה', 'אלקטרוניקה', 'מחשבים', 'סלולר', 'הייטק', 'תוכנה', 'אפליקציה', 'אפליקציות', 'דיגיטל'] },
 ];
 const SECTOR_BY_ID = Object.fromEntries(SECTORS.map(s => [s.id, s]));
-const PHYSICAL = new Set(['restaurant', 'cafe', 'bakery', 'pub', 'grocery', 'produce', 'kids', 'sport', 'beauty', 'hotel', 'events', 'laundry', 'maintenance', 'transport', 'construction', 'retail', 'fashion', 'building_supply']);
-const GROUP_LABEL = { food: 'מזון ומסעדנות', retail_food: 'קמעונאות מזון', retail: 'מסחר קמעונאי', trade: 'מסחר וסיטונאות', tech: 'טכנולוגיה ואתרים', industry: 'תעשייה וייצור', transport: 'תחבורה והסעות', services: 'שירותים', build: 'בנייה והנדסה', leisure: 'פנאי וילדים', health: 'בריאות ויופי', hospitality: 'אירוח ואירועים' };
+const PHYSICAL = new Set(['automotive','petcare','marine','ambulance','furniture','restaurant', 'cafe', 'bakery', 'pub', 'grocery', 'produce', 'kids', 'sport', 'beauty', 'hotel', 'events', 'laundry', 'maintenance', 'transport', 'construction', 'retail', 'fashion', 'building_supply']);
+const GROUP_LABEL = { vehicle: 'שירותי רכב', pets: 'חיות מחמד', food: 'מזון ומסעדנות', retail_food: 'קמעונאות מזון', retail: 'מסחר קמעונאי', trade: 'מסחר וסיטונאות', tech: 'טכנולוגיה ואתרים', industry: 'תעשייה וייצור', transport: 'תחבורה והסעות', services: 'שירותים', build: 'בנייה והנדסה', leisure: 'פנאי וילדים', health: 'בריאות ויופי', hospitality: 'אירוח ואירועים' };
 // ליגה = אותו group. כאן רק קרבה חלקית, מתחת לליגה.
 const NEAR_GROUPS = [['food', 'retail_food'], ['retail', 'retail_food'], ['retail', 'trade'], ['trade', 'industry'], ['trade', 'tech'], ['hospitality', 'food'], ['build', 'industry']];
 const SECTOR_EXACT = 58;
@@ -116,28 +148,29 @@ const REGIONS = {
   north: { label: 'צפון', cities: ['כרמיאל', 'נהריה', 'עכו', 'צפת', 'טבריה', 'עפולה', 'נצרת', 'נוף הגליל', 'קרית שמונה', 'מעלות', 'טמרה', 'סכנין', 'שפרעם', 'מגדל העמק', 'יקנעם', 'בית שאן', 'קצרין', 'גליל', 'עמיעד', 'ראש פינה', 'דליית אל כרמל', 'דיר אל אסד', 'גלבוע', 'עמק יזרעאל'] },
   haifa: { label: 'חיפה והקריות', cities: ['חיפה', 'קרית אתא', 'קרית ביאליק', 'קרית מוצקין', 'קרית ים', 'נשר', 'טירת כרמל', 'זכרון יעקב', 'חדרה', 'עתלית', 'דור', 'פרדס חנה', 'כרכור', 'בנימינה', 'אור עקיבא', 'קיסריה'] },
   sharon: { label: 'שרון', cities: ['נתניה', 'כפר יונה', 'כפר סבא', 'רעננה', 'הוד השרון', 'הרצליה', 'רמת השרון', 'טייבה', 'טירה', 'קלנסווה', 'אבן יהודה', 'כוכב יאיר', 'צור יגאל', 'צורן', 'קדימה', 'תל מונד', 'גליל ים', 'שרון', 'גני תקווה'] },
-  center: { label: 'מרכז / גוש דן', cities: ['תל אביב', 'יפו', 'רמת גן', 'גבעתיים', 'בני ברק', 'פתח תקווה', 'פתח תקוה', 'חולון', 'בת ים', 'קרית אונו', 'אור יהודה', 'יהוד', 'גבעת שמואל', 'ראש העין', 'אלעד', 'כפר קאסם', 'סביון', 'גוש דן', 'מרכז', 'מרכז הארץ', 'פלורנטין', 'גני תקוה', 'גלגוליה', 'שוהם'] },
-  shfela: { label: 'שפלה', cities: ['ראשון לציון', 'ראשלצ', 'ראשל', 'רחובות', 'נס ציונה', 'יבנה', 'רמלה', 'לוד', 'מודיעין', 'באר יעקב', 'גדרה', 'מזכרת בתיה', 'קרית עקרון', 'גן יבנה', 'בני דרור', 'שפלה', 'מכבים', 'רעות', 'מבשרת', 'בית שמש'] },
+  center: { label: 'מרכז / גוש דן', cities: ['תל אביב', 'יפו', 'רמת גן', 'גבעתיים', 'בני ברק', 'פתח תקווה', 'פתח תקוה', 'חולון', 'בת ים', 'קרית אונו', 'אור יהודה', 'יהוד', 'גבעת שמואל', 'ראש העין', 'אלעד', 'כפר קאסם', 'סביון', 'גוש דן', 'מרכז', 'מרכז הארץ', 'פלורנטין', 'גני תקוה', 'גלגוליה', 'שוהם', 'משמר השבעה'] },
+  shfela: { label: 'שפלה', cities: ['ראשון לציון', 'ראשלצ', 'ראשל', 'רחובות', 'נס ציונה', 'יבנה', 'רמלה', 'לוד', 'מודיעין', 'באר יעקב', 'גדרה', 'מזכרת בתיה', 'קרית עקרון', 'גן יבנה', 'בני דרור', 'שפלה', 'מכבים', 'רעות', 'שילת', 'מבשרת', 'בית שמש'] },
   jerusalem: { label: 'ירושלים והסביבה', cities: ['ירושלים', 'מבשרת ציון', 'בית שמש', 'מעלה אדומים', 'אפרת', 'efrat', 'גבעת זאב', 'ביתר עילית', 'מודיעין עילית', 'גילה'] },
+  greece: { label: 'יוון', cities: ['רודוס','יוון','אתונה'] },
   south: { label: 'דרום', cities: ['באר שבע', 'אשדוד', 'אשקלון', 'קרית גת', 'קרית מלאכי', 'שדרות', 'נתיבות', 'אופקים', 'דימונה', 'ערד', 'אילת', 'רהט', 'להבים', 'עומר', 'מיתר', 'דרום', 'נגב'] },
 };
 const NEAR_REGIONS = [['center', 'sharon'], ['center', 'shfela'], ['shfela', 'jerusalem'], ['shfela', 'south'], ['sharon', 'haifa'], ['haifa', 'north']];
-const ABROAD = ['ארגנטינה', 'צרפת', 'פלורידה', 'מיאמי', 'ארהב', 'ארצות הברית', 'אמריקה', 'לונדון', 'אנגליה', 'קנדה', 'ונצואלה', 'חול', 'usa', 'france'];
+const ABROAD = ['יוון', 'רודוס','ארגנטינה', 'צרפת', 'פלורידה', 'מיאמי', 'ארהב', 'ארצות הברית', 'אמריקה', 'לונדון', 'אנגליה', 'קנדה', 'ונצואלה', 'חול', 'usa', 'france'];
 const CITY_WORDS = new Set(Object.values(REGIONS).flatMap(r => r.cities.flatMap(c => tokens(c))));
+const places = Object.entries(REGIONS).flatMap(([region,r]) => r.cities.map(city => {
+  const word = tokens(city).join(' ');
+  return { region, city, len: word.length + 2, exact: ' '+word+' ', b: ' ב'+word+' ', h: ' ה'+word+' ' };
+})).sort((a,b) => b.len - a.len);
 export function regionOf(text) {
   const t = ' ' + tokens(text).join(' ') + ' ';
   if (!t.trim()) return null;
   // עיר מדויקת קודם (תל אביב לפני "מרכז")
-  let best = null;
-  for (const [rid, r] of Object.entries(REGIONS)) {
-    for (const c of r.cities) {
-      const nc = ' ' + tokens(c).join(' ') + ' ';
-      if (t.includes(nc) || t.includes(' ב' + nc.trim() + ' ') || t.includes(' ה' + nc.trim() + ' ')) {
-        if (!best || nc.length > best.len) best = { region: rid, city: c, len: nc.length };
-      }
+  for (const p of places) {
+    if (t.includes(p.exact) || t.includes(p.b) || t.includes(p.h)) {
+      return {region:p.region, city:p.city, len:p.len};
     }
   }
-  return best;
+  return null;
 }
 function isAbroad(text) {
   const t = tokens(text);
@@ -191,6 +224,10 @@ const PRESENTED_BEFORE = ['הצעתי', 'שלחתי', 'הצגתי', 'נשלח', 
 const OPEN_FIELD = ['לא נעול', 'לא נעולה', 'פתוח לכל', 'פתוחה לכל', 'כל תחום', 'לא תחום ספציפי', 'לא מגיעה עם תחום', 'לא מגיע עם תחום', 'פתוחה לתחומים', 'פתוח לתחומים', 'אני פתוחה', 'אני פתוח', 'כל עסק רווחי'];
 const GENERIC_NAME_WORDS = new Set(tokens('בתחומ בתחום מסחר המסחר תעשיות יזמות מוצרי ומוצרי בית מלון למכירה מספרה מספרת חנות פינת עסק חברה חברת בעמ בע מ ltd מסעדה מסעדת חנות סניף רשת קבוצת קבוצה מרכז שירותי שירותים ניהול ייבוא יבוא שיווק מפעל ישראל הקו החדש בית של את עם תל אביב ירושלים חיפה דמו').concat(SECTORS.flatMap(s => s.kw.flatMap(k => tokens(k)))));
 
+for (const term of [...SECTORS.flatMap(s=>s.kw), ...INTEREST, ...BACKGROUND, ...ABROAD, ...OPEN_FIELD]) {
+  dictionary.set(term, tokens(term));
+}
+const interestTokens = new Set(INTEREST.flatMap(phraseWords));
 function snippet(text, start, len = 90) {
   const s = String(text || '').replace(/\s+/g, ' ').trim();
   if (s.length <= len) return s;
@@ -218,6 +255,35 @@ const firstName = n => String(n || '').trim().split(/\s+/)[0] || 'הקונה';
 
 // ---------------------------------------------------------------------------
 // פרופיל עסק
+// Only explicit descriptions of this business can corroborate its activity.
+// Don't turn research on competitors, leads, reviews or nearby shops into sectors.
+function researchedSectors(b) {
+  const supported = new Set();
+  if (b._anon_scope) return supported;
+  for (const text of new Set([b.pre_research, b.market_research_brief])) {
+    if (typeof text !== 'string' || !text) continue;
+    let verified = false;
+    for (const line of text.split(/[\n;]+/)) {
+      if (/השער|לא מאומת|חלקית|לבדיקה|מתחר|שכנ[הי]|המלצות|סביבת העסק|מועמד|טעון אימות/.test(line)) { verified = false; continue; }
+      if (/^\s*[✅•*]?\s*מאומת/.test(line)) verified = true;
+      if (!verified && !/^\s*[•*]?\s*(?:העסק:|פעילות לפי האתר|מאומת מהאתר|מהות העסק|פעילות העסק|תחום פעילות|פעילות החברה|עיקר הפעילות|שירותי העסק|מוצרי העסק|העסק עוסק|החברה עוסקת|העסק מתמחה|החברה מתמחה)\s*[:־–—\- ]/.test(line)) continue;
+      if (/השוואה|ביקור[ות]|חלופ|סביבה|שוק ה|בקרבת|סמוך|ליד |השער|לא |אינו|לשעבר|ייתכן|יתכן|ספק|טעון|אפשרות|מומלץ|הסבה|נראה ש|ללא |לאימות/.test(line)) continue;
+      for (const [id,hit] of sectorHits(tokens(line))) if (hit.strong) supported.add(id);
+    }
+  }
+  return supported;
+}
+function businessLocation(b) {
+  const city = String(b.city || '').trim();
+  const fromCity = regionOf(city);
+  if (fromCity) return { city, reg: fromCity };
+  // A street called Jerusalem or Eilat isn't evidence of the city.
+  const parts = String(b.address || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
+  const last = parts.at(-1) || '';
+  const addr = regionOf(last);
+  const fromAddress = addr && canonCity(addr.city) === canonCity(last) ? addr : null;
+  return { city: city || fromAddress?.city || '', reg: fromAddress || regionOf(b.region) };
+}
 export function profileBusiness(b, extraNotes = []) {
   const primaryRaw = [b.field, b.category, b.subcategory, b.anon_display_name, b.short_description, b.anon_summary].filter(Boolean).join(' . ');
   const secondaryRaw = [b.internal_business_summary, b.notes, ...extraNotes].filter(Boolean).join(' . ');
@@ -225,32 +291,47 @@ export function profileBusiness(b, extraNotes = []) {
   const pt = tokens(primaryRaw), st = tokens(secondaryRaw);
   const hitsStruct = sectorHits(tokens(structRaw));
   const hitsPrimary = sectorHits(pt);
+  const researched = researchedSectors(b);
+  const explicit = sectorHits(tokens(b.field));
+  const specific = [...explicit.keys()].filter(id => !['food_general','retail'].includes(id));
+  const compatible = id => !specific.length || specific.some(sid =>
+    SECTOR_BY_ID[sid].group === SECTOR_BY_ID[id].group || id === 'ecommerce');
+  // A mention of an industry in a summary is weaker than the actual activity.
+  const activity = tokens([b.anon_display_name,b.short_description,b.internal_business_summary].filter(Boolean).join(' '));
+  const activityHits = sectorHits(activity);
   const sectors = new Map();
   for (const [id, h] of hitsStruct) sectors.set(id, { weight: 1, source: 'field', kw: h.kw });
   // מהתיאור: רק 2 התחומים הבולטים (תיאור ארוך מזכיר הרבה דברים בדרך אגב)
-  const ranked = [...hitsPrimary.entries()].filter(([id, h]) => !sectors.has(id) && (h.strong || h.pos.length > 1))
-    .sort((a, b) => (b[1].strong - a[1].strong) || (b[1].pos.length - a[1].pos.length));
+  const ranked = [...hitsPrimary.entries()].filter(([id, h]) => !sectors.has(id) && (h.strong || h.pos.length > 1) &&
+    (compatible(id) || (researched.has(id) && activityHits.has(id))) &&
+    (id !== 'restaurant' || !/סמוכה? ל?מסעד|צמודה? ל?מסעד|ליד מסעד|בסמוך למסעד/.test(primaryRaw) || researched.has(id)))
+    .sort((a, b) => (Number(researched.has(b[0])) - Number(researched.has(a[0]))) || (b[1].strong - a[1].strong) || (b[1].pos.length - a[1].pos.length));
   for (const [id, h] of ranked.slice(0, sectors.size ? 1 : 2)) sectors.set(id, { weight: 0.9, source: 'description', kw: h.kw });
   if (!sectors.size) {
-    for (const [id, h] of sectorHits(st)) if (h.strong) sectors.set(id, { weight: 0.7, source: 'notes', kw: h.kw });
+    for (const [id,h] of sectorHits(st)) if (h.strong && (researched.has(id) || h.pos.length > 1 || activityHits.has(id))) {
+      sectors.set(id, { weight: 0.7, source: 'notes', kw: h.kw });
+    }
   }
-  const allRaw = primaryRaw + ' . ' + secondaryRaw;
-  const allT = tokens(allRaw);
+  // Research corroborates a classification. Never infer an activity from
+  // a market report alone, even under a verified heading.
+  for (const id of researched) if (!sectors.has(id)) researched.delete(id);
+  if (sectors.has('petcare') && !explicit.has('beauty')) sectors.delete('beauty');
+  if (sectors.has('ambulance') && !explicit.has('beauty')) sectors.delete('beauty');
+  const allT = pt.concat(st);
   // אונליין: רק כשהמכירה באינטרנט היא העסק עצמו (לא "נוכחות דיגיטלית" של חנות פיזית)
-  const ecomHit = sectorHits(allT).get('ecommerce');
+  const ecomHit = SECTOR_BY_ID.ecommerce.kw.find(k => findPhrase(allT, k).length);
   const physical = [...sectors.keys()].some(id => PHYSICAL.has(id));
   const online = !!ecomHit && (!physical || hitsStruct.has('ecommerce')) || findPhrase(allT, 'ללא תלות במיקום').length > 0;
   const hybridOnline = !online && !!ecomHit;
-  if (online && !sectors.has('ecommerce')) sectors.set('ecommerce', { weight: 0.9, source: 'description', kw: ecomHit ? ecomHit.kw : 'אונליין' });
+  if (online && !sectors.has('ecommerce')) sectors.set('ecommerce', { weight: 0.9, source: 'description', kw: ecomHit || 'אונליין' });
   const relocatable = !online && (sectors.has('factory') || sectors.has('judaica') || ['ניתן להעביר', 'אפשר להעביר', 'ניתן להעתיק', 'להעתיק את', 'ניתן לניוד'].some(k => findPhrase(allT, k).length));
   const semiMobile = !online && !relocatable && sectors.has('import');
-  const locText = [b.city, b.region, b.address].filter(Boolean).join(' ');
-  const reg = regionOf(locText);
+  const {city, reg} = businessLocation(b);
   // שם מזהה (למשל "ריקו", "לחמא", "דרכי המלך") - לזיהוי קונה שכתוב בהערות שהתעניין בעסק הזה
   const nameTokens = [...new Set(tokens(b.internal_name))].filter(w => w.length >= 4 && !GENERIC_NAME_WORDS.has(w) && !CITY_WORDS.has(w) && !/\d/.test(w));
   return {
     id: b.id, raw: b, sectors, online, hybridOnline, relocatable, semiMobile,
-    city: (b.city || '').trim(), region: reg?.region || null,
+    city, researched, region: reg?.region || null,
     price: Number(b.asking_price) > 0 ? Number(b.asking_price) : null,
     revenue: Number(b.annual_revenue) > 0 ? Number(b.annual_revenue) : null,
     profit: Number(b.net_profit) > 0 ? Number(b.net_profit) : (Number(b.operating_profit) > 0 ? Number(b.operating_profit) : null),
@@ -278,17 +359,38 @@ export function profileBuyer(l, extraNotes = []) {
   const background = new Map();  // תחומים שהקונה עוסק/עסק בהם (ניסיון)
   const excluded = new Map();    // "לא מזון", "לא מסעדות"
   const pastRejected = new Map(); // "התעניין בסופרמרקט ב... לא מתאים לו" - הצעה קודמת שנדחתה
-  const structHits = sectorHits(tokens(structRaw));
+  const structT = tokens(structRaw), combined = structT.concat(nt);
+  const structHits = sectorHits(structT);
+  const normalizedNotes = norm(notesRaw);
+  const quotes = new Map();
+  let plain, folded;
+  const quote = word => {
+    if (!quotes.has(word)) {
+      if (plain === undefined) {
+        plain = notesRaw.replace(/\s+/g, ' ').trim();
+        folded = norm(plain);
+      }
+      const i = folded.indexOf(norm(word));
+      const start = Math.max(0,Math.min(i - 35,plain.length - 95));
+      quotes.set(word, i < 0 ? '' : (start ? '…' : '') + plain.slice(start,start+95).trim() + (plain.length > start+95 ? '…' : ''));
+    }
+    return quotes.get(word);
+  };
   const bp_structHas = id => structHits.has(id);
   for (const [id, h] of structHits) wanted.set(id, { weight: 1, source: 'field', kw: h.kw, quote: structRaw });
 
   // חלונות: אחרי מילת עניין = מה שהוא רוצה; אחרי "בעל/עוסק/בעבר" = רקע
   const interestPos = [], backgroundPos = [];
-  for (const w of INTEREST) for (const p of findPhrase(nt, w)) interestPos.push(p + tokens(w).length);
-  for (const w of BACKGROUND) for (const p of findPhrase(nt, w)) backgroundPos.push(p + tokens(w).length);
-  const near = (arr, pos, span) => arr.some(a => pos >= a && pos - a <= span);
+  for (const w of INTEREST) for (const p of findPhrase(nt, w)) interestPos.push(p + phraseWords(w).length);
+  for (const w of BACKGROUND) for (const p of findPhrase(nt, w)) backgroundPos.push(p + phraseWords(w).length);
+  const interestEnds = new Set(interestPos);
+  const backgroundEnds = new Set(backgroundPos);
+  const lastNear = (ends,pos,span) => {
+    for (let i=pos; i>=pos-span; i--) if (ends.has(i)) return i;
+    return -1;
+  };
   const NEG = new Set(['לא', 'בלי', 'ללא', 'מלבד', 'חוץ', 'למעט', 'פרט']);
-  const INTEREST_TOKS = new Set(INTEREST.flatMap(w => tokens(w)));
+  const INTEREST_TOKS = interestTokens;
   const NEG_FILLER = new Set(['תחום', 'התחום', 'עסקי', 'עסק', 'של', 'את', 'מאוד', 'כל', 'גם', 'או', 'אבל']);
   // השלילה חלה על התחום שאחריה באותו משפט, כולל "לא מעוניין ב..." ורשימה עם ו'.
   // היא נעצרת במילה אחרת, כדי ש"לא מזון. מחפש סופר" לא יפסול את הסופר.
@@ -306,29 +408,29 @@ export function profileBuyer(l, extraNotes = []) {
   };
   for (const [id, h] of sectorHits(nt)) {
     for (const pos of h.pos) {
-      if (sectorNegated(pos)) { excluded.set(id, { kw: h.kw, quote: quoteAround(notesRaw, nt[pos - 1] + ' ' + nt[pos]) || quoteAround(notesRaw, h.kw), label: SECTOR_BY_ID[id].label }); continue; }
+      if (sectorNegated(pos)) { excluded.set(id, { kw: h.kw, quote: quote(nt[pos - 1] + ' ' + nt[pos]) || quote(h.kw), label: SECTOR_BY_ID[id].label }); continue; }
       const tail = nt.slice(pos + 1, pos + 13).join(' ') + ' ';
       if (NEG_AFTER_MENTION.test(tail)) {
         const prev = pastRejected.get(id);
-        pastRejected.set(id, { kw: h.kw, quote: quoteAround(notesRaw, nt[pos]) || quoteAround(notesRaw, h.kw), near: ((prev && prev.near) || '') + ' ' + nt.slice(pos + 1, pos + 6).join(' ') });
+        pastRejected.set(id, { kw: h.kw, quote: quote(nt[pos]) || quote(h.kw), near: ((prev && prev.near) || '') + ' ' + nt.slice(pos + 1, pos + 6).join(' ') });
         if (!bp_structHas(id)) continue;
       }
-      const inInterest = near(interestPos, pos, 8);
-      const inBackground = near(backgroundPos, pos, 5);
-      if (inInterest && !(inBackground && backgroundPos.some(b => b > Math.max(...interestPos.filter(a => a <= pos))))) {
-        if (!wanted.has(id) || wanted.get(id).weight < 0.9) wanted.set(id, { weight: h.strong ? 0.9 : 0.5, weak: !h.strong, source: 'notes', kw: h.kw, quote: quoteAround(notesRaw, h.kw) });
+      const interestEnd = lastNear(interestEnds, pos, 8);
+      const inBackground = lastNear(backgroundEnds, pos, 5) >= 0;
+      if (interestEnd >= 0 && !(inBackground && lastNear(backgroundEnds, pos, 5) > interestEnd)) {
+        if (!wanted.has(id) || wanted.get(id).weight < 0.9) wanted.set(id, { weight: h.strong ? 0.9 : 0.5, weak: !h.strong, source: 'notes', kw: h.kw, quote: quote(h.kw) });
       } else if (inBackground) {
-        background.set(id, { kw: h.kw, quote: quoteAround(notesRaw, h.kw) });
+        background.set(id, { kw: h.kw, quote: quote(h.kw) });
       } else if (!interestPos.length && h.strong && !wanted.has(id)) {
-        wanted.set(id, { weight: 0.6, source: 'notes', kw: h.kw, quote: quoteAround(notesRaw, h.kw) });
+        wanted.set(id, { weight: 0.6, source: 'notes', kw: h.kw, quote: quote(h.kw) });
       }
     }
   }
   for (const id of excluded.keys()) wanted.delete(id);
   // מילה כללית (למשל "חנות" ב"חנות חומרי בניין") לא נחשבת כשיש תחום מפורש
   if ([...wanted.values()].some(w => !w.weak)) for (const [id, w] of [...wanted]) if (w.weak) wanted.delete(id);
-  const open = OPEN_FIELD.some(k => findPhrase(tokens(structRaw + ' ' + notesRaw), k).length > 0);
-  const openOffers = ['פתוח להצעות', 'פתוחה להצעות', 'גמיש במחיר', 'גמישה במחיר', 'פתוח במחיר', 'אין תקציב קבוע', 'תלוי בעסקה', 'פתוח למשא ומתן', 'פתוחה למשא ומתן'].some(k => findPhrase(tokens(structRaw + ' ' + notesRaw), k).length > 0);
+  const open = OPEN_FIELD.some(k => findPhrase(combined, k).length > 0);
+  const openOffers = ['פתוח להצעות', 'פתוחה להצעות', 'גמיש במחיר', 'גמישה במחיר', 'פתוח במחיר', 'אין תקציב קבוע', 'תלוי בעסקה', 'פתוח למשא ומתן', 'פתוחה למשא ומתן'].some(k => findPhrase(combined, k).length > 0);
 
   // תקציב: שדה מובנה, הון עצמי, או מהטקסט
   let budget = null;
@@ -336,33 +438,33 @@ export function profileBuyer(l, extraNotes = []) {
   else if (Number(l.equity) > 0) budget = { lo: Number(l.equity), hi: Number(l.equity), source: 'equity' };
   else {
     const bt = budgetFromText(notesRaw);
-    if (bt) budget = { lo: bt.lo, hi: bt.hi, source: 'notes', quote: quoteAround(notesRaw, bt.raw.split(/\s/)[0]) };
+    if (bt) budget = { lo: bt.lo, hi: bt.hi, source: 'notes', quote: quote(bt.raw.split(/\s/)[0]) };
   }
 
   // מיקום: אזור מבוקש > "רק ב..." בהערות > עיר מגורים
   const areaRaw = (l.requested_area || '').trim();
   const cityRaw = (l.city || '').trim();
-  const looksLikeAddress = s => /\d/.test(s) && !regionOf(s);
-  const areaReg = areaRaw && !looksLikeAddress(areaRaw) ? regionOf(areaRaw) : null;
+  const areaReg = regionOf(areaRaw);
   const areas = areaRaw.split(/[,;/|]|\s+או\s+|\s+וגם\s+/).map(regionOf).filter(Boolean);
   const nationwide = /כל הארץ|בכל הארץ|ללא הגבלת מיקומ|ללא מגבלת מיקומ/.test(norm(areaRaw + ' ' + notesRaw));
-  const cityReg = cityRaw && !looksLikeAddress(cityRaw) ? regionOf(cityRaw) : null;
-  let strictArea = null;
-  const strictM = norm(notesRaw).match(/(?:רק|אך ורק|בלבד)\s+(?:ב|באזור\s+)?([\u05d0-\u05ea]+(?:\s+[\u05d0-\u05ea]+)?)|([\u05d0-\u05ea]+(?:\s+[\u05d0-\u05ea]+)?)\s+בלבד/);
+  const cityReg = regionOf(cityRaw);
+  let strictArea = /(?:^|\s)(?:רק|בלבד)(?:\s|$)/.test(areaRaw) && areas.length === 1 ? areaReg : null;
+  const strictM = normalizedNotes.match(/(?:רק|אך ורק|בלבד)\s+(?:ב|באזור\s+)?([\u05d0-\u05ea]+(?:\s+[\u05d0-\u05ea]+)?)|([\u05d0-\u05ea]+(?:\s+[\u05d0-\u05ea]+)?)\s+בלבד/);
   if (strictM) { const r = regionOf(strictM[1] || strictM[2] || ''); if (r) strictArea = r; }
   const abroad = isAbroad(cityRaw) || (!cityReg && isAbroad(notesRaw.slice(0, 200)));
   const notAreas = [];
-  for (const m of norm(notesRaw).matchAll(/לא\s+([\u05d0-\u05ea]+(?:\s+[\u05d0-\u05ea]+)?)/g)) {
+  for (const m of normalizedNotes.matchAll(/לא\s+([\u05d0-\u05ea]+(?:\s+[\u05d0-\u05ea]+)?)/g)) {
     const cand = [m[1], m[1].replace(/^ב/, ''), m[1].split(' ')[0], m[1].split(' ')[0].replace(/^ב/, '')];
     for (const c of cand) { const r = regionOf(c); if (r && sameCity(r.city, c)) { notAreas.push(r.city); break; } }
   }
 
-  const female = /(מחפשת|מעונינת|מעוניינת|מתענינת|מתעניינת|התענינה|התעניינה|התקשרה|נמצאת|פנתה|שמי \S+ ואני|היא\s)/.test(norm(notesRaw)) && !/(מחפש\s|מעונינ\s|מתענינ\s|התקשר\s|הוא\s)/.test(norm(notesRaw).slice(0, 120));
+  const female = /(מחפשת|מעונינת|מעוניינת|מתענינת|מתעניינת|התענינה|התעניינה|התקשרה|נמצאת|פנתה|שמי \S+ ואני|היא\s)/.test(normalizedNotes) && !/(מחפש\s|מעונינ\s|מתענינ\s|התקשר\s|הוא\s)/.test(normalizedNotes.slice(0, 120));
   return {
     id: l.id, raw: l, wanted, background, excluded, pastRejected, open, openOffers, budget, female,
     area: areaReg, areas, nationwide, strictArea, cityReg, city: cityRaw, abroad, notAreas,
-    notesRaw, structRaw,
-    kwSet: new Set(tokens(structRaw + ' ' + notesRaw).filter(w => w.length > 2)),
+    notesRaw, structRaw, nt, normalizedNotes,
+    kwSet: new Set(combined.filter(w => w.length > 2)),
+    hasCode: /\bbsd[\s-]+b(?:us)?[\s-]+\d+/i.test(notesRaw),
     hasInfo: wanted.size > 0 || excluded.size > 0 || open || !!structRaw || !!budget || !!areaReg || nationwide,
     passive: findPhrase(nt, 'פסיבי').length > 0 || findPhrase(nt, 'פסיבית').length > 0,
     noFood: excluded.has('restaurant') || [...excluded.keys()].some(id => SECTOR_BY_ID[id]?.group === 'food'),
@@ -381,8 +483,16 @@ export function scorePair(bp, zp, ctx = {}) {
 
   // --- 0. אזכור ישיר של העסק בהערות הקונה ---
   let mention = null;
-  const nt = tokens(bp.notesRaw);
-  if (zp.number && norm(bp.notesRaw).includes(norm(zp.number))) mention = { word: zp.number, pos: -1 };
+  const nt = bp.nt || tokens(bp.notesRaw);
+  const normalizedNotes = bp.normalizedNotes ?? norm(bp.notesRaw);
+  if (zp.number) {
+    const code = norm(zp.number);
+    const at = normalizedNotes.indexOf(code);
+    if (code && at >= 0 && !/[a-z0-9]/.test(normalizedNotes[at-1] || '') && !/[a-z0-9]/.test(normalizedNotes[at+code.length] || '')) {
+      mention = {word: zp.number, pos: nt.indexOf(tokens(code).at(-1))};
+    }
+  }
+  if (!bp.hasInfo && bp.hasCode && !mention) return null;
   if (!mention) for (const w of zp.nameTokens) { const p = findPhrase(nt, w); if (p.length) { mention = { word: w, pos: p[0] }; break; } }
   // אזכור לפי הקשר: "מתעניין בסופרמרקט טוטו לוטו בראשל"צ" = תחום העסק + העיר של העסק באותו משפט
   if (!mention && zp.city) {
@@ -425,7 +535,9 @@ export function scorePair(bp, zp, ctx = {}) {
   if (!bestSector) {
     for (const [sid, w] of bp.wanted) for (const zsid of zp.sectors.keys()) {
       const g1 = SECTOR_BY_ID[sid].group, g2 = SECTOR_BY_ID[zsid].group;
-      const kind = g1 === g2 ? 'league' : NEAR_GROUPS.some(([a, b]) => (a === g1 && b === g2) || (a === g2 && b === g1)) ? 'near' : null;
+      const medicalTransport = (sid === 'transport' && zsid === 'ambulance') || (sid === 'ambulance' && zsid === 'transport');
+      if ((sid === 'beauty' && zsid === 'ambulance') || (sid === 'ambulance' && zsid === 'beauty')) continue;
+      const kind = medicalTransport ? 'near' : g1 === g2 ? 'league' : NEAR_GROUPS.some(([a, b]) => (a === g1 && b === g2) || (a === g2 && b === g1)) ? 'near' : null;
       if (!kind) continue;
       const pts = Math.round((kind === 'league' ? SECTOR_LEAGUE : SECTOR_NEAR) * w.weight);
       if (!bestSector || pts > bestSector.pts) bestSector = { pts, sid, zsid, w, kind };
@@ -449,6 +561,7 @@ export function scorePair(bp, zp, ctx = {}) {
     const sl = SECTOR_BY_ID[bestSector.sid].label;
     sectorWhy = `${bname} מחפש ${sl}, ו"${zname}" זה בדיוק עסק כזה.`;
     why.push(`תחום: ${sectorWhy}`);
+    if (zp.researched?.has(bestSector.zsid)) why.push('תחום הפעילות מופיע גם בחקר השמור בכרטיס העסק.');
     how.push({ label: 'התאמת תחום', pts: sectorPts, max: SECTOR_EXACT, text: `${srcWord(bestSector.w)} כתוב «${snippet(bestSector.w.quote, 0, 90)}», והעסק מוגדר כ"${zp.label}".` });
   } else if (bestSector) {
     sectorPts = bestSector.pts;
@@ -471,14 +584,15 @@ export function scorePair(bp, zp, ctx = {}) {
     return null;
   }
   if (mention) {
+    const history = ctx.existing ? 'כבר קיימת התאמה במערכת.' : 'עדיין לא נפתחה התאמה במערכת.';
     const before = mention.pos >= 0 ? nt.slice(Math.max(0, mention.pos - 6), mention.pos).join(' ') : '';
     if (PRESENTED_BEFORE.some(w => before.includes(norm(w)))) caveats.push(`לפי ההערות, כבר סיפרו ל${bname} על העסק הזה - כדאי לבדוק מה הייתה התגובה לפני שמציגים שוב.`);
     sectorPts = Math.max(sectorPts, 30);
     if (mention.context) {
-      why.unshift(`בהערות על ${bname} כתוב שהוא מתעניין ב${mention.sector} ב${zp.city} - וזה בדיוק העסק הזה: «${quoteAround(bp.notesRaw, mention.word)}». עדיין לא נפתחה התאמה במערכת.`);
+      why.unshift(`בהערות על ${bname} כתוב שהוא מתעניין ב${mention.sector} ב${zp.city}. ייתכן שהכוונה לעסק הזה לפי התחום והעיר: «${quoteAround(bp.notesRaw, mention.word)}». ${history}`);
       how.push({ label: 'אזכור בהערות', pts: 12, max: 12, text: `בהערות מופיעים גם סוג העסק וגם העיר שלו (${zp.city}).` });
     } else {
-      why.unshift(`${bname} כבר הזכיר את העסק הזה בעצמו: בהערות כתוב «${quoteAround(bp.notesRaw, mention.word)}» - אבל עדיין לא נפתחה התאמה במערכת.`);
+      why.unshift(`${bname} כבר הזכיר את העסק הזה בעצמו: בהערות כתוב «${quoteAround(bp.notesRaw, mention.word)}». ${history}`);
       how.push({ label: 'אזכור ישיר', pts: 12, max: 12, text: `השם/המספר של העסק ("${mention.word}") מופיע בהערות על הקונה.` });
     }
   }
@@ -525,7 +639,9 @@ export function scorePair(bp, zp, ctx = {}) {
   const zcity = zp.city || 'לא צוינה עיר';
   const bWantReg = bp.strictArea || bp.areas?.find(a => sameCity(a.city, zp.city)) || bp.areas?.find(a => a.region === zp.region) || bp.area;
   const bHomeReg = bp.cityReg;
-  if (bp.nationwide && !bp.strictArea) {
+  if (bp.notAreas.some(c => sameCity(c, zp.city))) {
+    return { rejected: true, reason: `${bname} כתב שלא מתאים לו ${zp.city}.` };
+  } else if (bp.nationwide && !bp.strictArea && zp.region !== 'greece') {
     geoPts = 10;
     why.push('מיקום: הקונה מחפש בכל הארץ.');
     how.push({ label: 'מיקום', pts: 10, max: 10, text: 'בקשת הקונה היא לכל הארץ, ללא הגבלת אזור.' });
@@ -537,8 +653,6 @@ export function scorePair(bp, zp, ctx = {}) {
   } else if (!zp.region && !zp.city) {
     caveats.push('לא רשומה עיר לעסק - לא בדקנו מרחק.');
     how.push({ label: 'מיקום', pts: 0, max: 10, text: 'אין עיר לעסק.' });
-  } else if (bp.notAreas.some(c => sameCity(c, zp.city))) {
-    return { rejected: true, reason: `${bname} כתב שלא מתאים לו ${zp.city}.` };
   } else if (bWantReg || bHomeReg) {
     const ref = bWantReg || bHomeReg;
     const refTxt = bWantReg ? `האזור שהוא מבקש (${REGIONS[ref.region].label})` : `המקום שהוא גר בו (${bp.city})`;
@@ -563,7 +677,8 @@ export function scorePair(bp, zp, ctx = {}) {
   if (zp.relocatable && geoPts >= 6) why.push('מפעל/ייצור: גם אם יידרש, אפשר לשקול העברה.');
 
   // --- 4. מילים משותפות בתיאורים (עד 10) ---
-  const sharedAll = [...bp.kwSet].filter(w => !STOP.has(w) && zp.kwSet.has(w) && !/^\d+$/.test(w));
+  const sharedAll = [];
+  for (const w of bp.kwSet) if (!STOP.has(w) && zp.kwSet.has(w) && !/^\d+$/.test(w)) sharedAll.push(w);
   // בלי כפילויות כמו "ירושלים"/"בירושלים"
   const shared = sharedAll.filter(w => !(/^[בהולמש]/.test(w) && sharedAll.includes(w.slice(1))));
   const textPts = Math.min(shared.length * 3, 10);
@@ -571,9 +686,9 @@ export function scorePair(bp, zp, ctx = {}) {
 
   // --- 5. העדפות נוספות מהטקסט ---
   let prefPts = 0;
-  if (/רוחי|רווחי/.test(norm(bp.notesRaw)) && zp.profit) { prefPts += 3; why.push(`רווחיות: ${bname} מחפש עסק רווחי, ולעסק רשום רווח של ${fmtMoney(zp.profit)} בשנה.`); }
+  if (/רוחי|רווחי/.test(normalizedNotes) && zp.profit) { prefPts += 3; why.push(`רווחיות: ${bname} מחפש עסק רווחי, ולעסק רשום רווח של ${fmtMoney(zp.profit)} בשנה.`); }
   if (bp.passive && zp.sectors.has('restaurant')) caveats.push(`${bname} מחפש השקעה פסיבית, ומסעדה בדרך כלל דורשת מעורבות יומיומית.`);
-  if (/ותיק|וותיק/.test(norm(bp.notesRaw)) && zp.years && zp.years >= 7) prefPts += 2;
+  if (/ותיק|וותיק/.test(normalizedNotes) && zp.years && zp.years >= 7) prefPts += 2;
   if (prefPts) how.push({ label: 'העדפות נוספות', pts: prefPts, max: 5, text: 'רווחיות/ותק שהקונה ביקש מופיעים בנתוני העסק.' });
 
   const pr = [...bp.pastRejected.keys()].find(id => zp.sectors.has(id));
@@ -581,7 +696,7 @@ export function scorePair(bp, zp, ctx = {}) {
     return { rejected: true, reason: `לפי ההערות, כבר הציעו ל${bname} ${SECTOR_BY_ID[pr].label} ב${zp.city} וזה לא התאים לו: «${bp.pastRejected.get(pr).quote}»` };
   }
   if (pr && !mention) caveats.push(`בעבר הוצע ל${bname} עסק אחר מאותו סוג (${SECTOR_BY_ID[pr].label}) והוא לא התאים לו - כדאי לבדוק למה: «${bp.pastRejected.get(pr).quote}».`);
-  if (ctx.distributedAt) caveats.push(`כבר נשלח ל${bname} תקציר אנונימי של העסק הזה (${ctx.distributedAt}) - אבל לא נפתחה התאמה.`);
+  if (ctx.distributedAt) caveats.push(`כבר נשלח ל${bname} תקציר אנונימי של העסק הזה (${ctx.distributedAt})${ctx.existing ? '.' : ' - אבל לא נפתחה התאמה.'}`);
   if (!zp.raw.anon_summary && !zp.raw.short_description) caveats.push('לעסק אין עדיין תיאור/תקציר מסודר להצגה.');
 
   let score = sectorPts + (mention ? 12 : 0) + expPts + budgetPts + geoPts + Math.min(textPts, 6) + prefPts;
@@ -590,7 +705,17 @@ export function scorePair(bp, zp, ctx = {}) {
   let ceiling = sectorKind === 'same' ? 99 : 74;
   if (!bp.wanted.size && !bp.open && !mention) ceiling = 60;
   if (budgetFar) ceiling = Math.min(ceiling, 60);
-  if (bp.strictArea && !zp.online && zp.region !== bp.strictArea.region) ceiling = Math.min(ceiling, 60);
+  if (bp.strictArea && !zp.online) {
+    const regional = ['צפון','דרום','מרכז','מרכז הארץ','שרון','שפלה','גוש דן','נגב','גליל','יוון'].includes(bp.strictArea.city);
+    if (zp.region !== bp.strictArea.region || (!regional && !sameCity(bp.strictArea.city, zp.city))) {
+      ceiling = Math.min(ceiling, 60);
+      caveats.push(`הקונה הגביל את החיפוש ל${bp.strictArea.city} בלבד. יש לוודא שהמיקום מתאים.`);
+    }
+  }
+  if (zp.region === 'greece' && !zp.online && bp.nationwide && bWantReg?.region !== 'greece') {
+    caveats.push('העסק ביוון. חיפוש בכל הארץ אינו מעיד על נכונות לעסקה בחו״ל.');
+    ceiling = Math.min(ceiling, 60);
+  }
   for (const [key, actual, label] of [['requested_revenue', zp.revenue, 'מחזור'], ['requested_profit', zp.profit, 'רווח']]) {
     const requested = Number(bp.raw[key]);
     if (requested > 0 && (!actual || actual < requested)) {
@@ -616,13 +741,13 @@ export function fem(text) {
 
 function buildSummary({ bname, zname, zp, bp, score, mention, sectorKind, geoPts, budgetPts }) {
   const parts = [];
-  if (mention && mention.context) parts.push(`${bname} כתב שהוא מתעניין ב${mention.sector} ב${zp.city} - וזה "${zname}"`);
+  if (mention && mention.context) parts.push(`${bname} כתב שהוא מתעניין ב${mention.sector} ב${zp.city} וייתכן שמדובר בעסק "${zname}"`);
   else if (mention) parts.push(`${bname} כבר הזכיר את "${zname}" בעצמו`);
   else if (sectorKind === 'same') parts.push(`"${zname}" באותו תחום ש${bname} מחפש`);
   else if (sectorKind === 'league') parts.push(`"${zname}" באותה ליגה של מה ש${bname} מחפש, לא בדיוק אותו תחום`);
   else parts.push(`"${zname}" (${zp.label}${zp.city ? `, ${zp.city}` : ''}) מתאים חלקית למה ש${bname} מחפש`);
   if (zp.online) parts.push('פועל אונליין כך שהמרחק פחות חשוב');
-  else if (bp.nationwide) parts.push('בתחום החיפוש הארצי שלו');
+  else if (bp.nationwide && zp.region !== 'greece') parts.push('בתחום החיפוש הארצי שלו');
   else if (geoPts >= 7) parts.push('קרוב אליו');
   if (budgetPts >= 20) parts.push('ובתוך התקציב');
   else if (budgetPts === 10) parts.push('המחיר מעט מעל התקציב');
@@ -660,12 +785,12 @@ export function buildSuggestions({ buyers = [], businesses = [], matches = [], d
   const suggestions = [], alreadyMatched = [], rejected = [];
   let pairs = 0, skippedNoInfo = 0;
   for (const bp of bps) {
-    if (!bp.hasInfo) { skippedNoInfo++; continue; }
+    if (!bp.hasInfo && !bp.hasCode) { skippedNoInfo++; continue; }
     for (const zp of zps) {
       pairs++;
       const key = bp.id + '|' + zp.id;
       const d = dist.get(key);
-      const r = scorePair(bp, zp, { distributedAt: d ? fmtDate(d) : '' });
+      const r = scorePair(bp, zp, { existing: existing.has(key), distributedAt: d ? fmtDate(d) : '' });
       if (!r) continue;
       if (r.rejected) { rejected.push({ buyer_id: bp.id, business_id: zp.id, reason: r.reason }); continue; }
       if (r.score < min) continue;
@@ -712,7 +837,7 @@ export function scopeBusinessesForAgent(businesses, levels) {
       ...b,
       internal_name: null,
       anon_display_name: String(b.anon_display_name || '').trim() || (label ? `עסק בתחום ${label}` : 'עסק למכירה'),
-      website: null, address: null, owner_phone: null,
+      website: null, address: null, owner_phone: null, pre_research: null, market_research_brief: null,
       operating_profit: null, net_profit: null,
       short_description: null, notes: null, internal_business_summary: null, sale_reason: null,
       _anon_scope: true,
@@ -831,13 +956,21 @@ export function decorateForClient(list, { buyers, businesses, fullAccess, notes 
   const bizById = new Map(businesses.map(b => [b.id, b]));
   const num = v => (v === null || v === undefined || v === '' ? null : Number(v));
   const clean = v => String(v || '').replace(/\s+/g, ' ').trim();
-  const notesFor = (table, id) => (notes || []).filter(n => n && n.table_name === table && n.record_id === id);
+  const grouped = new Map(), buyerBriefs = new Map(), businessBriefs = new Map();
+  for (const n of notes || []) if (n) {
+    const key = n.table_name + ':' + n.record_id;
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(n);
+  }
+  const notesFor = (table,id) => grouped.get(table + ':' + id) || [];
   return list.map(s => {
     const b = buyerById.get(s.buyer_id) || {};
     const z = bizById.get(s.business_id) || {};
     const buyerName = clean(b.full_name) || '—';
     const bizName = clean(z.internal_name || z.anon_display_name) || '—';
     const call = fullAccess && callsByBuyer ? callsByBuyer.get(b.id) || null : null;
+    if (!buyerBriefs.has(b.id)) buyerBriefs.set(b.id, buildPartyBrief('buyer', b, { notes: notesFor('leads', b.id), call }));
+    if (!businessBriefs.has(z.id)) businessBriefs.set(z.id, buildPartyBrief('business', z, { notes: z._anon_scope ? [] : notesFor('businesses', z.id), anon: !!z._anon_scope }));
     return {
       ...s,
       level: s.tier,                                   // high | good | check
@@ -845,8 +978,8 @@ export function decorateForClient(list, { buyers, businesses, fullAccess, notes 
       buyer: buyerName, business: bizName,             // תאימות לדף הישן
       reason: s.summary,                               // תאימות לדף הישן
       financing: false,
-      buyer_brief: buildPartyBrief('buyer', b, { notes: notesFor('leads', b.id), call }),
-      business_brief: buildPartyBrief('business', z, { notes: z._anon_scope ? [] : notesFor('businesses', z.id), anon: !!z._anon_scope }),
+      buyer_brief: buyerBriefs.get(b.id),
+      business_brief: businessBriefs.get(z.id),
       buyer_info: {
         ...originFields(b),
         id: b.id, name: buyerName, client_number: b.client_number || '', city: clean(b.city),

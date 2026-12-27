@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
       .or('status.is.null,status.neq.סגור')
       .or('is_archived.is.null,is_archived.eq.false')),
     readAll(() => supabase.from('businesses')
-      .select('id, referred_by_agent_name,origin_entered_by_name,original_source,source,business_number, id_number, internal_name, anon_display_name, field, category, subcategory, city, region, address, asking_price, annual_revenue, operating_profit, net_profit, employees_count, years_active, short_description, sale_reason, notes, anon_summary, internal_business_summary, website, owner_phone, anon_card_show_price, created_at, status, agreement_status')
+      .select('id, referred_by_agent_name,origin_entered_by_name,original_source,source,business_number, id_number, internal_name, anon_display_name, field, category, subcategory, city, region, address, asking_price, annual_revenue, operating_profit, net_profit, employees_count, years_active, short_description, sale_reason, notes, anon_summary, internal_business_summary, pre_research, market_research_brief, website, owner_phone, anon_card_show_price, created_at, status, agreement_status')
       .eq('listing_status', 'active')
       .or('is_archived.is.null,is_archived.eq.false')
       .is('crm_stage', null)), // 22.10.2026: לא כולל לקוחות בטיפול / שהוחזרו ללידים
