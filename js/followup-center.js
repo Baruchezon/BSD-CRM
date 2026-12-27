@@ -88,6 +88,99 @@ function canonicalRows(rows){
 }
 function isPending(r){return !r.is_archived&&r.agreement_status===ACTIVE&&!r.agreement_signed}
 function href(r){return r.table==='businesses'?'businesses.html?open='+encodeURIComponent(r.id):r.table==='brokers'?'brokers.html?open='+encodeURIComponent(r.id):'leads-hub.html?open='+encodeURIComponent(r.id)}
+
+/* Tasks and card history use typed record IDs, never a name guessed from the task title. */
+function taskRecord(task,rows,operations=[]){
+ const types={lead:'leads',buyer:'leads',leads:'leads',business:'businesses',businesses:'businesses',broker:'brokers',brokers:'brokers'};
+ let table,id;
+ if(task.related_type||task.related_id){
+  table=types[task.related_type];id=task.related_id;
+ }else{
+  const op=operations.find(o=>o.task_id===task.id);
+  if(op){table=types[op.record_table];id=op.record_id}
+  else if(task.buyer_id&&!task.business_id){table='leads';id=task.buyer_id}
+  else if(task.business_id&&!task.buyer_id){table='businesses';id=task.business_id}
+ }
+ if(!table||!id)return null;
+ for(const group of rows){
+  const target=members(group).find(m=>m.table===table&&m.id===id);
+  if(target)return {...target,members:members(group)};
+ }
+ return null;
+}
+const historyFields={
+ leads:{select:'id,full_name,notes,intake_conversation_summary,intake_conversation_notes,intake_customer_wants,intake_important_details,meeting_summary,updated_at,last_call_at,lead_call_status,handling_status',fields:[['intake_conversation_summary','מהות השיחה'],['intake_conversation_notes','חקר שוק ראשוני'],['notes','הערות בכרטיס'],['intake_customer_wants','מה הלקוח מבקש'],['intake_important_details','פרטים חשובים'],['meeting_summary','סיכום פגישה']]},
+ businesses:{select:'id,owner_name,internal_name,seller_id,notes,updated_at',fields:[['notes','הערות בכרטיס העסק']]},
+ brokers:{select:'id,full_name,notes,short_note,updated_at',fields:[['notes','הערות בכרטיס'],['short_note','הערה קצרה']]}
+};
+function recordLabel(table,card){return (table==='businesses'?'עסק: '+(card.internal_name||card.owner_name||''):table==='brokers'?'מתווך: '+(card.full_name||''):'ליד / קונה: '+(card.full_name||''))}
+function historyEntries(table,card,notes=[],calls=[],meetings=[]){
+ const source=recordLabel(table,card),fields=[],events=[];
+ for(const [k,label] of historyFields[table].fields){const text=String(card[k]||'').trim();if(text)fields.push({label,source,text})}
+ for(const n of notes){if(String(n.note_text||'').trim())events.push({id:'note:'+n.id,label:'הערה',source,at:n.created_at,text:n.note_text})}
+ for(const n of calls){const text=[n.ai_gist,n.ai_body,n.transcript].filter(Boolean).join('\n\n')||(n.answered===false?'שיחה ללא מענה':n.answered===true?'שיחה ללא סיכום מתועד':'');if(text)events.push({id:'call:'+n.id,label:'שיחת טלפון',source,at:n.started_at,text})}
+ for(const n of meetings){const text=[n.summary_text,n.decisions,n.notes,n.raw_transcript].filter(Boolean).join('\n\n');if(text)events.push({id:'meeting:'+n.id,label:'פגישה',source,at:n.meeting_date,text})}
+ return {fields,events};
+}
+async function readCardHistory(r,client=db){
+ const errors=[],cards=[],fields=[],events=[],seen=new Set();
+ const read=(table,columns,transform)=>pages(table,columns,transform,client);
+ async function safe(label,fn){try{return await fn()}catch(e){errors.push(label+': '+e.message);return []}}
+ async function card(table,id){
+  const spec=historyFields[table];if(!spec)throw Error('סוג כרטיס אינו נתמך');
+  const {data,error}=await client.from(table).select(spec.select).eq('id',id).maybeSingle();
+  if(error)throw Error(error.message);if(!data)throw Error('הכרטיס לא נמצא');
+  return data;
+ }
+ // The selected record is re-read from the database on every opening/refresh.
+ const main=await card(r.table,r.id);cards.push({table:r.table,card:main});
+ if(r.table==='businesses'){
+  const seller=main.seller_id||members(r).find(m=>m.table==='leads'&&m.id===r.id)?.id;
+  if(seller){const linked=await safe('ליד מקושר',async()=>[await card('leads',seller)]);linked.forEach(c=>cards.push({table:'leads',card:c}))}
+ }else if(r.table==='leads'){
+  const linked=await safe('עסקים מקושרים',()=>read('businesses',historyFields.businesses.select,q=>q.eq('seller_id',r.id).eq('is_test',false).order('id')));
+  linked.forEach(c=>cards.push({table:'businesses',card:c}));
+  const exact=members(r).find(m=>m.table==='businesses'&&m.id===r.id);
+  if(exact&&!linked.some(c=>c.id===exact.id)){
+   const same=await safe('עסק מקושר',async()=>[await card('businesses',exact.id)]);
+   same.forEach(c=>cards.push({table:'businesses',card:c}));
+  }
+ }
+ await Promise.all(cards.map(async({table,card:c})=>{
+  const [notes,calls,extraCalls,meetings]=await Promise.all([
+   safe('הערות '+recordLabel(table,c),()=>read('record_notes','id,note_text,created_at',q=>q.eq('table_name',table).eq('record_id',c.id).order('created_at',{ascending:false}).order('id'))),
+   table==='leads'?safe('שיחות',()=>read('phone_calls','id,started_at,ai_gist,ai_body,transcript,answered',q=>q.eq('lead_id',c.id).eq('is_test',false).eq('is_hidden',false).order('started_at',{ascending:false}).order('id'))):[],
+   table==='leads'?safe('שיחות מקושרות',()=>read('phone_calls','id,started_at,ai_gist,ai_body,transcript,answered',q=>q.contains('existing_lead_ids',[c.id]).eq('is_test',false).eq('is_hidden',false).order('started_at',{ascending:false}).order('id'))):[],
+   table!=='brokers'?safe('פגישות',()=>read('match_meetings','id,meeting_date,summary_text,decisions,notes,raw_transcript',q=>q.eq(table==='leads'?'buyer_id':'business_id',c.id).is('deleted_at',null).order('meeting_date',{ascending:false}).order('id'))):[]
+  ]);
+  const h=historyEntries(table,c,notes,[...calls,...extraCalls],meetings);fields.push(...h.fields);for(const e of h.events)if(!seen.has(e.id)){seen.add(e.id);events.push(e)}
+ }));
+ events.sort((a,b)=>String(b.at||'').localeCompare(String(a.at||''))||String(a.id).localeCompare(String(b.id)));
+ return {fields,events,errors,main};
+}
+function historyHtml(h){
+ const format=v=>v?nice(v)+(String(v).includes('T')||String(v).includes(' ')?' '+hh(v):''):'ללא תאריך';
+ const item=(x,dated=false)=>'<article class="card-history-item"><strong>'+esc(x.label)+'</strong><small>'+esc(x.source)+(dated?' · '+esc(format(x.at)):'')+'</small><div>'+esc(x.text)+'</div></article>';
+ const warning=h.errors.length?'<p class="error" role="alert">טעינה חלקית: '+esc(h.errors.join(' | '))+'</p>':'';
+ const mainStatus=h.main?.lead_call_status?'<p class="muted">מצב שיחה נוכחי: '+esc(statuses[h.main.lead_call_status]||h.main.lead_call_status)+(h.main.last_call_at?' · '+esc(format(h.main.last_call_at)):'')+'</p>':'';
+ return warning+mainStatus+(h.events.length?'<h4>התיעוד האחרון</h4>'+item(h.events[0],true):'')+(h.fields.length?'<h4>מידע עדכני בכרטיס</h4>'+h.fields.map(x=>item(x)).join(''):'')+(h.events.length>1?'<h4>היסטוריית שיחות, הערות ופגישות</h4>'+h.events.slice(1).map(x=>item(x,true)).join(''):'')+(!h.fields.length&&!h.events.length&&!h.errors.length?'<p class="muted">לא נמצא תיעוד בכרטיס ובשיחות המקושרות.</p>':'');
+}
+function attachHistory(r){
+ const panel=$('historyContent'),status=$('historyStatus'),button=$('historyReload');
+ let busy=false,stopped=false;
+ const refresh=async()=>{
+  if(stopped||busy||activeDialog||!panel.isConnected)return;
+  busy=true;button.disabled=true;status.textContent='קורא מכרטיס הלקוח…';
+  try{const h=await readCardHistory(r);if(stopped||!panel.isConnected)return;const html=historyHtml(h);if(panel.innerHTML!==html)panel.innerHTML=html;
+   status.textContent=h.errors.length?'חלק מהמקורות לא נטענו · אפשר לרענן':'נבדק מול הכרטיס '+hh(new Date());
+  }catch(e){if(!stopped&&panel.isConnected){status.textContent='לא ניתן לאמת את ההיסטוריה: '+e.message;panel.replaceChildren();}}
+  finally{busy=false;if(!stopped&&panel.isConnected)button.disabled=false}
+ };
+ button.onclick=()=>void refresh();void refresh();
+ const stop=root.BSDReportingLive.start(db,'followup-card',refresh,{ready:()=>!activeDialog&&!busy&&panel.isConnected});
+ $('pop').addEventListener('close',()=>{stopped=true;stop()},{once:true});
+}
+
 const T=[['weekly','דוח שבועי'],['newleads','לידים'],['buyers','קונים'],['sellers','מוכרים'],['agreements','הסכמים לא חתומים'],['signed','הסכמים חתומים'],['brokers','מתווכים'],['tasks','תזכורות'],['meetings','פגישות היום'],['paused','מושהים'],['archive','ארכיון']];
 let db,profile,visibility,visibilitySaving=false,hiddenExpanded=false,range=rangeFor(7),mode='7',tab='weekly',loading=false,activeDialog=false,state={rows:[],ev:new Map(),ctrl:new Map(),notes:new Map(),calls:new Map(),tasks:[],ops:[],cal:[],sync:null};let loaded=false;
 const currentSignature=r=>recordSignature(r,state.ev,state.ctrl);
@@ -119,7 +212,7 @@ function sets(){let R=state.rows.filter(r=>!isHidden(r));return {
  paused:sort(R.filter(r=>!r.is_archived&&(paused(r)||deferred(r))&&within(control(r).updated_at,range)),r=>control(r).updated_at),
  tasks:state.tasks.filter(t=>!taskHidden(t)&&within(t.due_date,range)),future:state.tasks.filter(t=>!taskHidden(t)&&t.due_date>dateKey()&&t.due_date<=shift(dateKey(),6)&&!within(t.due_date,range)),
  meetings:state.cal.filter(e=>!meetingHidden(e)&&dateKey(e.start_at)===dateKey())}}
-async function pages(table,columns,transform=q=>q){let rows=[];for(let i=0;i<50;i++){let q=transform(db.from(table).select(columns)).range(i*500,i*500+499);let {data,error}=await q;if(error)throw Error(table+': '+error.message);if(!Array.isArray(data))throw Error('תשובה לא תקינה: '+table);rows.push(...data);if(data.length<500)return rows;}throw Error('התקבלה רשימה חלקית: '+table)}
+async function pages(table,columns,transform=q=>q,client=db){let rows=[];for(let i=0;i<50;i++){let q=transform(client.from(table).select(columns)).range(i*500,i*500+499);let {data,error}=await q;if(error)throw Error(table+': '+error.message);if(!Array.isArray(data))throw Error('תשובה לא תקינה: '+table);rows.push(...data);if(data.length<500)return rows;}throw Error('התקבלה רשימה חלקית: '+table)}
 async function load(){if(loading||visibilitySaving)return;loading=true;$('reload').disabled=true;$('error').textContent='';$('dateLabel').textContent='טוען רשימות…';try{
 const lo=shift(range.from,-1)+'T00:00:00Z',hi=shift(range.to,2)+'T00:00:00Z';
 let [L,B,K,E,C,N,P,Q,O,M,S]=await Promise.all([
@@ -130,7 +223,7 @@ pages('rpt_agreements','id,entity,sent_at,signed_at,agreement_status,signed',q=>
 pages('bsd_followup_control','*',q=>q.eq('owner_id',profile.id).order('record_id')),
 pages('record_notes','id,record_id,table_name,note_text,created_at',q=>q.in('table_name',['leads','businesses','brokers']).gte('created_at',lo).lt('created_at',hi).order('created_at',{ascending:false}).order('id')),
 pages('phone_calls','id,lead_id,started_at',q=>q.eq('is_test',false).eq('is_hidden',false).eq('answered',true).not('lead_id','is',null).gte('started_at',lo).lt('started_at',hi).order('started_at',{ascending:false}).order('id')),
-pages('tasks','id,title,description,due_date,due_time,status,related_type,related_id,updated_at',q=>q.eq('assigned_to',profile.id).eq('status','פתוחה').order('due_date').order('id')),
+pages('tasks','id,title,description,due_date,due_time,status,related_type,related_id,buyer_id,business_id,updated_at',q=>q.eq('assigned_to',profile.id).eq('status','פתוחה').order('due_date').order('id')),
 pages('bsd_followup_operations','id,record_table,record_id,calendar_state,calendar_event_id,task_id',q=>q.eq('owner_id',profile.id).not('task_id','is',null).order('id')),
 pages('bsd_followup_calendar','*',q=>q.eq('owner_id',profile.id).order('start_at').order('event_id')),
 pages('bsd_followup_calendar_sync','*',q=>q.eq('owner_id',profile.id)),visibility.load()]);
@@ -179,7 +272,7 @@ let box=document.createElement('section');box.className='panel';box.innerHTML='<
 const dates={signed:'תאריך חתימה',agreement:'תאריך שליחה',call:'שיחה אחרונה',created:'תאריך קליטה',archive:'תאריך ארכיון',paused:'עדכון מעקב',activity:'פעילות בטווח'};
 const getDate=r=>kind==='signed'?signedDate(r,state.ev):kind==='agreement'?sentDate(r,state.ev):kind==='archive'?r.archived_at:kind==='paused'?control(r).updated_at:kind==='created'?r.leadCreatedAt:kind==='call'?([r.last_call_at,callAt(r)].filter(v=>within(v,range)).sort().at(-1)):([r.created_at,r.last_call_at,note(r)?.created_at,callAt(r),sentDate(r,state.ev)].filter(v=>within(v,range)).sort().at(-1));
 const cell=(label,content)=>'<td data-label="'+esc(label)+'">'+content+'</td>';
-let body=rows.map((r,i)=>{let n=note(r),stamp=getDate(r);return '<tr>'+cell('לקוח','<a class="person card-name" href="'+href(r)+'" target="_blank" rel="noopener">'+esc(r.name)+'</a>'+(displayBusinessName(r)?'<small>'+esc(displayBusinessName(r))+'</small>':''))+cell('טלפון',normPhone(r.phone,r.country_code)?'<a class="call" dir="ltr" href="tel:'+(localPhone(r.phone,r.country_code)||'+'+normPhone(r.phone,r.country_code))+'">'+esc(displayPhone(r.phone,r.country_code))+'</a>':'<span class="muted">'+esc(r.phone?'מספר לבדיקה: '+r.phone:'לא נמסר')+'</span>')+cell(dates[kind],esc(nice(stamp)))+cell('סטטוס','<span class="tag '+(effectiveSigned(r,state.ev)?'ok':r.agreement_status===ACTIVE?'wait':'')+'">'+esc(effectiveSigned(r,state.ev)?SIGNED:r.agreement_status||'אין הסכם')+'</span><small>'+esc(stat(r))+'</small>')+cell('סיכום','<div class="note">'+esc(n?.note_text||r.summary||'אין תיעוד')+'</div>'+(n?'<small>הערה '+nice(n.created_at)+'</small>':'<small>סיכום בכרטיס</small>'))+cell('פעולות','<div class="action">'+(effectiveSigned(r,state.ev)?'<button type="button" data-view-signed="'+i+'">צפייה בהסכם החתום</button>':'')+'<button type="button" class="gold" data-edit="'+i+'">עדכן</button><button type="button" class="danger" data-hide="'+i+'">הסר מהמעקב</button><a class="btn" href="'+href(r)+'" target="_blank" rel="noopener">כרטיס</a>'+members(r).filter(m=>key(m)!==key(r)).map(m=>'<a class="btn" href="'+href(m)+'" target="_blank" rel="noopener">'+(m.table==='leads'?'ליד מקושר':m.table==='brokers'?'כרטיס מתווך':'עסק נוסף')+'</a>').join('')+'</div>')+'</tr>'}).join('');
+let body=rows.map((r,i)=>{let n=note(r),stamp=getDate(r);return '<tr>'+cell('לקוח','<button type="button" class="person card-open" data-edit="'+i+'">'+esc(r.name)+'</button>'+(displayBusinessName(r)?'<small>'+esc(displayBusinessName(r))+'</small>':''))+cell('טלפון',normPhone(r.phone,r.country_code)?'<a class="call" dir="ltr" href="tel:'+(localPhone(r.phone,r.country_code)||'+'+normPhone(r.phone,r.country_code))+'">'+esc(displayPhone(r.phone,r.country_code))+'</a>':'<span class="muted">'+esc(r.phone?'מספר לבדיקה: '+r.phone:'לא נמסר')+'</span>')+cell(dates[kind],esc(nice(stamp)))+cell('סטטוס','<span class="tag '+(effectiveSigned(r,state.ev)?'ok':r.agreement_status===ACTIVE?'wait':'')+'">'+esc(effectiveSigned(r,state.ev)?SIGNED:r.agreement_status||'אין הסכם')+'</span><small>'+esc(stat(r))+'</small>')+cell('סיכום','<div class="note">'+esc(n?.note_text||r.summary||'אין תיעוד')+'</div>'+(n?'<small>הערה '+nice(n.created_at)+'</small>':'<small>סיכום בכרטיס</small>'))+cell('פעולות','<div class="action">'+(effectiveSigned(r,state.ev)?'<button type="button" data-view-signed="'+i+'">צפייה בהסכם החתום</button>':'')+'<button type="button" class="gold" data-edit="'+i+'">עדכן</button><button type="button" class="danger" data-hide="'+i+'">הסר מהמעקב</button><a class="btn" href="'+href(r)+'" target="_blank" rel="noopener">כרטיס</a>'+members(r).filter(m=>key(m)!==key(r)).map(m=>'<a class="btn" href="'+href(m)+'" target="_blank" rel="noopener">'+(m.table==='leads'?'ליד מקושר':m.table==='brokers'?'כרטיס מתווך':'עסק נוסף')+'</a>').join('')+'</div>')+'</tr>'}).join('');
 box.innerHTML+='<div class="scroll"><table class="list"><colgroup><col style="width:19%"><col style="width:12%"><col style="width:11%"><col style="width:16%"><col style="width:27%"><col style="width:15%"></colgroup><thead><tr><th>לקוח / עסק</th><th>טלפון</th><th>'+dates[kind]+'</th><th>סטטוס</th><th>מה נאמר בשיחה / הערה</th><th>פעולות</th></tr></thead><tbody>'+body+'</tbody></table></div>';box.querySelectorAll('[data-view-signed]').forEach(button=>button.onclick=()=>{
  const row=rows[Number(button.dataset.viewSigned)];
  const target=members(row).filter(m=>m.agreement_status===SIGNED).sort((a,b)=>String(signedDate(b,state.ev)||'').localeCompare(String(signedDate(a,state.ev)||'')))[0]||row;
@@ -198,7 +291,7 @@ async function setVisibility(id,sig,hidden){
  finally{visibilitySaving=false}
 }
 function closeDialog(){if(!activeDialog)$('pop').close()}
-function edit(r){const ag=isPending(r)&&!effectiveSigned(r,state.ev);let allowed=r.is_archived?['note','restore']:['note','spoken','no_answer','awaiting','meeting_set','meeting_held','not_interested','remind','defer','archive',...(ag?['agreement_pause','agreement_stop','agreement_resume']:[])];allowed.push(isHidden(r)?'show_view':'hide_view');let el=$('dialogContents');el.innerHTML='<h2>'+esc(r.name)+'</h2><div class="muted">'+esc(r.subject)+' · '+esc(stat(r))+'</div><p class="msg">'+esc(note(r)?.note_text||r.summary||'')+'</p><div class="row">'+[['spoken','דיברתי'],['no_answer','לא ענה'],['awaiting','ממתין'],['remind','תזכורת'],['archive','לארכיון'],['agreement_stop','הפסק מעקב הסכם']].filter(([a])=>allowed.includes(a)).map(([a,l])=>'<button data-act="'+a+'">'+l+'</button>').join('')+'</div><label>הערה או הוראה חופשית<textarea id="editNote" rows="4" placeholder="דיברתי איתו, תזכיר לי בעוד יומיים"></textarea></label><button id="mic" type="button">🎙️ הכתבה</button><label>פעולה<select id="editAction">'+allowed.map(a=>'<option value="'+a+'">'+actions[a]+'</option>').join('')+'</select></label><div id="due" class="row" hidden><label>תאריך<input id="dueDay" type="date" min="'+dateKey()+'"></label><label>שעה<input id="dueTime" type="time" value="09:00"></label></div><div id="interpretation" class="muted"></div><div class="actions"><button id="save" class="gold">שמור ובצע</button><button id="cancel">ביטול</button></div><div id="saveResult" class="result" role="status"></div>';
+function edit(r,task=null){const ag=isPending(r)&&!effectiveSigned(r,state.ev);let allowed=r.is_archived?['note','restore']:['note','spoken','no_answer','awaiting','meeting_set','meeting_held','not_interested','remind','defer','archive',...(ag?['agreement_pause','agreement_stop','agreement_resume']:[])];if(!task)allowed.push(isHidden(r)?'show_view':'hide_view');let el=$('dialogContents');el.innerHTML='<h2>'+esc(r.name)+'</h2><div class="muted">'+esc(r.subject)+' · '+esc(stat(r))+'</div>'+(task?'<p class="msg"><strong>תזכורת: </strong>'+esc(task.title)+' · '+esc(nice(task.due_date))+'<br>'+esc(task.description||'')+'</p>':'')+'<div class="row"><a class="btn" href="'+href(r)+'" target="_blank" rel="noopener">כרטיס מלא</a>'+(task?'<a class="btn" href="tasks.html?open='+encodeURIComponent(task.id)+'" target="_blank" rel="noopener">פרטי התזכורת</a>':'')+'</div><section class="card-history"><div class="row"><h3>כל התיעוד בכרטיס</h3><button id="historyReload" type="button">רענן תיעוד</button></div><div id="historyStatus" class="muted" role="status"></div><div id="historyContent" class="card-history-content"></div></section><div class="row">'+[['spoken','דיברתי'],['no_answer','לא ענה'],['awaiting','ממתין'],['remind','תזכורת'],['archive','לארכיון'],['agreement_stop','הפסק מעקב הסכם']].filter(([a])=>allowed.includes(a)).map(([a,l])=>'<button data-act="'+a+'">'+l+'</button>').join('')+'</div><label>הערה או הוראה חופשית<textarea id="editNote" rows="4" placeholder="דיברתי איתו, תזכיר לי בעוד יומיים"></textarea></label><button id="mic" type="button">🎙️ הכתבה</button><label>פעולה<select id="editAction">'+allowed.map(a=>'<option value="'+a+'">'+actions[a]+'</option>').join('')+'</select></label><div id="due" class="row" hidden><label>תאריך<input id="dueDay" type="date" min="'+dateKey()+'"></label><label>שעה<input id="dueTime" type="time" value="09:00"></label></div><div id="interpretation" class="muted"></div><div class="actions"><button id="save" class="gold">שמור ובצע</button><button id="cancel">ביטול</button></div><div id="saveResult" class="result" role="status"></div>';
 let second=null,manual=false,requests=null;const ta=$('editNote'),select=$('editAction'),day=$('dueDay'),time=$('dueTime');function reset(){requests=null}function refresh(){ $('due').hidden=!dueActions.has(select.value)&&!second;$('interpretation').textContent='פעולה: '+actions[select.value]+(second?' וגם '+actions[second]:'')+(['hide_view','show_view'].includes(select.value)?' · התצוגה בלבד משתנה, בלי שינוי בכרטיס או בהסכם.':'') }
 el.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{select.value=b.dataset.act;manual=true;second=null;reset();refresh()});select.onchange=()=>{manual=true;second=null;reset();refresh()};ta.oninput=()=>{reset();if(!manual){let q=interpret(ta.value,ag);select.value=allowed.includes(q.a)?q.a:'note';second=q.b;day.value=q.days!==null?shift(dateKey(),q.days):'';refresh()}};day.onchange=time.onchange=reset;refresh();const SR=root.SpeechRecognition||root.webkitSpeechRecognition;if(SR){$('mic').onclick=()=>{const rec=new SR();rec.lang='he-IL';rec.onresult=e=>{ta.value+=(ta.value?' ':'')+e.results[0][0].transcript;ta.oninput()};rec.onerror=()=>{$('saveResult').textContent='ההכתבה לא הצליחה'};rec.start()}}else $('mic').hidden=true;
 $('cancel').onclick=closeDialog;
@@ -218,12 +311,22 @@ if(needs&&!day.value){$('saveResult').textContent='בחר תאריך מדויק'
 if(!requests)requests=[{request:crypto.randomUUID(),action:a,note:n,due:dueActions.has(a)?day.value:null,time:dueActions.has(a)&&a!=='agreement_pause'?time.value||null:null},...(second?[{request:crypto.randomUUID(),action:second,note:'',due:day.value,time:time.value||null}]:[])];
 activeDialog=true;el.querySelectorAll('button,input,select,textarea').forEach(e=>e.disabled=true);$('saveResult').className='result';$('saveResult').textContent='שומר ומאמת בכרטיס…';try{
 const {data,error}=await db.rpc('bsd_followup_apply_batch',{p_table:r.table,p_id:r.id,p_actions:requests});if(error)throw Error(error.message);if(!Array.isArray(data)||data.length!==requests.length||data.some(x=>!x.ok||x.id!==r.id||!x.note_id))throw Error('לא התקבל אישור מלא');
-for(let x of data){let nt=await db.from('record_notes').select('id,record_id,table_name').eq('id',x.note_id).single();if(nt.error||nt.data?.record_id!==r.id||nt.data?.table_name!==r.table)throw Error('ההערה לא אומתה');if(x.task_id){let tr=await db.from('tasks').select('id,due_date').eq('id',x.task_id).single();if(tr.error||tr.data?.due_date!==day.value)throw Error('המשימה לא אומתה')}}
+for(let i=0;i<data.length;i++){const x=data[i],written=requests[i].note;let nt=await db.from('record_notes').select('id,record_id,table_name,note_text').eq('id',x.note_id).single();if(nt.error||nt.data?.record_id!==r.id||nt.data?.table_name!==r.table||(written&&!String(nt.data?.note_text||'').includes(written)))throw Error('ההערה לא אומתה בכרטיס המקורי');if(x.task_id){let tr=await db.from('tasks').select('id,due_date').eq('id',x.task_id).single();if(tr.error||tr.data?.due_date!==day.value)throw Error('המשימה לא אומתה')}}
 if(root.BSDDataCache)for(let v of ['rows:businesses','rows:leads','businesses-page','leads-page','app-page','matches-page'])try{root.BSDDataCache.remove(v,profile.id)}catch(_){}
 $('saveResult').textContent=data.some(x=>x.task_id)?'נשמר ואומת בכרטיס. משימה נוצרה וממתינה לסנכרון גוגל.':'נשמר ואומת בכרטיס';$('saveResult').style.color='#b4f0c9';await new Promise(resolve=>setTimeout(resolve,850));activeDialog=false;$('pop').close();await load();
 }catch(e){$('saveResult').className='result error';$('saveResult').textContent='לא אומתה שמירה: '+e.message+'. ניתן לנסות שוב ללא כפילות.'}finally{activeDialog=false;el.querySelectorAll('button,input,select,textarea').forEach(e=>e.disabled=false)}};
-$('pop').showModal()}
-function tasks(title,rows){let p=document.createElement('section');p.className='panel';let term=$('search').value.trim().toLowerCase();rows=rows.filter(t=>!term||String(t.title).toLowerCase().includes(term));p.innerHTML='<h2>'+title+'<span class="count">'+rows.length+'</span></h2>'+(!rows.length?'<div class="empty">אין משימות פתוחות בטווח</div>':'<div class="scroll"><table class="list"><thead><tr><th>משימה</th><th>מועד</th><th>יומן</th><th>פעולה</th></tr></thead><tbody>'+rows.map((t,i)=>{let o=state.ops.find(x=>x.task_id===t.id);return '<tr><td data-label="משימה"><strong>'+esc(t.title)+'</strong><small>'+esc(t.description||'')+'</small></td><td data-label="מועד">'+nice(t.due_date)+' '+esc(t.due_time?.slice(0,5)||'')+'</td><td data-label="יומן">'+esc(o?({synced:'סונכרן',pending:'ממתין לסנכרון',error:'תקלה בסנכרון',none:'משימת CRM'})[o.calendar_state]:'משימת CRM')+'</td><td><a class="btn" href="tasks.html?open='+encodeURIComponent(t.id)+'">פתח משימה</a> <button type="button" class="danger" data-task-hide="'+i+'">הסר מהמעקב</button></td></tr>'}).join('')+'</tbody></table></div>');p.querySelectorAll('[data-task-hide]').forEach(b=>b.onclick=()=>{const t=rows[+b.dataset.taskHide];void setVisibility(taskKey(t),taskSignature(t),true)});$('list').append(p)}
+$('pop').showModal();attachHistory(r)}
+function tasks(title,rows){
+ let p=document.createElement('section');p.className='panel';let term=$('search').value.trim().toLowerCase();
+ const linked=t=>taskRecord(t,state.rows,state.ops);
+ rows=rows.filter(t=>{const r=linked(t);return !term||[t.title,t.description,r?.name,r?.subject,r?.phone].some(x=>String(x||'').toLowerCase().includes(term))});
+ p.innerHTML='<h2>'+esc(title)+'<span class="count">'+rows.length+'</span></h2>'+(!rows.length?'<div class="empty">אין משימות פתוחות בטווח</div>':'<div class="scroll"><table class="list"><thead><tr><th>תזכורת / לקוח</th><th>מועד</th><th>מהות שיחה / הערה</th><th>יומן</th><th>פעולה</th></tr></thead><tbody>'+rows.map((t,i)=>{
+  const o=state.ops.find(x=>x.task_id===t.id),r=linked(t),n=r&&state.notes.get(key(r));
+  return '<tr><td data-label="משימה">'+(r?'<button type="button" class="person card-open" data-task-card="'+i+'">'+esc(r.name)+'</button>':'<strong>'+esc(t.title)+'</strong>')+(r?'<small>'+esc(t.title)+'</small>':'')+'<small>'+esc(t.description||'')+'</small></td><td data-label="מועד">'+nice(t.due_date)+' '+esc(t.due_time?.slice(0,5)||'')+'</td><td data-label="תיעוד">'+(r?'<div class="note">'+esc(n?.note_text||r.summary||'פתח את הכרטיס לכל התיעוד')+'</div><small>'+esc(n?'הערה בטווח הדוח · '+nice(n.created_at):'סיכום בכרטיס')+'</small>':'<small>לא נמצא קישור ישיר לכרטיס</small>')+'</td><td data-label="יומן">'+esc(o?({synced:'סונכרן',pending:'ממתין לסנכרון',error:'תקלה בסנכרון',none:'משימת CRM'})[o.calendar_state]:'משימת CRM')+'</td><td><div class="action">'+(r?'<button type="button" class="gold" data-task-card="'+i+'">פתח ועדכן כרטיס</button>':'')+'<a class="btn" href="tasks.html?open='+encodeURIComponent(t.id)+'">פרטי משימה</a><button type="button" class="danger" data-task-hide="'+i+'">הסר מהמעקב</button></div></td></tr>';
+ }).join('')+'</tbody></table></div>');
+ p.querySelectorAll('[data-task-card]').forEach(b=>b.onclick=()=>{const t=rows[+b.dataset.taskCard],r=linked(t);if(r)edit(r,t)});
+ p.querySelectorAll('[data-task-hide]').forEach(b=>b.onclick=()=>{const t=rows[+b.dataset.taskHide];void setVisibility(taskKey(t),taskSignature(t),true)});$('list').append(p)
+}
 function meetings(rows){let p=document.createElement('section');p.className='panel';let stale=!state.sync?.synced_at||!!state.sync?.error||Date.now()-new Date(state.sync.synced_at)>90*60000;let q=$('search').value.trim().toLowerCase();rows=rows.filter(e=>!q||String(e.title).toLowerCase().includes(q));p.innerHTML='<h2>פגישות היום מתוך יומן גוגל <span class="count">'+rows.length+'</span></h2><p class="explain">'+(stale?'נתוני היומן לא אומתו לאחרונה. שליחה מושבתת עד סנכרון.':'סונכרן היום '+hh(state.sync.synced_at)+' · הרשימה הזו תמיד מציגה היום, ללא קשר לטווח דוח המעקב.')+'</p>'+(!rows.length?'<div class="empty">אין פגישות עסקיות מיובאות להיום</div>':'<div class="scroll"><table class="list"><thead><tr><th>פגישה</th><th>שעה</th><th>מיקום</th><th>תזכורת</th></tr></thead><tbody>'+rows.map((e,i)=>'<tr><td data-label="פגישה"><strong>'+esc(e.title)+'</strong></td><td data-label="שעה">'+hh(e.start_at)+' עד '+hh(e.end_at)+'</td><td data-label="מיקום">'+esc(e.location||'לא נרשם')+'</td><td><button class="green" data-meeting="'+i+'" '+(stale?'disabled':'')+'>שלח תזכורת</button> <button type="button" class="danger" data-meeting-hide="'+i+'">הסר מהמעקב</button></td></tr>').join('')+'</tbody></table></div>');p.querySelectorAll('[data-meeting-hide]').forEach(b=>b.onclick=()=>{const e=rows[+b.dataset.meetingHide];void setVisibility(meetingKey(e),meetingSignature(e),true)});p.querySelectorAll('[data-meeting]').forEach(b=>b.onclick=()=>meetingDialog(rows[+b.dataset.meeting]));$('list').append(p)}
 function meetingDialog(e){const el=$('dialogContents'),phones=phoneInTitle(e.title),available=state.rows.filter(r=>!r.is_archived&&normPhone(r.phone,r.country_code)),matches=available.filter(r=>phones.includes(normPhone(r.phone,r.country_code)));el.innerHTML='<h2>תזכורת לפגישה היום</h2><p>'+esc(e.title)+'<br>'+hh(e.start_at)+' · '+esc(e.location||'')+'</p><label>בחר כרטיס ונמען<select id="recipient"><option value="">בחר לקוח</option>'+available.map(r=>'<option value="'+esc(key(r))+'" '+(matches.length===1&&key(r)===key(matches[0])?'selected':'')+'>'+esc(r.name+' · '+displayPhone(r.phone,r.country_code))+'</option>').join('')+'</select></label><label>נוסח ההודעה<textarea id="message" rows="4"></textarea></label><div class="actions"><button class="green" id="personal">וואטסאפ אישי</button><button class="green" id="api">WhatsApp 077</button><button id="closeMeeting">ביטול</button></div><div id="meetingResult" class="result"></div>';
 const sel=$('recipient'),msg=$('message'),get=()=>available.find(r=>key(r)===sel.value);function change(){let r=get(),en=r?.owner_language==='en',first=recipientFirstName(r);msg.value=en?'Hello'+(first?' '+first:'')+', a friendly reminder of our meeting today at '+hh(e.start_at)+(e.location?' at '+e.location:'')+'. Please confirm. BSD':'שלום'+(first?' '+first:'')+', תזכורת לפגישתנו היום בשעה '+hh(e.start_at)+(e.location?' במיקום '+e.location:'')+'. אשמח לאישור הגעה. ברוך, BSD';$('personal').disabled=!r;$('api').disabled=!r||!root.BSDWhatsApp?.enabled()}sel.onchange=change;change();$('closeMeeting').onclick=closeDialog;
@@ -233,6 +336,6 @@ async function init(){db=root.supabaseClient;try{let s=await db.auth.getSession(
 document.querySelectorAll('[data-days]').forEach(b=>b.onclick=()=>{if(loading)return;mode=b.dataset.days;document.querySelectorAll('[data-days]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));$('dates').hidden=mode!=='custom';if(mode!=='custom'){range=rangeFor(+mode);$('from').value=range.from;$('to').value=range.to;load()}});
 $('applyRange').onclick=()=>{if(loading)return;const from=$('from').value,to=$('to').value;if(!from||!to||from>to){$('error').textContent='בחר טווח תאריכים תקין';return}range={from,to};load()};await load();root.BSDReportingLive.start(db,'followup',load,{ready:()=>!activeDialog&&!$('pop').open&&!loading&&!visibilitySaving});
 }catch(e){$('auth').textContent='לא ניתן לפתוח את מרכז המעקב: '+e.message}}
-if(typeof module!=='undefined'&&module.exports)module.exports={dateKey,shift,rangeFor,within,interpret,normPhone,phoneInTitle,sentDate,signedDate,isPending,recipientFirstName,localPhone,displayPhone,canonicalRows,lead,business,broker,displayBusinessName,recordSignature,taskSignature,meetingSignature,olderPending,effectiveSigned};else root.addEventListener('DOMContentLoaded',init)
+if(typeof module!=='undefined'&&module.exports)module.exports={dateKey,shift,rangeFor,within,interpret,normPhone,phoneInTitle,sentDate,signedDate,isPending,recipientFirstName,localPhone,displayPhone,canonicalRows,lead,business,broker,displayBusinessName,recordSignature,taskSignature,meetingSignature,olderPending,effectiveSigned,taskRecord,historyEntries,historyHtml,readCardHistory};else root.addEventListener('DOMContentLoaded',init)
 })(typeof window==='undefined'?globalThis:window);
 
