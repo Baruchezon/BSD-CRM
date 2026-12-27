@@ -148,6 +148,7 @@ tr.row:hover{background:#f8fbff}
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
 <link rel="manifest" href="manifest-connect360.json?v=brand20261202">
 <meta name="apple-mobile-web-app-title" content="Connect360">
+<link rel="stylesheet" href="css/people-list-contact.css?v=2026122711">
 </head>
 <body>
 <div class="wrap">
@@ -336,7 +337,7 @@ tr.row:hover{background:#f8fbff}
 <script src="js/auth.js?v=202611240635"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/site-buyers.js?v=202612100900"></script>
-<script src="js/record-actions.js?v=202612101900"></script>
+<script src="js/record-actions.js?v=202612101900"></script><script src="js/whatsapp-api.js?v=phone20261224v2"></script><script src="js/wa-tracking.js?v=202612221800"></script><script src="js/wa-center.js?v=people20261227"></script><script src="js/people-list-contact.js?v=2026122711"></script>
 <script src="js/vip-delivery-map.js?v=202612271001"></script>
 <script>
 const UI = window.BSDSiteBuyers;
@@ -753,7 +754,7 @@ function paint(){
       : `<button type="button" class="lr-act" data-archive="${id}" aria-label="העבר לארכיון" title="העבר לארכיון">ארכיון</button>`;
     return `<div class="lead-row${open ? ' on' : ''}" data-id="${id}">
       <b class="lr-name">${BSDLanguage.label(LEAD_INFO[row.crm_lead_id]?.owner_language?LEAD_INFO[row.crm_lead_id]:null,name)}${BSDOrigin.html(row)}${vipTags(row)}</b>
-      <span class="lr-phone" dir="ltr">${UI.esc(row.phone || '—')}</span>
+      <span class="lr-phone">${BSDPeopleContact.render(row.phone,{table:"leads",id:row.crm_lead_id,name:[row.first_name,row.last_name].filter(Boolean).join(" "),blocked:sample||!!row.archived_at||!!row.do_not_call||String(row.status||"").startsWith("unsub")})}</span>
       <span class="lr-pill badge ${sourceClass[UI.sourceKind(row)] || 'p-web'}">${UI.esc(row.referred_by_agent_name ? 'סוכן: ' + row.referred_by_agent_name : UI.sourceBadge(row))}</span>
       <span class="lr-pill ${statusKind}">${UI.esc(UI.statusLabel(row.status))}</span>
       <span class="lr-meta">${UI.esc(interest)}</span>
