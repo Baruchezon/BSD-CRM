@@ -437,6 +437,7 @@ let hubSuppressHistoryBack = false;
 try { if (window.BSDListReturn) BSDListReturn.armScrollRestoration(); } catch (e) {}
 
 function hideHubOverlay(){
+  stopInlineLeadNotes();
   const overlay = document.getElementById('overlay');
   if (overlay) overlay.classList.remove('open');
   const box = document.getElementById('modalBox');
@@ -1800,6 +1801,7 @@ async function addNote(tableName, recordId){
   document.getElementById('newNoteText').value = '';
   await loadNotesSummary();
   await loadNotes(tableName, recordId);
+  if(tableName==='leads'&&inlineLeadNotesRefresh)void inlineLeadNotesRefresh();
   renderTable();
 }
 
@@ -1998,6 +2000,37 @@ async function markContactedAndContinue(id){
   renderWebsiteLeadConversationForm(fresh);
 }
 
+// Read-only live journal from the same record_notes source as מרכז המעקב.
+let inlineLeadNotesStop=null,inlineLeadNotesRefresh=null;
+function stopInlineLeadNotes(){if(inlineLeadNotesStop)inlineLeadNotesStop();inlineLeadNotesStop=null;inlineLeadNotesRefresh=null;}
+function mountInlineLeadNotes(r){
+  stopInlineLeadNotes();
+  const list=document.getElementById('wlRecordHistoryList'), status=document.getElementById('wlRecordHistoryStatus'), refreshButton=document.getElementById('wlRecordHistoryRefresh'), addButton=document.getElementById('wlRecordHistoryAdd');
+  if(!list||!status||!refreshButton||!addButton)return;
+  let stopped=false,busy=false;
+  async function refresh(){
+    if(stopped||busy||!list.isConnected||document.hidden)return;
+    busy=true;refreshButton.disabled=true;status.textContent='קורא הערות מכרטיס הליד…';
+    try{
+      const rows=[];
+      for(let page=0;page<50;page++){
+        const {data,error}=await window.supabaseClient.from('record_notes').select('id,note_text,created_at,author_id').eq('table_name','leads').eq('record_id',r.id).order('created_at',{ascending:false}).order('id').range(page*500,page*500+499);
+        if(error)throw Error(error.message);if(!Array.isArray(data))throw Error('תשובה לא תקינה');
+        rows.push(...data);if(data.length<500)break;if(page===49)throw Error('התקבלה היסטוריה חלקית');
+      }
+      if(stopped||!list.isConnected)return;
+      list.innerHTML=rows.length?rows.map(n=>'<div style="padding:9px 4px;border-bottom:1px solid #e4dece;"><small style="color:#46576e">'+esc(fmtDateTime(n.created_at))+' · '+esc(userName(n.author_id))+'</small><div style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.5">'+esc(n.note_text)+'</div></div>').join(''):'<div style="color:#56657a;padding:8px">אין הערות נוספות ביומן הכרטיס.</div>';
+      status.textContent='מעודכן מול הכרטיס';
+    }catch(e){if(!stopped&&list.isConnected){status.textContent='לא ניתן לאמת את ההערות: '+e.message;list.replaceChildren();}}
+    finally{busy=false;if(!stopped&&refreshButton.isConnected)refreshButton.disabled=false;}
+  }
+  const tick=()=>{if(!list.isConnected){stopInlineLeadNotes();return;}void refresh();};
+  const interval=window.setInterval(tick,30000);window.addEventListener('focus',tick);document.addEventListener('visibilitychange',tick);
+  inlineLeadNotesStop=()=>{stopped=true;window.clearInterval(interval);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick);};
+  inlineLeadNotesRefresh=refresh;refreshButton.onclick=()=>void refresh();
+  addButton.onclick=()=>openNotesPanel('leads',r.id,r.full_name||'ליד');
+  void refresh();
+}
 function renderWebsiteLeadConversationForm(r){
   const personName = r.full_name || [r.first_name,r.last_name].filter(Boolean).join(' ') || 'שם לא זוהה';
   const modal = document.getElementById('modalBox');
@@ -2067,6 +2100,10 @@ function renderWebsiteLeadConversationForm(r){
     <label class="wl-label" style="display:block;font-size:.8rem;color:#665;margin-bottom:4px;font-weight:700;"><span>הערות כלליות בליד</span><button type="button" class="wl-expand-btn" data-target="wlGeneralNotes" title="פתח את השדה במסך מלא לקריאה ועריכה">⛶ מסך מלא</button></label>
     <textarea id="wlGeneralNotes" class="wl-note" rows="3" style="width:100%;border:1px solid #d8d3c4;border-radius:8px;padding:8px 10px;font-family:inherit;font-size:.88rem;margin-bottom:14px;resize:vertical;">${esc(r.notes || '')}</textarea>
 
+    <section id="wlRecordHistory" style="border:1px solid #d8d3c4;border-radius:10px;background:#f8faff;padding:12px;margin-bottom:16px;">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="flex:1;margin:0;font-size:16px;color:#17365d;">יומן הערות ועדכונים</h3><button type="button" class="btn btn-ghost" id="wlRecordHistoryRefresh">רענן</button><button type="button" class="btn btn-ghost" id="wlRecordHistoryAdd">הוסף הערה</button></div>
+      <div id="wlRecordHistoryStatus" role="status" style="font-size:13px;color:#46576e;margin:6px 0;"></div><div id="wlRecordHistoryList" style="max-height:45vh;overflow:auto;"></div>
+    </section>
     <!-- 14.10.2026 BSD Smart Telephony: «📞 שיחות טלפון» – filled by js/phoneCalls.js (admins only, hidden when the lead has no calls) -->
     <div id="wlPhoneCalls" data-lead-id="${esc(r.id)}" style="display:none;margin-bottom:14px"></div>
     <div id="wlLeadDocs" data-lead-docs data-lead-id="${esc(r.id)}" style="margin-bottom:14px"></div>
@@ -2105,6 +2142,7 @@ function renderWebsiteLeadConversationForm(r){
     window.BSDBuyerFollowup?.bind(modal, r, 'wlPhone', selector);
   }
   initLeadCardNoteFields(modal);
+  mountInlineLeadNotes(r);
   updateLeadTransferHint();
 }
 
