@@ -168,6 +168,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
 <link rel="manifest" href="manifest-connect360.json?v=brand20261202">
 <meta name="apple-mobile-web-app-title" content="Connect360">
+<link rel="stylesheet" href="css/people-list-contact.css?v=2026122711">
 </head>
 <body>
 
@@ -343,7 +344,7 @@
 <script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=menu20261223v4"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
 <script src="js/record-actions.js?v=phone20261224v2"></script>
-<script src="js/whatsapp-api.js?v=phone20261224v2"></script><script src="js/wa-tracking.js?v=202612221800"></script>
+<script src="js/whatsapp-api.js?v=phone20261224v2"></script><script src="js/wa-tracking.js?v=202612221800"></script><script src="js/wa-center.js?v=people20261227"></script><script src="js/people-list-contact.js?v=2026122711"></script>
 <link rel="stylesheet" href="css/broker-followup.css?v=202612211940">
 <script src="js/broker-followup.js?v=202612220845"></script>
 <script src="js/buyer-followup.js?v=202612220845"></script>
@@ -881,7 +882,7 @@ async function renderY2026ReviewTable(){
     <tr style="cursor:pointer;" data-lead-id="${esc(r.id)}" onclick="openY2026ReviewDetail('${r.id}')">
       <td class="lead-identity">
         ${leadTitleButton(r.full_name || 'שם לא זוהה', `openY2026ReviewDetail('${r.id}')`)}
-        <div class="sub-name">${esc(r.phone?fmtPhone(r.phone):'—')}${r.email ? ' · ' + esc(r.email) : ''}</div>
+        <div class="sub-name">${BSDPeopleContact.render(r.phone,{table:r.transferred_to_table,id:r.transferred_to_id,name:r.full_name,blocked:!!r.is_archived||!!r.do_not_call})}${r.email ? ' · ' + esc(r.email) : ''}</div>
       </td>
       <td data-column="classification" data-label="סיווג">${classificationBadge(r.classification)}</td>
       <td data-column="existence" data-label="קיים במערכת">${existsBadges(matches)}</td>
@@ -1262,7 +1263,7 @@ function rowCityCell(r){
 }
 function rowPhoneCell(r){
   const phone = CURRENT_TAB === 'business' ? r.owner_phone : r.phone;
-  return phone ? `<a href="tel:${esc(phone)}" style="color:inherit;text-decoration:none;">📞 ${fmtPhone(phone)}</a>${waBtn(phone)}` : '—';
+  return BSDPeopleContact.render([phone,CURRENT_TAB==='business'?null:r.phone2],{table:tableName(),id:r.id,name:r.owner_name||r.full_name||[r.first_name,r.last_name].filter(Boolean).join(' '),blocked:!!r.is_archived||!!r.do_not_call});
 }
 function rowNotesCell(r){
   const body = ((CURRENT_TAB === 'seller' || CURRENT_TAB === 'manual') && /אתר|site123|website/i.test(r.source || '') && r.website_intake_stage) ? (r.website_purpose_guess || '—') : (r.notes || '—');
@@ -1526,7 +1527,7 @@ function stagedRowHtml(r, callOn){
         <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;"><span class="side-badge ${isBiz ? 'side-seller' : 'side-buyer'}">${isBiz ? 'מוכר עסק' : 'קונה עסק'}</span>${leadSourceBadge(r)}</div>
       </div>
     </div></td>
-    <td data-column="phone" class="phone-cell${callOn ? ' c-narrow' : ''}" dir="ltr" style="text-align:right;unicode-bidi:isolate;" onclick="event.stopPropagation()">${phone ? `<a href="tel:${esc(phone)}" style="color:inherit;text-decoration:none;">📞 ${esc(fmtPhone(phone))}</a>${waBtn(phone)}` : '—'}</td>
+    <td data-column="phone" class="phone-cell${callOn ? ' c-narrow' : ''}" dir="ltr" style="text-align:right;unicode-bidi:isolate;" onclick="event.stopPropagation()">${BSDPeopleContact.render([phone,isBiz?null:r.phone2],{table:stagedTable(r),id:r.id,name:personName,blocked:!!r.is_archived||!!r.do_not_call})}</td>
     <td data-column="city" data-label="עיר או אזור">${esc(isBiz ? (r.city || '—') : (r.requested_area || r.business_city || r.city || '—'))}</td>
     ${callOn ? `<td data-column="status" data-label="סטטוס" class="c-status" onclick="event.stopPropagation()">${isBiz ? esc(r.agreement_status || r.status || '—') : (editable ? `<select class="call-status-select" aria-label="סטטוס" onchange="setLeadCallStatus('${r.id}', this.value, this)">${leadCallStatusOptions(status)}</select>` : esc((LEAD_CALL_STATUSES.find(x => x[0] === status) || [,''])[1]))}${nextDueHtml(r)}</td><td data-column="last-call" data-label="שיחה אחרונה">${r.last_call_at ? esc(fmtDayMonth(r.last_call_at)) : '—'}</td>` : ''}
     <td data-column="creator" data-label="הוזן על ידי">${r.created_by ? `<b style="color:${creatorColor(r.created_by) || '#333'};">${esc(userName(r.created_by))}</b>` : 'לא ידוע'}</td>
