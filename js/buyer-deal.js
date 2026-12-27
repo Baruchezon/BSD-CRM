@@ -100,7 +100,8 @@ async function verify(item,text){
   const [r,z,prev]=await Promise.all([buyer(item.b.id),business(item.z.id),previous(item.b,item.z)]);
   const doc=await currentDoc(z);
   check(JSON.stringify([r.b,r.user.id,r.phone,z,doc,prev?.id])===JSON.stringify([item.b,item.user.id,item.phone,item.z,item.doc,item.prev?.id]),invalid);
-  check(r.b.agreement_status&&r.b.agreement_status!=='אין הסכם','לפי הגדרות ההפצה יש לשלוח לקונה הסכם התקשרות תחילה.');
+  // AI quick offers are strictly anonymous; an agreement is not required for this material.
+  if(!item.quickAnonymous)check(r.b.agreement_status&&r.b.agreement_status!=='אין הסכם','לפי הגדרות ההפצה יש לשלוח לקונה הסכם התקשרות תחילה.');
   check(text&&text.length<=1000&&!privateText(text,z),'יש לבדוק את נוסח ההודעה ולוודא שאין בו שמות עסק, פרטי קשר או כתובת.');
   const lang=await sb().rpc('bsd_english_contact',{p_phone:item.phone});
   check(!lang.error&&lang.data===false,'לא ניתן לאמת שהנמען מקבל מסמכים בעברית.');
@@ -236,13 +237,10 @@ async function openQuick(btn){
     q('name').textContent=z.internal_name||z.anon_display_name||z.business_number;
     const [doc,prev]=await Promise.all([currentDoc(z),previous(session.b,z)]);
     const file=await attachment(z,doc);if(!d.open)return;
-    item={...session,z,doc,prev,file};
+    item={...session,z,doc,prev,file,quickAnonymous:true};
     q('msg').value=message(item.b,z);q('file').textContent=new Date(doc.modifiedTime).toLocaleDateString('he-IL');
     q('previous').hidden=!prev;
     if(prev)q('previous').textContent='כבר תועדה הפצה לקונה בתאריך '+new Date(prev.sent_at).toLocaleDateString('he-IL')+'.';
-    if(!item.b.agreement_status||item.b.agreement_status==='אין הסכם'){
-      status.textContent='יש לשלוח הסכם התקשרות לקונה תחילה.';return;
-    }
     status.textContent='';q('ready').hidden=false;
   }catch(e){status.textContent=e?.message||'לא ניתן להכין את התקציר.'}
 }

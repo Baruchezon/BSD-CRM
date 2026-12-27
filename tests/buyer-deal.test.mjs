@@ -124,3 +124,13 @@ test('AI quick mode 077 uses original verified file flow and records once',async
  const s=setup();await s.open(false,true);await s.els.api.onclick();assert.equal(s.rows.length,1,s.els.result.textContent);
  assert.deepEqual(s.actions.slice(0,2).map(a=>a[0]),['send_text','send_document']);
 });
+
+test('AI quick mode permits anonymous offer without any agreement on both lines',async()=>{
+ for(const status of [null,'אין הסכם','נשלח הסכם לחתימה']){
+  const a=setup();a.b.agreement_status=status;await a.open(false,true);assert.equal(a.els.ready.hidden,false);await a.els.personal.onclick();assert.match(a.popup().location.href,/wa.me/);assert.equal(a.rows.length,0);
+  const b=setup();b.b.agreement_status=status;await b.open(false,true);await b.els.api.onclick();assert.equal(b.rows.length,1,b.els.result.textContent);
+ }
+});
+test('AI anonymous offer still rejects non-anonymous Drive files regardless of agreement',async()=>{
+ const s=setup();s.b.agreement_status='אין הסכם';s.doc.docType='full';await s.open(false,true);assert.notEqual(s.els.ready?.hidden,false);assert.equal(s.actions.length,0);
+});
