@@ -10,15 +10,19 @@ function setup(){
  const b={id:randomUUID(),type:'buyer',full_name:'דני בדיקה',phone:'0500000000',requested_categories:'מסעדה, בית קפה',requested_area:'המרכז',owner_language:'he',agreement_status:'יש הסכם חתום',notes:'לעולם לא יוצג'};
  const z={id:randomUUID(),internal_name:'שם החנות הסודי',business_number:'BSD-B-2601-1234',owner_name:'בעלים סודי',listing_status:'active'};
  const doc={docType:'anonymous',name:'תקציר אנונימי – BSD-B-2601-1234 גרסה 6.pdf',mimeType:'application/pdf',id:'test_doc_anon_12345',modifiedTime:'2026-12-01T11:00:00Z'};
- const actions=[],rows=[],els={},calls=[];
+ const actions=[],rows=[],els={},calls=[],drafts=[];
  let uploaded,shared,popup,dialog;
  const element=()=>({children:[],dataset:{},append(...children){this.children.push(...children)},setAttribute(k,v){this[k]=v},removeAttribute(k){delete this[k]},remove(){},scrollIntoView(){},focus(){},replaceChildren(){this.children=[]},addEventListener(){},showModal(){this.open=true;dialog=this},close(){this.open=false},querySelector(s){return els[s.slice(6,-1)]??=element()}});
  const document={body:element(),createElement:element,addEventListener(){},querySelector(){return null},querySelectorAll(){return []}};
  const sandbox={window:null,document,crypto:globalThis.crypto,console,URL,AbortSignal,File,Blob,CustomEvent,dispatchEvent(){},confirm:()=>true,open:()=>popup={location:{},closed:false,close(){this.closed=true}},
   MutationObserver:class{observe(){}},navigator:{canShare:()=>true,share:async data=>{shared=data}},
-  BSD_CONFIG:{CONNECTED_DOCUMENTS_API_URL:'https://test.invalid',WHATSAPP_API_UI:true},
-  fetch:async url=>{
+  BSD_CONFIG:{CONNECTED_DOCUMENTS_API_URL:'https://test.invalid',SUPABASE_URL:'https://test.invalid',SUPABASE_PUBLISHABLE_KEY:'test',WHATSAPP_API_UI:true},
+  fetch:async (url,opts)=>{
    assert.equal(url.origin,'https://test.invalid');calls.push(url.pathname);
+   if(url.pathname==='/rest/v1/bsd_buyer_followups'){
+    assert.equal(opts.keepalive,true);const p=JSON.parse(opts.body);actions.push(['bsd_buyer_followups',p]);drafts.push(p);
+    return new Response(null,{status:sandbox.failDraft?403:201});
+   }
    if(url.pathname.endsWith('/anonymous-offer-link'))return Response.json({link:'https://test.invalid/a/Abcdef1234567890',expiresInDays:7});
    if(url.pathname.endsWith('/documents'))return Response.json({status:'linked',documents:[{id:'not_allowed',docType:'full'},doc]});
    assert.equal(url.pathname,'/api/connect360/businesses/'+z.id+'/documents/'+doc.id);
@@ -28,8 +32,8 @@ function setup(){
    from(table){
     const data={profiles:u,leads:b,businesses:z,matches:{id:'match',status:'משא ומתן'}}[table];
     return {select(){return this},eq(){return this},order(){return this},is(){return this},or(){return this},range:async()=>({data:[z]}),
-     maybeSingle:async()=>({data:structuredClone(data)}),limit:async()=>({data:rows}),update(p){actions.push([table,p]);return this},
-     insert(p){actions.push([table,p]);if(table==='anon_distributions')rows.unshift({...p,id:randomUUID(),sent_at:new Date().toISOString()});return table==='bsd_buyer_followups'?{select:()=>({single:async()=>sandbox.failDraft?({error:{message:'denied'}}):({data:{id:p.id}})})}:{error:null}}};
+     maybeSingle:async()=>({data:structuredClone(table==='anon_distributions'?(rows[0]||null):data)}),limit:async()=>({data:rows}),update(p){actions.push([table,p]);return this},
+     insert(p){actions.push([table,p]);if(table==='bsd_buyer_followups')drafts.push(p);if(table==='anon_distributions')rows.unshift({...p,id:randomUUID(),sent_at:new Date().toISOString()});return table==='bsd_buyer_followups'?{select:()=>({single:async()=>sandbox.failDraft?({error:{message:'denied'}}):({data:{id:p.id}})})}:{error:null}}};
    }}};
  sandbox.window=sandbox;
  vm.createContext(sandbox);
@@ -39,7 +43,10 @@ function setup(){
  W.call=async(a,payload)=>{
    if(a==='status')return {ok:true,record:status,mode:'live',configured:true};
    if(a==='list_templates')return {ok:true,templates:[{name:'bsd_anon_offer',header:'DOCUMENT',body:'היי {{1}} {{2}}'}]};
-   actions.push([a,payload]);return {ok:a!==sandbox.failAt,id:randomUUID()};
+   actions.push([a,payload]);
+   const pending=drafts.find(f=>f.id===payload.client_request_id&&f.channel==='077');
+   if(pending&&!sandbox.noAck&&a!==sandbox.failAt&&['send_document','send_template'].includes(a))rows.push({id:pending.id,buyer_id:pending.buyer_id,business_id:pending.business_ids[0]});
+   return {ok:a!==sandbox.failAt,id:randomUUID()};
  };
  W.uploadForSend=async(target,file)=>{uploaded=file;return {storage_path:'test',filename:file.name}};
  const api=sandbox.BSDBuyerDeal;
@@ -124,7 +131,8 @@ test('AI quick mode has only the two send choices and 054 opens the exact chat w
 });
 test('AI quick mode 077 uses original verified file flow and records once',async()=>{
  const s=setup();await s.open(false,true);await s.els.api.onclick();assert.equal(s.rows.length,1,s.els.result.textContent);
- assert.deepEqual(s.actions.slice(0,2).map(a=>a[0]),['send_text','send_document']);
+ assert.deepEqual(s.actions.map(a=>a[0]),['send_text','bsd_buyer_followups','send_document']);
+ assert.equal(s.actions[1][1].contact_kind,'anonymous');assert.equal(s.actions[1][1].id,s.actions[2][1].client_request_id);
 });
 
 test('AI quick mode permits anonymous offer without any agreement on both lines',async()=>{
@@ -147,4 +155,9 @@ test('054 opens directly on mobile without closing the dialog or awaiting failed
 test('reopening WhatsApp twice keeps the same tracking draft and never sends automatically',async()=>{
  const s=setup();await s.open(false,true);s.els.personal.onclick({preventDefault(){throw Error('blocked')}});s.els.personal.onclick({preventDefault(){throw Error('blocked')}});
  assert.equal(s.actions.filter(a=>a[0]==='bsd_buyer_followups').length,1);assert.equal(s.rows.length,0);assert.equal(s.dialog().open,true);
+});
+
+test('077 tracks the document request before sending and waits for provider confirmation',async()=>{
+ const s=setup();s.sandbox.noAck=true;await s.open(false,true);await s.els.api.onclick();
+ assert.equal(s.rows.length,0);assert.equal(s.actions[1][1].id,s.actions[2][1].client_request_id);assert.match(s.els.result.textContent,/אישור הספק יעדכן/);
 });
