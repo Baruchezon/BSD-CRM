@@ -56,3 +56,16 @@ dialog.br{width:min(1080px,97vw);max-width:97vw;max-height:94dvh;padding:0;margi
 .br-links{margin-bottom:8px;border-bottom:1px solid #547297;padding-bottom:4px}
 .br-links .br-match+.br-match{border-top:1px solid #425873}
 .br-links summary{color:#ffe197;cursor:pointer;padding-block:8px}
+.br-links .br-choice{padding:6px 0 9px;border-bottom:1px solid #526985}
+.br-links .br-choice:has(:checked){background:#143e42;border-radius:8px;padding-inline:7px}
+.br-choice label{display:flex;gap:10px;align-items:center;min-height:44px;font:700 18px/1.4 Arial;color:#fff}
+.br-choice label:has(input){cursor:pointer}
+.br-choice input[type=checkbox]{flex:none;width:26px;height:26px;min-height:26px;margin:0;accent-color:#42d69a}
+.br-choice .br-match{font-size:16px;padding:4px 0}
+.br-choice .br-match span{font-size:15px}
+.br-links [data-br-preview]{padding:10px 0}
+.br-links [data-br-preview] button{background:#126348;border-color:#52daa9;white-space:normal;width:100%;font-size:17px}
+.br-links .br-text{white-space:pre-wrap;font:17px/1.45 Arial;padding:10px;margin-bottom:8px;background:#0c192c;border-radius:8px}
+.br .br-privacy{color:#ffe197}
+.br [data-count]{margin-top:8px}
+@media(max-width:760px){.list td:has(.br-links){display:block}.list td:has(.br-links):before{display:none}.br textarea{height:218px}}

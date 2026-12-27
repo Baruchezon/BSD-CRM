@@ -60,6 +60,17 @@ with sync_playwright() as p:
    page.get_by_text('כל הקונים וההתאמות',exact=False).click()
    assert loc('.br-links a').first.get_attribute('href')=='match-detail.html?id=m1'
    assert 'הדר הצפון' in loc('.br-links').inner_text()
+   assert loc('[data-br-pick]').count()==3
+   loc('[data-br-pick][value="2"]').check()
+   loc('[data-br-pick][value="3"]').check()
+   preview=loc('[data-br-preview]').inner_text()
+   assert 'היי אורי, מה שלומך?' in preview and 'קפה אביב' in preview and 'הבגד שלי' in preview and 'הדר הצפון' not in preview
+   loc('[data-br-preview] button').click()
+   loc('dialog.br article').first.wait_for()
+   assert loc('dialog.br [data-i]:checked').count()==2
+   assert 'קפה אביב' in loc('#br-msg').input_value()
+   assert page.evaluate('testlog.length===0&&times===0')
+   loc('[data-close]').click()
    page.evaluate("window.delayMatches=true")
    loc('#reload').click()
    page.wait_for_function("!!window.finishMatches")
@@ -82,6 +93,10 @@ with sync_playwright() as p:
    assert 'לחשוב' in loc('#br-msg').input_value()
    assert page.eval_on_selector('dialog.br','d=>d.scrollWidth<=d.clientWidth+1')
    loc('.br input[data-i="0"]').check()
+   assert 'הבגד שלי' in loc('#br-msg').input_value()
+   assert 'קפה אביב' in loc('#br-msg').input_value()
+   assert 'הדר הצפון' not in loc('#br-msg').input_value()
+   loc('.br [data-anon]').click()
    assert 'הבגד שלי' not in loc('#br-msg').input_value()
    loc('#br-msg').fill('היי אורי, מה דעתך על העסקים ששלחתי?')
    loc('.br [data-personal]').click()

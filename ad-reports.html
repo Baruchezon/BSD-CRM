@@ -340,7 +340,8 @@
 <script src="js/config.js"></script>
 <script src="js/supabaseClient.js"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
-<script src="js/portal-ad-reports.js"></script>
+<script src="js/outreach-report.js?v=20261227w1"></script>
+<script src="js/portal-ad-reports.js?v=20261227w1"></script>
 <script>
 /* ==================== APP LOGIC ==================== */
 
@@ -761,7 +762,7 @@ function buildStatsHtml(b){
 }
 
 /* Build the full multi-page HTML (array of page-html strings) for one business */
-function buildBusinessPages(b){
+function buildBusinessPages(b,proactive=[]){
   const pages = [];
   const rows = b.rows;
 
@@ -779,7 +780,7 @@ function buildBusinessPages(b){
     chunks.push([]);
   }
 
-  const totalPages = chunks.length + 1; // +1 for closing page
+  const totalPages = chunks.length + Math.ceil(proactive.length/6) + 1; // +1 for closing page
   const range = b.dateFrom && b.dateTo
     ? (fmtDate(b.dateFrom) + (b.dateFrom.getTime() !== b.dateTo.getTime() ? ' – ' + fmtDate(b.dateTo) : ''))
     : '';
@@ -805,6 +806,10 @@ function buildBusinessPages(b){
     );
   });
 
+  for(let i=0;i<proactive.length;i+=6){
+    pages.push('<div class="page">'+buildHeaderHtml()+'<div class="rpt-content"><div class="doc-subtitle">'+escapeHtml(b.name)+'</div>'+
+      BSDOutreachReport.html(proactive.slice(i,i+6))+'</div>'+buildFooterHtml(pages.length+1,totalPages)+'</div>');
+  }
   // closing page
   const closingContent =
     '<h1>לסיכום</h1>' +
@@ -826,7 +831,7 @@ let GENERATED = []; // [{name, bizIndex, pagesHtml: null|[...]}]
 
 function getPages(g){
   if (!g.pagesHtml){
-    g.pagesHtml = buildBusinessPages(BUSINESSES[g.bizIndex]);
+    g.pagesHtml = buildBusinessPages(BUSINESSES[g.bizIndex],g.outreach);
   }
   return g.pagesHtml;
 }
@@ -866,6 +871,22 @@ els.genBtn.addEventListener('click', () => {
   }, 20);
 });
 
+async function prepareOutreach(g){
+  const select=document.querySelector('[data-portal-business="'+GENERATED.indexOf(g)+'"]');
+  const id=select?.value,b=BUSINESSES[g.bizIndex],R=BSDOutreachReport;
+  if(!id||!b.dateFrom||!b.dateTo){
+    if(g.outreachId||g.portalSavedBusinessId)throw Error('יש לבדוק את שיוך העסק ואת תקופת הדוח.');
+    g.outreach=[];
+    els.genStatus.textContent='דוח ללא שיוך עסק או ללא תאריכים כולל פרסומים בלבד. לבדיקת פניות יזומות יש לבחור עסק ולוודא שיש תאריכים בדוח.';
+    return;
+  }
+  if(g.portalSavedBusinessId&&g.portalSavedBusinessId!==id)throw Error('הדוח כבר שויך לעסק אחר.');
+  const rows=await R.load(id,R.iso(b.dateFrom),R.iso(b.dateTo));
+  if(id!==select.value)throw Error('שיוך העסק השתנה. יש לפתוח שוב את הדוח.');
+  if(g.outreachId!==id||JSON.stringify(rows)!==JSON.stringify(g.outreach)){
+    g.outreachId=id;g.outreach=rows;g.pagesHtml=null;g.originalPdfBlob=null;
+  }
+}
 function renderResults(){
   els.resultsList.innerHTML = '';
   GENERATED.forEach((g, i) => {
@@ -898,8 +919,12 @@ function renderResults(){
 
   populateAdReportPortalPickers();
   els.resultsList.querySelectorAll('button').forEach(btn => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const act = btn.dataset.act;
+      try{
+        if(act==='printAll')await Promise.all(GENERATED.map(prepareOutreach));
+        else await prepareOutreach(GENERATED[Number(btn.dataset.idx)]);
+      }catch(e){els.genStatus.textContent=e.message;els.genStatus.scrollIntoView({block:'center'});return}
       if (act === 'preview') openPreview(GENERATED[parseInt(btn.dataset.idx)], btn);
       else if (act === 'print') printBusiness(GENERATED[parseInt(btn.dataset.idx)], btn);
       else if (act === 'printAll') printAll(btn);
@@ -958,7 +983,9 @@ async function publishReportToPortal(g, btn){
   try {
     const selected=document.querySelector('[data-portal-business="'+GENERATED.indexOf(g)+'"]');
     if (!selected?.value) throw Error('יש לבחור את העסק שאליו שייך הדוח');
-    await saveAdReportToSellerPortal(g, await getAdReportPdf(g), selected.value);
+    const id=selected.value,pdf=await getAdReportPdf(g);
+    if(id!==selected.value||g.outreachId!==id)throw Error('שיוך העסק השתנה.');
+    await saveAdReportToSellerPortal(g,pdf,id);
     els.genStatus.textContent='הדוח פורסם בפורטל של העסק שנבחר בלבד';
   } catch(error) { els.genStatus.textContent=error.message; }
   finally { btn.disabled=false;btn.textContent=original; }
@@ -1241,7 +1268,16 @@ mailEls.sendBtn.addEventListener('click', async () => {
   mailEls.sendStatus.className = 'mail-send-status';
   mailEls.sendStatus.textContent = 'מייצר PDF ושולח...';
   try {
-    const pdfBlob = await buildPdfBlobForBusiness(MAIL_CURRENT_G);
+    const g=MAIL_CURRENT_G,expected=g.outreachId;
+    await prepareOutreach(g);
+    if(g.outreachId!==expected||g!==MAIL_CURRENT_G)throw Error('שיוך העסק השתנה. יש לפתוח שוב את ההודעה.');
+    if(g.outreach?.length){
+      const result=await window.supabaseClient.from('businesses').select('owner_email,contact2_email,owner_email_active,contact2_email_active').eq('id',expected).maybeSingle();
+      const owner=result.data;
+      const addresses=owner?[owner.owner_email_active!==false&&owner.owner_email,owner.contact2_email_active===true&&owner.contact2_email].filter(Boolean):[];
+      if(!addresses.some(x=>x.trim().toLowerCase()===to.toLowerCase()))throw Error('דוח הכולל פניות לקונים ניתן לשלוח רק לכתובת פעילה בכרטיס העסק שנבחר.');
+    }
+    const pdfBlob = await buildPdfBlobForBusiness(g);
 
     const base64 = await blobToBase64(pdfBlob);
     // Safety net matching the email server's own 15MB limit: if a report is so

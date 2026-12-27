@@ -244,12 +244,14 @@
 <script src="js/smart-match-picker.js?v=202611092340"></script>
 <script src="js/listReturn.js?v=202611092100"></script>
 <script src="js/pdfPipeline.js?v=202612010938"></script>
-<script src="js/whatsapp-api.js?v=20261227d1"></script>
+<script src="js/whatsapp-api.js?v=20261227w1"></script>
 <script src="js/wa-tracking.js?v=202612221800"></script>
-<link rel="stylesheet" href="css/buyer-deal.css?v=20261227d1">
-<script src="js/drive-docs.js?v=20261227d1"></script>
-<script src="js/anonSummarySend.js?v=20261227d1"></script>
-<script src="js/buyer-deal.js?v=20261227d1"></script>
+<link rel="stylesheet" href="css/buyer-deal.css?v=20261227w1">
+<script src="js/drive-docs.js?v=20261227w1"></script>
+<script src="js/anonSummarySend.js?v=20261227w1"></script>
+<script src="js/customer-language.js?v=202612190825"></script>
+<script src="js/buyer-contact.js?v=20261227w1"></script>
+<script src="js/buyer-deal.js?v=20261227w1"></script>
 <script src="js/smart-match-report.js?v=brand20261202"></script>
 <script>
 // 05.10.2026 (בקשת ברוך): מסך מלא לכפתור «התאמות AI חכמות» (שדרוג "קבל הצעות התאמה חכמות").
@@ -779,7 +781,7 @@ function cardHtml(s, idx){
   const stop = 'onclick="event.stopPropagation()"';
   const contacts = [];
   if(window.BSDBuyerDeal)contacts.push(BSDBuyerDeal.button(dealProfile,s.buyer_id,s.business_id));
-  if (b.phone) contacts.push(`<a class="ic" href="${telHref(b.phone)}" ${stop}>📞 ${esc(b.phone)}</a><a class="ic wa" href="${waHref(b.phone)}" target="_blank" rel="noopener" ${stop}>WhatsApp</a>`);
+  if (b.phone) contacts.push(`<a class="ic" href="${telHref(b.phone)}" ${stop}>📞 ${esc(b.phone)}</a>${dealProfile?.role==='admin' ? `<button class="ic wa" type="button" data-bid="${esc(s.buyer_id)}" data-zid="${esc(s.business_id)}" data-phone="${esc(b.phone)}" data-name="${esc(s.buyer)}" data-subject="${esc(s.business)}" onclick="event.stopPropagation();BSDBuyerContact.open({buyerId:this.dataset.bid,businessId:this.dataset.zid,phone:this.dataset.phone,name:this.dataset.name,subject:this.dataset.subject})">WhatsApp</button>` : `<a class="ic wa" href="${waHref(b.phone)}" target="_blank" rel="noopener" ${stop}>WhatsApp</a>`}`);
   if (!s._existing) {
     const saving = pendingMatches.has(matchPairKey(s.business_id, s.buyer_id));
     contacts.push(`<button type="button" class="ic sm-register" data-register-match data-business-id="${esc(s.business_id)}" data-buyer-id="${esc(s.buyer_id)}"${saving?' disabled':''} onclick="event.stopPropagation();saveSuggestedMatch(this)">${saving?'שומר…':'רשום כהתאמה'}</button>`);

@@ -213,6 +213,7 @@
 <div id="toastBox"></div>
 
 <script src="js/customer-language.js?v=202612190751"></script>
+<script src="js/buyer-contact.js?v=20261227w1"></script>
 <script src="js/config.js?v=2026121701"></script><script src="js/whatsapp-api.js?v=202612221800"></script><script src="js/wa-tracking.js?v=202612221800"></script>
 <script src="js/record-origin.js?v=202611231310"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
@@ -924,6 +925,11 @@ async function sendWhatsapp(meetingId,via077=false){
   let phone = document.getElementById('waPhone').value.replace(/\D/g,'');
   if (!phone&&!via077){ toast('יש להזין מספר טלפון'); return; }
   if (phone.startsWith('0')) phone = '972' + phone.slice(1);
+  if(target==='buyer'&&!MATCH.broker_id&&CURRENT_PROFILE.role==='admin'){
+    const text=document.getElementById('waText').value;
+    closeModal();
+    return BSDBuyerContact.open({buyerId:MATCH.buyer_id,businessId:MATCH.business_id,phone,name:BUYER.full_name,subject:BIZ.internal_name,text,channel:via077?'077':'054'});
+  }
   if(via077){
     if(target==='other')return toast('ב 077 יש לבחור נמען מכרטיס קיים');
     const record=target==='biz'?{table:'businesses',id:BIZ.id}:{table:MATCH.broker_id?'brokers':'leads',id:BUYER.id};
@@ -965,8 +971,8 @@ async function loadLastContact(){
 // ---------- עדכון מהיר לקונה בוואטסאפ (03.09.2026) ----------
 // הודעה קצרה שהוא כותב בעצמו (לא AI), עם מודעות לסטטוס ההסכם ותיעוד מלא של מה שנשלח.
 function defaultCheckinText(){
-  const name = BUYER?.full_name || '';
-  return `היי ${name}, רק רציתי לבדוק מולך - ראית את החומר ששלחנו? יש שאלות, או שאתה צריך עזרה מולי בקשר לזה?`;
+  const name = String(BUYER?.full_name||'').trim().split(/\s+/)[0];
+  return `היי ${name}, מה שלומך? רק רציתי לבדוק מולך - ראית את החומר ששלחנו? יש שאלות, או שאתה צריך עזרה מולי בקשר לזה?`;
 }
 function openQuickCheckinModal(){
   const status = BUYER?.agreement_status;
@@ -994,6 +1000,10 @@ async function sendQuickCheckin(via077=false){
   if (!phone&&!via077){ toast('יש להזין מספר טלפון'); return; }
   if (phone.startsWith('0')) phone = '972' + phone.slice(1);
   const messageText = document.getElementById('ciText').value;
+  if(!MATCH.broker_id&&CURRENT_PROFILE.role==='admin'){
+    closeModal();
+    return BSDBuyerContact.open({buyerId:MATCH.buyer_id,businessId:MATCH.business_id,phone,name:BUYER.full_name,subject:BIZ.internal_name,text:messageText,channel:via077?'077':'054'});
+  }
   if(via077)return window.BSDWhatsApp.sendPackage({table:MATCH.broker_id?'brokers':'leads',id:BUYER.id},'text',{phone:document.getElementById('ciPhone').value,text:messageText});
   if(!await BSDLanguage.open(phone,messageText))return;
   logAudit('send_whatsapp_checkin', { phone, message: messageText, agreement_status_at_send: BUYER?.agreement_status || null });
@@ -1372,6 +1382,7 @@ async function saveNote(btn){
     bsdSetButtonLoading(btn, false);
   }
 }
+window.addEventListener('bsd:buyer-deal-sent',()=>loadNotes());
 async function loadNotes(){
   const { data, error } = await window.supabaseClient.from('record_notes').select('*').eq('table_name','matches').eq('record_id', MATCH_ID).order('created_at', {ascending:false});
   const box = document.getElementById('notesBox');

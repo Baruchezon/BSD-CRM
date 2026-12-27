@@ -108,3 +108,13 @@ test('a mismatched business for the same match ID is never shown',()=>{
  const m={id:'m',business_id:'a',buyer_id:'buyer'};
  assert.throws(()=>indexMatches({matches:[m],reports:[{...m,business_id:'b'}]},biz),/פרטי ההתאמה/);
 });
+test('named outreach uses only selected labels and the first name',()=>{
+ const t=draft('אורי  כהן',[{label:'קפה אביב'},{label:'העסק השני'},{label:'הדר הצפון'}]);
+ assert.match(t,/היי אורי, מה שלומך/);assert.match(t,/שלחתי לך בזמנו את הפרטים על קפה אביב, העסק השני והדר הצפון/);
+ assert.doesNotMatch(t,/כהן|אורי  /);assert.match(t,/אשמח לעזור/);
+});
+test('a transfer without a match is selectable and duplicates are collapsed',()=>{
+ const rows=[{business_id:'id',sent_at:'2026-01-02'},{business_id:'id',sent_at:'2026-01-07'}];
+ const html=matchList([],rows,new Map([['id',{internal_name:'קפה אביב'}]]),0);
+ assert.equal(html.match(/data-br-pick/g).length,1);assert.match(html,/קפה אביב/);
+});

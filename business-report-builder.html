@@ -38,6 +38,7 @@
 <script src="js/supabaseClient.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/permissions.js"></script>
+<script src="js/outreach-report.js?v=20261227w1"></script>
 <script src="js/pdfPipeline.js?v=20261012-1"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/saleFileModule2.js?v=202612041100"></script>
@@ -318,7 +319,7 @@ function computeExecSummary(buyers){
   };
 }
 
-function buildDraft(){
+async function buildDraft(){
   const fromDate = document.getElementById('cfgFrom').value;
   const toDate = document.getElementById('cfgTo').value;
   const nameMode = document.getElementById('cfgNameMode').value;
@@ -330,7 +331,10 @@ function buildDraft(){
   const includeClosed = document.getElementById('cfgClosed').checked;
   const closedStatuses = ['נסגר ללא עסקה','הקונה לא מעוניין','הוקפא'];
 
-  let rows = ALL_MATCHES.filter(m => m.created_at >= fromDate && m.created_at <= toDate+'T23:59:59');
+  let proactive;
+  try{proactive=await BSDOutreachReport.load(BIZ.id,fromDate,toDate)}catch(e){alert(e.message);return}
+  const contacted=new Set(proactive.map(r=>r.match_id));
+  let rows=ALL_MATCHES.filter(m=>contacted.has(m.id)||(m.created_at>=fromDate&&m.created_at<=toDate+'T23:59:59'));
   if (activeOnly && !includeClosed) rows = rows.filter(m=>!closedStatuses.includes(m.status));
 
   const buyers = rows.map((m, idx) => {
@@ -372,7 +376,7 @@ function buildDraft(){
       owner_name: BIZ.owner_name || '', period_from: fromDate, period_to: toDate,
       generated_date: new Date().toISOString(), handler_name: (CURRENT_PROFILE.full_name||CURRENT_PROFILE.email)
     },
-    intro: defaultIntro,
+    intro: defaultIntro, proactive,
     exec_summary: computeExecSummary(buyers),
     buyers,
     closing: { professional_summary: '', recommendations: '' },
@@ -501,6 +505,7 @@ function renderPreview(){
     <li>התאמות במשא ומתן: ${es.negotiation}</li>
     <li>התאמות שהסתיימו: ${es.closed}</li>
   </ul>`;
+  html += outreachSection(s,included);
   html += `<h4>פירוט הקונים</h4>`;
   included.forEach(b=>{
     html += `<div style="margin-bottom:14px;padding:10px;border:1px solid #eee;border-radius:8px;">
@@ -530,6 +535,10 @@ function renderPreview(){
   const btn = document.getElementById('genPdfBtn'); if (btn){ btn.disabled = false; btn.removeAttribute('title'); }
 }
 
+function outreachSection(s,included){
+ const selected=new Map(included.map(b=>[b.match_id,b.label]));
+ return BSDOutreachReport.html((s.proactive||[]).filter(x=>selected.has(x.match_id)).map(x=>({...x,first_name:selected.get(x.match_id)})));
+}
 function buildPdfBodyElement(){
   const s = SNAPSHOT;
   const included = s.buyers.filter(b=>b.include);
@@ -556,6 +565,7 @@ function buildPdfBodyElement(){
     <div>הביעו עניין: ${es.interested} &nbsp;|&nbsp; פגישות שהתקיימו: ${es.meetings} &nbsp;|&nbsp; בהמשך טיפול: ${es.inProgress}</div>
     <div>במשא ומתן: ${es.negotiation} &nbsp;|&nbsp; הסתיימו: ${es.closed}</div>`;
   wrap.appendChild(execDiv);
+  wrap.insertAdjacentHTML("beforeend",outreachSection(s,included));
 
   included.forEach(b=>{
     const sec = document.createElement('div');

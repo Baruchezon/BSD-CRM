@@ -111,7 +111,7 @@ async function register(item,via){
   check(!internal.error&&typeof internal.data==='boolean','בדיקת סוג הכרטיס נכשלה.');
   if(internal.data)return 'כרטיס פנימי, לא נרשמה הפצה.';
 
-  const action=await A._recordOne({biz:z,source:'drive',driveId:doc.id,file},b,user,via);
+  const action=await A._recordOne({biz:z,source:'drive',driveId:doc.id,file,waRequests:item.waRequests||[],message:item.outgoing},b,user,via);
   const last=await previous(b,z);
   check(['created','updated'].includes(action)&&last&&last.id!==item.prev?.id,'לא ניתן לאמת רישום הפצה.');
   root.dispatchEvent(new CustomEvent('bsd:buyer-deal-sent',{detail:{buyer:b.id,business:z.id}}));
@@ -140,9 +140,11 @@ async function dispatch(item,text,mode,onStep){
   check(JSON.stringify(fresh)===JSON.stringify(mode),invalid);
   async function send(action,payload){
     onStep(action);
-    const result=await W.call(action,{...target,...payload,client_request_id:W.uuid()},{deferReceipt:true});
+    const request=W.uuid();
+    const result=await W.call(action,{...target,...payload,client_request_id:request},{deferReceipt:true});
     check(result?.ok&&result.id&&!result.simulated&&!result.duplicate&&![result.status,result.message_status].some(s=>['failed','undelivered','rejected','uncertain','refused','canceled'].includes(s)),
       'השליחה לא אושרה. יש לבדוק את השיחה בטרם ניסיון נוסף. '+(result?.error?W.errorText(result.error):''));
+    (item.waRequests??=[]).push(request);
     return result;
   }
   if(mode.type==='template')return send('send_template',{template:'bsd_anon_offer',confirmed_marketing:true,values:{business_teaser:mode.teaser},document:doc});
@@ -266,9 +268,9 @@ async function open(btn){
     let step='';
     lock(true);out.textContent='מאמת את הקונה ואת גרסת הקובץ…';
     try{
-      await verify(item,text);
+      await verify(item,text);item.outgoing=text;
       if(via==='054'){manual(text);return}
-      const mode=await apiStatus(item);
+      const mode=await apiStatus(item);if(mode.type==='template')item.outgoing=mode.preview;
       const target='שליחה דרך 077 אל '+item.b.full_name+' ('+W.fmtPhone(item.phone)+')';
       const preview=mode.type==='template'?'השיחה סגורה. יישלח רק הנוסח המאושר שלמטה עם הקובץ האנונימי, בכפוף להסכמה שיווקית.\n\n'+mode.preview:'ההודעה האישית והקובץ האנונימי יישלחו בשתי הודעות עוקבות.\n\n'+text;
       if(!root.confirm(target+'\n'+preview+'\n\nלאשר שליחה?')){out.textContent='השליחה בוטלה.';return}

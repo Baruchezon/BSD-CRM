@@ -733,10 +733,11 @@
     try {
       const { error } = await sb().from('anon_distributions').insert({
         business_id: p.biz.id, buyer_id: buyer.id, sender_user_id: me && me.id, match_id: matchId,
+        ...(drive ? {wa_request_ids:p.waRequests||[]} : {}),
         distribution_type: drive || p.savedFile ? 'extended' : 'primary',
         anon_file_id: p.savedFile ? p.savedFile.id : null, anon_file_source: p.savedFile ? 'sale_file' : null,
         summary_snapshot: drive || p.savedFile ? null : p.text,
-        channel: 'whatsapp', delivery_status: 'sent', subject: 'תקציר אנונימי', message: drive ? p.file.name+' · '+origin : `${p.file.name} (${via === 'share' ? 'שיתוף קובץ' : 'הורדה וצירוף'})`,
+        channel: 'whatsapp', delivery_status: 'sent', subject: 'תקציר אנונימי', message: drive ? p.file.name+' · '+origin+'\n'+(p.message||'') : `${p.file.name} (${via === 'share' ? 'שיתוף קובץ' : 'הורדה וצירוף'})`,
       });
       if (error && drive) throw error;
       if (error) console.warn('[anonSend] anon_distributions', error.message);

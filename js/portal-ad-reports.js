@@ -2,7 +2,10 @@
 window.populateAdReportPortalPickers=async function(){
  const pickers=[...document.querySelectorAll('[data-portal-business]')];if(!pickers.length)return;
  try{const {data,error}=await window.supabaseClient.from('businesses').select('id,internal_name,business_number').eq('is_archived',false).order('internal_name');if(error)throw error;
-  for(const select of pickers){select.replaceChildren(new Option('בחר את העסק שאליו שייך הדוח',''));for(const b of data)select.add(new Option((b.business_number||'')+' '+b.internal_name,b.id));}
+  for(const select of pickers){select.replaceChildren(new Option('בחר את העסק שאליו שייך הדוח',''));for(const b of data)select.add(new Option((b.business_number||'')+' '+b.internal_name,b.id));
+   const title=GENERATED[Number(select.dataset.portalBusiness)]?.name?.trim();
+   const exact=data.filter(b=>title&&(b.internal_name?.trim()===title||b.business_number===title));
+   if(exact.length===1)select.value=exact[0].id;}
  }catch{pickers.forEach(s=>{s.replaceChildren(new Option('לא ניתן לטעון עסקים כרגע',''));s.disabled=true;});}
 };
 window.getAdReportPdf=async function(g){if(!g.originalPdfBlob)g.originalPdfBlob=await buildPdfBlobFromPages(getPages(g));return g.originalPdfBlob;};

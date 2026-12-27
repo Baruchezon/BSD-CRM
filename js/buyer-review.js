@@ -80,14 +80,24 @@ function history(biz,logs,api,manual){
  for(const a of [...byBusiness.values(),unlinked])a.sort((x,y)=>time(y.at)-time(x.at));
  return {byBusiness,pending,unlinked};
 }
+function greetingName(raw){
+ const n=String(raw||'').trim().replace(/^(?:מר|גברת|גב׳|ד״ר|ד"ר)\s+/,'');
+ if(/^(?:ללא שם|לא ידוע|לא נמסר|unknown|[+0-9])/i.test(n))return '';
+ return n.split(/[\s,;(]+/)[0];
+}
+function publicLabel(b){
+ const name=String(b.internal_name||'').trim().replace(/\s+/g,' ');
+ return name&&!/@|https?:|(?:\d[ .()\-]*){7}|\bBSD-B-\d/i.test(name)?name:(b.safe||b.anon_display_name||'');
+}
 function draft(name,picks){
  if(!picks.length)return '';
- const items=picks.map(p=>p.label);
+ const items=picks.map(p=>p.label),first=greetingName(name);
+ const names=items.length===1?items[0]:items.slice(0,-1).join(', ')+' ו'+items.at(-1);
  const wait=picks.every(p=>p.kind==='wait'),again=picks.every(p=>p.again);
- const focus=items.length===1?'לגבי '+items[0]+(again||wait?'':' ששלחתי לך'):'לגבי העסקים ששלחתי לך\n'+items.map(v=>'• '+v).join('\n');
- const opening=wait?'אמרת שרצית קצת זמן לחשוב. רציתי לשמוע מה דעתך ':again?'רציתי לחזור אליך ולשמוע אם יש חדש ':'רציתי לשמוע מה דעתך ';
- return 'היי'+(name?' '+name:'')+', מה נשמע?\n'+opening+focus+(items.length===1?(again?'?':'.'):'')+'\n'+
- (items.length===1?'מעניין אותך להתקדם?':'יש משהו שתפס לך את העין?')+' אם חסר לך מידע או שתרצה שנדבר, אני כאן בשמחה.\nברוך';
+ const ask=wait?'זכרתי שרצית קצת זמן לחשוב. מה דעתך בינתיים?':again?'רציתי לשמוע אם יש חדש ואיך זה נראה לך.':
+  items.length===1?'יצא לך לעבור על הפרטים? מה דעתך?':'יצא לך לעבור על הפרטים? יש עסק שמעניין אותך במיוחד?';
+ return 'היי'+(first?' '+first:'')+', מה שלומך?\n\nשלחתי לך בזמנו את הפרטים על '+names+'.\n'+ask+
+  '\n\nיש לך שאלות? אם יש משהו שתרצה שאבדוק או אעדכן לגביו, אשמח לעזור.\n\nתודה, אני לרשותך,\nברוך';
 }
 async function read(table,cols,where=q=>q){
  const out=[];
@@ -267,13 +277,48 @@ function matchLink(m,label){
  return '<a class="br-match" target="_blank" rel="noopener" href="match-detail.html?id='+encodeURIComponent(m.id)+'"><strong>'+esc(label)+'</strong> ↗'+
   (detail.length?'<span>'+esc(detail.join(' · '))+'</span>':'')+'</a>';
 }
-function matchList(rows){
- if(!rows.length)return '';
- const links=rows.map(m=>matchLink(m,m.business_name));
- return '<div class="br-links">'+links.slice(0,2).join('')+
- (links.length>2?'<details><summary>עוד '+(links.length-2)+' התאמות</summary>'+links.slice(2).join('')+'</details>':'')+'</div>';
+const stopStatuses=['הקונה לא מעוניין','לא מתאים לקונה','נסגר ללא עסקה','עסקה הושלמה','הוקפא'];
+function quickItems(rows,transfers,catalog){
+ const grouped=new Map();
+ for(const m of rows){
+   if(!grouped.has(m.business_id))grouped.set(m.business_id,[]);
+   grouped.get(m.business_id).push(m);
+ }
+ const deliveries=new Map(combine(transfers).map(t=>[t.business_id,t]));
+ return [...new Set([...deliveries.keys(),...grouped.keys()])].flatMap(id=>{
+   const matches=grouped.get(id)||[],t=deliveries.get(id),biz=catalog.get(id);
+   if(biz?.is_test||(!biz&&!matches.length))return [];
+   const label=publicLabel(biz||{internal_name:matches[0].business_name});
+   const lock=matches.find(m=>stopStatuses.includes(m.status));
+   return [{id,label,matches,lock,delivery:t}];
+ });
 }
-
+function matchList(rows,transfers=[],catalog=new Map(),index=null){
+ const items=quickItems(rows,transfers,catalog);
+ if(!items.length)return '';
+ const lines=items.map(({id,label,matches,lock,delivery})=>{
+   const check=index!==null&&label&&!lock?'<input type="checkbox" data-br-pick value="'+esc(id)+'">':'';
+   const status=lock?.status||(delivery?'נשלח'+(delivery.sent_at?' · '+when(delivery.sent_at):''):'התאמה · יש לבדוק אם נשלח');
+   return '<div class="br-choice"><label>'+check+'<strong>'+esc(label||'עסק ללא שם')+'</strong></label>'+
+   '<small>'+esc(status)+'</small>'+matches.map(m=>matchLink(m,'פתח התאמה')).join('')+'</div>';
+ });
+ return '<div class="br-links" data-br-row="'+esc(index)+'">'+lines.join('')+
+   (index===null?'':'<div data-br-preview hidden><div class="br-text" dir="auto"></div><button type="button" data-review="'+index+'">בדיקה ושליחה בוואטסאפ</button></div>')+'</div>';
+}
+function selected(container){
+ return Array.from(container.querySelectorAll('[data-br-pick]:checked'),input=>({id:input.value,label:input.nextElementSibling.textContent}));
+}
+function bindList(box,rows){
+ for(const container of box.querySelectorAll('[data-br-row]')){
+   const buyer=rows[Number(container.dataset.brRow)],panel=container.querySelector('[data-br-preview]');
+   if(!panel||!buyer)continue;
+   container.onchange=()=>{
+     const items=selected(container);
+     panel.hidden=!items.length;
+     panel.querySelector('.br-text').textContent=draft(buyer.first_name||buyer.full_name,items);
+   };
+ }
+}
 async function load(buyer){
  const ids=(buyer.members||[buyer]).filter(b=>!b.table||b.table==='leads'&&b.side==='buyer').map(b=>b.id);
  const byBuyer=q=>q.in('buyer_id',ids);
@@ -310,7 +355,7 @@ async function load(buyer){
  ]);
  const events=snapshotEvents(snapshots,map);
  function add(source,at,business,...parts){
-   for(const text of parts)if(text&&!String(text).startsWith('מעקב קונים ·'))events.push({source,at,business,text});
+   for(const text of parts)if(text&&!/^מעקב קונים ·|^תיעוד וואטסאפ ·/.test(String(text)))events.push({source,at,business,text});
  }
  for(const c of cards){
    add('כרטיס הקונה',null,null,c.notes,c.intake_customer_wants,c.intake_important_details,c.current_business_info,c.business_name,c.lead_business_label,c.requested_field,c.public_description);
@@ -358,7 +403,7 @@ async function load(buyer){
  const {findings,unknown}=analyse(biz,events.filter(e=>!e.manualId&&e.source!=='פרטי ההתאמה').sort((a,b)=>time(a.at)-time(b.at)));
  const {byBusiness,pending,unlinked}=history(biz,logs,api,manual);
  for(const b of biz){
-   const lock=[...matches,...reports].find(m=>m.business_id===b.id&&['הקונה לא מעוניין','לא מתאים לקונה','נסגר ללא עסקה','עסקה הושלמה','הוקפא'].includes(m.status));
+   const lock=[...matches,...reports].find(m=>m.business_id===b.id&&stopStatuses.includes(m.status));
    b.finding=lock?{kind:lock.status==='הוקפא'?'hold':/נסגר|הושלמה/.test(lock.status)?'closed':'no',source:'סטטוס בהתאמה',excerpt:lock.status,at:lock.status_changed_at}:findings.get(b.id);
    b.locked=['no','closed','hold'].includes(b.finding?.kind);
    b.history=byBusiness.get(b.id);b.count=b.history.filter(h=>h.success).length;
@@ -389,7 +434,7 @@ function line(b,i){
  evidence(b)+
  (f?'<details><summary class="br-state">'+statusLabels[f.kind]+' · '+esc(f.source)+(f.at?' · '+when(f.at):'')+'</summary><div class="br-text">'+esc(f.excerpt)+'</div></details>':'')+
  '<b class="'+(b.count?'br-ok':'br-new')+'">'+count+'</b>'+b.history.map(previous).join('')+
- (b.locked?'':b.review?'<button type="button" data-verify="'+i+'">אישור שהעברתי את העסק</button>':'<input type="text" aria-label="תיאור להודעה '+esc(title(b))+'" data-desc="'+i+'" maxlength="75" placeholder="הוסף תיאור אנונימי להודעה" value="'+esc(b.safe)+'">')+'</article>';
+ (b.locked?'':b.review?'<button type="button" data-verify="'+i+'">אישור שהעברתי את העסק</button>':'<input type="text" aria-label="תיאור להודעה '+esc(title(b))+'" data-desc="'+i+'" maxlength="75" placeholder="שם העסק להודעה" value="'+esc(publicLabel(b))+'">')+'</article>';
 }
 async function save(row){
  const {data,error}=await root.supabaseClient.from(journal).insert(row).select('id').single();
@@ -397,9 +442,13 @@ async function save(row){
 }
 async function decide(id,decision){
  const {data,error}=await root.supabaseClient.from(journal).update({decision}).eq('id',id).is('decision',null).select('id,decision').single();
- if(error||data?.decision!==decision)throw Error('לא ניתן לאמת את העדכון בכרטיס. יש לרענן ולבדוק את ההיסטוריה לפני ניסיון נוסף.');
+ if(error||data?.decision!==decision){
+   const current=await root.supabaseClient.from(journal).select('decision').eq('id',id).maybeSingle();
+   if(current.error||current.data?.decision!==decision)throw Error('לא ניתן לאמת את העדכון בכרטיס. יש לרענן ולבדוק את ההיסטוריה לפני ניסיון נוסף.');
+ }
 }
-async function open(buyer,done){
+async function open(buyer,done,preselected=[]){
+ let wanted=new Set(preselected.map(p=>p.id));
  if(document.querySelector('dialog.br'))return;
  const W=root.BSDWhatsApp,record={table:'leads',id:buyer.id},d=document.createElement('dialog');
  d.dir='rtl';d.className='br';d.setAttribute('aria-labelledby','br-title');
@@ -440,7 +489,7 @@ async function open(buyer,done){
        (unknown.length?'<details class="br-warning"><summary>תגובות בלי שיוך ודאי לעסק · לבדיקה ('+unknown.length+')</summary>'+unknown.map(x=>previous({state:x.source,at:x.at,text:x.text})).join('')+'</details>':'')+
        (unlinked.length?'<details><summary>הודעות וואטסאפ קודמות ללא שיוך ודאי למעקב ('+unlinked.length+')</summary>'+unlinked.map(previous).join('')+'</details>':'')+
        (biz.length?'<div class="br-grid"><section><h3>עסקים שהועברו · '+verified+'</h3><div class="br-list">'+lines+'</div></section>'+
-       '<section><h3><label for="br-msg">הודעה לקונה</label></h3><div data-count></div><textarea id="br-msg" rows="8" maxlength="1600" dir="auto" placeholder="סמן עסק כדי להכין הודעה"></textarea>'+
+       '<section><h3><label for="br-msg">הודעה לקונה</label></h3><p class="br-privacy">ההודעה כוללת שמות עסקים. אם שלחת רק תקציר אנונימי, אפשר להחליף את השמות בתיאורים לפני השליחה.</p><button type="button" data-anon>החלף בתיאורים אנונימיים</button><div data-count></div><textarea id="br-msg" rows="8" maxlength="1600" dir="auto" placeholder="סמן עסק כדי להכין הודעה"></textarea>'+
        '<button data-reset>צור נוסח מחדש</button><p class="br-hint"></p><div class="br-actions"><button data-personal class="br-primary">פתיחה בוואטסאפ 054</button><button data-api>שליחה דרך 077</button></div>'+
        '<p>'+esc(reason||apiNote||'שליחה דרך 077 דורשת אישור נמען.')+'</p><p>בוואטסאפ האישי יש לשלוח מהחשבון שלך ולחזור לכאן לאישור. רק פניות שתועדו במערכת מוצגות כאן.</p></section></div>':
        '<p>אין בכרטיס תיעוד להעברת עסקים לקונה.</p>')+'<button data-refresh>רענן נתונים</button>';
@@ -461,11 +510,12 @@ async function open(buyer,done){
        lock(true);
        try{
          const author=W.profile?.()?.id;
+         const keep=picks().map(p=>p.id);
          if(!author||!(b.business_number||b.internal_name))throw Error();
          const note_text='מעקבי קונים · אישרתי שהעברתי לקונה את העסק '+(b.business_number||b.internal_name);
          const result=await root.supabaseClient.from('record_notes').insert({table_name:'leads',record_id:card.id,author_id:author,note_text}).select('id,record_id').single();
          if(result.error||result.data?.record_id!==card.id)throw Error();
-         changed=true;await refresh('האישור נשמר בכרטיס. ניתן לסמן את העסק למעקב.');
+         wanted=new Set([...keep,b.id]);changed=true;await refresh('האישור נשמר בכרטיס והעסק סומן להודעה.');
        }catch{info.textContent='שמירת האישור לא אומתה. יש לרענן את הכרטיס.'}finally{lock(false)}
      };
      const msg=el('textarea'),personal=el('[data-personal]'),api=el('[data-api]');
@@ -478,13 +528,13 @@ async function open(buyer,done){
        if(rebuild){msg.value=missing?'':draft(name,list);dirty=false}
        const duplicate=new Set(list.map(x=>norm(x.label))).size<list.length;
        const pendingChoice=pending.some(l=>list.some(p=>l.business_ids.includes(p.id)));
-       const hint=!list.length?'סמן עסק אחד או יותר.':missing?'יש למלא תיאור אנונימי לכל עסק שסומן.':duplicate?'יש להבדיל בין תיאורי העסקים.':
+       const hint=!list.length?'סמן עסק אחד או יותר.':missing?'יש למלא שם או תיאור לכל עסק שסומן.':duplicate?'יש להבדיל בין תיאורי העסקים.':
         pendingChoice?'לפני פנייה נוספת יש לאשר אם הטיוטה הקודמת נשלחה.':
         !msg.value.trim()?'יש להקליד הודעה.':msg.value.length>1600?'יש לקצר את ההודעה.':'';
        el('[data-count]').textContent='נבחרו '+list.length+' · '+msg.value.length+' מתוך 1600 תווים';
        el('.br-hint').textContent=hint||(st?.record?.language==='en'?'ההודעה תתורגם לאנגלית.':'אפשר לערוך את הנוסח כאן לפני השליחה.');
        personal.disabled=!!(hint||reason);api.disabled=personal.disabled||!!apiNote;
-       el('[data-reset]').disabled=!list.length;msg.disabled=!list.length;
+       el('[data-anon]').disabled=el('[data-reset]').disabled=!list.length;msg.disabled=!list.length;
      }
      for(const input of box.querySelectorAll('[data-i],[data-desc]')){
        input.onfocus=()=>{input.dataset.original=input.value};
@@ -501,6 +551,20 @@ async function open(buyer,done){
          }
        };
      }
+     el('[data-anon]').onclick=()=>{
+       if(dirty&&!root.confirm('להחליף את הנוסח שערכת?'))return;
+       for(const c of box.querySelectorAll('[data-i]:checked'))el('[data-desc="'+c.dataset.i+'"]').value=biz[c.dataset.i].safe||'';
+       update(true);
+     };
+     if(wanted.size){
+       for(const input of box.querySelectorAll('[data-i]'))input.checked=wanted.has(biz[input.dataset.i].id);
+       const missing=biz.findIndex(b=>wanted.has(b.id)&&(b.review||b.locked));
+       if(missing!==-1||picks().length!==wanted.size){
+         info.textContent='חלק מהעסקים לא סומנו. יש לבדוק את התיעוד ולאשר העברה קודמת רק אם בוצעה.';
+         box.querySelector('[data-verify="'+missing+'"]')?.scrollIntoView({block:'center'});
+       }
+       wanted.clear();
+     }
      msg.oninput=()=>{dirty=true;update(false)};
      el('[data-reset]').onclick=()=>{if(!dirty||root.confirm('להחליף את הנוסח שערכת?'))update(true)};
      update(true);
@@ -512,6 +576,8 @@ async function open(buyer,done){
        let popup,attempted=false;
        try{
          let choice;
+         if(list.some(p=>{const b=biz.find(x=>x.id===p.id);return b.internal_name&&norm(text).includes(norm(b.internal_name))})&&
+           !root.confirm('ההודעה לקונה '+card.full_name+' כוללת שמות עסקים. לוודא שמותר לחשוף אותם ולהמשיך?\n\n'+text))return;
          if(via==='077'){
            choice=await W.pickRecipient(record,{title:'אישור מעקב קונים',phone:'+'+phone,preview:text,window:true});
            if(!choice)return;
@@ -527,7 +593,7 @@ async function open(buyer,done){
             via==='077'&&(!verify.record.window_open||verify.mode!=='live')||
             row.business_ids.some(id=>{
              const b=latest.biz.find(x=>x.id===id),old=biz.find(x=>x.id===id);
-             return !b||b.locked||b.review||b.kind!==old.kind||JSON.stringify(b.history)!==JSON.stringify(old.history)||JSON.stringify(b.finding)!==JSON.stringify(old.finding);
+             return !b||b.locked||b.review||b.kind!==old.kind||b.internal_name!==old.internal_name||JSON.stringify(b.history)!==JSON.stringify(old.history)||JSON.stringify(b.finding)!==JSON.stringify(old.finding);
             }))throw Error('המידע השתנה. יש לרענן ולבדוק את הבחירה לפני השליחה.');
          if(via==='054'){
            row.body=await root.BSDLanguage.compose(phone,text,record);
@@ -559,7 +625,7 @@ async function open(buyer,done){
  }
  await refresh();
 }
-const api={readMatches,indexMatches,matchList,intent,analyse,history,combine,draft,discover,deliverySignal,snapshotEvents,load,transfers,open};
+const api={bindList,selected,quickItems,readMatches,indexMatches,matchList,intent,analyse,history,combine,draft,discover,deliverySignal,snapshotEvents,load,transfers,open};
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.BSDBuyerReview=api;
 })(typeof window==='undefined'?globalThis:window);
