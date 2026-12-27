@@ -1,12 +1,12 @@
 // Shared search for the dashboard, leads and buyers.
 // Every result has a ⋮ menu: open card, send agreement, send business card, WhatsApp, call.
-// Data: rpc crm_global_search (SECURITY INVOKER, so results follow the caller's own RLS). Min 2 chars, debounced.
+// Data: paginated bsd_unified_search_v2 (SECURITY INVOKER; caller's own RLS). One character, debounced.
 (function () {
   'use strict';
-  const MIN = 2;
-  const DEBOUNCE_MS = 260;
+  const MIN = 1;
+  const DEBOUNCE_MS = 180;
   const PAGE_LIMIT = 40;   // תוצאות ראשונות
-  const MAX_LIMIT = 300;   // «הצג את כל התוצאות»
+  const REQUEST_TIMEOUT_MS = 15000;
   const BADGE_STYLE = {
     'קונה': ['#e0ecff', '#1d4ed8'],
     'בעל עסק': ['#ffe9d6', '#c2410c'],
@@ -14,17 +14,22 @@
     'עסק': ['#d9f5ee', '#0f766e'],
     'מתווך': ['#dff3fd', '#0369a1'],
     'נרשם לעדכונים': ['#fde4f1', '#be185d'],
+    'לקוח VIP': ['#fde4f1', '#be185d'],
+    'משימה / תזכורת': ['#e1f3ff', '#075985'],
+    'התאמה': ['#ede9fe', '#6d28d9'],
     'מתעניין בהכשרה': ['#fff1cc', '#a16207'],
   };
-  const KIND_ICON = { estate_asset:'🏠', estate_investor:'👤', estate_report:'📄', estate_evidence:'📋', lead: '👤', review: '📋', business: '🏢', broker: '🤝', subscriber: '📬', training: '🎓' };
+  const KIND_ICON = { task:'🗓️', match:'🔗', estate_asset:'🏠', estate_investor:'👤', estate_report:'📄', estate_evidence:'📋', lead: '👤', review: '📋', business: '🏢', broker: '🤝', subscriber: '📬', training: '🎓' };
 
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
   function safeHref(h) {
-    if (/^real-estate\.html\?record=[0-9a-f-]{36}$/i.test(String(h || ''))) return h;
-    if (/^(?:leads|businesses|brokers|site-buyers|training-admin|leads-hub)\.html\?open=[0-9a-f-]{36}$/i.test(String(h || ''))) return h;
-    return /^leads-hub\.html\?open=[0-9a-f-]{36}&tab=y2026$/i.test(String(h || '')) ? h : '#';
+    if (/^real-estate\.html\?record=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(h || ''))) return h;
+    if (/^(?:leads|businesses|brokers|site-buyers|training-admin|leads-hub)\.html\?open=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(h || ''))) return h;
+    if (/^tasks\.html\?open=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(h || ''))) return h;
+    if (/^match-detail\.html\?id=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(h || ''))) return h;
+    return /^leads-hub\.html\?open=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}&tab=y2026$/i.test(String(h || '')) ? h : '#';
   }
 
   function cardHref(h) {
@@ -93,7 +98,7 @@
 .gs-moreall:hover{background:#fff1cc}
 .bsd-hl{background:#fde68a;color:inherit;border-radius:3px;padding:0 1px}
 .gs-where{display:inline-block;font-size:.72rem;font-weight:700;color:#0f766e;background:#e6f6f1;border-radius:8px;padding:1px 8px;margin-inline-end:6px;vertical-align:1px}
-.gs-nomatch{padding:12px 12px 4px;font-weight:800;color:#92400e;font-size:.92rem}
+.gs-excerpt{font-size:.86rem;color:#334155;margin-top:5px;line-height:1.45;overflow-wrap:anywhere;white-space:normal}.gs-nomatch{padding:12px 12px 4px;font-weight:800;color:#92400e;font-size:.92rem}
 .gs-else{margin:10px auto 0;max-width:720px;text-align:right;direction:rtl;background:#fffaf0;border:1px dashed #d9c48a;border-radius:12px;padding:10px 12px;color:#4b5470;font-size:.88rem}
 .gs-else-h{font-weight:800;color:#1b2f57;margin-bottom:6px}
 .gs-else a{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:7px 4px;border-top:1px solid #efe6cc;color:#1b2f57;text-decoration:none}
@@ -178,7 +183,7 @@
     return `<div class="gs-row" id="gsResult${i}" role="option" aria-selected="false">
       <a class="gs-link" href="${esc(cardHref(r.href))}">
       <span class="gs-kind" aria-hidden="true">${KIND_ICON[r.kind] || '🔎'}</span>
-      <span class="gs-main"><div class="gs-title">${hl(r.title, q)} <span class="gs-location">(${esc(r.list_location || "מיקום לא אומת")})</span></div><div class="gs-sub">${whereHtml(r)}${hl(r.subtitle || '', q)}</div>${presenceHtml(r)}<span class="gs-open-label">פתח כרטיס מקורי</span></span>
+      <span class="gs-main"><div class="gs-title">${hl(r.title, q)} <span class="gs-location">(${esc(r.list_location || "מיקום לא אומת")})</span></div><div class="gs-sub">${whereHtml(r)}${hl(r.subtitle || '', q)}</div>${r.matched_excerpt ? `<div class="gs-excerpt">${hl(r.matched_excerpt, q)}</div>` : ''}${presenceHtml(r)}<span class="gs-open-label">פתח כרטיס מקורי</span></span>
       <span class="gs-badges">${badges.join('')}</span></a>
       <button type="button" class="gs-more" data-gs-more="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="פעולות עבור ${esc(r.title)}" title="פעולות">⋮</button>${supportsMeeting(r) ? `<div class="gs-links"><button type="button" class="gs-meeting" data-gs-meeting="${i}">דף לפגישה · צפייה והדפסה</button></div>` : ''}${linkedHtml(r)}</div>`;
   }
@@ -513,7 +518,7 @@
       else el.appendChild(note('אין לך הרשאה לשליחת הסכמים'));
     }
 
-    const phone = rec ? (r.kind === 'business' ? rec.owner_phone : (rec.phone || rec.phone2)) : phoneFromSubtitle(r.subtitle);
+    const phone = ['task','match'].includes(r.kind) ? '' : rec ? (r.kind === 'business' ? rec.owner_phone : (rec.phone || rec.phone2)) : phoneFromSubtitle(r.subtitle);
     const wa = waDigits(phone);
     if (wa) {
       el.appendChild(item('💳 שלח כרטיס ביקור (וואטסאפ)', () => sendCard(phone)));
@@ -547,6 +552,22 @@
   window.addEventListener('resize', () => closeMenu());
   window.addEventListener('scroll', e => { if (menuEl && !(e.target instanceof Node && menuEl.contains(e.target))) closeMenu(); }, true);
 
+  // All callers use the same paginated endpoint. Abort obsolete requests and distinguish
+  // timeouts / access errors from a genuine empty result.
+  async function searchPage(q, offset, controller) {
+    const req = window.supabaseClient.rpc('bsd_unified_search_v2', { p_q: q, p_limit: PAGE_LIMIT, p_offset: offset });
+    const request = typeof req.abortSignal === 'function' ? req.abortSignal(controller.signal) : req;
+    let timeout;
+    try {
+      const {data, error} = await Promise.race([request, new Promise((_, reject) => {
+        timeout = setTimeout(() => { controller.abort(); reject(new Error('search timeout')); }, REQUEST_TIMEOUT_MS);
+      })]);
+      if (error) throw error;
+      const rows = data || [];
+      return {rows, total: Number(rows[0]?.total_count || 0)};
+    } finally { clearTimeout(timeout); }
+  }
+
   function mount(host) {
     if (!host || host.dataset.gsReady) return;
     host.dataset.gsReady = '1';
@@ -555,16 +576,16 @@
       <div class="gs-shell"><div class="gs-inner">
         <span class="gs-icon" aria-hidden="true">🔎</span>
         <input id="gsInput" class="gs-input" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search"
-          placeholder="חפש אדם, עסק או נכס לפי שם, טלפון, קוד או עיר" aria-label="חיפוש בכל המערכת" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="gsPanel">
+          placeholder="חפש בכל המערכת: שם, טלפון, מילה, ספרה, קוד או הערה" aria-label="חיפוש בכל המערכת" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="gsPanel">
         <button type="button" class="gs-clear" id="gsClear" title="ניקוי" aria-label="ניקוי">✕</button>
       </div></div>
       <div class="gs-panel" id="gsPanel" role="listbox"></div>
-      <div class="gs-hint">Connect360 ונדל״ן · סוג הכרטיס, מיקומו וקישורים לרשומות מקושרות · לפי ההרשאות שלך</div>
+      <div class="gs-hint">חיפוש בשמות, טלפונים, הערות, שיחות, משימות והתאמות · מציג את מיקום הרשומה · לפי ההרשאות שלך</div>
     </div>`;
     const wrap = host.querySelector('#gsWrap');
     const input = host.querySelector('#gsInput');
     const panel = host.querySelector('#gsPanel');
-    let timer = null, seq = 0, results = [], active = -1, limit = PAGE_LIMIT;
+    let timer = null, seq = 0, results = [], active = -1, offset = 0, total = 0, controller = null;
 
     const close = () => {
       closeMenu();
@@ -587,58 +608,74 @@
         input.removeAttribute('aria-activedescendant');
       }
     };
-    const paint = (q, rows, error) => {
-      results = rows || [];
-      if (error) panel.innerHTML = `<div class="gs-empty">החיפוש לא הצליח כרגע. נסה שוב בעוד רגע.</div>`;
+    const paint = (q, error = false, append = false) => {
+      const before = panel.scrollTop;
+      if (error && !results.length) panel.innerHTML = `<div class="gs-empty" role="alert">החיפוש לא הצליח כרגע. לחץ Enter כדי לנסות שוב.</div>`;
       else if (!results.length) panel.innerHTML = `<div class="gs-empty">לא נמצא דבר עבור «${esc(q)}»</div>`;
       else {
         const allFuzzy = results.every(x => x.fuzzy);
         let html = allFuzzy
           ? `<div class="gs-nomatch">לא נמצאה התאמה מדויקת ל«${esc(q)}»</div><div class="gs-sep">אולי התכוונת:</div>`
-          : `<div class="gs-count">${results.length === 1 ? 'תוצאה אחת' : results.length + ' תוצאות'}</div>`;
+          : '';
+        html += `<div class="gs-count" role="status">מציג ${results.length} מתוך ${total} תוצאות</div>`;
         let sepShown = allFuzzy;
         results.forEach((r, i) => {
           if (r.fuzzy && !sepShown && i > 0) { html += '<div class="gs-sep">אולי התכוונת:</div>'; sepShown = true; }
           html += rowHtml(r, i, q);
         });
-        if (results.length >= limit && limit < MAX_LIMIT) html += `<button type="button" class="gs-moreall" data-gs-moreall="1">הצג את כל התוצאות</button>`;
+        if (error) html += '<div class="gs-empty" role="alert">טעינת התוצאות הנוספות לא הצליחה. נסה שוב.</div>';
+        if (offset < total) html += `<button type="button" class="gs-moreall" data-gs-moreall="1">הצג עוד תוצאות (${total - offset})</button>`;
         panel.innerHTML = html;
       }
       setActive(-1);
+      panel.scrollTop = append ? before : 0;
     };
-    async function run(q, my) {
+    async function run(q, my, append = false) {
+      if (controller) controller.abort();
+      controller = new AbortController();
       try {
-        const { data, error } = await window.supabaseClient.rpc('bsd_unified_search', { p_q: q, p_limit: limit });
+        const page = await searchPage(q, append ? offset : 0, controller);
         if (my !== seq || !host.isConnected) return;
-        if (error) throw error;
-        const located = await addLocations(data || []);
+        const located = await addLocations(page.rows);
         if (my !== seq || !host.isConnected) return;
-        paint(q, located);
+        if (!append) { results = []; offset = 0; }
+        offset += page.rows.length;
+        total = page.rows.length ? Math.max(offset, page.total) : offset;
+        const seen = new Set(results.map(r => r.kind + ':' + r.id));
+        for (const r of located) {
+          const key = r.kind + ':' + r.id;
+          if (!seen.has(key)) { results.push(r); seen.add(key); }
+        }
+        paint(q, false, append);
       } catch (e) {
-        if (my !== seq) return;
+        if (my !== seq || !host.isConnected) return;
         console.error('global search failed', e && e.message);
-        paint(q, [], true);
+        paint(q, true, append);
       }
     }
-    input.addEventListener('input', () => {
+    function startSearch(immediate = false) {
       const q = input.value.trim();
       wrap.classList.toggle('has-q', !!input.value);
       clearTimeout(timer);
       const my = ++seq;
-      results = [];
+      if (controller) controller.abort();
+      results = []; offset = 0; total = 0;
       setActive(-1);
-      limit = PAGE_LIMIT;
       if (q.length < MIN) { close(); panel.innerHTML = ''; return; }
-      panel.innerHTML = '<div class="gs-empty" role="status">מחפש…</div>';
+      panel.innerHTML = '<div class="gs-empty" role="status">מחפש בכל המערכת…</div>';
       openPanel();
-      timer = setTimeout(() => run(q, my), DEBOUNCE_MS);
-    });
+      if (immediate) run(q, my);
+      else timer = setTimeout(() => run(q, my), DEBOUNCE_MS);
+    }
+    input.addEventListener('input', () => startSearch());
     input.addEventListener('keydown', e => {
       if (e.key === 'ArrowDown') { e.preventDefault(); if (!wrap.classList.contains('open') && results.length) openPanel(); setActive(active + 1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1); }
       else if (e.key === 'Enter') {
-        const pick = results[active >= 0 ? active : 0];
-        if (pick && wrap.classList.contains('open')) { e.preventDefault(); const h = cardHref(pick.href); if (h !== '#') location.href = h; }
+        e.preventDefault();
+        const pick = active >= 0 ? results[active] : null;
+        if (pick && wrap.classList.contains('open')) { const h = cardHref(pick.href); if (h !== '#') location.href = h; }
+        else if (input.value.trim()) startSearch(true);
       } else if (e.key === 'Escape') { close(); }
     });
     panel.addEventListener('click', e => {
@@ -647,10 +684,9 @@
         e.preventDefault(); e.stopPropagation();
         const q = input.value.trim();
         if (q.length < MIN) return;
-        limit = MAX_LIMIT;
         const my = ++seq;
-        all.disabled = true; all.textContent = 'טוען את כל התוצאות…';
-        run(q, my);
+        all.disabled = true; all.textContent = 'טוען תוצאות נוספות…';
+        run(q, my, true);
         return;
       }
       const more = e.target.closest('[data-gs-more]');
@@ -681,10 +717,11 @@
   // כשהחיפוש ברשימה (עסקים / קונים / לידים) מחזיר 0 שורות, מציגים מתחת להודעה
   // איפה במערכת כן נמצאו התאמות (ארכיון, לקוחות בטיפול, מסך אחר) עם קישור ישיר.
   // אותו מנוע ואותן הרשאות כמו החיפוש הכללי. קריאה בלבד.
-  let elseTimer = null, elseSeq = 0;
+  let elseTimer = null, elseSeq = 0, elseController = null;
   function elsewhere(q, host) {
     clearTimeout(elseTimer);
     const my = ++elseSeq;
+    if (elseController) elseController.abort();
     q = String(q || '').trim();
     if (!host || q.length < MIN || !window.supabaseClient) return;
     injectStyle();
@@ -695,21 +732,22 @@
     host.appendChild(box);
     elseTimer = setTimeout(async () => {
       try {
-        const { data, error } = await window.supabaseClient.rpc('bsd_unified_search', { p_q: q, p_limit: 40 });
+        elseController = new AbortController();
+        const page = await searchPage(q, 0, elseController);
         if (my !== elseSeq || !box.isConnected) return;
-        if (error) throw error;
+        const data = page.rows;
         const rows = (data || []).filter(r => !r.fuzzy);
         const fuzzy = (data || []).filter(r => r.fuzzy);
         const list = rows.length ? rows : fuzzy;
         if (!list.length) { box.innerHTML = `<div class="gs-else-h">גם בשאר המערכת לא נמצא דבר עבור «${esc(q)}»</div>`; return; }
         const head = rows.length
-          ? `אין תוצאה במסך הזה · ${rows.length === 1 ? 'נמצאה תוצאה אחת' : 'נמצאו ' + (rows.length >= 40 ? '40+' : rows.length) + ' תוצאות'} במקומות אחרים במערכת:`
+          ? `אין תוצאה במסך הזה · ${rows.length === 1 ? 'נמצאה תוצאה אחת' : 'נמצאו ' + page.total + ' תוצאות'} במקומות אחרים במערכת:`
           : `לא נמצאה התאמה מדויקת ל«${esc(q)}» · אולי התכוונת:`;
         box.innerHTML = `<div class="gs-else-h">${head}</div>` + list.slice(0, 8).map(r => {
           const h = cardHref(r.href);
           return `<a href="${esc(h)}"><span class="gs-else-t">${hl(r.title, q)}</span>`
             + `<span class="gs-else-l">(${esc(r.location || '')})</span>${whereHtml(r)}</a>`;
-        }).join('') + (list.length > 8 ? `<div class="gs-else-more">ועוד ${list.length - 8} - לכל התוצאות השתמש בחיפוש הכללי בראש המסך</div>` : '');
+        }).join('') + (page.total > 8 ? `<div class="gs-else-more">ועוד ${page.total - 8} - לכל התוצאות השתמש בחיפוש הכללי בראש המסך</div>` : '');
       } catch (e) {
         if (my !== elseSeq || !box.isConnected) return;
         box.textContent = 'לא ניתן לבדוק כרגע אם יש התאמות במקומות אחרים במערכת.';
