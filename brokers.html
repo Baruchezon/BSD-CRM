@@ -141,6 +141,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="connect360-apple.png">
 <link rel="manifest" href="manifest-connect360.json?v=brand20261202">
 <meta name="apple-mobile-web-app-title" content="Connect360">
+<link rel="stylesheet" href="css/people-list-contact.css?v=2026122711">
 </head>
 <body>
 
@@ -217,7 +218,7 @@
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=menu20261223v4"></script>
 <script src="js/dedupeCheckModule.js?v=20261206dup2"></script>
-<script src="js/whatsapp-api.js?v=phone20261224v2"></script><script src="js/wa-tracking.js?v=202612221800"></script>
+<script src="js/whatsapp-api.js?v=phone20261224v2"></script><script src="js/wa-tracking.js?v=202612221800"></script><script src="js/wa-center.js?v=people20261227"></script><script src="js/people-list-contact.js?v=2026122711"></script>
 <style>
 .be-box,.be-log{padding:12px;border-radius:12px;background:#eff7f3;color:#133d30;border:1px solid #b6d5c9}
 .be-log:empty{display:none}.be-log h4{margin:9px 0}.be-badge{border-radius:10px;padding:3px 9px;background:#d7eee2;color:#0c4534;font-weight:bold}
@@ -722,14 +723,14 @@ function renderTable(){
       </div>
       <div class="broker-meta">${BrokerEstate.badge(b)}</div><div class="broker-meta">
         ${b.office_name ? `<span>${esc(b.office_name)}</span>` : ''}
-        ${b.phone ? `<a dir="ltr" href="tel:${esc(b.phone)}">${esc(fmtPhone(b.phone))}</a>` : ''}
+        ${BSDPeopleContact.render(b.phone,{table:"brokers",id:b.id,name,blocked:!!b.is_archived||b.status==="חסום",waBlocked:!active||!canEdit})}
         ${b.email ? `<a dir="ltr" href="mailto:${esc(b.email)}">${esc(b.email)}</a>` : ''}
       </div>
       <div class="broker-actions">
         <button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerTransfersBox')">עסקאות שהועברו: ${dealCount}</button>
         <button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerMatchesBox')">התאמות: ${matchCount}</button>
         <button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerJournal')">יומן שיחות</button>
-        ${active && canEdit ? `<button type="button" class="btn broker-wa" onclick="openBrokerWhatsApp('${b.id}')" aria-label="וואטסאפ עם ${esc(name)}">וואטסאפ</button>` : ''}
+        ${active && canEdit ? `<button type="button" class="btn broker-wa" onclick="openBrokerWhatsApp('${b.id}')" aria-label="בקשת עדכון עסקאות מ${esc(name)}">בקשת עדכון עסקאות</button>` : ''}
         ${referredCount ? `<button type="button" class="btn btn-ghost" onclick="openBrokerForm('${b.id}', 'brokerReferredBizBox')">הפניות ל־BSD: ${referredCount}</button>` : ''}
       </div>
     </article>`;
