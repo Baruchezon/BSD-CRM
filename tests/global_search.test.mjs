@@ -18,11 +18,15 @@ test('dashboard: one search box right under the greeting block', () => {
   assert.match(app, new RegExp("var PAGE_BUILD = '" + version + "';"));
 });
 
-test('search ui: min 2 chars, debounced, rpc only, safe links, archive badge', () => {
-  assert.match(js, /const MIN = 2;/);
+test('search ui: one character, debounced and paginated RPC, safe links, archive badge', () => {
+  assert.match(js, /const MIN = 1;/);
   assert.match(js, /DEBOUNCE_MS = \d{3}/);
-  assert.match(js, /rpc\('bsd_unified_search', \{ p_q: q, p_limit: limit \}\)/);
+  assert.match(js, /rpc\('bsd_unified_search_v2', \{ p_q: q, p_limit: PAGE_LIMIT, p_offset: offset \}\)/);
   assert.match(js, /function cardHref/);
+  assert.match(js, /offset < total/);
+  assert.match(js, /controller\.abort\(\)/);
+  assert.match(js, /r\.matched_excerpt/);
+  assert.match(js, /REQUEST_TIMEOUT_MS/);
   assert.match(js, /בארכיון/);
   assert.match(js, /real-estate/);
   for (const b of ['קונה', 'בעל עסק', 'משקיע', 'עסק', 'מתווך', 'נרשם לעדכונים']) assert.ok(js.includes(`'${b}'`), b);
