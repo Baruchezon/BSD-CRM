@@ -1,7 +1,7 @@
 button.bsd-deal-btn,.bsd-deal button,.bsd-deal a{font:700 17px/1.35 Arial,sans-serif;cursor:pointer;padding:10px 15px;border-radius:10px;text-decoration:none;display:inline-flex;justify-content:center;align-items:center;min-height:44px;box-sizing:border-box;letter-spacing:normal;border:1px solid #a9b9c7;background:#fff;color:#112641}
 button.bsd-deal-btn,.bsd-deal [data-api],.bsd-deal [data-share],.bsd-deal [data-confirm]{background:#086148;color:#fff;border-color:#086148}
 .bsd-deal [data-personal]{background:#153555;color:#fff}
-.bsd-deal button:disabled{cursor:default;opacity:.52}
+.bsd-deal button:disabled,.bsd-deal a[aria-disabled="true"]{cursor:default;opacity:.52}
 .bsd-deal [hidden]{display:none!important}
 dialog.bsd-deal{width:min(94vw,610px);max-width:94vw;padding:0;margin:auto;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;border:0;border-radius:17px;font:18px/1.45 Arial,sans-serif;color:#10243f;background:#fff;box-shadow:0 16px 64px #071d3947;overflow-wrap:anywhere}
 .bsd-deal::backdrop{background:#071832ad}
@@ -20,12 +20,12 @@ dialog.bsd-deal{width:min(94vw,610px);max-width:94vw;padding:0;margin:auto;max-h
 .bsd-deal [data-options] button:hover{background:#edf5ff}
 .bsd-deal [data-previous],.bsd-deal [data-warn]:not(:empty),.bsd-deal [data-status]:not(:empty),.bsd-deal [data-result]:not(:empty){padding:10px 12px;border-radius:9px;background:#fff5da;color:#5c3c00;margin:8px 0}
 .bsd-deal [data-actions],.bsd-deal [data-tools]{flex-wrap:wrap;margin:10px 0}
-.bsd-deal [data-actions] button,.bsd-deal [data-tools]>*{flex:1 1 145px}
+.bsd-deal [data-actions] button,.bsd-deal [data-actions] a,.bsd-deal [data-tools]>*{flex:1 1 145px}
 .bsd-deal [data-confirm]{width:100%}
 .bsd-deal [data-preview],.bsd-deal [data-change]{white-space:nowrap;flex-shrink:0}
 @media(max-width:440px){
  .bsd-deal main{padding:12px}
- .bsd-deal [data-actions] button{flex:1 1 auto;padding-inline:8px;white-space:nowrap}
+ .bsd-deal [data-actions] button,.bsd-deal [data-actions] a{flex:1 1 auto;padding-inline:8px;white-space:nowrap}
  .bsd-deal [data-doc]{padding:10px;gap:6px}
  .bsd-deal [data-preview]{padding:8px 10px}
 }

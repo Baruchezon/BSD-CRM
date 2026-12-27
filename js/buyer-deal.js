@@ -186,37 +186,71 @@ async function openQuick(btn){
   <section data-ready hidden><div data-previous hidden></div><div data-doc><b>תקציר אנונימי · PDF</b><span data-file></span></div>
   <label>הודעה לקונה<textarea data-msg rows="7" readonly></textarea></label>
   <div data-warn>בלחיצה על שליחה מאשרים שהקונה ביקש לקבל עסקאות בוואטסאפ. בקו 054 ייפתח קישור קצר לקובץ.</div>
-  <div data-actions><button type="button" data-personal>שלח 054</button><button type="button" data-api>שלח 077</button></div>
+  <div data-actions><a data-personal aria-disabled="true" tabindex="-1" rel="noopener noreferrer">שלח 054</a><button type="button" data-api>שלח 077</button></div>
   <div data-result role="status"></div></section></main>`;
   const q=k=>d.querySelector('[data-'+k+']'),out=q('result'),status=q('status');
-  let item,busy=false,finished=false;
-  function lock(value){busy=value;for(const k of ['x','personal','api'])q(k).disabled=value||(k!=='x'&&finished);}
+  const personal=q('personal');
+  let item,busy=false,finished=false,prepared=null,preparing=false,draftPromise=null;
+  function syncPersonal(){
+    const enabled=!!prepared&&!preparing&&!busy&&!finished;
+    personal.setAttribute('aria-disabled',String(!enabled));
+    personal.tabIndex=enabled?0:-1;
+    if(enabled)personal.setAttribute('href',prepared.href);
+    else personal.removeAttribute('href');
+  }
+  function lock(value){
+    busy=value;q('x').disabled=value;q('api').disabled=value||finished;syncPersonal();
+  }
   q('x').onclick=()=>d.close();d.oncancel=e=>{if(busy)e.preventDefault()};
   d.onclose=()=>{d.remove();btn.focus()};d.addEventListener('keydown',e=>e.stopPropagation());
   document.body.append(d);d.showModal();
-  async function send(via){
-    if(busy||finished||!item)return;
-    let popup,step='';lock(true);out.textContent='מאמת את הקונה ואת קובץ הדרייב…';
+  // Prepare the link before the actual tap: no blank popup, async work or
+  // programmatic focus changes between the user's gesture and WhatsApp.
+  async function preparePersonal(){
+    if(!item||preparing||finished||!d.open)return;
+    preparing=true;prepared=null;syncPersonal();out.textContent='מכין קישור קצר לוואטסאפ 054…';
     try{
-      if(via==='054'){
-        popup=root.open('','_blank');check(popup,'יש לאפשר פתיחת חלון וואטסאפ.');
-        popup.opener=null;
-      }
       const text=q('msg').value;
       await verify(item,text);
-      if(via==='054'){
-        const link=await createOfferLink(item);
-        const body=text.replace('צירפתי תקציר אנונימי קצר לעיונך.','הנה קישור לתקציר אנונימי קצר לעיונך:')+'\n'+link;
-        // Personal WhatsApp does not report a send. Keep the draft in existing
-        // buyer tracking for the admin to confirm later; never mark it sent here.
-        if(item.user.role==='admin'){
-          const id=W.uuid();
-          const saved=await sb().from('bsd_buyer_followups').insert({id,channel:'054',buyer_id:bid,business_ids:[fixed],body,contact_kind:'contact'}).select('id').single();
-          check(!saved.error&&saved.data?.id===id,'לא ניתן לשמור טיוטת פנייה.');
-        }
-        popup.location.href='https://wa.me/'+item.phone+'?text='+encodeURIComponent(body);
-        finished=true;d.close();return;
-      }
+      const link=await createOfferLink(item);
+      if(!d.open||finished)return;
+      const body=text.replace('צירפתי תקציר אנונימי קצר לעיונך.','הנה קישור לתקציר אנונימי קצר לעיונך:')+'\n'+link;
+      prepared={body,href:'https://wa.me/'+item.phone+'?text='+encodeURIComponent(body),at:Date.now()};
+      // An actual link opens WhatsApp directly under the user's gesture.
+      // On phones use the same tab so the OS may hand off to the installed app;
+      // on computers open the chat in a fresh tab without focusing Connect360.
+      const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'');
+      personal.setAttribute('target',mobile?'_self':'_blank');
+      out.textContent='';
+    }catch(e){if(d.open&&!finished)out.textContent=e?.message||'לא ניתן להכין קישור קצר לוואטסאפ.'}
+    finally{preparing=false;syncPersonal()}
+  }
+  personal.onclick=e=>{
+    if(!prepared||preparing||busy||finished){e?.preventDefault();return}
+    if(Date.now()-prepared.at>300000){
+      e?.preventDefault();void preparePersonal();return;
+    }
+    // Never wait on tracking before navigation or close/focus the CRM dialog.
+    // The browser follows the prepared href by its normal user-click behavior.
+    const body=prepared.body;
+    out.textContent='יש ללחוץ על שליחה בשיחת הוואטסאפ שתיפתח.';
+    if(item.user.role==='admin'&&!draftPromise){
+      const id=W.uuid();
+      draftPromise=(async()=>{
+        const saved=await sb().from('bsd_buyer_followups').insert({id,channel:'054',buyer_id:bid,business_ids:[fixed],body,contact_kind:'contact'}).select('id').single();
+        check(!saved.error&&saved.data?.id===id,'לא ניתן לשמור טיוטת פנייה.');
+      })().catch(()=>{
+        draftPromise=null;
+        if(d.open&&!finished)out.textContent='פתיחת וואטסאפ אינה תלויה בתיעוד. הטיוטה לא נשמרה.';
+      });
+    }
+  };
+  async function send077(){
+    if(busy||finished||!item)return;
+    let step='';lock(true);out.textContent='מאמת את הקונה ואת קובץ הדרייב…';
+    try{
+      const text=q('msg').value;
+      await verify(item,text);
       const mode=await apiStatus(item);item.outgoing=mode.type==='template'?mode.preview:text;
       if(mode.type==='template'&&!root.confirm('שליחה ב 077 באמצעות התבנית המאושרת:\n\n'+mode.preview+'\n\nלאשר שליחה עם הקובץ?')){out.textContent='השליחה בוטלה.';return}
       out.textContent='שולח את התקציר האנונימי דרך 077…';
@@ -225,12 +259,11 @@ async function openQuick(btn){
       try{out.textContent='הבקשה התקבלה אצל הספק. '+await register(item,'077')}
       catch{out.textContent='הבקשה התקבלה אצל הספק, אך התיעוד לא אומת. אין לשלוח שוב לפני בדיקה.'}
     }catch(e){
-      if(popup&&!popup.closed)popup.close();
       if(step){finished=true;out.textContent='לא התקבל אישור שליחה מלא. יש לבדוק את שיחת 077 לפני ניסיון נוסף.';}
       else out.textContent=e?.message||'הפעולה נכשלה.';
     }finally{lock(false)}
   }
-  q('personal').onclick=()=>send('054');q('api').onclick=()=>send('077');
+  q('api').onclick=send077;
   try{
     const [session,z]=await Promise.all([buyer(bid),business(fixed)]);if(!d.open)return;
     q('buyer').textContent=[session.b.full_name,W.fmtPhone(session.phone)].filter(Boolean).join(' · ');
@@ -242,6 +275,7 @@ async function openQuick(btn){
     q('previous').hidden=!prev;
     if(prev)q('previous').textContent='כבר תועדה הפצה לקונה בתאריך '+new Date(prev.sent_at).toLocaleDateString('he-IL')+'.';
     status.textContent='';q('ready').hidden=false;
+    await preparePersonal();
   }catch(e){status.textContent=e?.message||'לא ניתן להכין את התקציר.'}
 }
 

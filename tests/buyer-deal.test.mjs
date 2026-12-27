@@ -12,7 +12,7 @@ function setup(){
  const doc={docType:'anonymous',name:'תקציר אנונימי – BSD-B-2601-1234 גרסה 6.pdf',mimeType:'application/pdf',id:'test_doc_anon_12345',modifiedTime:'2026-12-01T11:00:00Z'};
  const actions=[],rows=[],els={},calls=[];
  let uploaded,shared,popup,dialog;
- const element=()=>({children:[],dataset:{},append(...children){this.children.push(...children)},setAttribute(){},removeAttribute(){},remove(){},scrollIntoView(){},focus(){},replaceChildren(){this.children=[]},addEventListener(){},showModal(){this.open=true;dialog=this},close(){this.open=false},querySelector(s){return els[s.slice(6,-1)]??=element()}});
+ const element=()=>({children:[],dataset:{},append(...children){this.children.push(...children)},setAttribute(k,v){this[k]=v},removeAttribute(k){delete this[k]},remove(){},scrollIntoView(){},focus(){},replaceChildren(){this.children=[]},addEventListener(){},showModal(){this.open=true;dialog=this},close(){this.open=false},querySelector(s){return els[s.slice(6,-1)]??=element()}});
  const document={body:element(),createElement:element,addEventListener(){},querySelector(){return null},querySelectorAll(){return []}};
  const sandbox={window:null,document,crypto:globalThis.crypto,console,URL,AbortSignal,File,Blob,CustomEvent,dispatchEvent(){},confirm:()=>true,open:()=>popup={location:{},closed:false,close(){this.closed=true}},
   MutationObserver:class{observe(){}},navigator:{canShare:()=>true,share:async data=>{shared=data}},
@@ -29,7 +29,7 @@ function setup(){
     const data={profiles:u,leads:b,businesses:z,matches:{id:'match',status:'משא ומתן'}}[table];
     return {select(){return this},eq(){return this},order(){return this},is(){return this},or(){return this},range:async()=>({data:[z]}),
      maybeSingle:async()=>({data:structuredClone(data)}),limit:async()=>({data:rows}),update(p){actions.push([table,p]);return this},
-     insert(p){actions.push([table,p]);if(table==='anon_distributions')rows.unshift({...p,id:randomUUID(),sent_at:new Date().toISOString()});return table==='bsd_buyer_followups'?{select:()=>({single:async()=>({data:{id:p.id}})})}:{error:null}}};
+     insert(p){actions.push([table,p]);if(table==='anon_distributions')rows.unshift({...p,id:randomUUID(),sent_at:new Date().toISOString()});return table==='bsd_buyer_followups'?{select:()=>({single:async()=>sandbox.failDraft?({error:{message:'denied'}}):({data:{id:p.id}})})}:{error:null}}};
    }}};
  sandbox.window=sandbox;
  vm.createContext(sandbox);
@@ -114,8 +114,10 @@ test('AI quick mode has only the two send choices and 054 opens the exact chat w
  const s=setup();await s.open(false,true);
  assert.match(s.dialog().innerHTML,/שלח 054/);assert.match(s.dialog().innerHTML,/שלח 077/);
  assert.doesNotMatch(s.dialog().innerHTML,/data-share|data-copy|data-preview|data-confirm|data-picker|data-change/);
- await s.els.personal.onclick();
- const href=new URL(s.popup().location.href);
+ const href=new URL(s.els.personal.href);
+ assert.equal(s.els.personal.target,'_blank');assert.equal(s.actions.length,0);
+ let prevented=false;s.els.personal.onclick({preventDefault(){prevented=true}});
+ assert.equal(prevented,false);assert.equal(s.popup(),undefined);assert.equal(s.dialog().open,true);
  assert.equal(href.origin,'https://wa.me');assert.equal(href.pathname,'/972500000000');
  assert.match(href.searchParams.get('text'),/היי דני/);assert.match(href.searchParams.get('text'),/https:\/\/test.invalid\/a\/Abcdef1234567890/);
  assert.equal(s.rows.length,0);assert.equal(s.actions[0][0],'bsd_buyer_followups');
@@ -127,10 +129,22 @@ test('AI quick mode 077 uses original verified file flow and records once',async
 
 test('AI quick mode permits anonymous offer without any agreement on both lines',async()=>{
  for(const status of [null,'אין הסכם','נשלח הסכם לחתימה']){
-  const a=setup();a.b.agreement_status=status;await a.open(false,true);assert.equal(a.els.ready.hidden,false);await a.els.personal.onclick();assert.match(a.popup().location.href,/wa.me/);assert.equal(a.rows.length,0);
+  const a=setup();a.b.agreement_status=status;await a.open(false,true);assert.equal(a.els.ready.hidden,false);a.els.personal.onclick({preventDefault(){throw Error('unexpected blocked navigation')}});assert.match(a.els.personal.href,/wa.me/);assert.equal(a.rows.length,0);
   const b=setup();b.b.agreement_status=status;await b.open(false,true);await b.els.api.onclick();assert.equal(b.rows.length,1,b.els.result.textContent);
  }
 });
 test('AI anonymous offer still rejects non-anonymous Drive files regardless of agreement',async()=>{
  const s=setup();s.b.agreement_status='אין הסכם';s.doc.docType='full';await s.open(false,true);assert.notEqual(s.els.ready?.hidden,false);assert.equal(s.actions.length,0);
+});
+
+test('054 opens directly on mobile without closing the dialog or awaiting failed tracking',async()=>{
+ const s=setup();s.sandbox.navigator.userAgent='Mozilla/5.0 (Linux; Android 17)';s.sandbox.failDraft=true;await s.open(false,true);
+ assert.equal(s.els.personal.target,'_self');assert.match(s.els.personal.href,/^https:\/\/wa.me\/972500000000\?text=/);
+ let prevented=false;s.els.personal.onclick({preventDefault(){prevented=true}});assert.equal(prevented,false);assert.equal(s.popup(),undefined);assert.equal(s.dialog().open,true);
+ await Promise.resolve();await Promise.resolve();await Promise.resolve();
+ assert.equal(s.rows.length,0);assert.match(s.els.personal.href,/wa.me/);assert.equal(s.actions[0][0],'bsd_buyer_followups');
+});
+test('reopening WhatsApp twice keeps the same tracking draft and never sends automatically',async()=>{
+ const s=setup();await s.open(false,true);s.els.personal.onclick({preventDefault(){throw Error('blocked')}});s.els.personal.onclick({preventDefault(){throw Error('blocked')}});
+ assert.equal(s.actions.filter(a=>a[0]==='bsd_buyer_followups').length,1);assert.equal(s.rows.length,0);assert.equal(s.dialog().open,true);
 });
