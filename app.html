@@ -226,7 +226,7 @@
     <!-- 13.12.2026: אריח «קונים פוטנציאליים» הוסר לבקשת ברוך — אותם אנשים כבר מופיעים בלידים (כפל) -->
     <a href="businesses.html" class="kpi-link"><div class="kpi c-navy"><div class="icon">🏢</div><div class="num" id="k_businesses">–</div><div class="label">עסקים למכירה</div></div></a>
     <a href="matches-workspace.html" class="kpi-link"><div class="kpi c-green"><div class="icon">🔗</div><div class="num" id="k_matches">–</div><div class="label">התאמות פתוחות</div></div></a>
-    <a href="users.html" class="kpi-link"><div class="kpi c-teal"><div class="icon">🧑‍💼</div><div class="num" id="k_activeUsers">–</div><div class="label">משתמשים פעילים</div></div></a>
+    <a href="leads-hub.html" class="kpi-link"><div class="kpi c-teal"><div class="icon">📥</div><div class="num" id="k_leads">–</div><div class="label">לידים</div></div></a>
   </div>
 
   <!-- 25.11.2026: 4 מונים אחידים (מנהל/אדמין) - VIP, הערכת שווי, פורטל בעלי עסקים, כניסות לאתר. לחיצה = רשימה מלאה -->
@@ -308,6 +308,7 @@
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202612221058"></script><script src="js/connect360-navigation.js?v=menu20261223v4"></script><script src="js/reporting-live.js?v=20261224"></script>
 <script src="js/permissions.js?v=202611231240"></script>
+<script src="js/leadLifecycle.js?v=202610221200"></script>
 <script src="js/bsdNotify.js?v=202610051500"></script>
 <script src="js/taskActions.js?v=202610211000"></script>
 <script src="js/push.js?v=202610211000"></script>
@@ -472,20 +473,38 @@ function openPotentialBuyers(){
   document.getElementById('extBody').innerHTML=potentialBuyerRows.map(l=>'<div style="border:2px solid #77869b;border-radius:9px;padding:10px;margin:10px 0;font-size:16px"><b>'+escText(l.full_name||'ללא שם')+'</b><div>'+escText([l.requested_field,l.requested_area].filter(Boolean).join(' · '))+'</div><a href="leads-hub.html?open='+encodeURIComponent(l.id)+'">פתח ליד</a> · <a href="smart-matches.html?side=buyer&id='+encodeURIComponent(l.id)+'">התאמות AI</a></div>').join('')||'אין קונים פוטנציאליים להצגה';
   document.getElementById('extOverlay').classList.add('open');
 }
-async function loadGeneral(){
-  if (CURRENT_PROFILE && CURRENT_PROFILE.role === 'agent') {
-    // "סוכן" = לקוח חיצוני שמקבל שירות מהמערכת, לא איש צוות BSD - אין לו עניין
-    // או הרשאה לראות נתוני ניהול צוות כמו משתמשים פעילים
-    const usersTile = document.getElementById('k_activeUsers')?.closest('.kpi-link');
-    if (usersTile) usersTile.style.display = 'none';
+// Same pending and returned-to-leads records as the "לידים" tab in leads-hub.html.
+async function dashboardLeadCount(){
+  async function readRows(table, fields){
+    const rows = [];
+    for(let offset=0;;offset+=500){
+      const {data,error} = await ownFilter(window.supabaseClient.from(table).select(fields)).order('id').range(offset,offset+499);
+      if(error) throw error;
+      rows.push(...(data||[]));
+      if(!data || data.length<500) return rows;
+    }
   }
+  try {
+    const [leads,businesses] = await Promise.all([
+      readRows('leads','id,type,is_archived,crm_stage,website_intake_stage,source,status'),
+      readRows('businesses','id,seller_id,crm_stage,is_archived')
+    ]);
+    const pending = window.BSDLeadLifecycle.pending(leads,businesses).length;
+    const staged = rows => rows.filter(r=>r.crm_stage==='lead' && !r.is_archived).length;
+    return pending + staged(leads) + staged(businesses);
+  } catch(error) {
+    console.warn('dashboardLeadCount',error);
+    return '—';
+  }
+}
+async function loadGeneral(){
   const values = await Promise.all([
     dashboardBuyerCounts(),
     count('businesses', q=>ownFilter(q)),
     count('matches', q=>matchesOwnFilter(q.not('status','in','("העסקה נסגרה","העסקה נעצרה")'))),
-    count('profiles', q=>q.eq('status','active'))
+    dashboardLeadCount()
   ]);
-  ['k_buyers','k_businesses','k_matches','k_activeUsers']
+  ['k_buyers','k_businesses','k_matches','k_leads']
     .forEach((id, index) => { const el = document.getElementById(id); if (el) el.textContent = values[index]; });
 }
 
@@ -709,7 +728,7 @@ async function loadActivity(){
 }
 
 const DASHBOARD_VALUE_IDS = [
-  'k_buyers','k_businesses','k_matches','k_activeUsers',
+  'k_buyers','k_businesses','k_matches','k_leads',
   'p_newBuyers','p_newBusinesses','p_newMatches','g_close_sub','g_tasks_sub','g_agree_sub'
 ];
 function saveDashboardCache(){
@@ -730,7 +749,7 @@ function saveDashboardCache(){
 function restoreDashboardCache(){
   if (!CURRENT_PROFILE || !window.BSDDataCache) return false;
   const cached = window.BSDDataCache.get('app-page', CURRENT_PROFILE.id);
-  if (!cached || !cached.values) return false;
+  if (!cached || !cached.values || !Object.prototype.hasOwnProperty.call(cached.values,'k_leads')) return false;
   Object.entries(cached.values).forEach(([id, value]) => { const el = document.getElementById(id); if (el) el.textContent = value; });
   Object.entries(cached.gauges || {}).forEach(([id, gauge]) => drawGauge(id, gauge.percent, gauge.color));
   if (cached.activityHtml) document.getElementById('activityFeed').innerHTML = cached.activityHtml;
