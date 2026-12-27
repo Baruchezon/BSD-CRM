@@ -56,3 +56,39 @@ test('legacy 077 mirror in manual log never becomes an extra personal confirmati
    [{confirmed_sent:true,template_key:'api:text',message_text:text}]);
  assert.deepEqual(r.byBusiness.get('b').map(x=>x.channel),['077']);
 });
+const {discover,deliverySignal,snapshotEvents}=require('../js/buyer-review.js');
+function scan(options){
+ return discover({businesses:biz,rows:[],cards:[],reports:[],matches:[],events:[],logs:[],...options});
+}
+test('lead summary identifies a unique business even if the transfer view and matches are empty',()=>{
+ const result=scan({events:[{text:'שלחתי לו מצגת של קפה אביב. את הדר הצפון הוא רק ביקש לבדוק',source:'סיכום בכרטיס הקונה'}]});
+ assert.deepEqual(result.biz.map(b=>[b.id,b.kind,b.review]),[['b','narrative',false],['a','mention',true]]);
+ assert.equal(result.biz[0].sent,null);
+});
+test('match and report agree on the same business, even when no structured send timestamp exists',()=>{
+ const match={business_id:'a',status:'התאמה חדשה'};
+ const results=scan({matches:[match],reports:[match],events:[{business:'a',source:'יומן דוח ההתאמה',text:'קיבל פרטים ראשונים. ממתינים לתגובה'}]});
+ assert.equal(results.biz.length,1);assert.equal(results.biz[0].kind,'narrative');
+ assert.equal(results.biz[0].evidence[0].source,'יומן דוח ההתאמה');
+ assert.equal(new Set(results.biz[0].evidence.map(x=>x.source)).size,3);
+});
+test('do not treat an agreement, a negative, plans, a third party or a vague handoff as a verified delivery',()=>{
+ for(const raw of ['נשלח לו הסכם על העסק','עדיין לא נשלח לו חומר','לא נשלח דבר לקונה בפעולה זו','קיבל את העסקה ממקור אחר','הועבר לטיפול הסוכן','נשלח לו חומר?','ביקש לקבל מידע','לא ידוע אם נשלחה מצגת','לא מצוין לאיזה עסק נשלחה המצגת','נשלח מידע לבעל העסק'])assert.equal(deliverySignal(raw),false,raw);
+ for(const raw of ['קיבל פרטים ראשונים','נשלחה מצגת','העברתי לו את תקציר העסק','הלקוח קיבל דוחות','שלחתי לה את החומר','קיבל מידע ומצגת פיננסית על העסק'])assert.equal(deliverySignal(raw),true,raw);
+ assert.equal(scan({matches:[{business_id:'a'}],events:[{text:'שלחתי לו מצגת'}]}).biz[0].review,true);
+ assert.equal(scan({events:[{text:'העברתי לו חומר על הדר הצפון וקפה אביב'}]}).unresolved.length,1);
+});
+test('only a snapshot linked to this buyer by match and business may supply a send date',()=>{
+ const r={business_id:'a',snapshot:{buyers:[{match_id:'own',material_sent_at:'2026-12-01'},{match_id:'other',material_sent_at:'2026-12-12'}]}};
+ const events=snapshotEvents([r,{...r,business_id:'b'},{...r,deleted_at:'2026-12-15'}],new Map([['own','a']]));
+ assert.equal(events.length,1);
+ const row=scan({events}).biz[0];assert.equal(row.kind,'sent');assert.equal(row.sent,'2026-12-01');
+});
+test('report-only match, manual confirmation and explicit refusal remain distinct',()=>{
+ const reports=[{business_id:'a',status:'התאמה חדשה'}];
+ assert.equal(scan({reports}).biz[0].review,true);
+ const verified=scan({reports,events:[{manualId:'a',text:'confirmed',source:'אישור ידני בכרטיס'}]}).biz[0];
+ assert.equal(verified.kind,'confirmed');assert.equal(verified.sent,null);
+ const conflict=scan({reports,events:[{business:'a',text:'קיבל מצגת. עדיין לא נשלח חומר'}]}).biz[0];
+ assert.equal(conflict.review,true);
+});

@@ -53,7 +53,7 @@ with sync_playwright() as p:
   assert page.url.endswith('followup-center.html#buyers')
   loc=page.locator
   try:
-   page.get_by_text('כל הקונים שקיבלו',exact=False).click()
+   page.get_by_text('כל הקונים וההתאמות',exact=False).click()
    loc('.person[data-review]').click()
    loc('dialog.br article').first.wait_for()
    assert loc('.br-stop input').count()==0 and loc('.br-stop').count()==1
@@ -92,6 +92,32 @@ with sync_playwright() as p:
    loc('[data-refresh]').click()
    loc('[data-i="0"]').check()
    assert loc('.br [data-personal]').is_disabled() and loc('.br [data-api]').is_disabled()
+   assert page.evaluate('times===1&&testlog.length===1')
+   loc('[data-close]').click()
+   page.evaluate("""() => {
+    tables.bsd_buyer_followups=[];tables.whatsapp_messages=[];
+    tables.leads[0].whatsapp_opt_out_at=null;
+    tables.leads[0].intake_conversation_summary='העברתי לו את המצגת של הבגד שלי';
+    tables.bsd_buyer_transfers=[];
+    tables.rpt_matches=[{buyer_id:'b1',business_id:'2',id:'m2',business_name:'קפה אביב',status:'התאמה חדשה'}];
+    tables.record_notes=[{table_name:'leads',record_id:'b1',note_text:'הדר הצפון לא מעניין אותו'}];
+    tables.matches[0].report_log='קיבל פרטים ראשונים';
+    tables.matches[0].status='הקונה לא מעוניין';
+    window.BSDWhatsApp.profile=()=>({id:'admin'});
+    const f=window.supabaseClient.from;
+    window.supabaseClient.from=t=>{const q=f(t);if(t==='record_notes'){const insert=q.insert.bind(q);q.insert=r=>insert({...r,id:'note1'})}return q}
+   }""")
+   loc('#reload').click()
+   loc('#search').fill('קפה אביב')
+   loc('.person[data-review]').click()
+   page.get_by_text('עסקים שהועברו · 2').wait_for()
+   assert loc('dialog.br article').count()==3
+   assert loc('dialog.br .br-stop').count()==1
+   assert loc('dialog.br [data-i]').count()==1
+   loc('dialog.br [data-verify]').click()
+   page.get_by_text('עסקים שהועברו · 3').wait_for()
+   assert loc('dialog.br [data-i]').count()==2
+   assert loc('dialog.br .br-stop input').count()==0
    assert page.evaluate('times===1&&testlog.length===1')
    assert not errors,errors
    print(width,'PASS')
