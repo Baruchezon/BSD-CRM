@@ -11,14 +11,15 @@ function setup(){
  const z={id:randomUUID(),internal_name:'שם החנות הסודי',business_number:'BSD-B-2601-1234',owner_name:'בעלים סודי',listing_status:'active'};
  const doc={docType:'anonymous',name:'תקציר אנונימי – BSD-B-2601-1234 גרסה 6.pdf',mimeType:'application/pdf',id:'test_doc_anon_12345',modifiedTime:'2026-12-01T11:00:00Z'};
  const actions=[],rows=[],els={},calls=[];
- let uploaded,shared;
- const element=()=>({children:[],dataset:{},append(...children){this.children.push(...children)},setAttribute(){},removeAttribute(){},remove(){},scrollIntoView(){},focus(){},replaceChildren(){this.children=[]},addEventListener(){},showModal(){this.open=true},querySelector(s){return els[s.slice(6,-1)]??=element()}});
+ let uploaded,shared,popup,dialog;
+ const element=()=>({children:[],dataset:{},append(...children){this.children.push(...children)},setAttribute(){},removeAttribute(){},remove(){},scrollIntoView(){},focus(){},replaceChildren(){this.children=[]},addEventListener(){},showModal(){this.open=true;dialog=this},close(){this.open=false},querySelector(s){return els[s.slice(6,-1)]??=element()}});
  const document={body:element(),createElement:element,addEventListener(){},querySelector(){return null},querySelectorAll(){return []}};
- const sandbox={window:null,document,crypto:globalThis.crypto,console,URL,AbortSignal,File,Blob,CustomEvent,dispatchEvent(){},confirm:()=>true,
+ const sandbox={window:null,document,crypto:globalThis.crypto,console,URL,AbortSignal,File,Blob,CustomEvent,dispatchEvent(){},confirm:()=>true,open:()=>popup={location:{},closed:false,close(){this.closed=true}},
   MutationObserver:class{observe(){}},navigator:{canShare:()=>true,share:async data=>{shared=data}},
   BSD_CONFIG:{CONNECTED_DOCUMENTS_API_URL:'https://test.invalid',WHATSAPP_API_UI:true},
   fetch:async url=>{
    assert.equal(url.origin,'https://test.invalid');calls.push(url.pathname);
+   if(url.pathname.endsWith('/anonymous-offer-link'))return Response.json({link:'https://test.invalid/a/Abcdef1234567890',expiresInDays:7});
    if(url.pathname.endsWith('/documents'))return Response.json({status:'linked',documents:[{id:'not_allowed',docType:'full'},doc]});
    assert.equal(url.pathname,'/api/connect360/businesses/'+z.id+'/documents/'+doc.id);
    return new Response(pdf,{headers:{'Content-Type':'application/pdf'}});
@@ -28,7 +29,7 @@ function setup(){
     const data={profiles:u,leads:b,businesses:z,matches:{id:'match',status:'משא ומתן'}}[table];
     return {select(){return this},eq(){return this},order(){return this},is(){return this},or(){return this},range:async()=>({data:[z]}),
      maybeSingle:async()=>({data:structuredClone(data)}),limit:async()=>({data:rows}),update(p){actions.push([table,p]);return this},
-     insert(p){actions.push([table,p]);if(table==='anon_distributions')rows.unshift({...p,id:randomUUID(),sent_at:new Date().toISOString()});return {error:null}}};
+     insert(p){actions.push([table,p]);if(table==='anon_distributions')rows.unshift({...p,id:randomUUID(),sent_at:new Date().toISOString()});return table==='bsd_buyer_followups'?{select:()=>({single:async()=>({data:{id:p.id}})})}:{error:null}}};
    }}};
  sandbox.window=sandbox;
  vm.createContext(sandbox);
@@ -42,12 +43,12 @@ function setup(){
  };
  W.uploadForSend=async(target,file)=>{uploaded=file;return {storage_path:'test',filename:file.name}};
  const api=sandbox.BSDBuyerDeal;
- return {api,b,z,u,doc,actions,rows,els,status,calls,sandbox,uploaded:()=>uploaded,shared:()=>shared,
-   open:async(pick=false)=>{await api.open({dataset:{dealBuyer:b.id,dealBusiness:pick?'':z.id}});if(pick)await els.options.children[0].onclick()},
+ return {api,b,z,u,doc,actions,rows,els,status,calls,sandbox,uploaded:()=>uploaded,shared:()=>shared,popup:()=>popup,dialog:()=>dialog,
+   open:async(pick=false,quick=false)=>{await api.open({dataset:{dealBuyer:b.id,dealBusiness:pick?'':z.id,dealQuick:quick?'1':''}});if(pick)await els.options.children[0].onclick()},
    send:async channel=>{els.ok.checked=true;els.ok.onchange();await els[channel].onclick()}};
 }
 test('both pages wire buyer and business IDs to shared modal',()=>{
- assert.match(read('smart-matches.html'),/BSDBuyerDeal.button\(dealProfile,s.buyer_id,s.business_id\)/);
+ assert.match(read('smart-matches.html'),/BSDBuyerDeal.button\(dealProfile,s.buyer_id,s.business_id,true\)/);
  assert.match(read('leads.html'),/BSDBuyerDeal\?\.button\(CURRENT_PROFILE,lead.id\)/);
  const {api,u,b,z}=setup();assert.match(api.button(u,b.id,z.id),/שלח עסקה/);
  assert.equal(api.button({...u,role:'viewer'},b.id,z.id),'');
@@ -107,4 +108,19 @@ test('provider failure is not recorded as success',async()=>{
  const s=setup();await s.open();
  const w=s.sandbox.BSDWhatsApp,call=w.call;w.call=async(a,p)=>({...await call(a,p),message_status:'failed'});
  await s.send('api');assert.equal(s.actions.length,1);assert.equal(s.rows.length,0);
+});
+
+test('AI quick mode has only the two send choices and 054 opens the exact chat with a short link',async()=>{
+ const s=setup();await s.open(false,true);
+ assert.match(s.dialog().innerHTML,/שלח 054/);assert.match(s.dialog().innerHTML,/שלח 077/);
+ assert.doesNotMatch(s.dialog().innerHTML,/data-share|data-copy|data-preview|data-confirm|data-picker|data-change/);
+ await s.els.personal.onclick();
+ const href=new URL(s.popup().location.href);
+ assert.equal(href.origin,'https://wa.me');assert.equal(href.pathname,'/972500000000');
+ assert.match(href.searchParams.get('text'),/היי דני/);assert.match(href.searchParams.get('text'),/https:\/\/test.invalid\/a\/Abcdef1234567890/);
+ assert.equal(s.rows.length,0);assert.equal(s.actions[0][0],'bsd_buyer_followups');
+});
+test('AI quick mode 077 uses original verified file flow and records once',async()=>{
+ const s=setup();await s.open(false,true);await s.els.api.onclick();assert.equal(s.rows.length,1,s.els.result.textContent);
+ assert.deepEqual(s.actions.slice(0,2).map(a=>a[0]),['send_text','send_document']);
 });

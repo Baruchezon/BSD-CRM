@@ -152,11 +152,103 @@ async function dispatch(item,text,mode,onStep){
   await send('send_text',{text});
   return send('send_document',{document:doc});
 }
-function button(profile,buyerId,businessId){
+function button(profile,buyerId,businessId,quick=false){
   if(!allowed(profile)||!idOK(buyerId)||(businessId&&!idOK(businessId)))return '';
-  return '<button type="button" class="bsd-deal-btn" data-deal-buyer="'+buyerId+'" data-deal-business="'+(businessId||'')+'" onclick="event.stopPropagation();BSDBuyerDeal.open(this)">שלח עסקה</button>';
+  return '<button type="button" class="bsd-deal-btn" data-deal-buyer="'+buyerId+'" data-deal-business="'+(businessId||'')+'"'+(quick?' data-deal-quick="1"':'')+' onclick="event.stopPropagation();BSDBuyerDeal.open(this)"'+(quick?'>שלח בוואטסאפ</button>':'>שלח עסקה</button>');
 }
+// AI suggestions: fixed business, one entry point and two sender choices.
+// 054 opens the exact buyer's chat with a short private PDF link; it never
+// claims that a personal WhatsApp message was actually sent.
+async function createOfferLink(item){
+  const origin=new URL(root.BSD_CONFIG.CONNECTED_DOCUMENTS_API_URL);
+  check(origin.protocol==='https:'&&!origin.username&&!origin.password&&!origin.search&&!origin.hash,'החיבור לדרייב אינו תקין.');
+  const {data}=await sb().auth.getSession();
+  check(data?.session?.access_token,'יש להתחבר מחדש.');
+  const r=await fetch(new URL('/api/connect360/businesses/'+item.z.id+'/anonymous-offer-link',origin.origin),{
+    method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},
+    body:JSON.stringify({buyerId:item.b.id,fileId:item.doc.id,version:item.doc.modifiedTime}),
+    cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(60000)
+  });
+  const j=await r.json().catch(()=>null);
+  check(r.ok&&j?.link,'לא ניתן ליצור קישור קצר לתקציר. '+(j?.error||''));
+  const link=new URL(j.link);
+  check(link.origin===origin.origin&&/^\/a\/[A-Za-z0-9]{16}$/.test(link.pathname)&&!link.search&&!link.hash&&!link.username&&!link.password,'קישור התקציר אינו תקין.');
+  return link.href;
+}
+async function openQuick(btn){
+  if(document.querySelector('dialog.bsd-deal[open]'))return;
+  const {dealBuyer:bid,dealBusiness:fixed}=btn.dataset;
+  if(!idOK(bid)||!idOK(fixed))return;
+  const d=document.createElement('dialog');d.className='bsd-deal';d.dir='rtl';d.setAttribute('aria-label','שלח עסקה בוואטסאפ');
+  d.innerHTML=`<header><b>שלח בוואטסאפ</b><button type="button" data-x aria-label="סגירה">✕</button></header><main>
+  <div data-buyer></div><div data-name></div><div data-status role="status">מכין את התקציר האנונימי מגוגל דרייב…</div>
+  <section data-ready hidden><div data-previous hidden></div><div data-doc><b>תקציר אנונימי · PDF</b><span data-file></span></div>
+  <label>הודעה לקונה<textarea data-msg rows="7" readonly></textarea></label>
+  <div data-warn>בלחיצה על שליחה מאשרים שהקונה ביקש לקבל עסקאות בוואטסאפ. בקו 054 ייפתח קישור קצר לקובץ.</div>
+  <div data-actions><button type="button" data-personal>שלח 054</button><button type="button" data-api>שלח 077</button></div>
+  <div data-result role="status"></div></section></main>`;
+  const q=k=>d.querySelector('[data-'+k+']'),out=q('result'),status=q('status');
+  let item,busy=false,finished=false;
+  function lock(value){busy=value;for(const k of ['x','personal','api'])q(k).disabled=value||(k!=='x'&&finished);}
+  q('x').onclick=()=>d.close();d.oncancel=e=>{if(busy)e.preventDefault()};
+  d.onclose=()=>{d.remove();btn.focus()};d.addEventListener('keydown',e=>e.stopPropagation());
+  document.body.append(d);d.showModal();
+  async function send(via){
+    if(busy||finished||!item)return;
+    let popup,step='';lock(true);out.textContent='מאמת את הקונה ואת קובץ הדרייב…';
+    try{
+      if(via==='054'){
+        popup=root.open('','_blank');check(popup,'יש לאפשר פתיחת חלון וואטסאפ.');
+        popup.opener=null;
+      }
+      const text=q('msg').value;
+      await verify(item,text);
+      if(via==='054'){
+        const link=await createOfferLink(item);
+        const body=text.replace('צירפתי תקציר אנונימי קצר לעיונך.','הנה קישור לתקציר אנונימי קצר לעיונך:')+'\n'+link;
+        // Personal WhatsApp does not report a send. Keep the draft in existing
+        // buyer tracking for the admin to confirm later; never mark it sent here.
+        if(item.user.role==='admin'){
+          const id=W.uuid();
+          const saved=await sb().from('bsd_buyer_followups').insert({id,channel:'054',buyer_id:bid,business_ids:[fixed],body,contact_kind:'contact'}).select('id').single();
+          check(!saved.error&&saved.data?.id===id,'לא ניתן לשמור טיוטת פנייה.');
+        }
+        popup.location.href='https://wa.me/'+item.phone+'?text='+encodeURIComponent(body);
+        finished=true;d.close();return;
+      }
+      const mode=await apiStatus(item);item.outgoing=mode.type==='template'?mode.preview:text;
+      if(mode.type==='template'&&!root.confirm('שליחה ב 077 באמצעות התבנית המאושרת:\n\n'+mode.preview+'\n\nלאשר שליחה עם הקובץ?')){out.textContent='השליחה בוטלה.';return}
+      out.textContent='שולח את התקציר האנונימי דרך 077…';
+      await dispatch(item,text,mode,x=>{step=x});
+      finished=true;
+      try{out.textContent='הבקשה התקבלה אצל הספק. '+await register(item,'077')}
+      catch{out.textContent='הבקשה התקבלה אצל הספק, אך התיעוד לא אומת. אין לשלוח שוב לפני בדיקה.'}
+    }catch(e){
+      if(popup&&!popup.closed)popup.close();
+      if(step){finished=true;out.textContent='לא התקבל אישור שליחה מלא. יש לבדוק את שיחת 077 לפני ניסיון נוסף.';}
+      else out.textContent=e?.message||'הפעולה נכשלה.';
+    }finally{lock(false)}
+  }
+  q('personal').onclick=()=>send('054');q('api').onclick=()=>send('077');
+  try{
+    const [session,z]=await Promise.all([buyer(bid),business(fixed)]);if(!d.open)return;
+    q('buyer').textContent=[session.b.full_name,W.fmtPhone(session.phone)].filter(Boolean).join(' · ');
+    q('name').textContent=z.internal_name||z.anon_display_name||z.business_number;
+    const [doc,prev]=await Promise.all([currentDoc(z),previous(session.b,z)]);
+    const file=await attachment(z,doc);if(!d.open)return;
+    item={...session,z,doc,prev,file};
+    q('msg').value=message(item.b,z);q('file').textContent=new Date(doc.modifiedTime).toLocaleDateString('he-IL');
+    q('previous').hidden=!prev;
+    if(prev)q('previous').textContent='כבר תועדה הפצה לקונה בתאריך '+new Date(prev.sent_at).toLocaleDateString('he-IL')+'.';
+    if(!item.b.agreement_status||item.b.agreement_status==='אין הסכם'){
+      status.textContent='יש לשלוח הסכם התקשרות לקונה תחילה.';return;
+    }
+    status.textContent='';q('ready').hidden=false;
+  }catch(e){status.textContent=e?.message||'לא ניתן להכין את התקציר.'}
+}
+
 async function open(btn){
+  if(btn.dataset.dealQuick==='1')return openQuick(btn);
   if(document.querySelector('dialog.bsd-deal[open]'))return;
   const {dealBuyer:bid,dealBusiness:fixed}=btn.dataset;
   if(!idOK(bid)||(fixed&&!idOK(fixed)))return;

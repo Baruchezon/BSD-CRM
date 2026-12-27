@@ -251,7 +251,7 @@
 <script src="js/anonSummarySend.js?v=20261227w1"></script>
 <script src="js/customer-language.js?v=202612190825"></script>
 <script src="js/buyer-contact.js?v=20261227w1"></script>
-<script src="js/buyer-deal.js?v=20261227w1"></script>
+<script src="js/buyer-deal.js?v=20261227quick1"></script>
 <script src="js/smart-match-report.js?v=brand20261202"></script>
 <script>
 // 05.10.2026 (בקשת ברוך): מסך מלא לכפתור «התאמות AI חכמות» (שדרוג "קבל הצעות התאמה חכמות").
@@ -780,17 +780,7 @@ function cardHtml(s, idx){
   if (b.city) chips.push(`<span class="chip gray">👤 גר ב${esc(b.city)}</span>`);
   const stop = 'onclick="event.stopPropagation()"';
   const contacts = [];
-  if(window.BSDBuyerDeal)contacts.push(BSDBuyerDeal.button(dealProfile,s.buyer_id,s.business_id));
-  if (b.phone) contacts.push(`<a class="ic" href="${telHref(b.phone)}" ${stop}>📞 ${esc(b.phone)}</a>${dealProfile?.role==='admin' ? `<button class="ic wa" type="button" data-bid="${esc(s.buyer_id)}" data-zid="${esc(s.business_id)}" data-phone="${esc(b.phone)}" data-name="${esc(s.buyer)}" data-subject="${esc(s.business)}" onclick="event.stopPropagation();BSDBuyerContact.open({buyerId:this.dataset.bid,businessId:this.dataset.zid,phone:this.dataset.phone,name:this.dataset.name,subject:this.dataset.subject})">WhatsApp</button>` : `<a class="ic wa" href="${waHref(b.phone)}" target="_blank" rel="noopener" ${stop}>WhatsApp</a>`}`);
-  if (!s._existing) {
-    const saving = pendingMatches.has(matchPairKey(s.business_id, s.buyer_id));
-    contacts.push(`<button type="button" class="ic sm-register" data-register-match data-business-id="${esc(s.business_id)}" data-buyer-id="${esc(s.buyer_id)}"${saving?' disabled':''} onclick="event.stopPropagation();saveSuggestedMatch(this)">${saving?'שומר…':'רשום כהתאמה'}</button>`);
-  }
-  if (b.phone2) contacts.push(`<a class="ic" href="${telHref(b.phone2)}" ${stop}>📞 ${esc(b.phone2)}</a>`);
-  if (b.email) contacts.push(`<a class="ic" href="mailto:${esc(b.email)}" ${stop}>✉️ מייל</a>`);
-  const bizLinks = [];
-  if (z.owner_phone) bizLinks.push(`<a class="ic" href="${telHref(z.owner_phone)}" ${stop} title="טלפון בעל העסק">📞 בעל העסק</a>`);
-  if (z.website) bizLinks.push(`<a class="ic" href="${esc(siteHref(z.website))}" target="_blank" rel="noopener" ${stop}>🌐 אתר העסק</a>`);
+  if(window.BSDBuyerDeal)contacts.push(BSDBuyerDeal.button(dealProfile,s.buyer_id,s.business_id,true));
   const leadUrl = 'leads.html?open=' + encodeURIComponent(s.buyer_id) + '&from=smart-matches';
   const bizUrl = 'businesses.html?open=' + encodeURIComponent(s.business_id) + '&from=smart-matches';
   const total = s.how.reduce((a,h)=>a+h.pts,0);
@@ -815,7 +805,6 @@ function cardHtml(s, idx){
       </div>
       <div class="sm-contact">
         ${contacts.length ? `<div class="line">${contacts.join('')}</div>` : ''}
-        <div class="line"><a class="ic" href="${leadUrl}" ${stop}>כרטיס קונה</a><a class="ic" href="${bizUrl}" ${stop}>כרטיס עסק</a>${bizLinks.join('')}</div>
       </div>
     </div>
     <div class="sm-detail">
