@@ -45,3 +45,17 @@ test('missing land purchase zero is explicitly provisional; positive and explici
  m.costs.land={qty:'1',rate:''};r=Z.calculate(m);assert.equal(line(r,'land').defaultAssumption,'purchase_cost_not_included');
  m.costs.land={qty:'1',rate:'-5'};assert.equal(Z.calculate(m).ready,false);
 });
+
+test('betterment levy is editable fixed zero in new models, with caution in both report variants and no capital gains default',()=>{
+ const ctx={asset:{payload:{type:'land',subtype:'plot'},rev:1}},book={revision:'synthetic',label:'synthetic historical',rates:{better:{rate:50,autoBasis:'landValue'}},parameters:{}};
+ const pre=A.prefill(ctx,book).model;assert.deepEqual([pre.costs.better.qty,pre.costs.better.rate,pre.costs.better.calculation,pre.costs.better.defaultAssumption],['1','0','fixed','betterment_levy_not_included']);assert.equal(pre.costs.better.autoBasis,undefined);assert.equal(pre.costs.gain?.defaultAssumption,undefined);
+ for(const m of [model(),model('renewal')]){const baseline=Z.calculate(m);delete m.costs.better;const r=Z.calculate(m);assert.equal(r.ready,true);assert.equal(r.d.cost,baseline.d.cost);assert.equal(line(r,'better').amount,0);assert.equal(line(r,'better').defaultAssumption,'betterment_levy_not_included');for(const html of [A.report(fixture,m,r,'id','date'),V.short(fixture,m,r,'id','date')]){assert.match(html,/היטל השבחה לא נלקח בחשבון/);assert.match(html,/אין בכך קביעת פטור/);assert.ok(html.includes(Z.ils(r.d.profit)))}}
+});
+test('fixed entered levy or explicit zero preserves amount; historical percentage is preserved exactly',()=>{
+ const m=model(),baseline=Z.calculate(m),explicit={qty:'1000000',rate:'12.5',source:'synthetic source'};
+ m.costs.better=structuredClone(explicit);D.applyPurchaseDefaults(m);assert.deepEqual(m.costs.better,explicit);let r=Z.calculate(m);assert.equal(r.ready,true);assert.equal(line(r,'better').amount,125000);assert.equal(r.d.cost,baseline.d.cost+125000);
+ m.costs.better={calculation:'fixed',qty:'1',rate:'125000',source:'synthetic assessment'};r=Z.calculate(m);assert.equal(r.ready,true);assert.equal(line(r,'better').amount,125000);assert.equal(line(r,'better').pct,false);assert.equal(line(r,'better').defaultAssumption,undefined);
+ m.costs.better={calculation:'fixed',qty:'1',rate:'0'};r=Z.calculate(m);assert.equal(line(r,'better').defaultAssumption,undefined);assert.doesNotMatch(V.short(fixture,m,r,'id','date'),/היטל השבחה לא נלקח בחשבון/);
+ m.costs.better={calculation:'fixed',qty:'1',rate:'0',defaultAssumption:'betterment_levy_not_included'};r=Z.calculate(m);assert.equal(line(r,'better').defaultAssumption,'betterment_levy_not_included');
+ for(const cost of [{calculation:'fixed',qty:'0',rate:'10'},{calculation:'fixed',qty:'2',rate:'10'},{calculation:'fixed',qty:1,rate:-1},{calculation:'fixed',autoBasis:'landValue',rate:20},{calculation:'bad',rate:0},{qty:10,rate:101}]){m.costs.better=cost;assert.equal(Z.calculate(m).ready,false,JSON.stringify(cost))}
+});

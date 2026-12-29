@@ -11,7 +11,7 @@ function applyPurchaseDefaults(model){
  for(const [k,flag] of Object.entries(Z.purchaseDefaults)){
   const x=model.costs[k]??={};
   const blank=v=>v===undefined||v===null||typeof v==='string'&&v.trim()==='';
-  if(blank(x.qty)&&blank(x.rate)||k==='land'&&numeric(x.qty)&&+x.qty>0&&blank(x.rate)){Object.assign(x,{qty:k==='land'?(blank(x.qty)?'1':x.qty):'0',rate:'0',defaultAssumption:flag,source:Z.purchaseDefaultText[flag]});delete x.autoBasis}
+  if(blank(x.qty)&&blank(x.rate)||k==='land'&&numeric(x.qty)&&+x.qty>0&&blank(x.rate)){Object.assign(x,{qty:k==='land'?(blank(x.qty)?'1':x.qty):k==='better'?'1':'0',rate:'0',defaultAssumption:flag,source:Z.purchaseDefaultText[flag],...(k==='better'?{calculation:'fixed'}:{})});delete x.autoBasis}
  }
  return model;
 }
@@ -98,7 +98,7 @@ function apply(ctx,input,book){
  if(pos(d.plot)&&pos(value('yardRatio')))set('yard',+d.plot*value('yardRatio'),source('yardRatio')+' · אומדן פיתוח חצר',true);
  for(const [,rows] of Z.rowsFor(model.mode))for(const [key,label,basis] of rows){
    const item=model.costs[key]??={};
-   if(Object.hasOwn(Z.purchaseDefaults,key)||key==='exchangeVAT')continue; // never infer brokerage or purchase tax from a historical pricebook
+   if(Object.hasOwn(Z.purchaseDefaults,key)||key==='exchangeVAT')continue; // never infer acquisition, purchase tax or betterment levy from a historical pricebook
    const r=rates[key];
    if(r&&numeric(r.rate)){
     if(!numeric(item.rate)){item.rate=String(r.rate);item.source=r.source}

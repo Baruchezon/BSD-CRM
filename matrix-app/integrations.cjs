@@ -170,7 +170,7 @@ async function context(db,id){
  const archive=(await db('select result from matrix_app.register_checks where asset_id=$1 and asset_rev=$2 order by checked_at desc limit 1',[id,asset.rev])).rows[0]?.result;
  // Saved source manifests are not live Drive verification; all reports are explicitly drafts until live indexing and full parity.
  const files=(folder?.inventory||[]).map(f=>({...f,state:f.state==='generated'?'generated':'snapshot'}));
- return {asset,reviewed,records:records.filter(r=>r.asset_id===id),visuals,measurements,files,investors:records.filter(r=>r.kind==='investor'),authority:a,scan:undefined,outdated:files.length||1,collection:official?{registers:archive,notes:['בדיקה ישירה מיום '+official.at+' · '+official.rows.filter(r=>['ok','empty'].includes(r.state)).length+' מתוך '+official.rows.length+' מקורות מלאים. תוצאות אינן אישור זכויות.',...official.rows.map(r=>r.label+' · '+r.state)]}:archive?{registers:archive,notes:archive.notes}:null};
+ return {asset,reviewed,records:records.filter(r=>r.asset_id===id),visuals,measurements,files,investors:records.filter(r=>r.kind==='investor'),authority:a,manifest:folder,sourceRows,official,registry:archive,scan:undefined,outdated:files.length||1,collection:official?{registers:archive,notes:['בדיקה ישירה מיום '+official.at+' · '+official.rows.filter(r=>['ok','empty'].includes(r.state)).length+' מתוך '+official.rows.length+' מקורות מלאים. תוצאות אינן אישור זכויות.',...official.rows.map(r=>r.label+' · '+r.state)]}:archive?{registers:archive,notes:archive.notes}:null};
 }
 async function reportReadiness(db,id){
  const ctx=await context(db,id);

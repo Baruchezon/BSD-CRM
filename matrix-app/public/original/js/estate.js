@@ -2287,6 +2287,12 @@
     };
   }
   let requestTour = new URLSearchParams(location.search).get("tour") === "1";
+  async function zeroCardAvailable(id) {
+    const res=await fetch('/api/estate/'+encodeURIComponent(id)+'/zero/availability',{credentials:'same-origin',cache:'no-store'});
+    if(!res.ok)throw Error("availability");
+    const value=await res.json();if(value.assetId!==id||typeof value.available!=="boolean")throw Error("asset");
+    return value.available;
+  }
   function detail(r) {
     const p = r.payload,
       asset = r.kind === "asset",
@@ -2360,7 +2366,7 @@
     );
     const urban=asset&&p.type==="renewal"&&p.market==="IL"&&window.EstateWorkspace;
     const primaryAssetActions = asset ? '<div class="matrix-asset-actions">'+
-          (admin()?btn("zeroReports",ic("zero")+L("zero"),"primary matrix-zero-card-entry",r.id):"")+
+          (admin()?'<div class="matrix-zero-card-wrap">'+btn("zeroReports",ic("zero")+L("zero"),"primary matrix-zero-card-entry",r.id).replace("<button","<button disabled aria-disabled=\"true\" aria-describedby=\"matrixZeroCardStatus\"")+'<small id="matrixZeroCardStatus" role="status">בודק זמינות דוחות…</small></div>':"")+
           (urban?"":'<a href="#estateFiles" class="btn">'+ic("file-text")+esc(t("מסמכים ותוכניות","Documents and plans","Έγγραφα και σχέδια"))+'</a>')+
           btn("gallery",ic("image")+L("gallery"),"btn",r.id)+
           btn("preview",ic("report")+L("report"),"btn",r.id)+
@@ -2412,6 +2418,12 @@
         extra+(urban?"</div>":""),
     );
     if (asset) {
+      const zeroAction=root.querySelector(".matrix-zero-card-entry"),zeroStatus=$("matrixZeroCardStatus");
+      if(zeroAction&&zeroStatus)zeroCardAvailable(r.id).then(available=>{
+        if(!zeroAction.isConnected||segment!=="open"||focus!==r.id)return;
+        zeroAction.disabled=!available;zeroAction.setAttribute("aria-disabled",String(!available));
+        zeroStatus.textContent=available?"": "אין דוח אפס או דוח שמאי שמור בנכס. ניתן להפיק במחולל שבתפריט.";
+      }).catch(()=>{if(zeroAction.isConnected)zeroStatus.textContent="זמינות הדוחות לא אומתה. יש לרענן את הכרטיס."});
       loadGallery(r.id);
       window.EstateAuthorities?.bind({root,sb,asset:r,edit:edit(),save,today:C.today,facts:facts(r.id),
         research:latest(r)?.payload, tasks:newTask().filter(x=>x.asset_id===r.id),
@@ -3778,10 +3790,13 @@
       if (!admin()||r?.kind!=="asset"||r.archived) {if(!locked)frame(L("zero"),card("הנכס אינו פעיל או שאין הרשאה לדוחותיו."));return false;}
       frame(L("zero")+" · "+named(r), '<div id="matrixZeroPanel" class="stack"></div>');
       const host=$("matrixZeroPanel");
-      import("./matrix-zero.js").then(mod=>{
+      const openIfAvailable=async()=>{
+        if(!await zeroCardAvailable(r.id)){if(host.isConnected)host.textContent="אין דוחות שמורים בנכס. המחולל זמין בתפריט.";return}
+        const mod=await import("./matrix-zero.js");
         if(host.isConnected&&segment==="zeroReports"&&focus===r.id)
           return mod.mount(host,r.id,{initialReports:true,fixedAsset:r.id,dirty(v){if(host.isConnected)dirty=v},openAsset(a){if(a===r.id)go("open",r.id)}});
-      }).catch(()=>{if(host.isConnected)host.textContent="לא ניתן לטעון את דוחות הנכס";});
+      };
+      openIfAvailable().catch(()=>{if(host.isConnected)host.textContent="לא ניתן לטעון את דוחות הנכס";});
       return true;
     }
     if (k === "zero" && admin()) {

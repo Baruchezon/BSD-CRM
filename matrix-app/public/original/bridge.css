@@ -101,3 +101,8 @@ body{background:#10100f}
 #estate .matrix-record-referrer{display:block;color:#f4d58b;font-weight:700}
 #estate .portfolioFilters select{min-width:0;max-width:100%}
 @media(max-width:600px){#estate .matrix-record-title b{font-size:16px}}
+
+#estate .matrix-zero-card-wrap{display:flex;flex-direction:column;gap:3px}
+#estate .matrix-zero-card-wrap button:disabled{opacity:.55;cursor:not-allowed;filter:grayscale(.5)}
+#estate #matrixZeroCardStatus{font-size:13px;line-height:1.35}
+#estate #matrixZeroCardStatus:empty{display:none}

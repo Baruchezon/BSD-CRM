@@ -1,0 +1,3048 @@
+{
+  "mode": "new_build",
+  "data": {
+    "months": 3,
+    "vat": 20,
+    "demolition": 0,
+    "totalHomes": 1,
+    "core": 0,
+    "basement": 0,
+    "yard": 50,
+    "plot": 500,
+    "limitHomes": 1,
+    "limitAbove": 100,
+    "limitBelow": 0,
+    "equity": 300000,
+    "finance": 0,
+    "guarantees": 0
+  },
+  "mix": [
+    {
+      "unitId": "unit-1",
+      "kind": "garden",
+      "count": 1,
+      "label": "fixture garden",
+      "area": 100,
+      "outside": 60,
+      "priceMode": "market",
+      "tax": "gross",
+      "pricing": {
+        "method": "closed_comparables",
+        "asOf": "2026-12-29",
+        "locationSource": "fixture map",
+        "priceSource": "fixture closed sales",
+        "floor": {
+          "mode": "fixed_gross",
+          "referenceFloor": 0,
+          "amount": 25000,
+          "source": "fixture matched floor pairs"
+        },
+        "subject": {
+          "interior": 100,
+          "exterior": [
+            {
+              "kind": "balcony",
+              "area": 10
+            },
+            {
+              "kind": "garden",
+              "area": 50
+            }
+          ],
+          "mamadIncluded": true,
+          "areaBasis": "architect permit comparable basis A",
+          "areaSource": "fixture plan p1",
+          "parking": {
+            "mode": "separate",
+            "quantity": 1,
+            "grossUnitValue": 100000,
+            "source": "fixture matching parking"
+          },
+          "storage": {
+            "mode": "none",
+            "quantity": 0,
+            "grossUnitValue": 0,
+            "source": "fixture plan"
+          },
+          "floor": 1,
+          "elevator": true,
+          "kind": "garden"
+        },
+        "comparables": [
+          {
+            "id": "comp-a",
+            "status": "closed",
+            "armLength": true,
+            "date": "2026-11-10",
+            "source": "fixture closed contract A",
+            "address": "fixture 1",
+            "location": "fixture N",
+            "locationMatch": "same_micro_market",
+            "kind": "garden",
+            "interior": 100,
+            "exterior": [
+              {
+                "kind": "balcony",
+                "area": 10
+              },
+              {
+                "kind": "garden",
+                "area": 50
+              }
+            ],
+            "mamadIncluded": true,
+            "areaBasis": "architect permit comparable basis A",
+            "areaSource": "fixture plan p1",
+            "parking": {
+              "mode": "separate",
+              "quantity": 1,
+              "grossUnitValue": 100000,
+              "source": "fixture matching parking"
+            },
+            "storage": {
+              "mode": "none",
+              "quantity": 0,
+              "grossUnitValue": 0,
+              "source": "fixture plan"
+            },
+            "floor": 0,
+            "elevator": true,
+            "grossPrice": 2500000,
+            "priceTaxBasis": "gross",
+            "weight": 1
+          },
+          {
+            "id": "comp-b",
+            "status": "closed",
+            "armLength": true,
+            "date": "2026-12-10",
+            "source": "fixture closed contract B",
+            "address": "fixture 2",
+            "location": "fixture N",
+            "locationMatch": "same_micro_market",
+            "kind": "garden",
+            "interior": 100,
+            "exterior": [
+              {
+                "kind": "balcony",
+                "area": 10
+              },
+              {
+                "kind": "garden",
+                "area": 50
+              }
+            ],
+            "mamadIncluded": true,
+            "areaBasis": "architect permit comparable basis A",
+            "areaSource": "fixture plan p1",
+            "parking": {
+              "mode": "separate",
+              "quantity": 1,
+              "grossUnitValue": 100000,
+              "source": "fixture matching parking"
+            },
+            "storage": {
+              "mode": "none",
+              "quantity": 0,
+              "grossUnitValue": 0,
+              "source": "fixture plan"
+            },
+            "floor": 2,
+            "elevator": true,
+            "grossPrice": 2550000,
+            "priceTaxBasis": "gross",
+            "weight": 1
+          }
+        ]
+      }
+    }
+  ],
+  "sources": {
+    "planning": "fixture permit",
+    "prices": "fixture market date",
+    "costSource": "fixture budget date",
+    "taxSource": "fixture tax date",
+    "financeSource": "fixture terms date"
+  },
+  "costs": {
+    "land": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "broker": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "purchase": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "legalLand": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "sale": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "gardenHome": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "roofHome": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "commercial": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "balcony": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "roofBalcony": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "core": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "basement": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "yard": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "openParking": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "parking": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "parkingDig": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "carLift": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "demolition": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "otherBuild": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "authoritySupport": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "architect": {
+      "calculation": "percent_direct",
+      "rate": 2.5,
+      "evidence": {
+        "status": "documented",
+        "source": "fixture verified budget",
+        "date": "2026-12-29",
+        "note": "explicit synthetic method"
+      },
+      "source": "fixture verified budget"
+    },
+    "engineer": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "survey": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "soil": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "thermal": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "sprinklers": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "fire": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "radiation": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "siteSafety": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "ac": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "electric": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "ndt": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "acoustic": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "access": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "plumbing": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "traffic": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "protection": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "green": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "agronomist": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "render": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "signage": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "otherConsult": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "appraisal": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "legal": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "management": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "supervision": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "accounting": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "permit": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "permitBelow": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "permitOutside": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "connections": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "parkingLevy": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "better": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "gain": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "otherTax": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "contingency": {
+      "qty": 0,
+      "rate": 5,
+      "evidence": {
+        "status": "documented",
+        "source": "fixture verified budget",
+        "date": "2026-12-29",
+        "note": "explicit synthetic method"
+      }
+    },
+    "insurance": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "brokerSales": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "ads": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    },
+    "marketing": {
+      "qty": 0,
+      "rate": 2,
+      "evidence": {
+        "status": "documented",
+        "source": "fixture verified budget",
+        "date": "2026-12-29",
+        "note": "explicit synthetic method"
+      }
+    },
+    "other": {
+      "qty": 0,
+      "rate": 0,
+      "evidence": {
+        "status": "not_applicable",
+        "source": "fixture scope",
+        "date": "2026-12-29",
+        "note": "synthetic zero line"
+      }
+    }
+  },
+  "marketingRevenueBasis": "net",
+  "financeMode": "monthly",
+  "professional": {
+    "schema": "professional-v1",
+    "asOf": "2026-12-29",
+    "location": "fixture N",
+    "projectType": "new_build_land",
+    "researchPreflight": {
+      "assetId": "fixture-asset",
+      "asOf": "2026-12-29",
+      "selectedType": "new_build_land",
+      "classificationBasis": "synthetic land construction",
+      "searches": [
+        {
+          "scope": "received",
+          "date": "2026-12-29",
+          "note": "synthetic inventory search"
+        },
+        {
+          "scope": "generated",
+          "date": "2026-12-29",
+          "note": "synthetic inventory search"
+        },
+        {
+          "scope": "official",
+          "date": "2026-12-29",
+          "note": "synthetic inventory search"
+        }
+      ],
+      "documents": [
+        {
+          "id": "fixture-title",
+          "topic": "title",
+          "provenance": "official",
+          "grade": "approved_document",
+          "date": "2026-12-29",
+          "source": "fixture registry",
+          "locator": "title"
+        },
+        {
+          "id": "fixture-zoning",
+          "topic": "zoning",
+          "provenance": "official",
+          "grade": "approved_document",
+          "date": "2026-12-29",
+          "source": "fixture registry",
+          "locator": "zoning"
+        },
+        {
+          "id": "fixture-permit",
+          "topic": "permit",
+          "provenance": "official",
+          "grade": "approved_document",
+          "date": "2026-12-29",
+          "source": "fixture registry",
+          "locator": "permit"
+        },
+        {
+          "id": "fixture-drawings",
+          "topic": "drawings",
+          "provenance": "official",
+          "grade": "approved_document",
+          "date": "2026-12-29",
+          "source": "fixture registry",
+          "locator": "drawings"
+        },
+        {
+          "id": "fixture-rights",
+          "topic": "rights",
+          "provenance": "official",
+          "grade": "approved_document",
+          "date": "2026-12-29",
+          "source": "fixture registry",
+          "locator": "rights"
+        },
+        {
+          "id": "fixture-assetScope",
+          "topic": "assetScope",
+          "provenance": "official",
+          "grade": "approved_document",
+          "date": "2026-12-29",
+          "source": "fixture registry",
+          "locator": "assetScope"
+        }
+      ],
+      "coverage": {
+        "title": {
+          "status": "documented",
+          "documentIds": [
+            "fixture-title"
+          ],
+          "note": "fixture checked",
+          "impact": "fixture documented basis"
+        },
+        "zoning": {
+          "status": "documented",
+          "documentIds": [
+            "fixture-zoning"
+          ],
+          "note": "fixture checked",
+          "impact": "fixture documented basis"
+        },
+        "permit": {
+          "status": "documented",
+          "documentIds": [
+            "fixture-permit"
+          ],
+          "note": "fixture checked",
+          "impact": "fixture documented basis"
+        },
+        "drawings": {
+          "status": "documented",
+          "documentIds": [
+            "fixture-drawings"
+          ],
+          "note": "fixture checked",
+          "impact": "fixture documented basis"
+        },
+        "rights": {
+          "status": "documented",
+          "documentIds": [
+            "fixture-rights"
+          ],
+          "note": "fixture checked",
+          "impact": "fixture documented basis"
+        },
+        "assetScope": {
+          "status": "documented",
+          "documentIds": [
+            "fixture-assetScope"
+          ],
+          "note": "fixture checked",
+          "impact": "fixture documented basis"
+        }
+      }
+    },
+    "planningReconciliation": {
+      "limitScope": "total_permitted",
+      "retainedAboveGross": 0,
+      "retainedBelowGross": 0,
+      "date": "2026-12-29",
+      "source": "fixture permit area schedule"
+    },
+    "review": {
+      "title": {
+        "status": "source_documented",
+        "date": "2026-12-29",
+        "source": "fixture title",
+        "note": "synthetic document"
+      },
+      "planning": {
+        "status": "source_documented",
+        "date": "2026-12-29",
+        "source": "fixture planning",
+        "note": "synthetic document"
+      },
+      "unitProgram": {
+        "status": "source_documented",
+        "date": "2026-12-29",
+        "source": "fixture unitProgram",
+        "note": "synthetic document"
+      },
+      "costBasis": {
+        "status": "source_documented",
+        "date": "2026-12-29",
+        "source": "fixture costBasis",
+        "note": "synthetic document"
+      },
+      "market": {
+        "status": "source_documented",
+        "date": "2026-12-29",
+        "source": "fixture market",
+        "note": "synthetic document"
+      },
+      "tax": {
+        "status": "source_documented",
+        "date": "2026-12-29",
+        "source": "fixture tax",
+        "note": "synthetic document"
+      },
+      "finance": {
+        "status": "source_documented",
+        "date": "2026-12-29",
+        "source": "fixture finance",
+        "note": "synthetic document"
+      }
+    },
+    "exteriorRules": {
+      "balcony": {
+        "firstM2": 100,
+        "firstFactor": 0.5,
+        "marginalFactor": 0.5,
+        "source": "fixture balcony paired sales"
+      },
+      "garden": {
+        "firstM2": 40,
+        "firstFactor": 0.3,
+        "marginalFactor": 0.1,
+        "source": "fixture garden paired sales"
+      },
+      "roof": {
+        "firstM2": 30,
+        "firstFactor": 0.35,
+        "marginalFactor": 0.18,
+        "source": "fixture roof paired sales"
+      }
+    },
+    "financeForecast": {
+      "timingSource": "fixture milestone plan",
+      "costExcludesFinance": true,
+      "cashBasis": "net_recoverable_vat_excluded",
+      "terms": {
+        "status": "quoted",
+        "source": "fixture loan offer",
+        "asOf": "2026-12-29",
+        "facilityLimit": 1500000,
+        "annualInterestPct": 12,
+        "openingFeePct": 1,
+        "unusedAnnualPct": 1.2,
+        "guaranteeAnnualPct": 1.2,
+        "monthlySupervisionFee": 100,
+        "interestBasis": "average"
+      },
+      "rows": [
+        {
+          "month": 1,
+          "directPct": 60,
+          "otherPct": 50,
+          "salesPct": 0,
+          "equityPct": 100,
+          "guaranteeExposurePct": 0
+        },
+        {
+          "month": 2,
+          "directPct": 40,
+          "otherPct": 50,
+          "salesPct": 20,
+          "equityPct": 0,
+          "guaranteeExposurePct": 20
+        },
+        {
+          "month": 3,
+          "directPct": 0,
+          "otherPct": 0,
+          "salesPct": 80,
+          "equityPct": 0,
+          "guaranteeExposurePct": 0
+        }
+      ]
+    }
+  },
+  "consideration": {
+    "status": "unknown"
+  },
+  "constructionCostSchedule": {
+    "source": "fixture drawings",
+    "sourceDate": "2026-12-29",
+    "scopeNote": "new direct areas, no overlapping work",
+    "nonOverlapConfirmed": true,
+    "components": [
+      {
+        "id": "gardenHome",
+        "label": "gardenHome",
+        "key": "gardenHome",
+        "qty": 100,
+        "rate": 8000,
+        "unit": "m2",
+        "source": "fixture plan p1",
+        "rateBasis": {
+          "status": "quoted",
+          "source": "fixture contractor",
+          "asOf": "2026-12-29",
+          "location": "fixture N",
+          "type": "gardenHome",
+          "vatBasis": "net_recoverable_vat_excluded"
+        }
+      },
+      {
+        "id": "balcony",
+        "label": "balcony",
+        "key": "balcony",
+        "qty": 10,
+        "rate": 2500,
+        "unit": "m2",
+        "source": "fixture plan p1",
+        "rateBasis": {
+          "status": "quoted",
+          "source": "fixture contractor",
+          "asOf": "2026-12-29",
+          "location": "fixture N",
+          "type": "balcony",
+          "vatBasis": "net_recoverable_vat_excluded"
+        }
+      },
+      {
+        "id": "yard",
+        "label": "yard",
+        "key": "yard",
+        "qty": 50,
+        "rate": 350,
+        "unit": "m2",
+        "source": "fixture plan p1",
+        "rateBasis": {
+          "status": "quoted",
+          "source": "fixture contractor",
+          "asOf": "2026-12-29",
+          "location": "fixture N",
+          "type": "yard",
+          "vatBasis": "net_recoverable_vat_excluded"
+        }
+      }
+    ],
+    "excluded": [
+      {
+        "key": "sale",
+        "reason": "not applicable in synthetic fixture"
+      },
+      {
+        "key": "roofHome",
+        "reason": "not applicable in synthetic fixture"
+      },
+      {
+        "key": "commercial",
+        "reason": "not applicable in synthetic fixture"
+      },
+      {
+        "key": "roofBalcony",
+        "reason": "not applicable in synthetic fixture"
+      },
+      {
+        "key": "core",
+        "reason": "not applicable in synthetic fixture"
+      },
+      {
+        "key": "basement",
+        "reason": "not applicable in synthetic fixture"
+      },
+      {
+        "key": "openParking",
+        "reason": "not applicable in synthetic fixture"
+      },
+      {
+        "key": "parking",
+        "reason": "not applicable in synthetic fixture"
+      },
+      {
+        "key": "parkingDig",
+        "reason": "not applicable in synthetic fixture"
+      },
+      {
+        "key": "carLift",
+        "reason": "not applicable in synthetic fixture"
+      },
+      {
+        "key": "demolition",
+        "reason": "not applicable in synthetic fixture"
+      },
+      {
+        "key": "otherBuild",
+        "reason": "not applicable in synthetic fixture"
+      }
+    ],
+    "totals": {
+      "developerEnclosed": 100,
+      "ownerEnclosed": 0,
+      "serviceAbove": 0,
+      "commercialEnclosed": 0,
+      "coveredAbove": 100,
+      "ordinaryBalcony": 10,
+      "roofTerrace": 0,
+      "basement": 0,
+      "pilotis": 0,
+      "yard": 50
+    }
+  },
+  "independence": {
+    "policy": "source-purpose-v1",
+    "fields": {
+      "data.months": {
+        "kind": "user",
+        "value": 3,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "data.vat": {
+        "kind": "user",
+        "value": 20,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "data.demolition": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "data.totalHomes": {
+        "kind": "user",
+        "value": 1,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "data.core": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "data.basement": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "data.yard": {
+        "kind": "user",
+        "value": 50,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "data.plot": {
+        "kind": "user",
+        "value": 500,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "data.limitHomes": {
+        "kind": "user",
+        "value": 1,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "data.limitAbove": {
+        "kind": "user",
+        "value": 100,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "data.limitBelow": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "data.equity": {
+        "kind": "user",
+        "value": 300000,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "data.finance": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "data.guarantees": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "mix.0.unitId": {
+        "kind": "user",
+        "value": "unit-1",
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "mix.0.kind": {
+        "kind": "user",
+        "value": "garden",
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "mix.0.count": {
+        "kind": "user",
+        "value": 1,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "mix.0.label": {
+        "kind": "user",
+        "value": "fixture garden",
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "mix.0.area": {
+        "kind": "user",
+        "value": 100,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "mix.0.outside": {
+        "kind": "user",
+        "value": 60,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "mix.0.priceMode": {
+        "kind": "user",
+        "value": "market",
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "mix.0.tax": {
+        "kind": "user",
+        "value": "gross",
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "mix.0.pricing": {
+        "kind": "user",
+        "value": {
+          "method": "closed_comparables",
+          "asOf": "2026-12-29",
+          "locationSource": "fixture map",
+          "priceSource": "fixture closed sales",
+          "floor": {
+            "mode": "fixed_gross",
+            "referenceFloor": 0,
+            "amount": 25000,
+            "source": "fixture matched floor pairs"
+          },
+          "subject": {
+            "interior": 100,
+            "exterior": [
+              {
+                "kind": "balcony",
+                "area": 10
+              },
+              {
+                "kind": "garden",
+                "area": 50
+              }
+            ],
+            "mamadIncluded": true,
+            "areaBasis": "architect permit comparable basis A",
+            "areaSource": "fixture plan p1",
+            "parking": {
+              "mode": "separate",
+              "quantity": 1,
+              "grossUnitValue": 100000,
+              "source": "fixture matching parking"
+            },
+            "storage": {
+              "mode": "none",
+              "quantity": 0,
+              "grossUnitValue": 0,
+              "source": "fixture plan"
+            },
+            "floor": 1,
+            "elevator": true,
+            "kind": "garden"
+          },
+          "comparables": [
+            {
+              "id": "comp-a",
+              "status": "closed",
+              "armLength": true,
+              "date": "2026-11-10",
+              "source": "fixture closed contract A",
+              "address": "fixture 1",
+              "location": "fixture N",
+              "locationMatch": "same_micro_market",
+              "kind": "garden",
+              "interior": 100,
+              "exterior": [
+                {
+                  "kind": "balcony",
+                  "area": 10
+                },
+                {
+                  "kind": "garden",
+                  "area": 50
+                }
+              ],
+              "mamadIncluded": true,
+              "areaBasis": "architect permit comparable basis A",
+              "areaSource": "fixture plan p1",
+              "parking": {
+                "mode": "separate",
+                "quantity": 1,
+                "grossUnitValue": 100000,
+                "source": "fixture matching parking"
+              },
+              "storage": {
+                "mode": "none",
+                "quantity": 0,
+                "grossUnitValue": 0,
+                "source": "fixture plan"
+              },
+              "floor": 0,
+              "elevator": true,
+              "grossPrice": 2500000,
+              "priceTaxBasis": "gross",
+              "weight": 1
+            },
+            {
+              "id": "comp-b",
+              "status": "closed",
+              "armLength": true,
+              "date": "2026-12-10",
+              "source": "fixture closed contract B",
+              "address": "fixture 2",
+              "location": "fixture N",
+              "locationMatch": "same_micro_market",
+              "kind": "garden",
+              "interior": 100,
+              "exterior": [
+                {
+                  "kind": "balcony",
+                  "area": 10
+                },
+                {
+                  "kind": "garden",
+                  "area": 50
+                }
+              ],
+              "mamadIncluded": true,
+              "areaBasis": "architect permit comparable basis A",
+              "areaSource": "fixture plan p1",
+              "parking": {
+                "mode": "separate",
+                "quantity": 1,
+                "grossUnitValue": 100000,
+                "source": "fixture matching parking"
+              },
+              "storage": {
+                "mode": "none",
+                "quantity": 0,
+                "grossUnitValue": 0,
+                "source": "fixture plan"
+              },
+              "floor": 2,
+              "elevator": true,
+              "grossPrice": 2550000,
+              "priceTaxBasis": "gross",
+              "weight": 1
+            }
+          ]
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.land.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.land.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.land.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.broker.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.broker.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.broker.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.purchase.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.purchase.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.purchase.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.legalLand.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.legalLand.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.legalLand.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.sale.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.sale.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.sale.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.gardenHome.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.gardenHome.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.gardenHome.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.roofHome.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.roofHome.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.roofHome.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.commercial.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.commercial.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.commercial.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.balcony.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.balcony.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.balcony.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.roofBalcony.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.roofBalcony.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.roofBalcony.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.core.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.core.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.core.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.basement.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.basement.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.basement.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.yard.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.yard.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.yard.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.openParking.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.openParking.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.openParking.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.parking.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.parking.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.parking.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.parkingDig.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.parkingDig.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.parkingDig.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.carLift.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.carLift.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.carLift.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.demolition.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.demolition.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.demolition.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.otherBuild.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.otherBuild.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.otherBuild.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.authoritySupport.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.authoritySupport.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.authoritySupport.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.architect.calculation": {
+        "kind": "user",
+        "value": "percent_direct",
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.architect.rate": {
+        "kind": "user",
+        "value": 2.5,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.architect.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "documented",
+          "source": "fixture verified budget",
+          "date": "2026-12-29",
+          "note": "explicit synthetic method"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.architect.source": {
+        "kind": "user",
+        "value": "fixture verified budget",
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.engineer.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.engineer.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.engineer.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.survey.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.survey.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.survey.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.soil.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.soil.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.soil.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.thermal.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.thermal.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.thermal.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.sprinklers.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.sprinklers.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.sprinklers.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.fire.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.fire.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.fire.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.radiation.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.radiation.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.radiation.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.siteSafety.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.siteSafety.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.siteSafety.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.ac.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.ac.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.ac.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.electric.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.electric.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.electric.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.ndt.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.ndt.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.ndt.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.acoustic.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.acoustic.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.acoustic.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.access.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.access.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.access.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.plumbing.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.plumbing.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.plumbing.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.traffic.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.traffic.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.traffic.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.protection.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.protection.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.protection.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.green.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.green.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.green.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.agronomist.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.agronomist.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.agronomist.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.render.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.render.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.render.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.signage.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.signage.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.signage.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.otherConsult.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.otherConsult.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.otherConsult.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.appraisal.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.appraisal.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.appraisal.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.legal.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.legal.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.legal.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.management.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.management.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.management.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.supervision.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.supervision.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.supervision.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.accounting.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.accounting.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.accounting.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.permit.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.permit.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.permit.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.permitBelow.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.permitBelow.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.permitBelow.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.permitOutside.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.permitOutside.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.permitOutside.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.connections.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.connections.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.connections.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.parkingLevy.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.parkingLevy.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.parkingLevy.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.better.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.better.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.better.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.gain.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.gain.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.gain.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.otherTax.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.otherTax.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.otherTax.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.contingency.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.contingency.rate": {
+        "kind": "user",
+        "value": 5,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.contingency.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "documented",
+          "source": "fixture verified budget",
+          "date": "2026-12-29",
+          "note": "explicit synthetic method"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.insurance.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.insurance.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.insurance.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.brokerSales.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.brokerSales.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.brokerSales.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.ads.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.ads.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.ads.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.marketing.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.marketing.rate": {
+        "kind": "user",
+        "value": 2,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.marketing.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "documented",
+          "source": "fixture verified budget",
+          "date": "2026-12-29",
+          "note": "explicit synthetic method"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.other.qty": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.other.rate": {
+        "kind": "user",
+        "value": 0,
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "costs.other.evidence": {
+        "kind": "user",
+        "value": {
+          "status": "not_applicable",
+          "source": "fixture scope",
+          "date": "2026-12-29",
+          "note": "synthetic zero line"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "sources.planning": {
+        "kind": "user",
+        "value": "fixture permit",
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "sources.prices": {
+        "kind": "user",
+        "value": "fixture market date",
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "sources.costSource": {
+        "kind": "user",
+        "value": "fixture budget date",
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "sources.taxSource": {
+        "kind": "user",
+        "value": "fixture tax date",
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "sources.financeSource": {
+        "kind": "user",
+        "value": "fixture terms date",
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "financeMode": {
+        "kind": "user",
+        "value": "monthly",
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "marketingRevenueBasis": {
+        "kind": "user",
+        "value": "net",
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "consideration": {
+        "kind": "user",
+        "value": {
+          "status": "unknown"
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "professional": {
+        "kind": "user",
+        "value": {
+          "schema": "professional-v1",
+          "asOf": "2026-12-29",
+          "location": "fixture N",
+          "projectType": "new_build_land",
+          "researchPreflight": {
+            "assetId": "fixture-asset",
+            "asOf": "2026-12-29",
+            "selectedType": "new_build_land",
+            "classificationBasis": "synthetic land construction",
+            "searches": [
+              {
+                "scope": "received",
+                "date": "2026-12-29",
+                "note": "synthetic inventory search"
+              },
+              {
+                "scope": "generated",
+                "date": "2026-12-29",
+                "note": "synthetic inventory search"
+              },
+              {
+                "scope": "official",
+                "date": "2026-12-29",
+                "note": "synthetic inventory search"
+              }
+            ],
+            "documents": [
+              {
+                "id": "fixture-title",
+                "topic": "title",
+                "provenance": "official",
+                "grade": "approved_document",
+                "date": "2026-12-29",
+                "source": "fixture registry",
+                "locator": "title"
+              },
+              {
+                "id": "fixture-zoning",
+                "topic": "zoning",
+                "provenance": "official",
+                "grade": "approved_document",
+                "date": "2026-12-29",
+                "source": "fixture registry",
+                "locator": "zoning"
+              },
+              {
+                "id": "fixture-permit",
+                "topic": "permit",
+                "provenance": "official",
+                "grade": "approved_document",
+                "date": "2026-12-29",
+                "source": "fixture registry",
+                "locator": "permit"
+              },
+              {
+                "id": "fixture-drawings",
+                "topic": "drawings",
+                "provenance": "official",
+                "grade": "approved_document",
+                "date": "2026-12-29",
+                "source": "fixture registry",
+                "locator": "drawings"
+              },
+              {
+                "id": "fixture-rights",
+                "topic": "rights",
+                "provenance": "official",
+                "grade": "approved_document",
+                "date": "2026-12-29",
+                "source": "fixture registry",
+                "locator": "rights"
+              },
+              {
+                "id": "fixture-assetScope",
+                "topic": "assetScope",
+                "provenance": "official",
+                "grade": "approved_document",
+                "date": "2026-12-29",
+                "source": "fixture registry",
+                "locator": "assetScope"
+              }
+            ],
+            "coverage": {
+              "title": {
+                "status": "documented",
+                "documentIds": [
+                  "fixture-title"
+                ],
+                "note": "fixture checked",
+                "impact": "fixture documented basis"
+              },
+              "zoning": {
+                "status": "documented",
+                "documentIds": [
+                  "fixture-zoning"
+                ],
+                "note": "fixture checked",
+                "impact": "fixture documented basis"
+              },
+              "permit": {
+                "status": "documented",
+                "documentIds": [
+                  "fixture-permit"
+                ],
+                "note": "fixture checked",
+                "impact": "fixture documented basis"
+              },
+              "drawings": {
+                "status": "documented",
+                "documentIds": [
+                  "fixture-drawings"
+                ],
+                "note": "fixture checked",
+                "impact": "fixture documented basis"
+              },
+              "rights": {
+                "status": "documented",
+                "documentIds": [
+                  "fixture-rights"
+                ],
+                "note": "fixture checked",
+                "impact": "fixture documented basis"
+              },
+              "assetScope": {
+                "status": "documented",
+                "documentIds": [
+                  "fixture-assetScope"
+                ],
+                "note": "fixture checked",
+                "impact": "fixture documented basis"
+              }
+            }
+          },
+          "planningReconciliation": {
+            "limitScope": "total_permitted",
+            "retainedAboveGross": 0,
+            "retainedBelowGross": 0,
+            "date": "2026-12-29",
+            "source": "fixture permit area schedule"
+          },
+          "review": {
+            "title": {
+              "status": "source_documented",
+              "date": "2026-12-29",
+              "source": "fixture title",
+              "note": "synthetic document"
+            },
+            "planning": {
+              "status": "source_documented",
+              "date": "2026-12-29",
+              "source": "fixture planning",
+              "note": "synthetic document"
+            },
+            "unitProgram": {
+              "status": "source_documented",
+              "date": "2026-12-29",
+              "source": "fixture unitProgram",
+              "note": "synthetic document"
+            },
+            "costBasis": {
+              "status": "source_documented",
+              "date": "2026-12-29",
+              "source": "fixture costBasis",
+              "note": "synthetic document"
+            },
+            "market": {
+              "status": "source_documented",
+              "date": "2026-12-29",
+              "source": "fixture market",
+              "note": "synthetic document"
+            },
+            "tax": {
+              "status": "source_documented",
+              "date": "2026-12-29",
+              "source": "fixture tax",
+              "note": "synthetic document"
+            },
+            "finance": {
+              "status": "source_documented",
+              "date": "2026-12-29",
+              "source": "fixture finance",
+              "note": "synthetic document"
+            }
+          },
+          "exteriorRules": {
+            "balcony": {
+              "firstM2": 100,
+              "firstFactor": 0.5,
+              "marginalFactor": 0.5,
+              "source": "fixture balcony paired sales"
+            },
+            "garden": {
+              "firstM2": 40,
+              "firstFactor": 0.3,
+              "marginalFactor": 0.1,
+              "source": "fixture garden paired sales"
+            },
+            "roof": {
+              "firstM2": 30,
+              "firstFactor": 0.35,
+              "marginalFactor": 0.18,
+              "source": "fixture roof paired sales"
+            }
+          },
+          "financeForecast": {
+            "timingSource": "fixture milestone plan",
+            "costExcludesFinance": true,
+            "cashBasis": "net_recoverable_vat_excluded",
+            "terms": {
+              "status": "quoted",
+              "source": "fixture loan offer",
+              "asOf": "2026-12-29",
+              "facilityLimit": 1500000,
+              "annualInterestPct": 12,
+              "openingFeePct": 1,
+              "unusedAnnualPct": 1.2,
+              "guaranteeAnnualPct": 1.2,
+              "monthlySupervisionFee": 100,
+              "interestBasis": "average"
+            },
+            "rows": [
+              {
+                "month": 1,
+                "directPct": 60,
+                "otherPct": 50,
+                "salesPct": 0,
+                "equityPct": 100,
+                "guaranteeExposurePct": 0
+              },
+              {
+                "month": 2,
+                "directPct": 40,
+                "otherPct": 50,
+                "salesPct": 20,
+                "equityPct": 0,
+                "guaranteeExposurePct": 20
+              },
+              {
+                "month": 3,
+                "directPct": 0,
+                "otherPct": 0,
+                "salesPct": 80,
+                "equityPct": 0,
+                "guaranteeExposurePct": 0
+              }
+            ]
+          }
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      },
+      "constructionCostSchedule": {
+        "kind": "user",
+        "value": {
+          "source": "fixture drawings",
+          "sourceDate": "2026-12-29",
+          "scopeNote": "new direct areas, no overlapping work",
+          "nonOverlapConfirmed": true,
+          "components": [
+            {
+              "id": "gardenHome",
+              "label": "gardenHome",
+              "key": "gardenHome",
+              "qty": 100,
+              "rate": 8000,
+              "unit": "m2",
+              "source": "fixture plan p1",
+              "rateBasis": {
+                "status": "quoted",
+                "source": "fixture contractor",
+                "asOf": "2026-12-29",
+                "location": "fixture N",
+                "type": "gardenHome",
+                "vatBasis": "net_recoverable_vat_excluded"
+              }
+            },
+            {
+              "id": "balcony",
+              "label": "balcony",
+              "key": "balcony",
+              "qty": 10,
+              "rate": 2500,
+              "unit": "m2",
+              "source": "fixture plan p1",
+              "rateBasis": {
+                "status": "quoted",
+                "source": "fixture contractor",
+                "asOf": "2026-12-29",
+                "location": "fixture N",
+                "type": "balcony",
+                "vatBasis": "net_recoverable_vat_excluded"
+              }
+            },
+            {
+              "id": "yard",
+              "label": "yard",
+              "key": "yard",
+              "qty": 50,
+              "rate": 350,
+              "unit": "m2",
+              "source": "fixture plan p1",
+              "rateBasis": {
+                "status": "quoted",
+                "source": "fixture contractor",
+                "asOf": "2026-12-29",
+                "location": "fixture N",
+                "type": "yard",
+                "vatBasis": "net_recoverable_vat_excluded"
+              }
+            }
+          ],
+          "excluded": [
+            {
+              "key": "sale",
+              "reason": "not applicable in synthetic fixture"
+            },
+            {
+              "key": "roofHome",
+              "reason": "not applicable in synthetic fixture"
+            },
+            {
+              "key": "commercial",
+              "reason": "not applicable in synthetic fixture"
+            },
+            {
+              "key": "roofBalcony",
+              "reason": "not applicable in synthetic fixture"
+            },
+            {
+              "key": "core",
+              "reason": "not applicable in synthetic fixture"
+            },
+            {
+              "key": "basement",
+              "reason": "not applicable in synthetic fixture"
+            },
+            {
+              "key": "openParking",
+              "reason": "not applicable in synthetic fixture"
+            },
+            {
+              "key": "parking",
+              "reason": "not applicable in synthetic fixture"
+            },
+            {
+              "key": "parkingDig",
+              "reason": "not applicable in synthetic fixture"
+            },
+            {
+              "key": "carLift",
+              "reason": "not applicable in synthetic fixture"
+            },
+            {
+              "key": "demolition",
+              "reason": "not applicable in synthetic fixture"
+            },
+            {
+              "key": "otherBuild",
+              "reason": "not applicable in synthetic fixture"
+            }
+          ],
+          "totals": {
+            "developerEnclosed": 100,
+            "ownerEnclosed": 0,
+            "serviceAbove": 0,
+            "commercialEnclosed": 0,
+            "coveredAbove": 100,
+            "ordinaryBalcony": 10,
+            "roofTerrace": 0,
+            "basement": 0,
+            "pilotis": 0,
+            "yard": 50
+          }
+        },
+        "at": "2026-12-29T08:00:00.000Z"
+      }
+    }
+  }
+}

@@ -266,6 +266,56 @@ async function mapOriginFolders(db,user,id,body,request=fetch){
  if(!f.origin_folders)await W.store(db,'estate_deal_files',{...f,origin_folders},user.id);
  return {status:'ORIGIN_FOLDERS_MAPPED',origin_folders,reused:!!f.origin_folders,filesMoved:0};
 }
+// Owner-selected existing folders: no Google writes, never reuse a foreign asset's mapping.
+const adoptionName=s=>typeof s==='string'?s.normalize('NFC').trim().replace(/\s+/g,' '):'';
+const stagingName=s=>/^דמו מטריקס – הכנת קליטה \d{4}-\d{2}-\d{2}$/.test(adoptionName(s));
+async function privateAdoptionFolder(fid,parent,request){
+ const rs=await api('files/'+fid,{fields:'id,name,mimeType,parents,trashed,ownedByMe,shared,owners(emailAddress),permissions(type,role,emailAddress),capabilities(canAddChildren),appProperties,shortcutDetails'},request);
+ const m=await rs.json(),owner=OAuth.owner();
+ if(m.id!==fid||m.mimeType!==folderMime||m.trashed!==false||m.ownedByMe!==true||m.shared!==false||m.shortcutDetails||m.parents?.length!==1||m.parents[0]!==parent||m.capabilities?.canAddChildren!==true||m.owners?.length!==1||S.email(m.owners[0]?.emailAddress)!==owner||m.permissions?.length!==1||m.permissions[0]?.type!=='user'||m.permissions[0]?.role!=='owner'||S.email(m.permissions[0]?.emailAddress)!==owner)throw error(409,'תיקיית Drive אינה תיקייה פרטית ישירה של בעל החשבון');
+ return m;
+}
+const referencesFolder=(f,ids)=>[f.folder,...Object.values(f.sections||{}),...Object.values(f.origin_folders||{}),...(f.drive_provision?.ids||[]),f.drive_adoption?.folder,f.drive_adoption?.received,f.drive_adoption?.generated].some(x=>ids.includes(x));
+async function adoptFolders(db,tx,user,id,b,{request=fetch}={}){
+ if(!OAuth.ownerAdmin(user)||user.matrix_origin!=='owner'||!S.uuid(user.id))throw error(403,'נדרשת כניסת מנהל בעל החשבון');
+ if(typeof tx!=='function')throw error(503,'לא הוגדרה עסקת מסד נתונים');
+ if(!b||b.confirm!==true||Object.keys(b).sort().join(',')!=='confirm,folder,generated,received,staging'||(b.staging!==null&&!idOk(b.staging)))throw error(400,'יש לבחור ולאשר את תיק הנכס ואת שתי המחיצות ב־Google Picker');
+ const ids=[b.folder,b.received,b.generated,...(b.staging?[b.staging]:[])];
+ if(ids.some(x=>!idOk(x)||x===ROOT||OAuth.forbiddenParents().includes(x))||new Set(ids).size!==ids.length)throw error(400,'מזהי תיקיות אינם תקינים');
+ const verify=async r=>{
+  // Exact normalized property title, not address guessing. Demo prefix is allowed only under staged parent.
+  const title=adoptionName(r.title);
+  if(!title||r.created_by!==user.id)throw error(409,'נדרשת רשומת נכס מקומית של בעל החשבון עם כותרת תואמת');
+  await freshProvisionAccess(request);
+  if(b.staging){
+   const stage=await privateAdoptionFolder(b.staging,ROOT,request);
+   if(!stagingName(stage.name)||stage.appProperties?.matrixProvisionAsset)throw error(409,'תיקיית הכנת קליטה אינה תואמת את השורש המורשה');
+  }
+  const folder=await privateAdoptionFolder(b.folder,b.staging||ROOT,request);
+  if(![title,...(b.staging?['דמו – '+title]:['MATRIX '+r.reference_code])].includes(adoptionName(folder.name))||folder.appProperties?.matrixProvisionAsset)throw error(409,'שם תיק הנכס אינו תואם לכותרת הכרטיס; לא בוצע שיוך');
+  for(const kind of ['received','generated'])await privateOriginFolder(b[kind],b.folder,kind,request);
+  return title;
+ };
+ return tx(async q=>{
+  await q('select pg_advisory_xact_lock(57392142)');
+  const {r,f}=await provisioningAsset(q,id);
+  const previous=f.drive_adoption;
+  const same=previous&&previous.folder===b.folder&&previous.received===b.received&&previous.generated===b.generated&&previous.staging===b.staging&&previous.owner_hash===S.hashToken(OAuth.owner())&&previous.asset===id&&f.folder===b.folder&&f.origin_folders?.received===b.received&&f.origin_folders?.generated===b.generated;
+  if(f.drive_provision||(!same&&(!blankManifest(f)||previous)))throw error(409,'קיים תיק או הזמנה קודמת; לא יידרסו');
+  // All effective mappings, including archived assets; serializes with provision and other manifest writes.
+  const bound=await W.effective(q,'estate_deal_files');
+  if(bound.some(row=>row.asset_id!==id&&referencesFolder(row,ids)))throw error(409,'אחת התיקיות כבר משויכת לנכס אחר');
+  const title=await verify(r);
+  if(same){
+   if(previous.title!==title)throw error(409,'כותרת הנכס השתנתה; יש לבדוק התאמה');
+   return {status:'EXISTING_FOLDER_ADOPTED',folder:b.folder,origin_folders:f.origin_folders,reused:true,filesMoved:0};
+  }
+  const origin_folders={received:b.received,generated:b.generated};
+  const adoption={version:1,asset:id,root:ROOT,staging:b.staging,folder:b.folder,...origin_folders,title,owner_hash:S.hashToken(OAuth.owner()),verified_at:new Date().toISOString()};
+  await W.store(q,'estate_deal_files',{...f,folder:b.folder,origin_folders,drive_adoption:adoption,issue:null},user.id);
+  return {status:'EXISTING_FOLDER_ADOPTED',folder:b.folder,origin_folders,reused:false,filesMoved:0};
+ });
+}
 async function uploadZero(id,folder,name,html,request=fetch){
  if(!idOk(id)||!idOk(folder)||typeof html!=='string'||Buffer.byteLength(html)>1500000)throw error(400,'קובץ לא תקין');
  // Validate the destination again at the actual write boundary, even on retries.
@@ -283,4 +333,15 @@ async function uploadZero(id,folder,name,html,request=fetch){
  if(!res.ok&&res.status!==409)throw error(503,'כתיבה לדרייב נכשלה; הדוח נשמר במטריקס');
  const verified=await verify();if(!verified)throw error(503,'לא התקבל אימות שלמות לקובץ בדרייב');return verified;
 }
-module.exports={rootStatus,pickerToken,validateSelection,verifyManifest,media,ancestry,metadata,configured,configureStore,clearCache,ROOT,zeroFolder,generateId,uploadZero,provisionFolders,mapOriginFolders,PROVISION_SECTIONS,ORIGIN_NAMES};
+// Stage-only private PDF transport, bound to current manifest and dedicated owner grant.
+async function reportSetScope({q,user,assetId,guard,request=fetch}){
+ if(!OAuth.ownerAdmin(user)||user.matrix_origin!=='owner')throw error(403,'נדרשת כניסת בעל החשבון');
+ const read=async()=>{await guard();await W.asset(q,assetId);const f=await W.get(q,'estate_deal_files',assetId);if(!idOk(f?.folder)||!idOk(f?.origin_folders?.generated)||f.folder===ROOT||f.folder===f.origin_folders.generated)throw error(409,'תיקיית דוחות לא אומתה');return f};
+ const manifest=await read(),assetParent=manifest.folder,destination=manifest.origin_folders.generated;
+ const assertMapping=async()=>{const m=await read();if(m.folder!==assetParent||m.origin_folders.generated!==destination)throw error(409,'מיפוי תיקייה השתנה')};
+ const authorize=async()=>{await assertMapping();const access=await freshProvisionAccess(request);await ancestry(assetParent,ROOT,request);await privateOriginFolder(destination,assetParent,'generated',request);await guard();return access};
+ const verifySelectedArchive=async fid=>{if(!idOk(fid)||fid===destination||fid===assetParent)return false;await authorize();const r=await api('files/'+fid,{fields:'id,name,mimeType,parents,trashed,ownedByMe,shared,owners(emailAddress),permissions(type,role,emailAddress),capabilities(canAddChildren),shortcutDetails'},request);const m=await r.json(),owner=OAuth.owner();return m.id===fid&&m.name==='ישן'&&m.mimeType===folderMime&&m.parents?.length===1&&m.parents[0]===destination&&m.trashed===false&&m.ownedByMe===true&&m.shared===false&&!m.shortcutDetails&&m.capabilities?.canAddChildren===true&&m.owners?.length===1&&S.email(m.owners[0].emailAddress)===owner&&m.permissions?.length===1&&m.permissions[0].type==='user'&&m.permissions[0].role==='owner'&&S.email(m.permissions[0].emailAddress)===owner};
+ await authorize();
+ return {destination,assetParent,assertMapping,verifySelectedArchive,generateId:async()=>{await authorize();return generateId(request)},transport:d=>require('./report-set-drive-transport.cjs').transport({owner:OAuth.owner(),assetId,reportId:d.reportId,setHash:d.setHash,destination,archive:d.archive,archiveExisting:true,assetParent,authorize,request})};
+}
+module.exports={reportSetScope,rootStatus,pickerToken,validateSelection,verifyManifest,media,ancestry,metadata,configured,configureStore,clearCache,ROOT,zeroFolder,generateId,uploadZero,provisionFolders,mapOriginFolders,adoptFolders,PROVISION_SECTIONS,ORIGIN_NAMES};

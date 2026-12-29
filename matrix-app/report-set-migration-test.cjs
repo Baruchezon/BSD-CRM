@@ -1,0 +1,4 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const lib=process.env.MATRIX_PGLITE_PATH;
+test('isolated PostgreSQL migration is additive and runtime cannot update/delete PDFs',{skip:!lib},async()=>{const {PGlite}=await import(lib),db=new PGlite();try{await db.exec('create schema matrix_app; create role matrix_runtime; create table matrix_app.users(id uuid primary key);');await db.exec(fs.readFileSync(require.resolve('./zero.sql'),'utf8'));await db.exec(fs.readFileSync(require.resolve('./zero-document-sets.sql'),'utf8'));const p=(await db.query("select has_table_privilege('matrix_runtime','matrix_app.zero_document_artifacts','select') s,has_table_privilege('matrix_runtime','matrix_app.zero_document_artifacts','update') u,has_table_privilege('matrix_runtime','matrix_app.zero_document_artifacts','delete') d")).rows[0];assert.deepEqual(p,{s:true,u:false,d:false})}finally{await db.close()}});

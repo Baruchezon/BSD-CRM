@@ -1,16 +1,16 @@
 'use strict';
 const W=require('./estate-write.cjs'),I=require('./integrations.cjs'),Z=require('./engines/zero.cjs'),S=require('./security.cjs'),Drive=require('./drive.cjs'),crypto=require('node:crypto'),Defaults=require('./zero-defaults.cjs'),Income=require('./engines/income.cjs'),Valuation=require('./engines/valuation.cjs');
 const {clean,fmt,ils,percent,fail}=Z;
-const Variants=require('./zero-variants.cjs'),PDF=require('./zero-pdf.cjs');
+const Variants=require('./zero-variants.cjs'),PDF=require('./zero-pdf.cjs'),ReportSnapshot=require('./report-snapshot.cjs'),FullReport=require('./report-layout-v2.cjs'),ReportSet=require('./report-set.cjs'),DocumentStore=require('./report-set-store.cjs'),Preflight=require('./professional-preflight.cjs'),Independent=require('./independent-input.cjs');
 const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const numeric=v=>v!==null&&v!==undefined&&String(v).trim()!==''&&Number.isFinite(+v)&&+v>=0;
 async function asset(db,id){const a=await W.get(db,'estate_records',id);if(!a||a.kind!=='asset'||a.archived)throw fail(404,'נכס פעיל לא נמצא');return a}
 const info=a=>({id:a.id,code:a.reference_code,title:a.title,rev:a.rev,type:a.payload.type,subtype:a.payload.subtype,currency:a.payload.currency,market:a.payload.market,city:a.payload.city,street:a.payload.street,house:a.payload.house,block:a.payload.block,parcel:a.payload.parcel,plan:a.payload.planRef,planStage:a.payload.planStage,permitStage:a.payload.permitStage,buildStage:a.payload.buildStage});
 async function assets(db){return (await W.effective(db,'estate_records')).filter(x=>x.kind==='asset'&&!x.archived).map(info)}
 const pilotMode=m=>['income','valuation','strengthen'].includes(m);
-async function history(db,id,pilot=true){return (await db(`with ordered as (select z.*,row_number() over(order by z.created_at,z.id) as version_no from matrix_app.zero_reports z where asset_id=$1) select z.id,z.asset_rev,z.created_at,z.version_no,z.result->>'mode' as mode,coalesce(z.result->'consideration'->'after'->>'profit',z.result->'d'->>'profit') as profit,z.result->'d'->>'netYield' as net_yield,z.result->'d'->>'estimate' as estimate,d.uploaded_at is not null as drive_saved,coalesce(jsonb_typeof(z.result->'reportVariants'->'short')='string',false) as has_short from ordered z left join matrix_app.zero_drive d on d.report_id=z.id where ($2::boolean or coalesce(z.result->>'mode','') not in ('income','valuation','strengthen')) order by z.created_at desc,z.id desc limit 100`,[id,pilot])).rows}
+async function history(db,id,pilot=true){const rows=(await db(`with ordered as (select z.*,row_number() over(order by z.created_at,z.id) as version_no from matrix_app.zero_reports z where asset_id=$1) select z.id,z.asset_rev,z.created_at,coalesce((z.result->'reportVariants'->'documentSetCertificate'->>'versionNo')::integer,z.version_no) as version_no,z.result->>'mode' as mode,coalesce(z.result->'consideration'->'after'->>'profit',z.result->'d'->>'profit') as profit,z.result->'d'->>'netYield' as net_yield,z.result->'d'->>'estimate' as estimate,(d.uploaded_at is not null and z.result->'reportVariants'->'documentSetCertificate' is null) as drive_saved,coalesce(jsonb_typeof(z.result->'reportVariants'->'short')='string',false) as has_short,($2::boolean and coalesce(jsonb_typeof(z.result->'reportVariants'->'documentSetCertificate')='object',false)) as has_set,case when $2::boolean then (select count(*)::int from matrix_app.zero_document_artifacts a where a.report_id=z.id) else 0 end as local_files from ordered z left join matrix_app.zero_drive d on d.report_id=z.id where ($2::boolean or coalesce(z.result->>'mode','') not in ('income','valuation','strengthen')) order by z.created_at desc,z.id desc limit 100`,[id,pilot])).rows;return rows.map(({has_set,local_files,...x})=>({...x,variants:pilot&&has_set?ReportSet.ROLES.slice():x.has_short?['full','short']:['full'],...(pilot&&has_set?{documentSet:{state:Number(local_files)===4?'prepared':'pending',verified:Number(local_files)===4?4:0,roles:Number(local_files)===4?ReportSet.ROLES.slice():[],driveAvailable:false}}:{})}))}
 
-function prefill(ctx,book,forcedMode){
+function legacyPrefill(ctx,book,forcedMode){
  const a=ctx.asset,p=a.payload,s=ctx.authority?.summary||{},r=p.renewal,m=p.feasibility;
  const mode=forcedMode??(p.type==='renewal'&&['evacuation','rebuild'].includes(p.subtype)?'renewal':p.type==='renewal'&&p.subtype==='strengthen'?'strengthen':p.type==='renewal'?'':p.type==='land'||p.subtype==='building'?'new_build':'');
  const model={mode,data:{},mix:[],costs:{},sources:{},flow:[],exception:''},origin={};
@@ -50,12 +50,29 @@ function prefill(ctx,book,forcedMode){
  }
  return Defaults.apply(ctx,{model,origin},book);
 }
+function prefill(ctx,book,forcedMode){
+ const mode=forcedMode??(ctx.asset.payload.type==='renewal'&&['evacuation','rebuild'].includes(ctx.asset.payload.subtype)?'renewal':ctx.asset.payload.type==='renewal'&&ctx.asset.payload.subtype==='strengthen'?'strengthen':ctx.asset.payload.type==='land'||ctx.asset.payload.subtype==='building'?'new_build':'');
+ if(['income','valuation'].includes(mode))return legacyPrefill(ctx,undefined,mode);
+ const out=legacyPrefill(Independent.prepareContext(ctx),undefined,mode);out.model.financeMode='budget';out.model.consideration={status:'unknown',units:[]};out.model.independence={policy:Independent.policy,fields:{}};return out;
+}
+const reportDocuments=files=>files.filter(f=>(f.section===5||f.documentIndex?.contentVerified===true&&['valuation','zero_report'].includes(f.documentIndex.type))&&/^[a-zA-Z0-9_-]{10,150}$/.test(f.id||'')&&/\.pdf$/i.test(f.name||'')).map(f=>({id:f.id,name:clean(f.name,200),modified:f.modified||null,provenance:['received','generated','unknown'].includes(f.documentIndex?.provenance)?f.documentIndex.provenance:'unknown',sourceDate:f.documentIndex?.sourceDate||null,sourceName:clean(f.documentIndex?.sourceName||'',200),verifiedType:f.documentIndex?.contentVerified===true?f.documentIndex.type||null:null}));
+async function reportAvailability(db,id,{pilot=true,view=false,download=false}={}){
+ const a=await asset(db,id);
+ // Scope is one existing active property. No report bytes, PDF probe, model,
+ // pricebook, images, or other assets are read just to determine button state.
+ const [local,manifest]=await Promise.all([
+  view?db("select exists(select 1 from matrix_app.zero_reports where asset_id=$1 and length(coalesce(html,''))>0 and ($2::boolean or coalesce(result->>'mode','') not in ('income','valuation','strengthen'))) as available",[id,pilot]):Promise.resolve({rows:[]}),
+  download?W.get(db,'estate_deal_files',id):Promise.resolve(null)
+ ]);
+ const generated=local.rows[0]?.available===true,original=manifest?.asset_id===id&&reportDocuments(manifest.inventory||[]).length>0;
+ return {assetId:a.id,available:generated||original};
+}
 async function get(db,id,pilot=true){
- const ctx=await I.context(db,id),a=ctx.asset,latest=(await db(`select model,asset_rev from matrix_app.zero_reports where asset_id=$1 and ($2::boolean or coalesce(result->>'mode','') not in ('income','valuation','strengthen')) order by created_at desc limit 1`,[id,pilot])).rows[0];
- const book=(await db('select catalog from matrix_app.zero_pricebook order by created_at desc limit 1')).rows[0]?.catalog;
- const prior=!pilot&&ctx.asset.payload.subtype==='strengthen'?prefill(ctx,book,''):prefill(ctx,book),modeDefaults=Object.fromEntries(['new_build','renewal',...(pilot?['strengthen']:[]),'income','valuation'].map(mode=>[mode,prefill(ctx,book,mode).model])),sourceFacts=ctx.records.filter(x=>x.kind==='evidence').slice(0,80).map(x=>({title:clean(x.title,200),metric:clean(x.payload?.metric,100),value:clean(String(x.payload?.value??''),250),date:clean(x.payload?.asof||x.payload?.date,40),source:clean(x.payload?.source,350)}));
- const s=ctx.authority?.summary||{};
- return {asset:info(a),pdfAvailable:await PDF.available(),drivePdfAvailable:false,...prior,modeDefaults,pricebook:book?{revision:book.revision,label:book.label,rateCount:Object.keys(book.rates||{}).length}:null,previous:latest?{model:latest.model,revision:latest.asset_rev,current:latest.asset_rev===a.rev}:null,sourceFacts, incomeFields:Income.fields,incomeSourceFields:Income.sourceFields,incomeKinds:Income.types,valuationFields:Valuation.fields,valuationAdjustments:Valuation.adjustments,sourceSummary:{plan:clean(String(s.planRef??a.payload.planRef??''),300),rights:clean(typeof s.rights==='string'?s.rights:'',1500),existingUnits:numeric(s.existingUnits?.value)?s.existingUnits.value:numeric(s.existingUnits)?s.existingUnits:null,checkedAt:ctx.authority?.checked_at||null,authorityNotes:ctx.collection?.notes?.slice(0,16)||[],fileCount:ctx.files.length},appraisals:ctx.files.filter(f=>(f.section===5||f.documentIndex?.contentVerified===true&&f.documentIndex.type==='valuation')&&/^[a-zA-Z0-9_-]{10,150}$/.test(f.id||'')&&/\.pdf$/i.test(f.name||'')).map(f=>({id:f.id,name:clean(f.name,200),modified:f.modified||null,provenance:['received','generated','unknown'].includes(f.documentIndex?.provenance)?f.documentIndex.provenance:'unknown',sourceDate:f.documentIndex?.sourceDate||null,sourceName:clean(f.documentIndex?.sourceName||'',200),verifiedType:f.documentIndex?.contentVerified===true?f.documentIndex.type||null:null})),fields:Z.fields,strengthFields:pilot?{existingArea:'שטח פנימי קיים ליחידה נשמרת',retainedCore:'שטח שירות וליבה קיים שנשאר',retainedBelow:'שטח מרתף קיים שנשאר',strengthPlanningScope:'בסיס זכויות כולל מבנה קיים'}:undefined,groups:Object.fromEntries(['new_build','renewal',...(pilot?['strengthen']:[])].map(t=>[t,Z.rowsFor(t)])),history:await history(db,id,pilot),pilotModes:pilot,driveConfigured:Drive.configured()};
+ const ctx=await I.context(db,id),a=ctx.asset,latest=(await db(`select asset_rev from matrix_app.zero_reports where asset_id=$1 and ($2::boolean or coalesce(result->>'mode','') not in ('income','valuation','strengthen')) order by created_at desc limit 1`,[id,pilot])).rows[0];
+ const book=null; // pricebook input provenance is not currently typed; no automatic rates
+ const prior=!pilot&&ctx.asset.payload.subtype==='strengthen'?prefill(ctx,book,''):prefill(ctx,book),modeDefaults=Object.fromEntries(['new_build','renewal',...(pilot?['strengthen']:[]),'income','valuation'].map(mode=>[mode,prefill(ctx,book,mode).model])),sourceFacts=Independent.evidence(ctx).accepted.slice(0,80).map(x=>({title:clean(x.title,200),metric:clean(x.payload?.metric,100),value:clean(String(x.payload?.value??''),250),date:clean(x.payload?.asof||x.payload?.date,40),source:clean(x.payload?.source,350)}));
+ const s={};
+ return {asset:info(a),pdfAvailable:await PDF.available(),drivePdfAvailable:false,professionalAvailable:pilot===true&&!!Z.professionalVersion,professionalResearchDocuments:pilot?Preflight.collect(ctx):undefined,documentSetAvailable:pilot===true,monthlyFinanceAvailable:true,...prior,modeDefaults,pricebook:book?{revision:book.revision,label:book.label,rateCount:Object.keys(book.rates||{}).length}:null,previous:latest?{revision:latest.asset_rev,current:latest.asset_rev===a.rev,requiresReview:true}:null,sourceFacts, incomeFields:Income.fields,incomeSourceFields:Income.sourceFields,incomeKinds:Income.types,valuationFields:Valuation.fields,valuationAdjustments:Valuation.adjustments,sourceSummary:{plan:clean(String(s.planRef??a.payload.planRef??''),300),rights:clean(typeof s.rights==='string'?s.rights:'',1500),existingUnits:numeric(s.existingUnits?.value)?s.existingUnits.value:numeric(s.existingUnits)?s.existingUnits:null,checkedAt:null,authorityNotes:[],fileCount:ctx.files.length},appraisals:reportDocuments(ctx.files),fields:Z.fields,strengthFields:pilot?{existingArea:'שטח פנימי קיים ליחידה נשמרת',retainedCore:'שטח שירות וליבה קיים שנשאר',retainedBelow:'שטח מרתף קיים שנשאר',strengthPlanningScope:'בסיס זכויות כולל מבנה קיים'}:undefined,groups:Object.fromEntries(['new_build','renewal',...(pilot?['strengthen']:[])].map(t=>[t,Z.rowsFor(t)])),history:await history(db,id,pilot),pilotModes:pilot,driveConfigured:Drive.configured()};
 }
 function assertType(a,model){
  if(a.payload.currency!=='ILS'||a.payload.market!=='IL')throw fail(422,'המחולל מיועד בשלב זה לפרויקטים בישראל בשקלים');
@@ -65,11 +82,19 @@ function assertType(a,model){
  if(model?.mode==='strengthen'&&(a.payload.type!=='renewal'||a.payload.subtype!=='strengthen'))throw fail(422,'דוח חיזוק מחייב כרטיס חיזוק והרחבה ללא הריסה');
  if(a.payload.type==='renewal'&&a.payload.subtype!=='strengthen'&&model?.mode!=='renewal')throw fail(422,'כרטיס התחדשות עירונית מצריך מסלול פינוי בינוי או תיקון סיווג הכרטיס');
 }
-async function evaluate(db,id,b,pilot=true){
+async function evaluate(db,id,b,pilot=true,actorId=null){
+ if(b.model&&Object.hasOwn(b.model,'professional')&&(!pilot||!Z.professionalVersion||b.model.professional?.researchPreflight?.assetId!==id))throw fail(403,'מסלול מקצועי מחייב מנהל, מנוע פעיל ותחקיר תואם');
  if(!pilot&&pilotMode(b.model?.mode))throw fail(403,'מסלול זה בפיילוט למנהל בלבד');
  const a=await asset(db,id);if(a.rev!==b.rev)throw fail(409,'כרטיס הנכס השתנה. יש לרענן את הנתונים');
  assertType(a,b.model);
- return {a,result:b.model?.mode==='income'?Income.calculate(b.model):b.model?.mode==='valuation'?Valuation.calculate(b.model):Z.calculate(b.model)};
+ // Reject comparison-only or unproven inputs BEFORE running the construction
+ // arithmetic. A blocked model cannot produce numbers even in a partial view.
+ let sourceContext,guard,preflight;
+ if(Variants.zeroMode({mode:b.model?.mode})){sourceContext=await I.context(db,id);if(sourceContext.asset?.id!==id||sourceContext.asset.rev!==a.rev)throw fail(409,'כרטיס הנכס השתנה');if(b.model?.professional){preflight=Preflight.validate(sourceContext,b.model);if(preflight.errors.length)return {a,result:{mode:b.model.mode,version:Z.professionalVersion,ready:false,errors:preflight.errors,warnings:[preflight.refs.reason],d:{},mix:[],lines:[],sensitivity:[],flow:[],professional:{schema:'professional-v1',status:'blocked',serverResearch:preflight.refs}},sourceContext}}const defaults=Independent.modelPaths(prefill(sourceContext,null,b.model.mode).model);guard=Independent.validateModel(sourceContext,b.model,{trustedDefaults:defaults,actorId});if(guard.errors.length)return {a,result:{mode:b.model.mode,version:Z.version,ready:false,errors:guard.errors.map(x=>'מקור עצמאי חסר או אסור: '+x.path+' ('+x.reason+')'),warnings:[],d:{},mix:[],lines:[],sensitivity:[],flow:[],independence:pilot?guard:Independent.redact(guard)}};}
+ const result=b.model?.mode==='income'?Income.calculate(b.model):b.model?.mode==='valuation'?Valuation.calculate(b.model):Z.calculate(b.model);
+ if(preflight&&result.professional){result.professional.serverResearch={scope:preflight.refs.scope,assetId:id,assetRevision:a.rev,liveDriveVerified:false,registeredDocumentCount:preflight.refs.documents.length,automaticResearchAvailable:false,reason:preflight.refs.reason};result.warnings.push(preflight.refs.reason)}
+ if(guard){result.independence=pilot?guard:Independent.redact(guard);result.warnings.push('התחשיב אינו משתמש בדוחות שמאי או דוחות אפס שהתקבלו. נתונים שהוזנו ידנית מסומנים כהנחות ולא כעובדות מאומתות.');}
+ return {a,result,sourceContext};
 }
 const labels={planning:'תכנון וזכויות',prices:'מחירי שיווק ומכר',costSource:'תקציב ועלויות',taxSource:'מסים ומע״מ',financeSource:'מקור מימון',agreement:'תמורות'};
 const kind={sale:'דירות יזם',garden:'דירות גן',roof:'פנטהאוז',owner:'דירות תמורה',commercial:'מסחר ומשרדים',extra:'תקבולים נוספים'};
@@ -115,14 +140,14 @@ function report(a,m,r,id,generated){
 async function save(db,user,id,b){
  if(!S.uuid(b.request_id))throw fail(400,'מזהה בקשה לא תקין');
  const hash=crypto.createHash('sha256').update(JSON.stringify({rev:b.rev,model:b.model})).digest('hex');
- const old=(await db(`select asset_id,input_hash,result->>'mode' as mode,coalesce(jsonb_typeof(result->'reportVariants'->'short')='string',false) as has_short from matrix_app.zero_reports where id=$1`,[b.request_id])).rows[0];
+ const old=(await db(`select asset_id,input_hash,result->>'mode' as mode,coalesce(jsonb_typeof(result->'reportVariants'->'short')='string',false) as has_short,coalesce(jsonb_typeof(result->'reportVariants'->'documentSetCertificate')='object',false) as has_set from matrix_app.zero_reports where id=$1`,[b.request_id])).rows[0];
  if(old){
   if(old.asset_id!==id||old.input_hash!==hash)throw fail(409,'מזהה דוח כבר בשימוש');
   await asset(db,id);
   if(user.role!=='admin'&&pilotMode(old.mode))throw fail(404,'הדוח לא נמצא');
-  return {id:b.request_id,duplicate:true,variants:old.has_short?['full','short']:['full']};
+  return {id:b.request_id,duplicate:true,variants:user.role==='admin'&&old.has_set?ReportSet.ROLES.slice():old.has_short?['full','short']:['full']};
  }
- const {a,result}=await evaluate(db,id,b,user.role==='admin');if(!result.ready)throw fail(422,'יש להשלים את שגיאות החישוב לפני הפקה');
+ const {a,result,sourceContext}=await evaluate(db,id,b,user.role==='admin',user.id);if(!result.ready)throw fail(422,'יש להשלים את שגיאות החישוב לפני הפקה');
  if(b.model?.pricebookRevision&&b.model.reviewedDefaults!==true)throw fail(422,'יש לאשר שבדקת את מחירון ברירת המחדל והנחות העבודה לפני ההפקה');
  const versionNo=Number((await db('select count(*)::int as n from matrix_app.zero_reports where asset_id=$1',[id])).rows[0]?.n||0)+1;
  const generated='גרסה '+versionNo+' · '+new Intl.DateTimeFormat('he-IL',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Jerusalem'}).format(new Date());
@@ -130,13 +155,11 @@ async function save(db,user,id,b){
  const variants=['full'];
  if(Variants.zeroMode(result)){
   // Capture only the saved asset scope; never re-fetch on open or use current mutable context.
-  const ctx=await I.context(db,id);
+  const ctx=sourceContext;
   if(!ctx.asset||ctx.asset.id!==a.id||ctx.asset.rev!==a.rev)throw fail(409,'כרטיס הנכס השתנה. יש לרענן את הנתונים');
-  const append=(base,content)=>base.replace(Variants.contactFooter()+'</body></html>',content+Variants.contactFooter()+'</body></html>');
-  const standard=Variants.dossier(ctx,false),graph=Variants.bars(result);
-  const base=html;
-  html=append(base,graph+standard);
-  const reportVariants={schema:1,generated,short:Variants.short(a,b.model,result,b.request_id,generated)};
+  const generatedAt=new Date().toISOString(),publicSnapshot=ReportSnapshot.capture(ctx,b.model,result,{internal:false,generatedAt});
+  html=FullReport.full(a,b.model,result,b.request_id,generated,ctx,publicSnapshot);
+  const reportVariants={schema:2,generated,snapshotHash:publicSnapshot.snapshotHash,calculationHash:publicSnapshot.calculationHash,short:FullReport.short(a,b.model,result,b.request_id,generated,ctx,publicSnapshot)};
   // Internal parties and any detailed evidence/media are only captured on an
   // authorized admin generation. Member-generated documents remain redacted.
   if(user.role==='admin'){
@@ -145,13 +168,21 @@ async function save(db,user,id,b){
     const match=(await db('select first_name,last_name from matrix_app.brokers where id=$1 and source_id is null',[a.payload.agentId])).rows[0];
     if(match)broker=[match.first_name,match.last_name].filter(x=>typeof x==='string').join(' ').slice(0,200);
    }
-   reportVariants.shortInternal=Variants.short(a,b.model,result,b.request_id,generated,true,broker);
-   reportVariants.fullInternal=append(base,graph+Variants.dossier(ctx,true));
+   const internalSnapshot=ReportSnapshot.capture(ctx,b.model,result,{internal:true,generatedAt});
+   reportVariants.shortInternal=FullReport.short(a,b.model,result,b.request_id,generated,ctx,internalSnapshot,{internal:true,broker});
+   reportVariants.fullInternal=FullReport.full(a,b.model,result,b.request_id,generated,ctx,internalSnapshot,{internal:true,broker});
+   // Snapshot content is server-readable only; public/member open routes return
+   // the redacted variant HTML, never this private metadata object.
+   reportVariants.snapshotInternal=internalSnapshot;
+   const envelope={id:b.request_id,asset_id:id,asset_rev:a.rev,model:b.model,result:{...result,reportSnapshot:publicSnapshot,reportVariants}};
+   reportVariants.fullExplanationInternal=ReportSet.explanation({row:envelope,asset:a,s:internalSnapshot,r:result,role:'full_explanation',versionNo});
+   reportVariants.shortExplanationInternal=ReportSet.explanation({row:envelope,asset:a,s:internalSnapshot,r:result,role:'short_explanation',versionNo});
+   reportVariants.documentSetCertificate=ReportSet.certificate({row:envelope,asset:a,admin:true,versionNo});
   }
   if(Object.values(reportVariants).some(v=>typeof v==='string'&&Buffer.byteLength(v)>1_500_000))throw fail(413,'הדוח גדול מדי');
   // Result HTML is generated exclusively by server renderers from the same engine result.
-  savedResult={...result,reportVariants};
-  variants.push('short');
+  savedResult={...result,reportSnapshot:publicSnapshot,reportVariants};
+  variants.push('short');if(user.role==='admin')variants.push('full_explanation','short_explanation');
  }
  if(Buffer.byteLength(html)>1_500_000||Buffer.byteLength(JSON.stringify(savedResult))>5_000_000)throw fail(413,'הדוח גדול מדי');
  await db('insert into matrix_app.zero_reports(id,asset_id,asset_rev,model,result,html,input_hash,actor) values($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8)',[b.request_id,id,a.rev,JSON.stringify(b.model),JSON.stringify(savedResult),html,hash,user.id]);
@@ -164,24 +195,18 @@ async function savedInput(db,id,rid,pilot=true){
  return {model:row.model,assetRevision:row.asset_rev,current:row.asset_rev===a.rev,createdAt:row.created_at};
 }
 async function open(db,id,rid,pilot=true,view='full'){
- if(!['full','short'].includes(view))throw fail(400,'תצוגת דוח לא תקינה');
- await asset(db,id);
- const r=(await db(`select html,result->>'mode' as mode,result->'reportVariants'->>'short' as short_html,case when $3::boolean then result->'reportVariants'->>'shortInternal' end as short_internal,case when $3::boolean then result->'reportVariants'->>'fullInternal' end as full_internal from matrix_app.zero_reports where id=$1 and asset_id=$2`,[rid,id,pilot])).rows[0];
- if(!r||!pilot&&pilotMode(r.mode))throw fail(404,'הדוח לא נמצא');
- if(view==='short'){
-  if(!['new_build','renewal','strengthen'].includes(r.mode)||!r.short_html)throw fail(404,'הגרסה התמציתית לא נשמרה בהפקה זו');
-  return pilot&&r.short_internal?r.short_internal:r.short_html;
- }
- return pilot&&r.full_internal?r.full_internal:r.html;
+ if(!ReportSet.ROLES.includes(view))throw fail(400,'תצוגת דוח לא תקינה');if(!pilot&&view.endsWith('_explanation'))throw fail(404,'הדוח לא נמצא');await asset(db,id);
+ const r=(await db(`select html,result->>'mode' as mode,result->'reportVariants'->>'short' as short_html,case when $3::boolean then result->'reportVariants'->>'shortInternal' end as short_internal,case when $3::boolean then result->'reportVariants'->>'fullInternal' end as full_internal,case when $3::boolean then result->'reportVariants'->>'fullExplanationInternal' end as full_explanation,case when $3::boolean then result->'reportVariants'->>'shortExplanationInternal' end as short_explanation,case when $3::boolean then result->'reportVariants'->'documentSetCertificate' end as certificate from matrix_app.zero_reports where id=$1 and asset_id=$2`,[rid,id,pilot])).rows[0];
+ if(!r||!pilot&&pilotMode(r.mode)||view!=='full'&&!['new_build','renewal','strengthen'].includes(r.mode))throw fail(404,'הדוח לא נמצא');
+ const html=view==='full'?(pilot&&r.full_internal?r.full_internal:r.html):view==='short'?(pilot&&r.short_internal?r.short_internal:r.short_html):pilot&&r.certificate?r[view]:null;
+ if(typeof html!=='string'||!html)throw fail(404,'גרסת המסמך לא נשמרה');if(pilot&&r.certificate){const keys={full:'fullSHA256',short:'shortSHA256',full_explanation:'fullExplanationSHA256',short_explanation:'shortExplanationSHA256'};if(ReportSet.sha(Buffer.from(html))!==r.certificate[keys[view]])throw fail(409,'גרסה אינה תואמת לתעודה')}return html;
 }
-async function openPDF(db,id,rid,pilot=true,view='full'){
- // Authenticated caller has already passed exact same report/asset/role guard.
- // Render only persisted immutable HTML, no mutable re-calculation or live sources.
- const html=await open(db,id,rid,pilot,view);
- return PDF.render(html);
-}
+async function openPDF(db,id,rid,pilot=true,view='full',user=null){const html=await open(db,id,rid,pilot,view);if(pilot&&user?.role==='admin'){const bytes=await DocumentStore.pdf(db,user,id,rid,view);if(bytes)return bytes;}return PDF.render(html)}
+async function prepareDocuments(db,user,id,rid,tx,render){return DocumentStore.prepare(db,tx,user,id,rid,asset,render)}
+async function documentStatus(db,user,id,rid){await asset(db,id);return DocumentStore.get(db,user,id,rid)}
 async function syncDrive(db,user,id,rid,tx){
- const a=await asset(db,id),r=(await db(`select id,html,created_at,result->>'mode' as mode from matrix_app.zero_reports where id=$1 and asset_id=$2`,[rid,id])).rows[0];if(!r||user.role!=='admin'&&pilotMode(r.mode))throw fail(404,'הדוח לא נמצא');
+ const a=await asset(db,id),r=(await db(`select id,html,created_at,result->>'mode' as mode,coalesce(jsonb_typeof(result->'reportVariants'->'documentSetCertificate')='object',false) as has_set from matrix_app.zero_reports where id=$1 and asset_id=$2`,[rid,id])).rows[0];if(!r||user.role!=='admin'&&pilotMode(r.mode))throw fail(404,'הדוח לא נמצא');
+ if(r.has_set)throw fail(503,'שמירת סט PDF בדרייב אינה זמינה; הדוח נשמר במטריקס');
  if(!Drive.configured())throw fail(503,'נדרשת הרשאת דרייב ייעודית; הדוח נשמר במטריקס');
  let row=(await db('select * from matrix_app.zero_drive where report_id=$1',[rid])).rows[0];
  if(row?.uploaded_at)return {saved:true};
@@ -197,4 +222,4 @@ async function syncDrive(db,user,id,rid,tx){
  await tx(async q=>{await q('select pg_advisory_xact_lock(57392142)');await require('./document-index.cjs').registerGenerated(q,user,id,entry,folder);await q('update matrix_app.zero_drive set uploaded_at=now() where report_id=$1 and uploaded_at is null',[rid]);await q("insert into matrix_app.audit(user_id,asset_id,action,detail) values($1,$2,'zero_report_drive_saved',$3::jsonb)",[user.id,id,JSON.stringify({report:rid})])});
  return {saved:true};
 }
-module.exports={assets,get,evaluate,save,open,openPDF,pdfAvailable:PDF.available,savedInput,report,prefill,syncDrive,history};
+module.exports={assets,get,evaluate,save,open,openPDF,pdfAvailable:PDF.available,savedInput,report,prefill,syncDrive,history,reportAvailability,reportDocuments,prepareDocuments,documentStatus};

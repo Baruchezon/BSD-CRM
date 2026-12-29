@@ -73,3 +73,13 @@
 #matrixZeroPanel .mz-required-summary:not([hidden]){border-color:#e36565;background:#261616}
 #matrixZeroPanel .mz-required-list li{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #matrixZeroPanel .mz-required-list li strong{flex:1 1 100%}
+
+#matrixZeroPanel .mz-generation-progress[hidden]{display:none}
+#matrixZeroPanel .mz-generation-progress:not([hidden]){display:grid;gap:10px;padding:13px;border:1px solid #bd9c52;border-radius:8px;background:#272117;color:#f7d995;margin-top:10px}
+#matrixZeroPanel .mz-generation-progress progress{width:100%;height:12px;accent-color:#d4ad58}
+#matrixZeroPanel .mz-generation-progress[data-stage=error]{border-color:#ea7676;color:#ffaaaa;background:#331818}
+#matrixZeroPanel .mz-saved-views:focus{outline:2px solid #e9ca81}
+
+#matrixZeroPanel .mz-monthly-table{min-width:900px}
+#matrixZeroPanel .mz-monthly-result{min-width:1120px;white-space:nowrap}
+@media(max-width:1000px){#matrixZeroPanel .mz-monthly-table{min-width:0}}

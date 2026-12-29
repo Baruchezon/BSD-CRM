@@ -9,7 +9,7 @@ test('one prominent property-specific zero report entry and independent global c
  assert.match(s,/if\(a===r\.id\)go\("open",r\.id\)/);assert.match(s,/if \(k === "zero" && admin\(\)\)/);
 });
 test('member sees a single zero-report action according to existing explicit permissions and no cross-asset route',()=>{
- const s=read('matrix-member.js');assert.match(s,/if\(has\('zero_calculate'\)\)btn\(actions,'דוח אפס'/);assert.match(s,/initialReports:true,fixedAsset:id,permissions:me\.features/);
+ const s=read('matrix-member.js');assert.match(s,/if\(has\('zero_calculate'\)\)zeroButton=btn\(actions,'דוח אפס'/);assert.match(s,/initialReports:true,fixedAsset:id,permissions:me\.features/);
  assert.match(s,/openAsset:other=>\{if\(other===id\)return card\(id\)\}/);
- assert.match(s,/else if\(has\('zero_view'\)\)btn\(actions,'דוח אפס'/);assert.match(s,/api\(base\+'\/zero'\)/);assert.match(s,/if\(r\.pdfAvailable===true\)/);assert.match(s,/has\('download'\)&&Array\.isArray\(r\.appraisals\)/);
+ assert.match(s,/else if\(has\('zero_view'\)\)zeroButton=btn\(actions,'דוח אפס'/);assert.match(s,/api\(base\+'\/zero'\)/);assert.match(s,/if\(r\.pdfAvailable===true\)/);assert.match(s,/has\('download'\)&&Array\.isArray\(r\.appraisals\)/);
 });

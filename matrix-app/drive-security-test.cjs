@@ -241,3 +241,61 @@ test('explicit existing origin folder mapping verifies both private direct child
  await assert.rejects(D.mapOriginFolders(f.db,u,uid,{confirm:true,received:reportFolder,generated:receivedFolder},f.request));
  f.data.get(receivedFolder).shared=true;await assert.rejects(D.mapOriginFolders(f.db,u,uid,{confirm:true,received:receivedFolder,generated:reportFolder},f.request));assert.equal(f.uploads(),0);
 }));
+
+function adoptedFixture(options={}){
+ const x=fixture(options),other='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',actor={...admin,matrix_origin:'owner'},stage='fixtureStagingParentABC';
+ const title='רחוב הדוגמה 12 עיר בדיקה',record={kind:'asset',id:uid,archived:!!options.archived,reference_code:'RE1009',title,created_by:options.wrongCreator?other:uid};
+ const privateFolder=(id,name,parent)=>({id,name,mimeType:mime,parents:[parent],ownedByMe:true,shared:false,owners:[{emailAddress:owner}],permissions:perm,capabilities:{canAddChildren:true}});
+ x.data.set(folder,privateFolder(folder,options.staged?'דמו – '+title:title,options.staged?stage:G.ROOT));
+ x.data.set(stage,privateFolder(stage,'דמו מטריקס – הכנת קליטה 2026-12-29',G.ROOT));
+ let manifest={asset_id:uid,folder:null,sections:{},inventory:[],last_scan:null,issue:'check_connection',archive_status:null,...options.manifest},rev=1,stores=0,fail=false;
+ const b={confirm:true,folder,received:receivedFolder,generated:reportFolder,staging:options.staged?stage:null};
+ const qFor=state=>async(q,p=[])=>{
+  if(q.startsWith('select pg_advisory_xact_lock'))return {rows:[]};
+  if(q.startsWith('select 1 from matrix_legacy.rows'))return {rows:options.legacy?[{}]:[]};
+  if(q.startsWith('select payload')&&q.includes('estate_versions')&&p[0]==='estate_records')return {rows:[{payload:record}]};
+  if(q.startsWith('select payload')&&q.includes('estate_versions')&&p[0]==='estate_deal_files')return {rows:[{payload:structuredClone(state.manifest)}]};
+  if(q.startsWith('select l.payload from matrix_legacy.rows'))return {rows:[{payload:state.manifest},...(options.otherMapping?[{payload:{asset_id:other,...options.otherMapping}}]:[])]};
+  if(q.startsWith('select coalesce(max(rev)'))return {rows:[{rev:state.rev+1}]};
+  if(q.startsWith('insert into matrix_app.estate_versions')){state.manifest=JSON.parse(p[3]);state.rev=p[2];state.stores++;return {rowCount:1,rows:[]}}
+  return x.db(q,p);
+ };
+ const db=(q,p)=>qFor({manifest,rev,stores})(q,p);
+ let chain=Promise.resolve();
+ const tx=cb=>{const task=chain.then(async()=>{const state={manifest:structuredClone(manifest),rev,stores};const result=await cb(qFor(state));if(fail){fail=false;throw Error('fixture rollback')}manifest=state.manifest;rev=state.rev;stores=state.stores;return result});chain=task.catch(()=>{});return task};
+ const request=async(url,opts={})=>{const u=new URL(url);assert.ok(u.hostname!=='www.googleapis.com'||!opts.method||opts.method==='GET','Adoption must not write to Google');return x.request(url,opts)};
+ return {f:x,actor,stage,b,db,tx,request,manifest:()=>manifest,stores:()=>stores,fail:()=>{fail=true}};
+}
+test('Adopt direct or explicitly selected private staging child idempotently, never write to Drive or claim inventory',async()=>withEnv(async()=>{
+ for(const staged of [false,true]){
+  const x=adoptedFixture({staged});await provisionConsent(x);
+  const result=await D.adoptFolders(x.db,x.tx,x.actor,uid,x.b,{request:x.request});
+  assert.equal(result.status,'EXISTING_FOLDER_ADOPTED');assert.equal(result.filesMoved,0);assert.equal(result.reused,false);
+  assert.deepEqual(x.manifest().origin_folders,{received:receivedFolder,generated:reportFolder});assert.equal(x.manifest().folder,folder);assert.deepEqual(x.manifest().inventory,[]);assert.equal(x.manifest().last_scan,null);
+  const again=await D.adoptFolders(x.db,x.tx,x.actor,uid,x.b,{request:x.request});assert.equal(again.reused,true);assert.equal(x.stores(),1);
+  D.clearCache();
+ }
+}));
+test('Adoption rejects mismatching folder title, wrong hierarchy, sharing, incorrect children, and unselected parent',async()=>withEnv(async()=>{
+ const x=adoptedFixture({staged:true});await provisionConsent(x);
+ for(const [id,alteration] of [[folder,{name:'wrong name'}],[folder,{parents:[G.ROOT]}],[folder,{shared:true}],[folder,{ownedByMe:false}],[x.stage,{name:'not a staging folder'}],[x.stage,{parents:[outside]}],[receivedFolder,{name:'wrong origin'}],[reportFolder,{permissions:[...perm,{type:'user',role:'reader',emailAddress:'other@example.invalid'}]}]]){
+  const old=structuredClone(x.f.data.get(id));Object.assign(x.f.data.get(id),alteration);
+  await assert.rejects(D.adoptFolders(x.db,x.tx,x.actor,uid,x.b,{request:x.request}));x.f.data.set(id,old);assert.equal(x.stores(),0);
+ }
+ await assert.rejects(D.adoptFolders(x.db,x.tx,x.actor,uid,{...x.b,staging:null},{request:x.request}));
+ await assert.rejects(D.adoptFolders(x.db,x.tx,x.actor,uid,{...x.b,received:'fixtureNotSelectedFolder'},{request:x.request}));
+ assert.equal(x.stores(),0);
+}));
+test('Adoption respects existing mappings, reservation, foreign asset folder and roles; rollback/retry serializes',async()=>withEnv(async()=>{
+ for(const options of [{legacy:true},{wrongCreator:true},{manifest:{folder:outside}},{manifest:{drive_provision:{state:'reserved'}}},{otherMapping:{folder}},{otherMapping:{origin_folders:{received:receivedFolder}}},{otherMapping:{drive_provision:{ids:[reportFolder]} }},{notSelected:true}]){
+  const x=adoptedFixture(options);await provisionConsent(x);await assert.rejects(D.adoptFolders(x.db,x.tx,x.actor,uid,x.b,{request:x.request}));assert.equal(x.stores(),0);D.clearCache();
+ }
+ const x=adoptedFixture();await provisionConsent(x);
+ await assert.rejects(D.adoptFolders(x.db,x.tx,{...x.actor,role:'member'},uid,x.b,{request:x.request}),e=>e.status===403);
+ await assert.rejects(D.adoptFolders(x.db,x.tx,{...x.actor,matrix_origin:'connect'},uid,x.b,{request:x.request}),e=>e.status===403);
+ x.fail();await assert.rejects(D.adoptFolders(x.db,x.tx,x.actor,uid,x.b,{request:x.request}),/fixture rollback/);assert.equal(x.stores(),0);
+ const a=await Promise.all([D.adoptFolders(x.db,x.tx,x.actor,uid,x.b,{request:x.request}),D.adoptFolders(x.db,x.tx,x.actor,uid,x.b,{request:x.request})]);assert.equal(a.filter(z=>z.reused).length,1);assert.equal(x.stores(),1);
+ x.f.data.get(folder).shared=true;await assert.rejects(D.adoptFolders(x.db,x.tx,x.actor,uid,x.b,{request:x.request}));assert.equal(x.stores(),1);
+ D.clearCache();D.configureStore(undefined);await assert.rejects(D.adoptFolders(x.db,x.tx,x.actor,uid,x.b,{request:x.request}),e=>e.status===503);
+}));
+

@@ -308,6 +308,10 @@
         add(files,"small",t("אין תיק עסקה רשום. יצירה מוגבלת לנכס חדש במטריקס בלבד.","No registered folder. Creation is limited to a new MATRIX property.","Δεν υπάρχει καταχωρισμένος φάκελος."));
         if(online && edit){
           const create=add(files,"button",job.drive_provision?.state==='reserved'?"השלמת תיקייה שהחלה להיווצר":"יצירת תיק חדש בדרייב","btn");create.type="button";
+          if(job.drive_provision?.state!=='reserved'){
+            const adopt=add(files,"button","שיוך תיק קיים בדרייב","btn");adopt.type="button";
+            adopt.onclick=()=>location.assign('/drive-picker?adopt='+encodeURIComponent(asset.id));
+          }
           create.onclick=async()=>{if(!confirm("ליצור או להשלים תיק נכס חדש ושתי מחיצות מקור בתיקיית העסקאות המורשית? תיק ממערכת המקור לא ישונה."))return;create.disabled=true;const msg=add(files,"p","בודק הרשאה והזמנת תיקיות…");try{const r=await fetch('/api/estate/'+encodeURIComponent(asset.id)+'/drive-provision',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',redirect:'error',body:JSON.stringify({confirm:true})});const value=await r.json();if(!r.ok||value.status!=='PROVISIONED')throw Error(value.error||'היצירה לא אומתה');msg.textContent="התיק והמחיצות אומתו. מרענן…";await refresh()}catch(e){msg.textContent=String(e.message||'היצירה לא אומתה. ניסיון חוזר ישתמש באותה הזמנה בלבד.').slice(0,300);create.disabled=false}};
         }
         return;
