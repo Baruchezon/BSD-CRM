@@ -61,7 +61,7 @@ async function handle(req,res){
  const u=new URL(req.url,'https://matrix.invalid'),p=u.pathname,m=req.method;
  const version=versionNow();res.setHeader('X-Matrix-Version',version.version);res.setHeader('X-Matrix-Version-Day',version.day);
  if(m==='GET'&&p==='/api/version'){res.setHeader('Access-Control-Allow-Origin','*');return json(res,200,version)}
- if(m==='GET'&&p==='/healthz')return json(res,200,{ok:true,stage:'preview'});
+ if(m==='GET'&&p==='/healthz')return json(res,200,{ok:true,stage:'preview',pdfAvailable:await Zero.pdfAvailable(),drivePdfAvailable:false});
  if(m==='GET'&&p==='/original/brokers.html'){const who=await session(req);res.writeHead(302,{Location:who?.role==='admin'?'/?manage=1&tab=brokers':'/'});return res.end()}
  if(m==='GET'&&p==='/original/app.html'){res.writeHead(302,{Location:'/'});return res.end()}
  if(m==='GET'&&p.startsWith('/original/')){
@@ -134,6 +134,12 @@ async function handle(req,res){
  if(verifyManifestRoute&&m==='GET'){admin(user);await needFeature(verifyManifestRoute[1],'download');return json(res,200,await Drive.verifyManifest(db,verifyManifestRoute[1],{offset:u.searchParams.get('offset')??0}))}
  const documentIndexRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/document-index$/i);
  if(documentIndexRoute&&m==='POST'){admin(user);if(!DriveOAuth.ownerAdmin(user)||user.matrix_origin!=='owner')deny(403,'נדרשת כניסת בעל החשבון');await needFeature(documentIndexRoute[1],'download');const b=await body(req,1024);return json(res,200,await tx(async q=>{await q('select pg_advisory_xact_lock(57392142)');return require('./document-index.cjs').refresh(q,user,documentIndexRoute[1],b)}))}
+ const fieldConflictRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/field-conflicts$/i);
+ if(fieldConflictRoute&&['GET','POST'].includes(m)){
+  const F=require('./field-conflicts.cjs');F.assertOwner(user);const id=fieldConflictRoute[1];await needFeature(id,'download');
+  if(m==='GET')return json(res,200,await tx(async q=>{await q('set transaction isolation level repeatable read read only');return F.list(q,user,id)}));
+  const b=await body(req,2048);return json(res,200,await tx(async q=>{await q('select pg_advisory_xact_lock(57392142)');return F.resolve(q,user,id,b)}));
+ }
  const mediaRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/media\/([a-zA-Z0-9_-]{10,150})$/i);
  if(mediaRoute&&m==='GET'){
   await needFeature(mediaRoute[1],'download');
@@ -154,11 +160,11 @@ async function handle(req,res){
  const zeroRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/zero(?:\/(calculate|save|[a-f0-9-]{36}))?(?:\/(drive|input))?$/i);
  if(zeroRoute){
    const [,id,sub,sync]=zeroRoute;if(!S.uuid(id))deny(400,'מזהה נכס לא תקין');
-   if(m==='GET'&&!sub){if(!M.allows(user,id,'zero_calculate')&&!M.allows(user,id,'zero_view')){await audit(user,'access_denied',id,{action:'zero'});deny(403,'אין הרשאה')}const r=await Zero.get(db,id,user.role==='admin');if(!M.allows(user,id,'zero_calculate'))return json(res,200,{asset:r.asset,history:r.history});if(!M.allows(user,id,'zero_view')){r.history=[];r.previous=null}if(!M.allows(user,id,'download'))r.appraisals=[];return json(res,200,r)}
+   if(m==='GET'&&!sub){if(!M.allows(user,id,'zero_calculate')&&!M.allows(user,id,'zero_view')){await audit(user,'access_denied',id,{action:'zero'});deny(403,'אין הרשאה')}const r=await Zero.get(db,id,user.role==='admin');if(!M.allows(user,id,'zero_calculate'))return json(res,200,{asset:r.asset,history:r.history,pdfAvailable:r.pdfAvailable,drivePdfAvailable:false,...(M.allows(user,id,'download')?{appraisals:r.appraisals}: {})});if(!M.allows(user,id,'zero_view')){r.history=[];r.previous=null}if(!M.allows(user,id,'download'))r.appraisals=[];return json(res,200,r)}
    if(m==='POST'&&sub==='calculate'&&!sync){await needFeature(id,'zero_calculate');await audit(user,'zero_calculate',id);const b=await body(req,250000);const {result}=await Zero.evaluate(db,id,b,user.role==='admin');return json(res,200,result)}
    if(m==='POST'&&sub==='save'&&!sync){await needFeature(id,'zero_save');const b=await body(req,250000),c=await pool.connect();try{await c.query('BEGIN');await c.query('select pg_advisory_xact_lock(57392143)');const result=await Zero.save((q,a=[])=>c.query(q,a),user,id,b);await c.query('COMMIT');return json(res,200,result)}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e}finally{c.release()}}
    if(sub&&S.uuid(sub)&&m==='GET'&&sync==='input'){await needFeature(id,'zero_view');await needFeature(id,'zero_calculate');const value=await Zero.savedInput(db,id,sub,user.role==='admin');await audit(user,'zero_report_reopen',id,{report:sub});return json(res,200,value)}
-   if(sub&&S.uuid(sub)&&m==='GET'&&!sync){await needFeature(id,'zero_view');const allViews=u.searchParams.getAll('view'),view=allViews[0]??'full';if(allViews.length>1||!['full','short'].includes(view))deny(400,'תצוגת דוח לא תקינה');const html=await Zero.open(db,id,sub,user.role==='admin',view);await audit(user,'zero_report_view',id,{report:sub,view});res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(html)}
+   if(sub&&S.uuid(sub)&&m==='GET'&&!sync){await needFeature(id,'zero_view');const allViews=u.searchParams.getAll('view'),view=allViews[0]??'full';if(allViews.length>1||!['full','short'].includes(view))deny(400,'תצוגת דוח לא תקינה');const formats=u.searchParams.getAll('format'),format=formats[0]??'html',downloads=u.searchParams.getAll('download');if(formats.length>1||!['html','pdf'].includes(format)||downloads.length>1||downloads.some(v=>v!=='1')||format!=='pdf'&&downloads.length)deny(400,'פורמט דוח לא תקין');if(format==='pdf'){const pdf=await Zero.openPDF(db,id,sub,user.role==='admin',view);await audit(user,'zero_report_view',id,{report:sub,view,format:'pdf'});res.writeHead(200,{'Content-Type':'application/pdf','Content-Disposition':(downloads.length?'attachment':'inline')+'; filename="MATRIX-'+sub+'-'+view+'.pdf"','Content-Length':pdf.length,'Cache-Control':'no-store'});return res.end(pdf)}const html=await Zero.open(db,id,sub,user.role==='admin',view);await audit(user,'zero_report_view',id,{report:sub,view});res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(html)}
    if(sub&&S.uuid(sub)&&m==='POST'&&sync==='drive'){await needFeature(id,'zero_drive');await body(req);return json(res,200,await Zero.syncDrive(db,user,id,sub,tx))}
    deny(404,'הפעולה אינה זמינה');
  }

@@ -72,7 +72,7 @@ function scan(p,inventory,sources,summary={}){
    if(!p.block||!p.parcel||+p.block!==+block||+p.parcel!==+parcel){doc.mismatch=!!(p.block&&+p.block!==+block||p.parcel&&+p.parcel!==+parcel);continue}
    for(const c of candidates){
     if(hits.some(v=>v.key===c.key&&v.value===c.value&&v.fileId===f.id))continue;
-    const item={...c,fileId:f.id,source:origin(f)+(doc.addressOnly?' · לפי כתובת בלבד':'')+' · '+f.name+' · '+(c.part||'מסמך'),url:f.publicOrigin||'https://drive.google.com/open?id='+encodeURIComponent(f.id),public:pdf(f.publicOrigin),provenance:P.detail(f).status,at:f.modified};
+    const item={...c,fileId:f.id,source:origin(f)+(doc.addressOnly?' · לפי כתובת בלבד':'')+' · '+f.name+' · '+(c.part||'מסמך'),url:f.publicOrigin||'https://drive.google.com/open?id='+encodeURIComponent(f.id),public:pdf(f.publicOrigin),provenance:P.detail(f).status,at:f.modified,sourceModified:f.modified};
     hits.push(item);doc.hits.push(item);
    }
   }
@@ -83,17 +83,69 @@ function current(p){
  const v=p.survey;
  if(v&&['market','city','street','house','block','parcel'].every(k=>String(p[k]||'')===v.location?.[k]))return v;
 }
+const areaKeys=new Set(['plot','main','service','demolition','allowedArea']);
+const integralKeys=new Set(['block','parcel','buildingFile','old','people','evacuate','buildings','total','returns','oldFloors','floorMax','year','permitUnits','newFloors','demoFloors','permitted','developerUnits']);
+const valueText=v=>v==null?'':String(v).trim().replace(/[\u200e\u200f\u202a-\u202e]/g,'').replace(/\s+/g,' ');
+const missingValue=v=>!v||/^(?:…|\.\.\.|[-–—?]+|לא ידוע|טרם נבדק|טרם נמסר|חסר|אין מידע|לבדיקה)$/u.test(v);
+function decimalText(value){
+ if(!/^[+]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value))return null;
+ const [whole,frac='']=value.replace(/[,+]/g,'').split('.');
+ const w=whole.replace(/^0+(?=\d)/,'');const f=frac.replace(/0+$/,'');
+ return w+(f?'.'+f:'');
+}
+function observationIdentity(key,h={}){
+ const raw=valueText(h.value);if(missingValue(raw))return null;
+ const scope=['scope','semanticType','kind','version','revision','documentVersion','basis','stage'].map(k=>valueText(h[k]));
+ const rawUnit=valueText(h.unit),areaUnit=v=>/^(?:מ[״"'׳]?ר|מ²|m²|m2|sqm)$/iu.test(v);
+ let unit=rawUnit,val=raw,number=null;
+ if(areaKeys.has(key)){
+  const m=raw.match(/^([+\d,.]+)\s*(מ[״"'׳]?ר|מ²|m²|m2|sqm)?$/iu);
+  if(m&&(!rawUnit||areaUnit(rawUnit))){number=decimalText(m[1]);if(number!==null){unit='m²';val=number}}
+ }else if(integralKeys.has(key)&&!rawUnit){
+  number=decimalText(raw);if(number!==null&&!number.includes('.'))val=number;
+ }
+ return {id:JSON.stringify([key,unit,scope,val]),value:val,raw,unit,scope};
+}
+function displayGroups(r){
+ const map=new Map();let serial=0;
+ const add=(h,channel)=>{
+  const identity=observationIdentity(r.key,h),id=identity?.id||JSON.stringify(['missing',serial++]);
+  let group=map.get(id);
+  if(!group){group={id,value:identity?.value||valueText(h.value),missing:!identity,unit:identity?.unit||'',scope:identity?.scope||[],found:[],received:[]};map.set(id,group)}
+  group[channel].push(h);
+ };
+ for(const h of r.found||[])add(h,'found');
+ if(r.received!==''&&r.received!=null)add({value:r.received,source:'מידע שהתקבל · קליטה',provenance:'התקבל',confirmed:false},'received');
+ for(const h of r.submitted||[])add(h,'received');
+ return [...map.values()];
+}
+function decisionCoverage(r,server){
+ if(!r?.conflict||!server||server.key!==r.key||!Array.isArray(server.observations))return false;
+ const current=displayGroups(r).filter(g=>!g.missing);
+ const asComparable=x=>({value:x.value,unit:x.unit,scope:x.scope,semanticType:x.semanticType,version:x.semanticVersion,basis:x.basis,stage:x.stage});
+ const ids=new Set(server.observations.map(x=>observationIdentity(r.key,asComparable(x))?.id).filter(Boolean));
+ if(current.length<2||ids.size!==current.length||current.some(g=>!ids.has(g.id)))return false;
+ // Where an original file/version is known, it must be covered exactly. A
+ // newer contradictory source absent from the server's current evidence
+ // keeps the row red instead of trusting an old approval.
+ for(const group of current)for(const h of [...group.found,...group.received]){
+  if(h.fileId&&!server.observations.some(x=>x.fileId===h.fileId&&String(x.modified||'')===String(h.sourceModified||h.at||'')&&observationIdentity(r.key,asComparable(x))?.id===group.id))return false;
+ }
+ return true
+}
 function rows(ctx){
  const {p,s={},official,geo,documents={hits:[]},verified=[],fieldSources={}}=ctx,i=p.intake||{},out={};
  for(const [k,label] of Object.entries(tags))out[k]={key:k,label,received:i[k]??'',found:[],submitted:[]};
- const add=(k,value,source,url,confirmed=false,received=false,at=null,provenance='')=>{
+ const add=(k,value,source,url,confirmed=false,received=false,at=null,provenance='',meta={})=>{
   if(value==null||value===''||!out[k])return;
   const list=out[k][received?'submitted':'found'];
-  if(!list.some(x=>String(x.value)===String(value)&&x.source===source))list.push({value:String(value),source,url,confirmed,at,provenance:provenance||(received?'מקור לא אומת':P.authority(url)&&!/פרטי הכרטיס|כרטיס הנכס/.test(source||'')?'נוצר':'מקור לא אומת')});
+  const qualifiers=Object.fromEntries(['unit','scope','semanticType','kind','version','revision','documentVersion','basis','stage','fileId','ref','sourceModified','sourceDate'].filter(k=>meta[k]!=null).map(k=>[k,meta[k]]));
+  const item={value:String(value),source,url,confirmed,at,provenance:provenance||(received?'מקור ראשוני טרם אותר':P.authority(url)&&!/פרטי הכרטיס|כרטיס הנכס/.test(source||'')?'נוצר':'מקור ראשוני טרם אותר'),...qualifiers};
+  if(!list.some(x=>JSON.stringify(x)===JSON.stringify(item)))list.push(item);
  };
  const survey=current(p);
  for(const [list,at] of [[survey?.municipal?.findings,survey?.municipal?.at],[survey?.register?.findings,survey?.register?.at],[geo?.municipal?.findings,geo?.municipal?.at],[geo?.crossCheck?.findings,geo?.crossCheck?.date]])
-  for(const [k,h] of Object.entries(list||{}))if(Object.hasOwn(tags,k)&&h)add(k,h.value,h.source,h.url,h.confirmed===true,false,h.at||h.date||at,'נוצר');
+  for(const [k,h] of Object.entries(list||{}))if(Object.hasOwn(tags,k)&&h)add(k,h.value,h.source,h.url,h.confirmed===true,false,h.at||h.date||at,'נוצר',h);
  if(geo?.national?.cad)for(const k of ['block','parcel'])add(k,geo.national.cad[k],geo.national.source,geo.national.url,false,false,geo.national.at||geo.date,'נוצר');
  const map=geo?.state==='review'&&geo.cad;
  const parcelURL='https://www.gov.il/apps/mapi/parcel_address/parcel_address.html';
@@ -116,13 +168,12 @@ function rows(ctx){
  if(fieldSources.signed_permit?.grade==='pending'&&fieldSources.signed_permit.status)add('permitStatus',fieldSources.signed_permit.status,'סטטוס שנשמר בתיק',null,false,false,fieldSources.signed_permit.status_asof);
  if(positive(s.existingUnits?.value))add('old',s.existingUnits.value,s.existingUnits.source,s.existingUnits.url,true);
  for(const f of verified)if(f.metric==='currentUnits'&&positive(f.value))add('old',f.value,f.source,f.url,true,false,f.asof);
- for(const hit of documents.hits)add(hit.key,hit.value,hit.source,hit.url,false,!hit.public,hit.at,hit.provenance);
+ for(const hit of documents.hits)add(hit.key,hit.value,hit.source,hit.url,false,!hit.public,hit.at,hit.provenance,hit);
  for(const r of Object.values(out)){
-  const values=[...r.found,...r.submitted].map(x=>x.value);
-  if(r.received!=='')values.push(r.received);
-  r.conflict=new Set(values.map(v=>Number.isFinite(+v)?+v:String(v).trim())).size>1;
-  r.confirmed=r.found.find(x=>x.confirmed);
-  r.match=!r.conflict&&!!r.confirmed&&(r.received!==''||r.submitted.length>0);
+  const groups=displayGroups(r).filter(x=>!x.missing);
+  r.conflict=groups.length>1;
+  r.confirmed=r.conflict?undefined:r.found.find(x=>x.confirmed&&!missingValue(valueText(x.value)));
+  r.match=!r.conflict&&!!r.confirmed&&groups.some(x=>x.found.length&&x.received.length);
  }
  return out
 }
@@ -137,6 +188,6 @@ function prefill(p,s,facts=[]){
  }
  return out
 }
-const api={current,rows,scan,tags,origin,pdf,prefill,positive};
+const api={current,rows,scan,tags,origin,pdf,prefill,positive,observationIdentity,displayGroups,decisionCoverage};
 if(typeof module!=='undefined')module.exports=api;else root.EstateFindings=api;
 })(globalThis);

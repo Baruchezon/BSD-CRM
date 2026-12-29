@@ -2344,7 +2344,7 @@
       edit() && (r.kind !== "evidence" || admin() || C.grade(p) !== "verified");
     const actions = row(
       (canEdit ? btn("edit", ic("pen-line") + L("edit"), "btn", r.id) : "") +
-        (asset ? copyCode(r) + (admin() ? btn("zero", L("zero"), "btn", r.id) : "") : "") +
+        (asset ? copyCode(r) : "") +
         (["asset","investor"].includes(r.kind) ? btn("meetingSheet", t("דף לפגישה · צפייה והדפסה","Meeting sheet · preview and print","Δελτίο συνάντησης"),"btn",r.id) : "") +
         (asset && r.reference_code
           ? btn(
@@ -2360,7 +2360,7 @@
     );
     const urban=asset&&p.type==="renewal"&&p.market==="IL"&&window.EstateWorkspace;
     const primaryAssetActions = asset ? '<div class="matrix-asset-actions">'+
-          (admin()?btn("zero",ic("zero")+t("ניתוח כלכלי · דוח אפס","Financial analysis · zero report","Οικονομική ανάλυση"),"primary",r.id):"")+
+          (admin()?btn("zeroReports",ic("zero")+L("zero"),"primary matrix-zero-card-entry",r.id):"")+
           (urban?"":'<a href="#estateFiles" class="btn">'+ic("file-text")+esc(t("מסמכים ותוכניות","Documents and plans","Έγγραφα και σχέδια"))+'</a>')+
           btn("gallery",ic("image")+L("gallery"),"btn",r.id)+
           btn("preview",ic("report")+L("report"),"btn",r.id)+
@@ -3140,12 +3140,17 @@
 
   let reportFieldCache={};
   async function loadReportFields(a) {
-    if(!admin()||!a?.id)return {};
-    try {const r=await sb.from("estate_deal_files").select("inventory,field_sources").eq("asset_id",a.id).maybeSingle();
-      return r.error?{}:window.MatrixProvenance.fieldEvidence(r.data||{},a.payload);
-    } catch{return {}}
+    if(!admin()||!a?.id)return {fieldSources:{},fieldDecisions:[]};
+    const [fields,decisions]=await Promise.allSettled([
+      sb.from("estate_deal_files").select("inventory,field_sources").eq("asset_id",a.id).maybeSingle(),
+      fetch('/api/estate/'+encodeURIComponent(a.id)+'/field-conflicts',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null)
+    ]);
+    const raw=fields.status==='fulfilled'&&!fields.value.error?fields.value.data:{};
+    const d=decisions.status==='fulfilled'?decisions.value:null;
+    const verified=d?.assetId===a.id&&Array.isArray(d.groups)?d.groups.filter(g=>g.status==='resolved'&&g.decision?.evidenceHash===g.evidenceHash&&g.observations.some(x=>x.id===g.decision.observationId)):[];
+    return {fieldSources:window.MatrixProvenance.fieldEvidence(raw||{},a.payload),fieldDecisions:verified.map(g=>({key:g.key,label:g.label,value:g.decision.value,approvedAt:g.decision.approvedAt,grade:'owner_approved_assumption',evidenceHash:g.evidenceHash,observations:g.observations.map(x=>({value:x.value,source:x.source,name:x.name,ref:x.ref,date:x.sourceDate||x.modified,url:window.MatrixProvenance.direct(x.url),version:x.version}))}))};
   }
-  function reportData(a, fieldSources={}) {
+  function reportData(a, evidence={}) {
     const ev = facts(a.id).sort((a, b) => a.title.localeCompare(b.title, "he"));
     return {
       asset: {
@@ -3179,7 +3184,8 @@
             .filter(([, v]) => v !== undefined),
         ),
       },
-      fieldSources,
+      fieldSources:evidence.fieldSources||{},
+      fieldDecisions:evidence.fieldDecisions||[],
       visualIds: visualsFor(a.id).map((x) => x.id),
       lookup: latest(a)?.payload,
       rows: ev.map((r) => ({
@@ -3293,6 +3299,7 @@
       control +
         basics +
         propertyFields +
+        (data.fieldDecisions?.length?card(head("הנחות עבודה שאושרו על ידי ברוך")+small("הכרעה מבוססת על גרסאות המקורות המאומתות בעת שמירת הדוח; אינה היתר, שומה או אימות רשמי. בדוח כלכלי יש לאשר את ההנחה בנפרד.")+data.fieldDecisions.map(x=>row("<strong>"+esc(x.label+": "+x.value)+"</strong>"+small("הנחת עבודה בלבד · "+esc(dt(x.approvedAt))))+(x.observations||[]).map(o=>small(esc(o.value+" · "+[o.source,o.name,o.ref,o.date,o.version].filter(Boolean).join(" · "))+" "+(o.url?ext(o.url,"מסמך מקור"):""))).join("")).join("")):"") +
         (summary || small("אין ממצאים כלליים עם מסמך מקור מאומת")) +
         sums(ev)
           .map((x) => factLine(x, true))
@@ -3765,6 +3772,16 @@
     }
     if (k === "agent" || k === "broker" || r?.kind === "agent") {
       matrixAdmin("brokers");
+      return true;
+    }
+    if (k === "zeroReports") {
+      if (!admin()||r?.kind!=="asset"||r.archived) {if(!locked)frame(L("zero"),card("הנכס אינו פעיל או שאין הרשאה לדוחותיו."));return false;}
+      frame(L("zero")+" · "+named(r), '<div id="matrixZeroPanel" class="stack"></div>');
+      const host=$("matrixZeroPanel");
+      import("./matrix-zero.js").then(mod=>{
+        if(host.isConnected&&segment==="zeroReports"&&focus===r.id)
+          return mod.mount(host,r.id,{initialReports:true,fixedAsset:r.id,dirty(v){if(host.isConnected)dirty=v},openAsset(a){if(a===r.id)go("open",r.id)}});
+      }).catch(()=>{if(host.isConnected)host.textContent="לא ניתן לטעון את דוחות הנכס";});
       return true;
     }
     if (k === "zero" && admin()) {

@@ -1,12 +1,12 @@
 'use strict';
 // Monetary amounts rounded to agorot at the line level. No default market, tax or price assumptions.
-const version='2.5';
+const version='2.6';
 const targetOnCost=18;
 const Consideration=require('./consideration.cjs');
 const LegalFee=require('./legal-fee.cjs');
 const M=require('./money.cjs'),RevenueCosts=require('./revenue-costs.cjs');
 const groups=[
- ['קרקע ורכישה',[['land','קרקע או זכות יזמית','manual'],['broker','תיווך רכישה','percentManual'],['purchase','מס רכישה','percentManual'],['legalLand','משפטי רכישה','percentManual']]],
+ ['קרקע ורכישה',[['land','עלות הרכישה','manual'],['broker','תיווך רכישה','percentManual'],['purchase','מס רכישה','percentManual'],['legalLand','משפטי רכישה','percentManual']]],
  ['בנייה ישירה',[['sale','בנייה דירות יזם רגילות כולל ממ״ד','standardArea'],['gardenHome','בנייה דירות גן','gardenHomeArea'],['roofHome','בנייה פנטהאוז','roofHomeArea'],['owner','בנייה דירות תמורה כולל ממ״ד','ownerArea','renewal'],['commercial','בנייה מסחר ומשרדים','commercialArea'],['balcony','בנייה מרפסות שמש','balconyArea'],['roofBalcony','בנייה מרפסות גג','roofOutsideArea'],['core','ליבה, מעברים ושטחי שירות','core'],['basement','חפירה, דיפון ומרתפי חניה','basement'],['yard','פיתוח חצר ותשתיות','yard'],['openParking','קומת עמודים מפולשת לחניה','manual'],['parking','מתקני חניה','manual'],['parkingDig','חפירה למתקני חניה','manual'],['carLift','מעליות רכב','manual'],['demolition','הריסה ופינוי פסולת','demolition'],['strength','חיזוק ושיפוץ מבנה קיים','manual','strengthen'],['otherBuild','בנייה נוספת','manual']]],
  ['תמורות ופינוי דיירים',[['rent','שכירות חלופית למשק בית לחודש','rentUnits','renewal'],['moveOut','הובלה לפינוי','families','renewal'],['moveBack','הובלה לחזרה','families','renewal'],['residentLaw','עורך דין דיירים','existing','renewal'],['residentSupervision','פיקוח דיירים','manual','renewal'],['residentComp','פיצוי כספי ותמורות נוספות','manual','renewal'],['sign','החתמת דיירים','manual','renewal']]],
  ['תכנון ויועצים',[['authoritySupport','ליווי מול רשויות','manual'],['architect','אדריכל','manual'],['engineer','קונסטרוקטור','manual'],['survey','מדידות','manual'],['soil','ביסוס קרקע','manual'],['thermal','יועץ תרמי','manual'],['sprinklers','ספרינקלרים','manual'],['fire','בטיחות אש','manual'],['radiation','יועץ קרינה','manual'],['siteSafety','בטיחות באתר','manual'],['ac','מיזוג','manual'],['electric','חשמל','manual'],['ndt','בדיקות אל הרס','manual'],['acoustic','אקוסטיקה','manual'],['access','נגישות','manual'],['plumbing','אינסטלציה','manual'],['traffic','תנועה וחניה','manual'],['protection','מיגון','manual'],['green','פיתוח ובנייה ירוקה','manual'],['agronomist','אגרונום','manual'],['render','הדמיות','manual'],['signage','שילוט','manual'],['otherConsult','יועצים נוספים','manual'],['appraisal','שמאות','manual'],['legal','משפטי יזם','manual'],['management','ניהול ביצוע לחודש','months'],['supervision','פיקוח וניהול פרויקט','manual'],['accounting','הנהלת חשבונות וביקורת','manual']]],
@@ -16,6 +16,9 @@ const groups=[
 const fields={buildingCount:'מספר בניינים מתוכנן',workMonths:'חודשי ביצוע',accountMonths:'חודשי הנהלת חשבונות',parkingMachines:'מספר מתקני חניה',openParkingArea:'מ״ר קומת חניה מפולשת',parkingLevyCount:'מספר חניות בכופר',ndtTests:'מספר בדיקות אל הרס',months:'תקופת הפרויקט בחודשים',vat:'מע״מ על מכירות חייבות באחוזים',totalHomes:'סה״כ דירות בבניין החדש',existing:'דירות קיימות',replacement:'דירות תמורה',families:'משקי בית לפינוי',rentMonths:'חודשי שכירות חלופית',demolition:'שטח להריסה במ״ר',plot:'שטח מגרש במ״ר',core:'ליבה ושירות עילי נוסף במ״ר',basement:'מרתפים במ״ר',yard:'פיתוח חצר במ״ר',limitHomes:'תקרת דירות מאושרת',limitAbove:'תקרת שטח עילי מקורה מכל הסוגים במ״ר',limitBelow:'תקרת מרתפים במ״ר',finance:'עלות מימון ועמלות לכל התקופה ללא כפל ערבויות',guarantees:'עלות ערבויות שאינה כלולה במימון',equity:'הון עצמי מתוכנן'};
 const num=v=> (typeof v==='number'||typeof v==='string'&&/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(v.trim()))&&Number.isFinite(+v)&&+v>=0&&+v<=1e12?+v:NaN;
 const money=M.money,sum=M.sum;
+const purchaseDefaults=Object.freeze({land:'purchase_cost_not_included',broker:'purchase_brokerage_default_zero',purchase:'purchase_tax_not_included'});
+const purchaseDefaultText=Object.freeze({purchase_cost_not_included:'עלות הרכישה לא נלקחה בחשבון — אפס זמני בהנחת עבודה בלבד; יש לעדכן את מחיר הקרקע או הזכות היזמית בפועל.',purchase_brokerage_default_zero:'תיווך רכישה הוערך באפס זמני בלבד; ניתן לעדכן לפי הסכם בפועל.',purchase_tax_not_included:'מס רכישה לא נלקח בחשבון — חושב מס רכישה אפס זמני בהנחת עבודה בלבד; לא נקבע פטור או מס מאומת. יש לאמת את החבות והבסיס ולעדכן.'});
+const blank=v=>v===undefined||v===null||typeof v==='string'&&v.trim()==='';
 const clean=(v,n=500)=>typeof v==='string'?v.trim().slice(0,n):'';
 const fmt=v=>Number.isFinite(v)?new Intl.NumberFormat('he-IL',{maximumFractionDigits:2}).format(v):'חסר';
 const ils=v=>Number.isFinite(v)?fmt(v)+' ש״ח':'חסר';
@@ -95,10 +98,12 @@ function calculate(model){
  if(d.gardenOutsideArea>d.yard)error('שטחי גינות בתמהיל עולים על שטח פיתוח חצר');
  d.rentUnits=d.families*d.rentMonths;d.direct=0;d.once=1;d.appraisalUnits=isRenewal?d.existing:d.buildingCount;d.builtOutside=d.balconyArea+d.roofOutsideArea;
  const landQty=num(m.costs?.land?.qty),landRate=num(m.costs?.land?.rate);d.landValue=landQty===0?0:landQty*landRate;
+ if(blank(m.costs?.land?.qty)&&blank(m.costs?.land?.autoBasis)&&Number.isFinite(landRate))d.landValue=landRate;
  const autoAllowed=new Set(['once','totalHomes','saleCount','buildingCount','months','workMonths','accountMonths','existing','appraisalUnits','saleArea','ownerArea','basement','builtOutside','parkingMachines','openParkingArea','parkingLevyCount','ndtTests','landValue']);
  for(const [group,items] of rowsFor(mode))for(const [key,rawLabel,rawBasis] of items){
    const basis=key==='marketing'&&m.marketingRevenueBasis==='net'?'percentNet':rawBasis,label=basis==='percentNet'?'שיווק כאחוז מתקבולי נטו':rawLabel;
-   const item=m.costs?.[key]||{},pct=basis.startsWith('percent');
+   let item=m.costs?.[key]||{};const pct=basis.startsWith('percent');
+   if(key==='exchangeVAT'&&blank(item.qty)&&blank(item.rate)&&blank(item.autoBasis)){item={...item,qty:0,rate:0,source:'לא נכלל סכום נפרד כי לא הוזן; אפס זמני בלבד. אין קביעת פטור ממע״מ.'};warnings.push('מע״מ תמורה שאינו בר קיזוז: לא הוזן סכום נפרד; אפס זמני בלבד. אם תועדה עלות, היא כלולה בתחשיב.');}
    if(key==='legal'&&item.calculation!==undefined&&item.calculation!=='fixed'){
      const f=LegalFee.parse(item,d.residentialNet,d.residentialGross),payer=item.payer||'buyer';
      if(f.errors.length){f.errors.forEach(error);continue}
@@ -109,17 +114,39 @@ function calculate(model){
      continue;
    }
    const useAuto=(basis==='manual'||basis==='percentManual')&&(item.qty===undefined||item.qty===null||String(item.qty).trim()==='')&&autoAllowed.has(item.autoBasis);
-   const qty=basis==='manual'||basis==='percentManual'?(useAuto?d[item.autoBasis]:num(item.qty)):basis==='percentDirect'?d.direct:basis==='percentGross'?d.gross:basis==='percentNet'?d.net:d[basis];
-   // A zero quantity is a documented zero only if the manual quantity was explicitly provided; all nonzero bases require a rate.
-   const suppliedRate=num(item.rate),rate=Number.isFinite(suppliedRate)?suppliedRate:qty===0&&(item.rate===undefined||item.rate===null||String(item.rate).trim()==='')?0:NaN;
+   let qty=basis==='manual'||basis==='percentManual'?(useAuto?d[item.autoBasis]:num(item.qty)):basis==='percentDirect'?d.direct:basis==='percentGross'?d.gross:basis==='percentNet'?d.net:d[basis];
+   // Only acquisition, brokerage and purchase tax may omit their unknown amounts. Explicitly
+   // supplied malformed/negative values still fail; a valid positive amount is never overridden.
+   const suppliedRate=num(item.rate);
+   let rate=Number.isFinite(suppliedRate)?suppliedRate:qty===0&&blank(item.rate)?0:NaN,defaultAssumption;
+   if(Object.hasOwn(purchaseDefaults,key)){
+     const code=purchaseDefaults[key],invalidQty=!blank(item.qty)&&!Number.isFinite(num(item.qty)),
+       invalidRate=!blank(item.rate)&&(!Number.isFinite(suppliedRate)||pct&&suppliedRate>100),
+       invalidAuto=blank(item.qty)&&!blank(item.autoBasis)&&!autoAllowed.has(item.autoBasis),
+       marked=item.defaultAssumption===code&&(key==='land'?Number.isFinite(qty):qty===0)&&rate===0,
+       explicitZero=(!blank(item.qty)&&num(item.qty)===0)||(!blank(item.rate)&&suppliedRate===0);
+     if(!invalidQty&&!invalidRate&&!invalidAuto){
+       if(marked){defaultAssumption=code}
+       else if(explicitZero){if(!Number.isFinite(qty))qty=key==='land'?1:0;if(!Number.isFinite(rate))rate=0}
+       else if(key==='land'&&blank(item.qty)&&blank(item.autoBasis)&&Number.isFinite(rate)&&rate>0){qty=1}
+       else if(!Number.isFinite(qty)||!Number.isFinite(rate)||blank(item.rate)){
+         defaultAssumption=code;
+         // Retain valid supplied factor in the result and untouched model;
+         // unresolved counterpart contributes zero, with mandatory warning.
+         if(!Number.isFinite(qty))qty=0;if(!Number.isFinite(rate))rate=0;
+         if(key==='land'&&blank(item.qty)&&blank(item.rate))qty=1;
+       }
+       if(defaultAssumption)warnings.push(purchaseDefaultText[code]);
+     }
+   }
    if(!Number.isFinite(qty)||!Number.isFinite(rate)||pct&&rate>100){error('עלות חסרה או לא תקינה: '+label);continue}
    if((['sale','gardenHome','roofHome','owner','commercial','demolition','rent','strength'].includes(key))&&qty>0&&rate===0)error('נדרש מחיר חיובי: '+label);
    const fullAmount=M.ratio([qty,rate],pct?100:1),payer=item.payer||'buyer';
    if(!['buyer','seller','unknown'].includes(payer)||payer==='unknown'||payer==='seller'&&!clean(item.source))error('נדרש אימות זהות משלם: '+label);
    if(isStrength&&key==='strength'&&(!(fullAmount>0)||!clean(item.source,300)))error('נדרש תקציב חיזוק ושיפוץ חיובי עם מקור ותאריך');
-   const amount=payer==='seller'?0:fullAmount;if(!Number.isFinite(fullAmount)||fullAmount>1e12){error('סכום חריג: '+label);continue}
+   const amount=payer==='seller'?0:fullAmount;if(key==='land')d.landValue=fullAmount;if(!Number.isFinite(fullAmount)||fullAmount>1e12){error('סכום חריג: '+label);continue}
    if(group==='בנייה ישירה')d.direct=sum([d.direct,amount]);
-   lines.push({key,group,label,basis,qty,rate,pct,amount,fullAmount,payer,autoBasis:useAuto?item.autoBasis:undefined,source:clean(item.source,300)});
+   lines.push({key,group,label,basis,qty,rate,pct,amount,fullAmount,payer,autoBasis:useAuto&&!defaultAssumption?item.autoBasis:undefined,source:defaultAssumption?purchaseDefaultText[defaultAssumption]:clean(item.source,300),...(defaultAssumption?{defaultAssumption}:{})});
  }
  if(isStrength)warnings.push('במסלול חיזוק שטח הדירות הקיים נשאר במניין הזכויות, אך רק שטח ההרחבה משמש בסיס לעלות הבנייה של הדירות. תקציב החיזוק והשיפוץ מוזן בנפרד; שטחי שירות, מרפסות ומרתפים חייבים להיות שטחים חדשים לביצוע בלבד.');
  if(!(d.direct>0))error('חסרות עלויות בנייה ישירה');
@@ -172,4 +199,4 @@ function calculate(model){
  warnings.push('רף בדיקה פנימי של BSD: 18% רווח לפני מס ביחס לכל עלויות הפרויקט. מעבר חשבונאי של הרף אינו אישור כדאיות, זכויות או מימון.');
  return {version,mode,ready:errors.length===0,feasibility,consideration,errors,warnings,d,mix,lines,sensitivity,flow,sources:Object.fromEntries(Object.entries(m.sources||{}).filter(([k])=>['planning','prices','costSource','taxSource','financeSource','agreement'].includes(k)).map(([k,v])=>[k,clean(v)])),exception:clean(m.exception,1000)};
 }
-module.exports={version,groups,fields,rowsFor,calculate,method,fmt,ils,percent,clean,fail};
+module.exports={version,groups,fields,rowsFor,calculate,method,fmt,ils,percent,clean,fail,purchaseDefaults,purchaseDefaultText};

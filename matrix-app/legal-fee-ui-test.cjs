@@ -58,7 +58,7 @@ test('percentage UI sends explicit rate, basis, credits, advance, in-kind and so
 });
 test('zero group skips generic fixed row and generic automatic zeroing for percent legal, uses server values in breakdown',()=>{
  const s=fs.readFileSync('public/original/js/matrix-zero.js','utf8');
- const active=s.indexOf("if(method!=='fixed'){legalPercentControls(row,costCell,x,touch);continue}");
+ const active=s.indexOf("if(method!=='fixed'){legalPercentControls(row,costCell,x,touch,track);continue}");
  assert.ok(active>0);assert.ok(active<s.indexOf('blank.push({x,q,rate,manual,k,src})',active));
  assert.ok(s.includes('f.contractFee'));assert.ok(s.includes('f.remaining'));assert.ok(s.includes('ils(legal.amount)'));
 });

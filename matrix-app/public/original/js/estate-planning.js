@@ -24,8 +24,9 @@ function status(ctx,E){
  const evidence=k=>(documents?.hits||[]).filter(v=>v.key===k);
  const row=(key,title,unknown)=>{const r=claims[key],list=r?[...r.found,...r.submitted]:evidence(key);
   if(r?.received!==''&&r?.received!=null)list.push({value:String(r.received),source:'מידע שהתקבל · קליטה'});
-  const conflict=r?.conflict||new Set(list.map(v=>String(v.value))).size>1;
-  return {key,title,list,unknown,conflict,one:!conflict&&list.length?list[0].value:null};
+  const groups=E.displayGroups(r||{key,found:list,submitted:[],received:''});
+  const meaningful=groups.filter(g=>!g.missing),conflict=meaningful.length>1;
+  return {key,title,list,groups,unknown,conflict,claim:r,decision:r&&ctx.decisionFor?.(r),one:!conflict&&meaningful.length===1?meaningful[0].value:null};
  };
  const old=row('old','דירות קיימות','נדרש היתר קיים או תיעוד של הבית המשותף');
  const total=row('total','דירות מוצעות בסיום','לא נמצאה הצעה מזוהה לבניין');
@@ -88,11 +89,22 @@ function paint(host,ctx,E,ui){
  const table=el(host,'table','','mx-compare mx-status'),header=el(el(table,'thead'),'tr'),body=el(table,'tbody');
  for(const title of ['בדיקה','ממצא ומקור'])el(header,'th',title).scope='col';
  for(const r of model.rows){
-  const tr=el(body,'tr','',r.conflict?'mx-diff':'');const th=el(tr,'th',r.title);th.scope='row';
-  if(r.conflict)el(th,'small','פער לבדיקה','mx-alert');
+  const tr=el(body,'tr','',r.conflict&&!r.decision?'mx-diff':r.decision?'mx-resolved':'');const th=el(tr,'th',r.title);th.scope='row';
+  if(r.decision)el(th,'small','הוכרע ע״י ברוך · '+r.decision.value+' · הנחת עבודה בלבד','mx-good');
+  else if(r.conflict){el(th,'small','סתירה בין מקורות · אין ערך מוכרע','mx-conflict');if(r.claim&&ctx.openDecision){const b=el(th,'button','פער לבדיקה','mx-conflict-btn');b.type='button';b.onclick=()=>ctx.openDecision(r.claim)}}
   const cell=el(tr,'td');
   if(!r.list.length)el(cell,'span',r.unknown,'mx-sub');
-  for(const x of r.list){el(cell,'b',x.value);link(cell,x.source+(x.confirmed?'':' · טעון אימות'),x.url)}
+  for(const group of r.groups||E.displayGroups({key:r.key||r.title,found:r.list,submitted:[],received:''})){
+   const item=el(cell,'div','','mx-observation');el(item,'b',group.value||'מידע חסר');
+   const scope=[group.unit&&group.unit!=='m²'?group.unit:'',...group.scope.filter(Boolean)].filter(Boolean);if(scope.length)el(item,'small',scope.join(' · '));
+   const sources=el(item,'small','','mx-evidence-sources');sources.append(document.createTextNode('('));
+   [...group.found,...group.received].forEach((x,n)=>{
+    if(n)sources.append(document.createTextNode(' · '));
+    const label=[x.source||'מקור ראשוני טרם אותר',stamp(x.at),x.confirmed?'':'טעון אימות'].filter(Boolean).join(' | ');
+    const direct=root.MatrixProvenance?.direct(x.url);
+    if(direct)link(sources,label,direct);else if(root.MatrixProvenance?.authority(x.url))link(sources,label+' · איתור ידני',x.url);else sources.append(document.createTextNode(label));
+   });sources.append(document.createTextNode(')'));
+  }
  }
  if(s?.conclusion||s?.rights||s?.statusReason||s?.permits){
   el(host,'h3','זכויות ומגבלות שנבדקו בכרטיס');

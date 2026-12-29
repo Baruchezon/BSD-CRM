@@ -43,7 +43,15 @@
 #estate .mx-compare b,#estate .mx-compare small,#estate .mx-compare a{display:block}
 #estate .mx-compare small,#estate .mx-compare a{font-size:16px;color:#c0dbd0;padding:0;min-height:0}
 #estate .mx-compare a{color:#a5edd4;margin:4px 0}
-#estate .mx-compare .mx-diff th{background:#563a20}
+#estate .mx-compare .mx-diff th,#estate .mx-compare .mx-diff td{background:#4c111b;border-bottom:2px solid #ff6b78}
+#estate .mx-compare .mx-diff th{border-inline-start:4px solid #ff6b78}
+#estate .mx-compare .mx-diff .mx-conflict{color:#ffd2d7;font-weight:800}
+#estate .mx-compare .mx-observation{padding:5px 0}
+#estate .mx-compare .mx-observation+.mx-observation{border-top:1px solid #638274;margin-top:5px;padding-top:9px}
+#estate .mx-compare .mx-evidence-sources{display:block;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+#estate .mx-compare .mx-evidence-sources a,#estate .mx-summary .mx-evidence-sources a{display:inline;font-size:inherit;margin:0;padding:0;text-decoration:underline;min-height:0}
+#estate .mx-compare .mx-diff .mx-evidence-sources a{color:#ffccd3}
+#estate .mx-compare .mx-diff .mx-observation b{color:#fff0f3}
 #estate .mx-file{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;border-bottom:1px solid #38584c;padding:6px 0}
 #estate .mx-file a{justify-content:flex-start;padding:6px 0}
 #estate #mxLegacy{scroll-margin-top:135px}
@@ -100,3 +108,11 @@
 #estate .mx-compare-sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:9px 0}
 #estate .mx-compare-sides>div{padding:10px;background:#141414;border:1px solid #79643f;border-radius:8px;overflow-wrap:anywhere}
 #estate .mx-comparison{padding:10px;border:1px solid #79643f;margin-bottom:12px}
+
+#estate .mx-conflict-btn{background:#8e1625;color:white;border:2px solid #ff7c88;border-radius:7px;padding:6px 10px;font-weight:bold}
+#estate .mx-resolved th{border-inline-start:4px solid #79d9bd}
+#estate .mx-decision{max-width:min(720px,94vw);max-height:86vh;overflow:auto;background:#102f25;color:#f8fffa;border:2px solid #e4b75b;border-radius:14px;padding:20px;direction:rtl}
+#estate .mx-decision::backdrop{background:rgba(0,0,0,.73)}
+#estate .mx-decision .mx-observation{border:1px solid #73947f;padding:12px;margin:10px 0;border-radius:8px}
+#estate .mx-decision .mx-evidence-sources{display:block;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+#estate .mx-decision a{color:#a5edd4;text-decoration:underline}

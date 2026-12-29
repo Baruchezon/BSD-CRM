@@ -54,7 +54,7 @@ test('actual browser · strength and financing controls, legal fields labeled, m
  const dimensions=await page.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));
  assert.ok(dimensions.scroll<=dimensions.width+2,JSON.stringify(dimensions));
  const label=await rate.locator('..').locator('span').first().evaluate(x=>({width:x.getBoundingClientRect().width,clip:getComputedStyle(x).clipPath}));assert.ok(label.width>20);assert.equal(label.clip,'none');
- assert.equal(await page.getByText('הפקה ושמירת גרסה בכרטיס ובדרייב',{exact:true}).isDisabled(),true);
+ assert.equal(await page.getByText('צור דוח אפס מלא',{exact:true}).isDisabled(),true);
 });
 
 test('UI chooses strengthening only for matching type and pilot permission, and financing controls do not preselect costs',()=>{
@@ -82,10 +82,10 @@ test('full and short report links read the identical saved version and require s
  vm.runInContext(s.replace('export async function mount','async function mount'),ctx);
  const parent=element('div'),url='/api/estate/fixture/zero/version-one';
  const both=ctx.reportViews(parent,url,true);
- assert.equal(both.children.length,2);
+ assert.equal(both.children.filter(x=>x.tag==='a').length,2);assert.match(both.children.find(x=>x.tag==='p').textContent,/PDF מוכן להורדה טרם זמין/);
  assert.equal(both.children[0].href,url);
  assert.equal(both.children[1].href,url+'?view=short');
- assert.equal(ctx.reportViews(parent,url,false).children.length,1);
+ assert.equal(ctx.reportViews(parent,url,false).children.filter(x=>x.tag==='a').length,1);
  assert.match(s,/h\.has_short===true/);
  assert.match(s,/r\.variants\?\.includes\('short'\)===true/);
  assert.match(s,/if\(!allowed\('zero_view'\)\)return/);
@@ -94,4 +94,52 @@ test('full and short report links read the identical saved version and require s
  const nav=estate.slice(estate.indexOf('const nav ='),estate.indexOf('root.innerHTML =',estate.indexOf('const nav =')));
  assert.match(nav,/visibleMenu.includes\("zero"\)\?\["zero"\]/);
  assert.doesNotMatch(nav,/\["check","report","zero"/);
+});
+
+test('purchase defaults are explicit editable temporary zero, never capital gains, existing values preserved',()=>{
+ const ctx={document:{}};vm.createContext(ctx);vm.runInContext(fs.readFileSync(root+'matrix-zero.js','utf8').replace('export async function mount','async function mount'),ctx);
+ const model={mode:'new_build',costs:{land:{qty:'1',rate:''},gain:{qty:'',rate:''},broker:{qty:'',rate:'',autoBasis:'landValue'},purchase:{qty:'200',rate:'',autoBasis:'landValue'}}};
+ ctx.applyAcquisitionDefaults(model);
+ assert.equal(model.costs.land.rate,'0');assert.equal(model.costs.land.qty,'1');assert.equal(model.costs.land.defaultAssumption,'purchase_cost_not_included');assert.equal(model.costs.gain.rate,'');
+ assert.equal(model.costs.broker.rate,'0');assert.equal(model.costs.broker.qty,'0');assert.equal(model.costs.broker.defaultAssumption,'purchase_brokerage_default_zero');assert.equal(model.costs.broker.autoBasis,undefined);
+ assert.equal(model.costs.purchase.rate,'0');assert.equal(model.costs.purchase.qty,'200');assert.equal(model.costs.purchase.defaultAssumption,'purchase_tax_not_included');assert.match(model.costs.purchase.source,/מס רכישה לא נלקח בחשבון/);
+ const explicit={mode:'renewal',costs:{land:{qty:'1',rate:'2500000',source:'הסכם'},purchase:{qty:'1000',rate:'0',source:'אסמכתא'},broker:{qty:'200',rate:'2',source:'הסכם'}}},prior=JSON.stringify(explicit);
+ ctx.applyAcquisitionDefaults(explicit);assert.equal(JSON.stringify(explicit),prior);
+ const income={mode:'income',costs:{}};ctx.applyAcquisitionDefaults(income);assert.equal(Object.keys(income.costs).length,0);
+});
+test('required errors navigate exact land rate, mix row and source; valid zero not flagged',()=>{
+ const ctx={document:{}};vm.createContext(ctx);vm.runInContext(fs.readFileSync(root+'matrix-zero.js','utf8').replace('export async function mount','async function mount'),ctx);
+ const f=(value,numeric=true)=>({value,dataset:{mzNumeric:String(numeric)},validity:{valid:true}});
+ const land=f(''),landQty=f('1'),zero=f('0'),qty=f(''),kind=f('sale',false),source=f('',false);
+ const fields=new Map([['cost.land.qty',landQty],['cost.land.rate',land],['cost.broker.qty',zero],['cost.broker.rate',zero],['mix.0.kind',kind],['mix.0.count',qty],['source.planning',source]]);
+ const fixture={fields:Z.fields,groups:{new_build:Z.rowsFor('new_build')}},model={mode:'new_build',costs:{land:{qty:'1',rate:''}}};
+ assert.equal(ctx.errorFields('עלות חסרה או לא תקינה: קרקע או זכות יזמית',fields,fixture,model)[0],land);
+ assert.equal(ctx.errorFields('תמהיל, שורה 1',fields,fixture,model)[0],qty);
+ assert.equal(ctx.errorFields('נדרש מקור ותאריך: תכנון וזכויות',fields,fixture,model)[0],source);
+ assert.equal(ctx.fieldInvalid(zero),false);
+ assert.equal(ctx.errorFields('שגיאה לא מזוהה',fields,fixture,model).length,0);
+});
+
+test('PDF links require explicit server capability and point to same version full and short',()=>{
+ const element=tag=>({tag,children:[],append(e){this.children.push(e)}});
+ const ctx={document:{createElement:element}};vm.createContext(ctx);
+ const s=fs.readFileSync(root+'matrix-zero.js','utf8');
+ vm.runInContext(s.replace('export async function mount','async function mount'),ctx);
+ const url='/api/estate/test/zero/saved-version',parent=element('div');
+ assert.equal(ctx.reportViews(parent,url,true,false).children.filter(x=>x.tag==='a').length,2);
+ const pdf=ctx.reportViews(parent,url,true,true).children;
+ assert.equal(pdf.length,6);
+ assert.equal(pdf[2].href,url+'?view=full&format=pdf');
+ assert.equal(pdf[5].href,url+'?view=short&format=pdf&download=1');
+ assert.match(s,/saveGeneration\('full'\)/);assert.match(s,/saveGeneration\('short'\)/);
+ assert.match(s,/if\(k==='exchangeVAT'\)continue/);
+});
+
+test('property report viewer is scoped to fixed asset and PDF fallback honest',()=>{
+ const s=fs.readFileSync(root+'matrix-zero.js','utf8');
+ assert.match(s,/if\(fixedAsset&&id!==fixedAsset\)/);
+ assert.match(s,/if\(fixedAsset\)\{assetSel.value=fixedAsset;return\}/);
+ assert.match(s,/if\(fixedAsset&&selected!==fixedAsset\)/);
+ assert.match(s,/PDF מוכן להורדה טרם זמין בשרת/);
+ assert.match(s,/allowed\('zero_drive'\)&&ctx.driveConfigured/);
 });

@@ -12,6 +12,26 @@ function link(parent,t,url,source='',collected=false){
 function more(p,title){const v=el(p,'details');el(v,'summary',title);return v}
 const fmt=n=>Number(n).toLocaleString('he-IL',{maximumFractionDigits:2});
 const stamp=t=>t&&Number.isFinite(Date.parse(t))?new Date(t).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Jerusalem'}):'';
+function sourceRefs(host,evidence){
+ const line=el(host,'small','','mx-evidence-sources');line.append(document.createTextNode('('));
+ evidence.forEach((h,n)=>{
+  if(n)line.append(document.createTextNode(' · '));
+  const label=[h.source||'מקור ראשוני טרם אותר',stamp(h.at),h.provenance,h.confirmed?'':'טעון אימות'].filter(Boolean).join(' | ');
+  const direct=window.MatrixProvenance.direct(h.url);
+  if(direct){const a=el(line,'a',label);a.href=direct;a.target='_blank';a.rel='noopener noreferrer'}
+  else if(window.MatrixProvenance.authority(h.url)){const a=el(line,'a',label+' · איתור ידני');a.href=h.url;a.target='_blank';a.rel='noopener noreferrer'}
+  else line.append(document.createTextNode(label));
+ });
+ line.append(document.createTextNode(')'));return line
+}
+function renderObservation(cell,group,evidence,agreement=false){
+ const item=el(cell,'div','','mx-observation');
+ if(agreement)el(item,'small','תואם לממצא','mx-good');
+ else el(item,'b',group.value||'מידע חסר');
+ const scope=[group.unit&&group.unit!=='m²'?group.unit:'',...group.scope.filter(Boolean)].filter(Boolean);
+ if(scope.length)el(item,'small',scope.join(' · '));
+ sourceRefs(item,evidence)
+}
 const drive=id=>/^[\w-]{10,150}$/.test(id)?'https://drive.google.com/open?id='+id:'';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const tabs={map:'מיקום',data:'נתוני העסקה',status:'סטטוס תכנוני (תב״ע)',plans:'שרטוטים ותוכניות',received:'חומרים שהתקבלו'};
@@ -27,6 +47,66 @@ function bind(c){
  let sourcePages=[],geo=known(),official=geo?.inspection,documents={docs:[],hits:[],pairs:[]},inventory=[],fieldSources={},documentComparisons=null,scanNote='',loaded=false,selected='',inflight=false,loading=0;
  if(geo?.documentHits)documents.hits=geo.documentHits;
  const verified=c.facts.map(x=>x.payload).filter(x=>window.EstateCore.grade(x)==='verified');
+ let conflictGroups=[],decisionSerial=0,decisionsAvailable=false;
+ const decisionPath='/api/estate/'+encodeURIComponent(asset.id)+'/field-conflicts';
+ async function getDecisions(){
+  const n=++decisionSerial;
+  try{const res=await fetch(decisionPath,{credentials:'same-origin',cache:'no-store'});
+   if(!res.ok)throw Error('not available');
+   const data=await res.json();if(data.assetId!==asset.id||!Array.isArray(data.groups))throw Error('invalid');
+   if(n===decisionSerial&&space.isConnected){conflictGroups=data.groups;decisionsAvailable=true;return true}
+  }catch{if(n===decisionSerial){conflictGroups=[];decisionsAvailable=false}}
+  return false
+ }
+ const serverGroup=r=>conflictGroups.find(g=>g.key===r.key&&E.decisionCoverage(r,g));
+ const decisionFor=r=>{const g=r&&serverGroup(r),d=g?.decision;return g?.status==='resolved'&&d?.evidenceHash===g.evidenceHash&&g.observations.some(x=>x.id===d.observationId)?d:null};
+ async function openDecision(r){
+  if(!admin||!c.isCurrent())return;
+  const dialog=el(space,'dialog','','mx-decision');dialog.dir='rtl';dialog.setAttribute('aria-label','הכרעה: '+r.label);
+  const close=()=>{dialog.close?.();dialog.remove()};
+  button(dialog,'סגירה',close,'btn');dialog.addEventListener('cancel',close,{once:true});
+  el(dialog,'h2','פער לבדיקה · '+r.label);
+  const content=el(dialog,'div'),message=el(dialog,'p','טוען ועדכון מקורות…');message.setAttribute('role','status');
+  if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
+  const render=async()=>{
+   await getDecisions();if(!dialog.isConnected)return;
+   content.replaceChildren();message.textContent='';
+   const latest=E.rows({p,s,geo,official,verified,documents,fieldSources})[r.key];
+   const group=latest&&serverGroup(latest),working=latest&&decisionFor(latest);
+   el(content,'p','אין מוחקים נתונים שמקורם שונה. בחירת ערך תשמש הנחת עבודה בלבד, ואינה אישור רשמי. מקור חדש או גרסה חדשה עשויים לפתוח את הפער מחדש.');
+   if(group?.proposal?.value&&group.proposal.reason)el(content,'p','המלצה מתועדת: '+group.proposal.value+' · '+group.proposal.reason,'mx-sub');
+   else el(content,'p','אין בסיס מספיק להמלצה אוטומטית בין הערכים. בדקו את משמעותם ואת תאריך המקור.','mx-sub');
+   if(!group){
+    const current=latest?E.displayGroups(latest):[];
+    for(const g of current){const box=el(content,'div','','mx-observation');el(box,'b',g.value||'מידע חסר');sourceRefs(box,[...g.found,...g.received])}
+    message.textContent=decisionsAvailable?'מכלול המקורות טרם אומת בשרת. לא ניתן לשמור הכרעה עד שכל החלופות יאומתו.':'אין הרשאה או חיבור לנתוני ההכרעה. הפער נשאר פתוח.';
+    return
+   }
+   const candidates=E.displayGroups({key:group.key,received:'',submitted:[],found:group.observations.map(x=>({...x,kind:undefined,version:x.semanticVersion,source:[x.source,x.name,x.ref,x.version&&'גרסת מקור '+x.version].filter(Boolean).join(' · '),at:x.sourceDate||x.modified,url:x.url||(/^[-\w]{10,150}$/.test(x.fileId||'')?'https://drive.google.com/file/d/'+x.fileId+'/view':''),confirmed:true}))});
+   const options=[];
+   for(const g of candidates){
+    if(g.missing)continue;
+    const box=el(content,'div','','mx-observation');el(box,'b',g.value);sourceRefs(box,g.found);
+    const candidate=g.found[0];
+    const choice=button(box,'אישור '+g.value+' כהנחת עבודה',async()=>{
+     if(!c.isCurrent()){message.textContent='כרטיס הנכס השתנה. יש לרענן.';return}
+     options.forEach(x=>x.disabled=true);message.textContent='שומר הכרעה מול הגרסה העדכנית…';
+     try{
+      const reply=await fetch(decisionPath,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:group.key,evidenceHash:group.evidenceHash,observationId:candidate.id})});
+      if(reply.status===409){await render();message.textContent='המקורות השתנו. יש לבחור מחדש.';return}
+      if(!reply.ok)throw Error('save');
+      await getDecisions();
+      const updated=decisionFor(latest);
+      if(!updated||updated.observationId!==candidate.id)throw Error('not verified');
+      overview();comparison();statusView();
+      close()
+     }catch{message.textContent='ההכרעה לא אומתה. הפער נשאר פתוח.';options.forEach(x=>x.disabled=false)}
+    },'primary');options.push(choice);
+   }
+   if(working)el(content,'p','הוכרע ע״י ברוך: '+working.value+' · '+stamp(working.approvedAt)+' · הנחת עבודה בלבד','mx-good')
+  };
+  await render()
+ }
  const card=el(space,'section','','mx-card');
  const meta=el(card,'div','','mx-meta');
  el(meta,'b',address,'mx-address');
@@ -50,11 +130,13 @@ function bind(c){
    ...['structure','year','oldFloors','plot','buildingFile','request','permitRef','permitUnits','total'].filter(k=>resolved[k].found.length||i[k]).map(k=>[k,E.tags[k],i[k]])
   ]){
    const r=resolved[key],best=r?.confirmed||r?.found[0]||r?.submitted[0];
-   const v=el(summary,'div');el(v,'small',label);el(v,'b',r?.conflict?'נתונים סותרים':value||best?.value||(geo?.recheck?'נדרש אימות נוסף':'טרם נמסר'));
-   if(r?.conflict)el(v,'small','פער לבדיקה · מקורות בטבלת החקר','mx-alert');
+   const decision=r&&decisionFor(r);
+   const v=el(summary,'div');el(v,'small',label);el(v,'b',decision?decision.value:r?.conflict?'נתונים סותרים':value||best?.value||(geo?.recheck?'נדרש אימות נוסף':'טרם נמסר'));
+   if(decision)el(v,'small','הוכרע ע״י ברוך · הנחת עבודה בלבד','mx-good');
+   else if(r?.conflict){if(admin)button(v,'פער לבדיקה',()=>openDecision(r),'mx-conflict-btn');else el(v,'small','פער לבדיקה · מקורות בטבלת החקר','mx-conflict')}
    else if(best&&(!value||key==='location'&&best.value&&String(value).includes(best.value))){
-    const status=best.provenance||'מקור ראשוני טרם אותר';const label=[status,best.source,stamp(best.at)].filter(Boolean).join(' · ');
-    if(best.url)link(v,'('+label+')',best.url,best.source||'',status==='נוצר');else el(v,'small','('+label+')','mx-sub');
+    const group=E.displayGroups(r).find(g=>g.found.includes(best)||g.received.includes(best));
+    sourceRefs(v,group?[...group.found,...group.received]:[best]);
    }else if(value&&value!=='טרם נמסר'){
     const supplied=key==='source'&&i.origin||key==='deal'&&i.deal||key==='price'&&i.price!=null||Object.hasOwn(i,key)&&i[key]!==''||key==='location'&&i.block&&i.parcel;
     el(v,'small',supplied?'(התקבל · קליטה)':'(מקור לא אומת · כרטיס הנכס)','mx-sub');
@@ -143,19 +225,15 @@ function bind(c){
   for(const r of Object.values(claims)){
    if(r.key==='people')continue;
    if(!r.received&&!r.submitted.length&&!r.found.length&&!['block','parcel','buildingFile','plot','old','people','evacuate','buildings','total','returns','main','service','oldFloors','year'].includes(r.key))continue;
-   const tr=el(body,'tr','',r.conflict?'mx-diff':'');const th=el(tr,'th',r.label);th.scope='row';
+   const decision=decisionFor(r);const tr=el(body,'tr','',r.conflict&&!decision?'mx-diff':decision?'mx-resolved':'');const th=el(tr,'th',r.label);th.scope='row';
    if(!r.received&&!r.submitted.length&&!r.found.length&&['service','returns','evacuate','buildings'].includes(r.key)){tr.hidden=true;extraRows.push(tr)}
-   if(r.conflict||r.match)el(th,'small',r.conflict?'פער לבדיקה':'תואם',r.conflict?'mx-alert':'mx-good');
+   if(decision){el(th,'small','הוכרע ע״י ברוך · '+decision.value+' · הנחת עבודה בלבד','mx-good');if(admin)button(th,'צפייה בהכרעה',()=>openDecision(r),'btn')}
+   else if(r.conflict){el(th,'small','סתירה בין מקורות · אין ערך מוכרע','mx-conflict');if(admin)button(th,'פער לבדיקה',()=>openDecision(r),'mx-conflict-btn')}
+   else if(r.match)el(th,'small','תואם','mx-good');
    const found=el(tr,'td'),received=el(tr,'td');
-   if(r.received!==''){el(received,'b',String(r.received));el(received,'small','(התקבל · קליטה)')}
-   for(const [td,list] of [[found,r.found],[received,r.submitted]]){
-    for(const h of list.slice(0,5)){
-     el(td,'b',h.value);const source=[h.provenance||'מקור לא אומת',h.source,stamp(h.at)].filter(Boolean).join(' · ');if(h.url)link(td,'('+source+')',h.url,h.source||'',h.provenance==='נוצר');else el(td,'small','('+source+')');if(!h.confirmed)el(td,'small','טעון אימות');
-    }
-    if(list.length>5){
-     const rest=more(td,'עוד '+(list.length-5)+' ממצאים');
-     for(const h of list.slice(5)){el(rest,'b',h.value);const source=[h.provenance||'מקור לא אומת',h.source,stamp(h.at)].filter(Boolean).join(' · ');if(h.url)link(rest,'('+source+')',h.url,h.source||'',h.provenance==='נוצר');else el(rest,'small','('+source+')')}
-    }
+   for(const group of E.displayGroups(r)){
+    if(group.found.length)renderObservation(found,group,group.found);
+    if(group.received.length)renderObservation(received,group,group.received,!group.missing&&group.found.length>0);
    }
    if(!found.childNodes.length)el(found,'small',r.key==='total'?'נדרש אישור תכנוני':'חסר מקור ל'+r.label);
    if(!received.childNodes.length)el(received,'small','לא נמסר: '+r.label);
@@ -204,7 +282,7 @@ function bind(c){
   el(details,'p','שטח חלקה אינו שטח מותר לבנייה. יש לאמת דירות קיימות מול מסמכי הבניין.','mx-sub');
  }
  function statusView(){
-  window.EstatePlanning.paint(st,{p,s,geo,official,verified,documents,scanNote,fieldSources},E,ui);
+  window.EstatePlanning.paint(st,{p,s,geo,official,verified,documents,scanNote,fieldSources,decisionFor,openDecision:admin?openDecision:null},E,ui);
  }
  function drawings(){
   window.EstatePlanList.paint(plansList,{s,geo,official,inventory,visuals:c.visuals,E,edit,loaded,sb,asset,comparisons:documentComparisons,note:scanNote,refresh:edit?()=>loadDrive(true):null,saveSheet:c.saveSheet,state:planState,add:()=>c.go('addVisual',asset.id),render:c.renderPlan},ui);
@@ -239,6 +317,7 @@ function bind(c){
  if(admin)sb.from('estate_deal_files').select('inventory,field_sources').eq('asset_id',asset.id).maybeSingle().then(r=>{
   if(space.isConnected&&!loaded&&r.data&&!r.error){fieldSources=window.MatrixProvenance.fieldEvidence(r.data,p);overview();comparison();statusView()}
  }).catch(()=>{});
+ if(admin)getDecisions().then(()=>{if(space.isConnected){overview();comparison();statusView()}});
  function activate(key,user){
   const close=user&&selected===key;selected=close?'':key;
   for(const [id,b] of Object.entries(buttons)){
@@ -283,7 +362,7 @@ function bind(c){
    inventory=data.inventory||[];fieldSources=window.MatrixProvenance.fieldEvidence(data,p);documentComparisons=data.document_comparisons||null;sourcePages=sources;documents=E.scan(p,inventory,sources,s);space.dataset.scanned=data.last_scan||'';loaded=true;
    scanNote=(data.issue||!data.last_scan||force&&data.last_scan===old&&Date.now()-Date.parse(old)>45000?'הסריקה העדכנית לא אומתה. מוצג המידע הזמין. ':'')+'Google Drive · '+(stamp(data.last_scan)||'ממתין לסריקה');
   }catch{if(id!==loading)return;scanNote='אין אישור לסריקה עדכנית של תיק הנכס. נדרשת בדיקה חוזרת.'}
-  if(space.isConnected)paint()
+  if(space.isConnected){paint();if(admin)getDecisions().then(()=>{if(space.isConnected){overview();comparison();statusView()}})}
  }
  async function research(deep){
   if(inflight)return;

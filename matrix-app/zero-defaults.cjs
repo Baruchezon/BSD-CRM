@@ -6,8 +6,17 @@ const rounded=x=>Math.round(x*100)/100;
 const str=x=>String(rounded(+x));
 const identical=(s,p)=>s?.location&&['market','city','street','house'].every(k=>String(s.location[k]||'').trim()&&String(s.location[k]).trim()===String(p[k]||'').trim())&&['block','parcel'].every(k=>!p[k]||String(s.location[k])===String(p[k]));
 function median(xs){const a=xs.filter(pos).map(Number).sort((a,b)=>a-b);if(a.length<3)return null;const i=Math.floor(a.length/2);return a.length%2?a[i]:(a[i-1]+a[i])/2}
+function applyPurchaseDefaults(model){
+ if(!['renewal','new_build','strengthen'].includes(model.mode))return model;
+ for(const [k,flag] of Object.entries(Z.purchaseDefaults)){
+  const x=model.costs[k]??={};
+  const blank=v=>v===undefined||v===null||typeof v==='string'&&v.trim()==='';
+  if(blank(x.qty)&&blank(x.rate)||k==='land'&&numeric(x.qty)&&+x.qty>0&&blank(x.rate)){Object.assign(x,{qty:k==='land'?(blank(x.qty)?'1':x.qty):'0',rate:'0',defaultAssumption:flag,source:Z.purchaseDefaultText[flag]});delete x.autoBasis}
+ }
+ return model;
+}
 function apply(ctx,input,book){
- const {model,origin}=input,p=ctx.asset.payload,a=ctx.authority?.summary||{},d=model.data;
+ const {model,origin}=input;applyPurchaseDefaults(model);const p=ctx.asset.payload,a=ctx.authority?.summary||{},d=model.data;
  const renewal=model.mode==='renewal',newBuild=model.mode==='new_build';if(!renewal&&!newBuild)return input;
  const assumptions=model.assumptions??=[];
  function note(v){if(!assumptions.includes(v))assumptions.push(v)}
@@ -89,6 +98,7 @@ function apply(ctx,input,book){
  if(pos(d.plot)&&pos(value('yardRatio')))set('yard',+d.plot*value('yardRatio'),source('yardRatio')+' · אומדן פיתוח חצר',true);
  for(const [,rows] of Z.rowsFor(model.mode))for(const [key,label,basis] of rows){
    const item=model.costs[key]??={};
+   if(Object.hasOwn(Z.purchaseDefaults,key)||key==='exchangeVAT')continue; // never infer brokerage or purchase tax from a historical pricebook
    const r=rates[key];
    if(r&&numeric(r.rate)){
     if(!numeric(item.rate)){item.rate=String(r.rate);item.source=r.source}
@@ -97,7 +107,7 @@ function apply(ctx,input,book){
     item.qty='0';item.rate='0';item.source='לא תומחר בנפרד במחירון המקור; אפס זמני לביקורת. אם חל, יש להזין סכום.';
    }
    if(key==='land'&&!numeric(item.qty)){item.qty='1';item.source='יש להזין מחיר קרקע או זכות יזמית בפועל, או אפס מפורש אם לא נרכשת זכות';}
-   if(['broker','legalLand','purchase'].includes(key)&&!numeric(item.qty)){item.autoBasis='landValue';item.source=(item.source||'')+' · בסיס רכישה משוער לפי מחיר קרקע, ניתן להחלפה; יש לאמת בסיס מס';}
+   if(key==='legalLand'&&!numeric(item.qty)){item.autoBasis='landValue';item.source=(item.source||'')+' · בסיס רכישה משוער לפי מחיר קרקע, ניתן להחלפה; יש לאמת בסיס מס';}
    if(key==='residentSupervision'&&(!numeric(item.rate)||+item.rate===0)){item.qty='0';item.rate='0';item.source='פיקוח דיירים ויזם כלול בסעיף פיקוח משולב מהמחירון'}
    if(key==='brokerSales'&&r)note('שימו לב לתיווך לפי יחידות יזם: '+Z.ils(+r.rate)+' ליחידה בפרויקט המקור. סכום חריג ותלוי בהסכם; יש לבדוק, לשנות או לאפס.');
    if(key==='insurance'&&r&&+r.rate===0)note('מחירון המקור לא הקצה תקציב ביטוח. יש להזין אומדן/הצעה לפני שימוש מחייב.');
@@ -108,4 +118,4 @@ function apply(ctx,input,book){
  note('תעריפי המחירון היסטוריים, אינם מחירי שוק מחייבים. סעיפים חסרי תעריף הוצגו באפס זמני רק אם אין מחירון נפרד; יש לבדוק אם חלים. קרקע ובסיסי מס פרטניים אינם מומצאים.');
  return input;
 }
-module.exports={apply};
+module.exports={apply,applyPurchaseDefaults};
