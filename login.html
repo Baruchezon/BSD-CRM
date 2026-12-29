@@ -55,6 +55,7 @@
 <script src="js/config.js?v=brand20261202"></script>
 <script src="js/supabaseClient.js?v=202611181930"></script>
 <script src="js/auth.js?v=202611181930"></script>
+<script src="js/bsd-return-to.js?v=directcard20261229"></script>
 <script>
 function continueAfterLogin(){
   if (new URLSearchParams(location.search).get('next') === 'matrix'){
@@ -66,7 +67,8 @@ function continueAfterLogin(){
   } else if (new URLSearchParams(location.search).get('next') === 'followup-center'){
     location.replace('followup-center.html');
   } else {
-    location.href = 'app.html';
+    // 29.12.2026: back to the requested card link when it is a safe, allowlisted ?return=
+    location.href = window.BSDReturnTo ? window.BSDReturnTo.afterLoginTarget() : 'app.html';
   }
 }
 

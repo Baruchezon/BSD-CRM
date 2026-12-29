@@ -314,6 +314,7 @@
 <script src="js/push.js?v=202610211000"></script>
 <script src="js/bsd-search.js?v=202612131200"></script>
 <script src="js/globalSearch.js?v=202612270820"></script>
+<script src="js/recent-intakes.js?v=directcard20261229"></script>
 <script>
 let currentPeriod = 'week';
 let customFrom = null, customTo = null;
@@ -1347,6 +1348,7 @@ window.bsdOnLeadPush = function(){ if (CURRENT_PROFILE) checkNewLeadPopup(CURREN
     },{scopes:['businesses','leads','brokers','matches','tasks','activity_log','record_notes']});
   }
   loadExtTiles();
+  if (window.BSDRecentIntakes) window.BSDRecentIntakes.init(profile).catch(e => console.warn('recent intakes:', e && e.message));
   initTasksPopupWatcher(profile);
   checkVersionNotice();
   checkNewMessagesPopup(profile);
