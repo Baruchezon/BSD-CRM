@@ -1,4 +1,4 @@
-// מנוע «התאמות AI חכמות» (v9, 27.12.2026).
+// מנוע «התאמות AI חכמות» (v10).
 // עדיפות: תחום מדויק, אחר כך אותה ליגה (מסעדה/בית קפה/מאפייה), אחר כך תקציב, ורק אז מיקום ושאר הבקשות.
 // שולל תחום במפורש (לא מזון / לא מסעדות / בלי הסעדה / מלבד) פוסל את העסק. בלי חקר חיצוני.
 // קובץ JS טהור בלי תלות ב-Deno/דפדפן: הפונקציה index.ts מייבאת אותו, והבדיקות מריצות אותו ב-node.
@@ -8,7 +8,9 @@
 //   * מציע רק צירופים שאינם כבר בטבלת ההתאמות, ורק מעל 60%
 //   * לכל הצעה: משפט סיכום, "למה זה מתאים", "מה לא מתאים / לשים לב", ו"איך הגענו לאחוז" - בעברית פשוטה.
 
-export const ENGINE_VERSION = 9;
+import { applySharedGate, latestCorrespondence, statedBudgetFromCorrespondence, correspondenceSaysNoDedicatedSector, isTestOrTraining, businessesWithUnmappedMatches } from '../_shared/recommendation-gate.mjs';
+
+export const ENGINE_VERSION = 10;
 export const MIN_SCORE = 61;
 
 // ---------------------------------------------------------------------------
@@ -90,13 +92,15 @@ export const SECTORS = [
   { id: 'grocery', label: 'סופרמרקט / מכולת', group: 'retail_food', kw: ['סופרמרקט', 'סופר מרקט', 'סופמרקט', 'סופר', 'מינימרקט', 'מכולת', 'מרכול', 'קמעונאות מזון', 'קמאונאות מזון', 'טוטו', 'לוטו', 'קיוסק', 'פיצוציה', 'מרקט'] },
   { id: 'produce', label: 'פירות וירקות', group: 'retail_food', kw: ['ירקות', 'פירות', 'ירקן', 'ירקניה'] },
   { id: 'fashion', label: 'אופנה / ביגוד', group: 'retail', kw: ['ביגוד', 'הלבשה', 'אופנה', 'בוטיק', 'בגדים', 'נעליים'] },
-  { id: 'retail', label: 'חנות / מסחר קמעונאי', group: 'retail', kw: ['חנות', 'חנויות', 'קמעונאות', 'צעצועים', 'מתנות', 'אקססוריז'] },
+  { id: 'retail', label: 'חנות / מסחר קמעונאי', group: 'retail', kw: ['חנות', 'חנויות', 'קמעונאות'] },
+  { id: 'toys', label: 'צעצועים', group: 'retail', kw: ['צעצועים', 'צעצוע', 'חנות צעצועים'] },
+  { id: 'gifts', label: 'מתנות / אקססוריז', group: 'retail', kw: ['מתנות', 'אקססוריז'] },
   { id: 'building_supply', label: 'חומרי בניין / חשמל', group: 'trade', kw: ['חומרי בנין', 'חומרי בניה', 'צורכי חשמל', 'צרכי חשמל', 'אינסטלציה', 'כלי עבודה'] },
   { id: 'import', label: 'ייבוא / סיטונאות / הפצה', group: 'trade', kw: ['יבוא', 'ייבוא', 'יבואן', 'סיטונאות', 'סיטונאי', 'הפצה', 'מפיץ', 'שיווק והפצה'] },
   { id: 'ecommerce', label: 'מסחר אונליין', group: 'tech', kw: ['מסחר אלקטרוני', 'מסחר מקוון', 'איקומרס', 'ecommerce', 'commerce', 'ebay', 'איביי', 'אמזון', 'amazon', 'shopify', 'שופיפיי', 'חנות אינטרנטית', 'חנויות אינטרנטיות', 'חנות אונליין', 'חנות וירטואלית', 'מכירות אונליין', 'מכירה אונליין'] },
   { id: 'factory', label: 'מפעל / ייצור', group: 'industry', kw: ['מפעל', 'מפעלים', 'יצור', 'ייצור', 'יצרן', 'תעשיה', 'תעשייתי', 'נגריה', 'מסגריה', 'הרמה', 'אלומיניום', 'עיבוד שבבי', 'cnc'] },
   { id: 'transport', label: 'הסעות / תחבורה', group: 'transport', kw: ['הסעות', 'היסעים', 'אוטובוסים', 'אוטובוס', 'מיניבוסים', 'מיניבוס', 'תחבורה', 'מוניות', 'מונית', 'הובלות', 'שליחויות', 'לוגיסטיקה'] },
-  { id: 'maintenance', label: 'אחזקת מבנים / ניהול ועדי בתים', group: 'services', kw: ['אחזקת מבנים', 'אחזקות', 'אחזקה', 'ניהול מבנים', 'ועדי בתים', 'ועד בית', 'ניהול נכסים', 'ניהול בנינים'] },
+  { id: 'maintenance', label: 'אחזקת מבנים / ניהול ועדי בתים', group: 'services', kw: ['אחזקת מבנים', 'אחזקות', 'אחזקה', 'ניהול מבנים', 'ועדי בתים', 'ועד בית', 'ניהול נכסים', 'ניהול בנינים', 'ניקיון', 'תחזוקת בניינים', 'תחזוקת מבנים'] },
   { id: 'construction', label: 'בנייה / קבלנות', group: 'build', kw: ['קבלן', 'קבלנות', 'חברת בניה', 'בניה', 'בנייה', 'ג1', 'ג2', 'סיווג קבלני', 'שיפוצים', 'מתועשת'] },
   { id: 'engineering', label: 'הנדסה', group: 'build', kw: ['הנדסה', 'הנדסי', 'מהנדס', 'תכנון קונסטרוקציה'] },
   { id: 'kids', label: 'ילדים / פנאי / משחקייה', group: 'leisure', kw: ['משחקיה', 'משחקיות', 'מישחקיות', 'ילדים', 'נוער', 'צהרון', 'חוגים', 'נינגה', 'טיפוס', 'ימי הולדת', 'מרכז אתגרי', 'אתגרים'] },
@@ -115,10 +119,10 @@ export const SECTORS = [
   { id: 'tv_tech', label: 'טכנולוגיה / אלקטרוניקה', group: 'tech', kw: ['טלויזיה', 'טלוויזיה', 'מתקני טלויזיה', 'אלקטרוניקה', 'מחשבים', 'סלולר', 'הייטק', 'תוכנה', 'אפליקציה', 'אפליקציות', 'דיגיטל'] },
 ];
 const SECTOR_BY_ID = Object.fromEntries(SECTORS.map(s => [s.id, s]));
-const PHYSICAL = new Set(['automotive','petcare','marine','ambulance','furniture','restaurant', 'cafe', 'bakery', 'pub', 'grocery', 'produce', 'kids', 'sport', 'beauty', 'hotel', 'events', 'laundry', 'maintenance', 'transport', 'construction', 'retail', 'fashion', 'building_supply']);
+const PHYSICAL = new Set(['automotive','petcare','marine','ambulance','furniture','restaurant', 'cafe', 'bakery', 'pub', 'grocery', 'produce', 'kids', 'sport', 'beauty', 'hotel', 'events', 'laundry', 'maintenance', 'transport', 'construction', 'retail', 'toys', 'gifts', 'fashion', 'building_supply']);
 const GROUP_LABEL = { vehicle: 'שירותי רכב', pets: 'חיות מחמד', food: 'מזון ומסעדנות', retail_food: 'קמעונאות מזון', retail: 'מסחר קמעונאי', trade: 'מסחר וסיטונאות', tech: 'טכנולוגיה ואתרים', industry: 'תעשייה וייצור', transport: 'תחבורה והסעות', services: 'שירותים', build: 'בנייה והנדסה', leisure: 'פנאי וילדים', health: 'בריאות ויופי', hospitality: 'אירוח ואירועים' };
 // ליגה = אותו group. כאן רק קרבה חלקית, מתחת לליגה.
-const NEAR_GROUPS = [['food', 'retail_food'], ['retail', 'retail_food'], ['retail', 'trade'], ['trade', 'industry'], ['trade', 'tech'], ['hospitality', 'food'], ['build', 'industry']];
+const NEAR_GROUPS = [['food', 'retail_food'], ['retail', 'trade'], ['trade', 'industry'], ['trade', 'tech'], ['hospitality', 'food'], ['build', 'industry']];
 const SECTOR_EXACT = 58;
 const SECTOR_LEAGUE = 44;
 const SECTOR_NEAR = 16;
@@ -300,7 +304,7 @@ export function profileBusiness(b, extraNotes = []) {
   const activity = tokens([b.anon_display_name,b.short_description,b.internal_business_summary].filter(Boolean).join(' '));
   const activityHits = sectorHits(activity);
   const sectors = new Map();
-  for (const [id, h] of hitsStruct) sectors.set(id, { weight: 1, source: 'field', kw: h.kw });
+  for (const [id, h] of hitsStruct) sectors.set(id, { weight: 1, source: 'field', kw: h.kw, weak: !h.strong });
   // מהתיאור: רק 2 התחומים הבולטים (תיאור ארוך מזכיר הרבה דברים בדרך אגב)
   const ranked = [...hitsPrimary.entries()].filter(([id, h]) => !sectors.has(id) && (h.strong || h.pos.length > 1) &&
     (compatible(id) || (researched.has(id) && activityHits.has(id))) &&
@@ -314,6 +318,7 @@ export function profileBusiness(b, extraNotes = []) {
   }
   // Research corroborates a classification. Never infer an activity from
   // a market report alone, even under a verified heading.
+  if (sectors.has('retail') && [...sectors.keys()].some(id => id !== 'retail')) sectors.delete('retail');
   for (const id of researched) if (!sectors.has(id)) researched.delete(id);
   if (sectors.has('petcare') && !explicit.has('beauty')) sectors.delete('beauty');
   if (sectors.has('ambulance') && !explicit.has('beauty')) sectors.delete('beauty');
@@ -377,7 +382,7 @@ export function profileBuyer(l, extraNotes = []) {
     return quotes.get(word);
   };
   const bp_structHas = id => structHits.has(id);
-  for (const [id, h] of structHits) wanted.set(id, { weight: 1, source: 'field', kw: h.kw, quote: structRaw });
+  for (const [id, h] of structHits) wanted.set(id, { weight: id === 'retail' && !h.strong ? 0.65 : 1, weak: id === 'retail' && !h.strong, source: 'field', kw: h.kw, quote: structRaw });
 
   // חלונות: אחרי מילת עניין = מה שהוא רוצה; אחרי "בעל/עוסק/בעבר" = רקע
   const interestPos = [], backgroundPos = [];
@@ -427,6 +432,7 @@ export function profileBuyer(l, extraNotes = []) {
     }
   }
   for (const id of excluded.keys()) wanted.delete(id);
+  if ([...wanted.keys()].some(id => id !== 'retail')) wanted.delete('retail');
   // מילה כללית (למשל "חנות" ב"חנות חומרי בניין") לא נחשבת כשיש תחום מפורש
   if ([...wanted.values()].some(w => !w.weak)) for (const [id, w] of [...wanted]) if (w.weak) wanted.delete(id);
   const open = OPEN_FIELD.some(k => findPhrase(combined, k).length > 0);
@@ -458,11 +464,51 @@ export function profileBuyer(l, extraNotes = []) {
     for (const c of cand) { const r = regionOf(c); if (r && sameCity(r.city, c)) { notAreas.push(r.city); break; } }
   }
 
+
+  // Explicit card fields and the latest correspondence override inference from notes.
+  const explicitField = String(l.requested_field || '').trim() || (Array.isArray(l.requested_categories) ? l.requested_categories.join(' ') : String(l.requested_categories || '')).trim();
+  const fieldIds = new Set(structHits.keys());
+  const correspondence = latestCorrespondence(l, extraNotes);
+  const noDedicatedSector = !explicitField && correspondenceSaysNoDedicatedSector(correspondence);
+  if (noDedicatedSector) {
+    for (const id of [...wanted.keys()]) if (wanted.get(id).source === 'notes') wanted.delete(id);
+  } else if (explicitField) {
+    if (fieldIds.size) {
+      for (const [id, w] of [...wanted]) if (w.source === 'notes' && !fieldIds.has(id)) wanted.delete(id);
+    } else {
+      for (const [id, w] of [...wanted]) if (w.source === 'notes') wanted.delete(id);
+    }
+  }
+  const explicitSectorUnknown = !!explicitField && fieldIds.size === 0;
+
+  let budgetCriterionMissing = false;
+  if (!(Number(l.budget) > 0) && !(Number(l.equity) > 0)) {
+    const stated = statedBudgetFromCorrespondence(correspondence) || statedBudgetFromCorrespondence([l.financing_capacity, l.notes, l.intake_conversation_summary, l.intake_customer_wants].filter(Boolean).join('\n'));
+    if (stated && stated.kind === 'unstated') budget = null;
+    else if (stated && stated.kind === 'unverified_floor_rejected') {
+      budget = null;
+      budgetCriterionMissing = true;
+    } else if (stated && stated.kind === 'range') {
+      budget = { lo: stated.lo, hi: stated.hi == null ? Number.POSITIVE_INFINITY : stated.hi, source: 'correspondence', kind: stated.kind, floor: false, quote: stated.quote || '' };
+    } else if (budget && budget.source === 'notes') {
+      budget = { ...budget, inferred: true };
+    }
+  }
+  // Documented verified criteria on the buyer record override inferred notes.
+  // verified_budget_max: explicit purchase ceiling. requested_profit: explicit minimum profit.
+  // Unverified floor language in notes/correspondence never binds.
+  const verifiedBudgetMax = Number(l.verified_budget_max);
+  const verifiedExplicit = Number.isFinite(verifiedBudgetMax) && verifiedBudgetMax > 0;
+  if (verifiedExplicit) {
+    budget = { lo: 0, hi: verifiedBudgetMax, source: 'explicit_verified', kind: 'ceiling', floor: false, quote: '' };
+    budgetCriterionMissing = false;
+  }
+
   const female = /(מחפשת|מעונינת|מעוניינת|מתענינת|מתעניינת|התענינה|התעניינה|התקשרה|נמצאת|פנתה|שמי \S+ ואני|היא\s)/.test(normalizedNotes) && !/(מחפש\s|מעונינ\s|מתענינ\s|התקשר\s|הוא\s)/.test(normalizedNotes.slice(0, 120));
   return {
     id: l.id, raw: l, wanted, background, excluded, pastRejected, open, openOffers, budget, female,
     area: areaReg, areas, nationwide, strictArea, cityReg, city: cityRaw, abroad, notAreas,
-    notesRaw, structRaw, nt, normalizedNotes,
+    notesRaw, structRaw, nt, normalizedNotes, explicitSectorUnknown, noDedicatedSector, correspondence, budgetCriterionMissing, verifiedExplicit,
     kwSet: new Set(combined.filter(w => w.length > 2)),
     hasCode: /\bbsd[\s-]+b(?:us)?[\s-]+\d+/i.test(notesRaw),
     hasInfo: wanted.size > 0 || excluded.size > 0 || open || !!structRaw || !!budget || !!areaReg || nationwide,
@@ -523,11 +569,12 @@ export function scorePair(bp, zp, ctx = {}) {
     if (zp.sectors.has(sid)) {
       // "מזון" על הקטגוריה לא הופך מאפייה או סופר למדויק, אם לעסק יש תחום מזון ספציפי.
       const genericFood = sid === 'food_general' && [...zp.sectors.keys()].some(id => id !== 'food_general' && ['food', 'retail_food'].includes(SECTOR_BY_ID[id].group));
-      const kind = genericFood ? 'league' : 'same';
+      const kind = genericFood || sid === 'retail' || w.weak ? 'league' : 'same';
       const pts = Math.round((kind === 'same' ? SECTOR_EXACT : SECTOR_LEAGUE) * Math.min(w.weight, zp.sectors.get(sid).weight));
       if (!bestSector || pts > bestSector.pts) bestSector = { pts, sid, zsid: sid, w, kind };
     }
   }
+  if (!bestSector && !bp.open && !mention && bp.wanted.size && [...bp.wanted.keys()].every(id => ['food','retail_food'].includes(SECTOR_BY_ID[id].group)) && [...zp.sectors.keys()].every(id => !['food','retail_food'].includes(SECTOR_BY_ID[id].group))) return null;
   if (!bestSector && bp.wanted.has('food_general')) {
     const zsid = [...zp.sectors.keys()].find(id => ['food', 'retail_food'].includes(SECTOR_BY_ID[id].group));
     if (zsid) bestSector = { pts: Math.round(SECTOR_LEAGUE * bp.wanted.get('food_general').weight), sid: 'food_general', zsid, w: bp.wanted.get('food_general'), kind: 'league' };
@@ -603,15 +650,15 @@ export function scorePair(bp, zp, ctx = {}) {
   // --- 2. תקציב. שני בעדיפות. פתוח להצעות או בלי תקציב = לא מענישים. ---
   let budgetPts = 0;
   let budgetFar = false;
-  if (bp.openOffers && !(bp.budget && zp.price && zp.price <= bp.budget.hi)) {
+  if (bp.openOffers && !bp.budget && zp.price) {
     budgetPts = 8;
     why.push(`כסף: ${bname} פתוח להצעות, בלי להעניש על מחיר.`);
     how.push({ label: 'תקציב מול מחיר', pts: budgetPts, max: 20, text: 'צוין שהוא פתוח להצעות - ניקוד חיובי קטן, בלי קנס.' });
   } else if (bp.budget && zp.price) {
     const hi = bp.budget.hi, lo = bp.budget.lo;
-    const budgetTxt = lo !== hi ? `${fmtMoney(lo)}-${fmtMoney(hi)}` : fmtMoney(hi);
+    const budgetTxt = bp.budget.floor ? `מ-${fmtMoney(lo)} ומעלה` : lo !== hi ? `${fmtMoney(lo)}-${fmtMoney(hi)}` : fmtMoney(hi);
     const src = bp.budget.source === 'notes' ? ` (מהערות: «${bp.budget.quote}»)` : bp.budget.source === 'equity' ? ' (הון עצמי)' : '';
-    const r = zp.price / hi;
+    const r = bp.budget.floor ? (zp.price < lo ? 2 : 1) : zp.price / hi;
     if (r <= 1) {
       budgetPts = zp.price < lo * 0.25 ? 12 : 20;
       why.push(`כסף: המחיר המבוקש ${fmtMoney(zp.price)} בתוך התקציב של ${bname} (${budgetTxt}).`);
@@ -628,8 +675,13 @@ export function scorePair(bp, zp, ctx = {}) {
       caveats.push(`המחיר ${fmtMoney(zp.price)} רחוק מהתקציב (${budgetTxt}).`);
       how.push({ label: 'תקציב מול מחיר', pts: budgetPts, max: 20, text: `תקציב ${budgetTxt}${src}, מחיר ${fmtMoney(zp.price)} - מעבר ל-20%, הורדנו ניקוד.` });
     }
+  } else if (bp.budget && bp.budget.source === 'notes') {
+    budgetPts = 0;
+    caveats.push('התקציב הוסק מהערות בלבד - לא נספר כתקציב מפורש.');
+    how.push({ label: 'תקציב מול מחיר', pts: 0, max: 20, text: 'תקציב מהערות בלבד - 0 נקודות, לבדיקה.' });
   } else {
-    budgetPts = 8;
+    budgetPts = 0;
+    if (!bp.budget) caveats.push('לא צוין תקציב לקונה - יש לברר.');
     if (!zp.price) caveats.push('לעסק לא רשום מחיר מבוקש.');
     how.push({ label: 'תקציב מול מחיר', pts: budgetPts, max: 20, text: !bp.budget ? 'לא צוין תקציב - לא הורדנו ניקוד.' : 'אין מחיר מבוקש לעסק - לא הורדנו ניקוד.' });
   }
@@ -702,7 +754,8 @@ export function scorePair(bp, zp, ctx = {}) {
   let score = sectorPts + (mention ? 12 : 0) + expPts + budgetPts + geoPts + Math.min(textPts, 6) + prefPts;
   // רק תחום מדויק יכול לעבור 74. תקציב רחוק או תחום חסר נעצרים ב-60.
   const sectorKind = bestSector ? bestSector.kind : (bp.open ? 'open' : 'none');
-  let ceiling = sectorKind === 'same' ? 99 : 74;
+  let ceiling = sectorKind === 'same' ? 99 : sectorKind === 'league' ? 64 : 59;
+  if (!bp.budget || !zp.price || geoPts < 7) ceiling = Math.min(ceiling, 64);
   if (!bp.wanted.size && !bp.open && !mention) ceiling = 60;
   if (budgetFar) ceiling = Math.min(ceiling, 60);
   if (bp.strictArea && !zp.online) {
@@ -729,7 +782,31 @@ export function scorePair(bp, zp, ctx = {}) {
   const tier = score >= 75 ? 'high' : score >= 60 ? 'good' : 'check';
   const summary = buildSummary({ bname, zname, zp, bp, score, mention, sectorKind, geoPts, budgetPts });
   const F = bp.female ? fem : (x => x);
-  return { score, tier, why: why.map(F), caveats: caveats.map(F), how: how.map(h => ({ ...h, text: F(h.text) })), summary: F(summary), mentioned: !!mention };
+  const outreachBlock = ctx.existing ? 'existing_match' : (ctx.distributed || ctx.distributedAt) ? 'previous_distribution' : mention ? 'prior_mention_review' : sectorKind !== 'same' || (bestSector?.w.weight ?? 0) < 0.9 ? 'sector_review' : !bp.budget || !zp.price || (bp.budget.floor ? zp.price < bp.budget.lo : zp.price > bp.budget.hi) ? 'budget_review' : geoPts < 7 || (!bp.area && !bp.nationwide && !zp.online) ? 'location_review' : score < 65 ? 'score_review' : null;
+  const budgetRow = how.find(h => h.label === 'תקציב מול מחיר');
+  if (budgetRow && (!bp.budget || bp.budget.source === 'notes')) budgetRow.pts = 0;
+  const actualProfit = zp.profit ?? zp.raw?.operating_profit ?? zp.raw?.net_profit ?? null;
+  const gated = applySharedGate({
+    buyer: bp.raw,
+    business: zp.raw,
+    existingMatch: !!ctx.existing,
+    unmappedMatchOnBusiness: !!ctx.unmappedMatchOnBusiness,
+    explicitCriterionMissing: !!bp.budgetCriterionMissing,
+    distributed: !!(ctx.distributed || ctx.distributedAt),
+    sectorSource: bestSector?.w?.source || '',
+    sectorKind,
+    explicitSectorUnknown: !!bp.explicitSectorUnknown,
+    noDedicatedSector: !!bp.noDedicatedSector,
+    budget: bp.budget,
+    price: zp.price,
+    requestedProfit: bp.raw?.requested_profit,
+    actualProfit,
+    geoOk: !(geoPts < 7 || (!bp.area && !bp.nationwide && !zp.online)),
+    outreachEligible: !outreachBlock,
+    outreachBlock,
+    budgetPoints: budgetRow ? budgetRow.pts : 0,
+  });
+  return { score, tier, outreach_eligible: gated.outreach_eligible, outreach_block: gated.outreach_block, review: gated.review, gate_blocks: gated.blocks, why: why.map(F), caveats: caveats.map(F), how: how.map(h => ({ ...h, text: F(h.text) })), summary: F(summary), mentioned: !!mention };
 }
 
 // לשון נקבה לקונה (רק מחוץ לציטוטים «...»)
@@ -764,7 +841,33 @@ function buildSummary({ bname, zname, zp, bp, score, mention, sectorKind, geoPts
  * @param {{ minScore?: number }} [opts]
  * @returns {{ engine_version: number, min_score: number, stats: any, suggestions: any[], already_matched: any[], rejected: any[] }}
  */
-export function buildSuggestions({ buyers = [], businesses = [], matches = [], distributions = [], notes = [] }, opts = {}) {
+function duplicateIds(rows, keysOf) {
+  const groups = new Map();
+  for (const row of rows || []) {
+    for (const key of keysOf(row)) {
+      const k = String(key || '').trim();
+      if (!k) continue;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(String(row.id));
+    }
+  }
+  const siblings = new Map();
+  for (const ids of groups.values()) {
+    if (ids.length < 2) continue;
+    for (const id of ids) {
+      if (!siblings.has(id)) siblings.set(id, new Set());
+      for (const other of ids) siblings.get(id).add(other);
+    }
+  }
+  return siblings;
+}
+
+function relatedIds(id, siblings) {
+  const set = siblings.get(String(id));
+  return set ? [...set] : [String(id)];
+}
+
+export function buildSuggestions({ buyers = [], businesses = [], matches = [], distributions = [], notes = [], historyIncomplete = false }, opts = {}) {
   const min = opts.minScore ?? MIN_SCORE;
   const notesBy = new Map();
   for (const n of notes) {
@@ -773,40 +876,72 @@ export function buildSuggestions({ buyers = [], businesses = [], matches = [], d
     notesBy.get(k).push(n.note_text);
   }
   const existing = new Map();
-  for (const m of matches) if (m.buyer_id && m.business_id) existing.set(m.buyer_id + '|' + m.business_id, m);
-  const dist = new Map();
-  for (const d of distributions) if (d.buyer_id && d.business_id) {
-    const k = d.buyer_id + '|' + d.business_id;
-    const at = d.sent_at || d.created_at;
-    if (!dist.has(k) || (at && at > dist.get(k))) dist.set(k, at);
+  const unmappedMatchBiz = businessesWithUnmappedMatches(matches);
+  let unmappedMatchesCount = 0;
+  for (const m of matches) {
+    if (m.buyer_id && m.business_id) existing.set(m.buyer_id + '|' + m.business_id, m);
+    else if (!m.buyer_id && m.business_id) unmappedMatchesCount++;
   }
+  const dist = new Map();
+  const unmappedDistBiz = new Set();
+  for (const d of distributions) {
+    if (d && !d.buyer_id && d.business_id) unmappedDistBiz.add(String(d.business_id));
+    if (d && d.buyer_id && d.business_id) {
+      const k = d.buyer_id + '|' + d.business_id;
+      const at = d.sent_at || d.created_at || '';
+      if (!dist.has(k) || (at && at > (dist.get(k) || ''))) dist.set(k, at);
+    }
+  }
+  const buyerSiblings = duplicateIds(buyers, b => [b.client_number, b.phone, b.phone2]);
+  const bizSiblings = duplicateIds(businesses, z => [z.business_number, z.id_number]);
+  const pairHas = (map, buyerId, businessId) => {
+    for (const bId of relatedIds(buyerId, buyerSiblings)) {
+      for (const zId of relatedIds(businessId, bizSiblings)) {
+        if (map.has(bId + '|' + zId)) return map.get(bId + '|' + zId);
+      }
+    }
+    return undefined;
+  };
   const bps = buyers.map(b => profileBuyer(b, notesBy.get('leads:' + b.id) || []));
   const zps = businesses.map(z => profileBusiness(z, notesBy.get('businesses:' + z.id) || []));
-  const suggestions = [], alreadyMatched = [], rejected = [];
+  const suggestions = [], alreadyMatched = [], rejected = [], fullMatches = [], needsReview = [], excluded = [];
   let pairs = 0, skippedNoInfo = 0;
   for (const bp of bps) {
     if (!bp.hasInfo && !bp.hasCode) { skippedNoInfo++; continue; }
     for (const zp of zps) {
       pairs++;
       const key = bp.id + '|' + zp.id;
-      const d = dist.get(key);
-      const r = scorePair(bp, zp, { existing: existing.has(key), distributedAt: d ? fmtDate(d) : '' });
+      const d = pairHas(dist, bp.id, zp.id);
+      const distributed = d !== undefined || unmappedDistBiz.has(String(zp.id));
+      const unmapped = unmappedMatchBiz.has(String(zp.id)) || unmappedDistBiz.has(String(zp.id));
+      const r = scorePair(bp, zp, { existing: pairHas(existing, bp.id, zp.id) !== undefined, unmappedMatchOnBusiness: unmapped, distributed, distributedAt: d ? fmtDate(d) : '' });
       if (!r) continue;
-      if (r.rejected) { rejected.push({ buyer_id: bp.id, business_id: zp.id, reason: r.reason }); continue; }
+      if (r.rejected) {
+        const row = { buyer_id: bp.id, business_id: zp.id, reason: r.reason };
+        rejected.push(row); excluded.push(row); continue;
+      }
+      if (historyIncomplete) {
+        r.outreach_eligible = false;
+        r.review = true;
+        r.outreach_block = r.outreach_block || 'history_incomplete';
+        r.gate_blocks = [...new Set([...(r.gate_blocks || []), 'history_incomplete'])];
+      }
       if (r.score < min) continue;
       const item = { buyer_id: bp.id, business_id: zp.id, ...r, distributed_at: d || null, business_sector: zp.label, online: zp.online, relocatable: zp.relocatable };
-      const ex = existing.get(key);
+      const ex = pairHas(existing, bp.id, zp.id);
       if (ex) alreadyMatched.push({ ...item, existing_match: { id: ex.id, status: ex.status || '', created_at: ex.created_at || null } });
       else suggestions.push(item);
+      if (!ex && r.outreach_eligible) fullMatches.push(item);
+      else if (!r.outreach_eligible || r.review) needsReview.push(item);
     }
   }
   const byScore = (a, b) => b.score - a.score || (b.mentioned - a.mentioned);
-  suggestions.sort(byScore); alreadyMatched.sort(byScore);
+  suggestions.sort(byScore); alreadyMatched.sort(byScore); fullMatches.sort(byScore); needsReview.sort(byScore);
   return {
     engine_version: ENGINE_VERSION,
     min_score: min,
-    stats: { buyers: buyers.length, businesses: businesses.length, buyers_without_info: skippedNoInfo, pairs_checked: pairs, new_suggestions: suggestions.length, already_matched: alreadyMatched.length, rejected_by_notes: rejected.length, existing_matches: existing.size },
-    suggestions, already_matched: alreadyMatched, rejected,
+    stats: { buyers: buyers.length, businesses: businesses.length, buyers_without_info: skippedNoInfo, pairs_checked: pairs, new_suggestions: suggestions.length, full_matches: fullMatches.length, needs_review: needsReview.length, excluded: excluded.length, already_matched: alreadyMatched.length, rejected_by_notes: rejected.length, existing_matches: existing.size, unmapped_matches_count: unmappedMatchesCount, history_incomplete: !!historyIncomplete },
+    suggestions, full_matches: fullMatches, needs_review: needsReview, excluded, already_matched: alreadyMatched, rejected,
   };
 }
 function fmtDate(iso) { try { return new Date(iso).toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' }); } catch (_e) { return String(iso).slice(0, 10); } }
@@ -995,3 +1130,5 @@ export function decorateForClient(list, { buyers, businesses, fullAccess, notes 
     };
   });
 }
+
+export { REGIONS, ABROAD, GENERIC_NAME_WORDS };

@@ -1,4 +1,5 @@
 import { exposurePayload } from './exposure.ts';
+import { applySharedGate, isTestOrTraining } from "../_shared/recommendation-gate.mjs";
 // supabase/functions/_shared/taxonomy-v1.json
 var taxonomy_v1_default = {
   version: "v1-2026-11-13",
@@ -416,6 +417,16 @@ function findMatches(listings, { category, region, budget_max }, { sitemapXml: s
   const scored = [];
   for (const b of listings || []) {
     if (!b?.business_number || !b?.anon_display_name || blockedNumbers.has(b.business_number)) continue;
+    if (isTestOrTraining(b)) continue;
+    applySharedGate({
+      business: b,
+      subscriber: null,
+      subscriberPath: true,
+      sectorKind: "same",
+      budget: budget ? { source: "field", hi: budget, lo: 0 } : null,
+      price: Number(b.asking_price) > 0 ? Number(b.asking_price) : null,
+      geoOk: true,
+    });
     const sectorSide = listingSectorSide(b);
     const descSide = classifyText({ description: b.short_description });
     let sector, descHint = 0;

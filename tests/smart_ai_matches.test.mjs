@@ -114,6 +114,8 @@ test('edge function: read-only, same auth, uses the engine; page + button wired'
   assert.match(fn, /from '\.\/engine\.js'/);
   assert.match(fn, /minScore: 0/);
   assert.match(fn, /s\.score >= MIN_SCORE/);
+  assert.match(fn, /dry_run/);
+  assert.match(fn, /needs_review/);
   assert.match(fn, /callerProfile\.status === 'active' && \(fullAccess \|\| callerProfile\.role === 'agent_authorized' \|\| callerProfile\.can_use_ai_match === true\)/);
   assert.doesNotMatch(fn, /\.(insert|update|upsert|delete)\(/);
   assert.doesNotMatch(fn, /anthropic|openai|generativelanguage/i);

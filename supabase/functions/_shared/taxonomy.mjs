@@ -249,7 +249,7 @@ export function sectorRelation(subscriberSide, businessSide) {
     return { kind: "open", ratio: 0.44 };
   }
   if ((subscriberSide.subcategories || []).some(slug => bizSubs.has(slug))) return { kind: "subcategory", ratio: 1 };
-  if ((subscriberSide.categories || []).some(slug => bizCats.has(slug))) return { kind: "category", ratio: 0.76 };
+  if ((subscriberSide.categories || []).some(slug => bizCats.has(slug) && !(subscriberSide.subcategories || []).some(sub => subcategoryBySlug(sub)?.category === slug))) return { kind: "category", ratio: 0.76 };
   const related = (subscriberSide.categories || []).some(slug => {
     const item = categoryBySlug(slug);
     return (item?.related || []).some(rel => bizCats.has(rel));

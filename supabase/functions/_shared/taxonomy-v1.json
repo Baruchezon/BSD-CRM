@@ -5,10 +5,10 @@
       {"slug":"restaurant","label":"מסעדה"},{"slug":"cafe","label":"בית קפה"},{"slug":"fast_food","label":"מזון מהיר"},
       {"slug":"bakery","label":"מאפייה"},{"slug":"catering","label":"קייטרינג"},{"slug":"pub_bar","label":"פאב / בר"},
       {"slug":"juice_bar","label":"בר מיצים ושייקים"},{"slug":"food_production","label":"ייצור מזון"}]},
-    {"slug":"grocery","label":"קמעונאות מזון","related":["food","retail"],"sub":[
+    {"slug":"grocery","label":"קמעונאות מזון","related":["food"],"sub":[
       {"slug":"supermarket","label":"סופרמרקט"},{"slug":"minimarket","label":"מינימרקט"},
       {"slug":"produce","label":"ירקות ופירות"},{"slug":"deli","label":"מעדנייה"}]},
-    {"slug":"retail","label":"מסחר וקמעונאות","related":["wholesale","grocery"],"sub":[
+    {"slug":"retail","label":"מסחר וקמעונאות","related":["wholesale"],"sub":[
       {"slug":"fashion","label":"הלבשה ואופנה"},{"slug":"beauty_products","label":"מוצרי יופי וטיפוח"},
       {"slug":"general_store","label":"חנות כללית"},{"slug":"ecommerce","label":"מסחר מקוון"}]},
     {"slug":"wholesale","label":"ייבוא, סיטונאות והפצה","related":["retail"],"sub":[

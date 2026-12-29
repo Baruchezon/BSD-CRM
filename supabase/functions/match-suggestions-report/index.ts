@@ -78,10 +78,12 @@ Deno.serve(async (req) => {
   }
 
   let sendEmail = false;
+  let dryRun = false;
   let body: any = {};
   try {
     body = await req.json();
     sendEmail = body?.send_email === true;
+    dryRun = body?.dry_run === true;
   } catch (_e) { /* no/empty body */ }
 
   const selection = parseSelection(body);
@@ -93,7 +95,7 @@ Deno.serve(async (req) => {
     .eq('report_key', REPORT_KEY)
     .maybeSingle();
 
-  if (sendEmail && cfg && cfg.enabled === false) {
+  if (sendEmail && !dryRun && cfg && cfg.enabled === false) {
     return jsonResponse({ skipped: true, reason: 'הדוח כבוי (enabled=false)' });
   }
   const reportToEmail = cfg?.recipient_email || 'baruch.ezon@gmail.com';
@@ -111,10 +113,13 @@ Deno.serve(async (req) => {
       .or('is_archived.is.null,is_archived.eq.false')
       .is('crm_stage', null)), // 22.10.2026: לא כולל לקוחות בטיפול / שהוחזרו ללידים
     readAll(() => supabase.from('matches').select('id, buyer_id, business_id, status, created_at')),
-    readAll(() => supabase.from('anon_distributions').select('buyer_id, business_id, sent_at, created_at').not('buyer_id', 'is', null)),
+    readAll(() => supabase.from('anon_distributions').select('buyer_id, business_id, sent_at, created_at')),
   ]);
-  const firstErr = buyersRes.error || bizRes.error || matchesRes.error || distRes.error;
+  const firstErr = buyersRes.error || bizRes.error;
   if (firstErr) return jsonResponse({ error: 'שגיאה בקריאת הנתונים: ' + firstErr.message }, 500);
+  let historyIncomplete = !!(matchesRes.error || distRes.error);
+  if (matchesRes.error) matchesRes.data = [];
+  if (distRes.error) distRes.data = [];
   let buyers = (buyersRes.data ?? []).filter((b: any) => {
     if (b.website_intake_stage === 'training' || b.lead_side === 'seller') return false;
     if (!b.crm_stage && (!['new','contacted'].includes(b.website_intake_stage) || b.agreement_status === 'יש הסכם חתום' || b.agreement_signed === true)) return true;
@@ -125,8 +130,8 @@ Deno.serve(async (req) => {
   if (!fullAccess) {
     buyers = buyers.filter((b: any) => b.created_by === userData.user.id || b.handled_by === userData.user.id);
     const buyerIds = new Set(buyers.map((b: any) => b.id));
-    matchesRes.data = (matchesRes.data || []).filter((m: any) => buyerIds.has(m.buyer_id));
-    distRes.data = (distRes.data || []).filter((d: any) => buyerIds.has(d.buyer_id));
+    matchesRes.data = (matchesRes.data || []).filter((m: any) => !m.buyer_id || buyerIds.has(m.buyer_id));
+    distRes.data = (distRes.data || []).filter((d: any) => !d.buyer_id || buyerIds.has(d.buyer_id));
     const levels: Record<string, string> = {};
     await Promise.all(businesses.map(async (b: any) => {
       const { data: lvl, error: lvlErr } = await supabase.rpc('get_business_access_level', { biz_id: b.id, uid: userData.user.id });
@@ -164,22 +169,26 @@ Deno.serve(async (req) => {
     for (let offset = 0; offset < ids.length; offset += 100) {
       const chunk = ids.slice(offset, offset + 100);
       const n = await readAll(() => supabase.from('record_notes').select('table_name, record_id, note_text, created_at').in('table_name', ['leads', 'businesses']).in('record_id', chunk));
-      if (n.error) return jsonResponse({ error: 'שגיאה בקריאת הערות: ' + n.error.message }, 500);
+      if (n.error) { historyIncomplete = true; notes = []; break; }
       notes.push(...n.data);
     }
   }
 
   // כל הציון חוזר למסך, כדי שאפשר לסנן 75+ / 61–74 / 50–60 / מתחת ל-50 בלי קריאה נוספת.
   // המייל נשאר על הרף הקודם (61 ומעלה).
-  const result = buildSuggestions({ buyers, businesses, matches: matchesRes.data ?? [], distributions: distRes.data ?? [], notes }, { minScore: 0 });
-  const shownBuyerIds = [...new Set([...result.suggestions, ...result.already_matched].map((s: any) => s.buyer_id).filter(Boolean))];
+  const result = buildSuggestions({ buyers, businesses, matches: matchesRes.data ?? [], distributions: distRes.data ?? [], notes, historyIncomplete }, { minScore: 0 });
+  const shownBuyerIds = [...new Set([...result.full_matches, ...result.needs_review, ...result.already_matched].map((s: any) => s.buyer_id).filter(Boolean))];
   const callsByBuyer = fullAccess ? await latestCallGists(supabase, shownBuyerIds) : new Map();
-  const suggestions = decorateForClient(result.suggestions, { buyers, businesses, fullAccess, notes, callsByBuyer });
+  const decorate = (rows: any[]) => decorateForClient(rows, { buyers, businesses, fullAccess, notes, callsByBuyer });
+  const fullMatches = decorate(result.full_matches);
+  const needsReview = decorate(result.needs_review);
+  const excluded = result.excluded;
+  const suggestions = fullMatches;
   const alreadyMatched = decorateForClient(result.already_matched, { buyers, businesses, fullAccess, notes, callsByBuyer });
 
   const dateStr = new Date().toLocaleDateString('he-IL', { timeZone: 'Asia/Jerusalem' });
-  const mailSuggestions = suggestions.filter((s: any) => s.score >= MIN_SCORE);
-  if (sendEmail) {
+  const mailSuggestions = suggestions.filter((s: any) => s.score >= MIN_SCORE && s.outreach_eligible !== false);
+  if (sendEmail && !dryRun) {
     const html = buildEmailHtml(mailSuggestions, result.stats, dateStr);
     const emailRes = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -200,8 +209,9 @@ Deno.serve(async (req) => {
 
   return jsonResponse({
     ok: true, engine_version: ENGINE_VERSION, min_score: 0, generated_at: new Date().toISOString(),
-    count: suggestions.length, stats: result.stats, suggestions, already_matched: alreadyMatched,
-    contact_details: fullAccess, emailed: sendEmail, selection,
+    count: suggestions.length, stats: result.stats, suggestions, full_matches: fullMatches, needs_review: needsReview, excluded,
+    already_matched: alreadyMatched,
+    contact_details: fullAccess, emailed: sendEmail && !dryRun, dry_run: dryRun, selection,
   });
 });
 
