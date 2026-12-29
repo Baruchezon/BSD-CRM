@@ -146,7 +146,8 @@ async function requireAuth({returnToHubCards = false, returnToEstate = false} = 
   if (!session) {
     if (returnToEstate) window.location.replace('login.html?next=matrix');
     else if (returnToHubCards) window.location.replace('login.html?next=digital-card-hub');
-    else window.location.href = 'login.html';
+    // 29.12.2026: a direct card link (leads.html?open= / businesses.html?open=) survives login
+    else window.location.href = window.BSDReturnTo ? window.BSDReturnTo.loginUrl() : 'login.html';
     return null;
   }
   async function readProfile(timeoutMs){
