@@ -238,10 +238,29 @@ test('lead card: «סוג הליד» preselected from the lead, buttons «שמו
  // primary button is the last action; the agreement button is secondary (ghost) and separate
  const actions=card.slice(card.indexOf('<div class="modal-actions"'));
  assert.ok(actions.indexOf('id="wlSaveBtn"')>actions.indexOf('id="wlSaveOnlyBtn"')&&actions.indexOf('id="wlSaveOnlyBtn"')>actions.indexOf('id="wlAgreementBtn"'));
- assert.match(card,/canSendAgreement\(\) \? `<button type="button" class="btn btn-ghost" id="wlAgreementBtn"[^`]*sendAgreement:true/);
+ assert.match(card,/canSendAgreement\(\) \? `<button type="button" class="btn btn-ghost" id="wlAgreementBtn"[^`]*onclick="sendAgreement\('/);
  const h=harness();vm.runInContext(html.slice(html.indexOf('function leadCardTypeValue('),html.indexOf('function wlAutoGrow(')),h.ctx);
  assert.equal(h.ctx.leadCardTypeValue({type:'seller'}),'seller');assert.equal(h.ctx.leadCardTypeValue({type:'buyer'}),'buyer');
  assert.equal(h.ctx.leadCardTypeValue({type:'partner'}),'buyer');assert.equal(h.ctx.leadCardTypeValue({}),'');
+});
+
+test('send agreement from a website lead opens the correct form and leaves the lead in place',async()=>{
+ const lead={id:'lead-1',type:'buyer',lead_side:'seller',full_name:'Test Owner',phone:'0500000000',business_name:'Test Shop',agreement_status:'אין הסכם',website_intake_stage:'new',crm_stage:'lead',created_by:'user-1'};
+ const changes=[];const tabs=[];
+ const context={CURRENT_TAB:'manual',URLSearchParams,window:{BSD_CONFIG:{},supabaseClient:{from(table){assert.equal(table,'leads');return {update(patch){changes.push(patch);return {eq(key,id){assert.equal(key,'id');assert.equal(id,lead.id);return Promise.resolve({error:null});}};}};}},open(url){const tab={closed:false,location:{href:url},close(){this.closed=true;}};tabs.push(tab);return tab;}},document:{querySelectorAll:()=>[],getElementById:()=>({focus(){}})},currentRows:()=>[lead],tableName:()=> 'leads',canSendAgreement:()=>true,canEditRecord:()=>true,leadCardTypeValue:r=>r.lead_side,BSDLanguage:{hebrewOnly:async()=>true},openAgreementTabPlaceholder(){return context.window.open('');},loadAll:async()=>{},toast:()=>{},openWebsiteLead:()=>{throw Error('unexpected lead card')},LEAD_CARD_AGREEMENT_PREP_URL:'https://example.test/prep'};
+ vm.createContext(context);
+ vm.runInContext(html.slice(html.indexOf('async function sendAgreement(id, chosenSide)'),html.indexOf('async function deleteRecord(id)')),context);
+ await context.sendAgreement(lead.id);
+ assert.equal(changes.length,1);
+ assert.equal(changes[0].agreement_status,'נשלח הסכם לחתימה');
+ assert.equal(changes[0].agreement_sent,true);
+ assert.equal(lead.website_intake_stage,'new');
+ assert.equal(lead.crm_stage,'lead');
+ assert.equal(tabs.length,1);
+ const url=new URL(tabs[0].location.href);
+ assert.equal(url.searchParams.get('type'),'seller');
+ assert.equal(url.searchParams.get('recordId'),lead.id);
+ assert.equal(url.searchParams.get('recordTable'),'leads');
 });
 
 test('«שמור»: saves every field and the chosen type, lead stays in «לידים», nothing created',async()=>{
