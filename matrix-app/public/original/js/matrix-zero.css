@@ -58,3 +58,8 @@
  #matrixZeroPanel .mz-edit-table tr{grid-template-columns:1fr}
  #matrixZeroPanel .mz-preview{font-size:14px;padding:8px}
 }
+
+#matrixZeroPanel .mz-report-views{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#matrixZeroPanel .mz-report-views a{min-height:44px;white-space:normal}
+#matrixZeroPanel .mz-saved-views:not([hidden]){display:grid;gap:9px;padding:12px;margin-top:10px;border:1px solid #b18b3b;border-radius:8px;background:#151515;color:#f6d47d}
+@media(max-width:600px){#matrixZeroPanel .mz-report-views a{flex:1 1 100%}}

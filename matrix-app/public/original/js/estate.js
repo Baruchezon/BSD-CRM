@@ -73,7 +73,7 @@
         "Σχέδια και εικόνες",
       ),
       report: t("דוח נכס 360", "Property 360 report", "Έκθεση 360"),
-      zero: t("דוחות אפס ודוחות שמאי", "Feasibility and appraisal reports", "Εκθέσεις σκοπιμότητας"),
+      zero: t("דוח אפס", "Feasibility report", "Έκθεση σκοπιμότητας"),
       evidence: t("מקורות ובקרה", "Sources & review", "Πηγές και έλεγχος"),
       plan: t(
         "תב״ע וזכויות בנייה",
@@ -1118,8 +1118,8 @@
       const allowed = keys.filter(k => visibleMenu.includes(k));
       return allowed.length ? '<details class="matrix-nav-group"'+(allowed.includes(segment)?" open":"")+'><summary>'+esc(label)+'</summary>'+allowed.map(navButton).join("")+'</details>' : "";
     };
-    const nav = ["home","asset","homes","task"].map(navButton).join("") +
-      navGroup(t("בדיקות ודוחות","Research and reports","Έλεγχοι και εκθέσεις"), ["check","report","zero","evidence","gallery","plan"]) +
+    const nav = ["home","asset","homes","task",...(visibleMenu.includes("zero")?["zero"]:[])].map(navButton).join("") +
+      navGroup(t("בדיקות ודוחות","Research and reports","Έλεγχοι και εκθέσεις"), ["check","report","evidence","gallery","plan"]) +
       navGroup(t("ניהול פעילות","Workspace","Διαχείριση"), ["investor","agent","match"]) +
       navGroup(t("השקעות","Investments","Επενδύσεις"), ["finance","loan","compare","deals","world"]) +
       (visibleMenu.includes("access")?navButton("access"):"");

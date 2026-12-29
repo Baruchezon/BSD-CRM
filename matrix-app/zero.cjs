@@ -1,13 +1,14 @@
 'use strict';
 const W=require('./estate-write.cjs'),I=require('./integrations.cjs'),Z=require('./engines/zero.cjs'),S=require('./security.cjs'),Drive=require('./drive.cjs'),crypto=require('node:crypto'),Defaults=require('./zero-defaults.cjs'),Income=require('./engines/income.cjs'),Valuation=require('./engines/valuation.cjs');
 const {clean,fmt,ils,percent,fail}=Z;
+const Variants=require('./zero-variants.cjs');
 const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const numeric=v=>v!==null&&v!==undefined&&String(v).trim()!==''&&Number.isFinite(+v)&&+v>=0;
 async function asset(db,id){const a=await W.get(db,'estate_records',id);if(!a||a.kind!=='asset'||a.archived)throw fail(404,'נכס פעיל לא נמצא');return a}
 const info=a=>({id:a.id,code:a.reference_code,title:a.title,rev:a.rev,type:a.payload.type,subtype:a.payload.subtype,currency:a.payload.currency,market:a.payload.market,city:a.payload.city,street:a.payload.street,house:a.payload.house,block:a.payload.block,parcel:a.payload.parcel,plan:a.payload.planRef,planStage:a.payload.planStage,permitStage:a.payload.permitStage,buildStage:a.payload.buildStage});
 async function assets(db){return (await W.effective(db,'estate_records')).filter(x=>x.kind==='asset'&&!x.archived).map(info)}
 const pilotMode=m=>['income','valuation','strengthen'].includes(m);
-async function history(db,id,pilot=true){return (await db(`with ordered as (select z.*,row_number() over(order by z.created_at,z.id) as version_no from matrix_app.zero_reports z where asset_id=$1) select z.id,z.asset_rev,z.created_at,z.version_no,z.result->>'mode' as mode,coalesce(z.result->'consideration'->'after'->>'profit',z.result->'d'->>'profit') as profit,z.result->'d'->>'netYield' as net_yield,z.result->'d'->>'estimate' as estimate,d.uploaded_at is not null as drive_saved from ordered z left join matrix_app.zero_drive d on d.report_id=z.id where ($2::boolean or coalesce(z.result->>'mode','') not in ('income','valuation','strengthen')) order by z.created_at desc,z.id desc limit 100`,[id,pilot])).rows}
+async function history(db,id,pilot=true){return (await db(`with ordered as (select z.*,row_number() over(order by z.created_at,z.id) as version_no from matrix_app.zero_reports z where asset_id=$1) select z.id,z.asset_rev,z.created_at,z.version_no,z.result->>'mode' as mode,coalesce(z.result->'consideration'->'after'->>'profit',z.result->'d'->>'profit') as profit,z.result->'d'->>'netYield' as net_yield,z.result->'d'->>'estimate' as estimate,d.uploaded_at is not null as drive_saved,coalesce(jsonb_typeof(z.result->'reportVariants'->'short')='string',false) as has_short from ordered z left join matrix_app.zero_drive d on d.report_id=z.id where ($2::boolean or coalesce(z.result->>'mode','') not in ('income','valuation','strengthen')) order by z.created_at desc,z.id desc limit 100`,[id,pilot])).rows}
 
 function prefill(ctx,book,forcedMode){
  const a=ctx.asset,p=a.payload,s=ctx.authority?.summary||{},r=p.renewal,m=p.feasibility;
@@ -85,7 +86,7 @@ function report(a,m,r,id,generated){
  if(r.mode==='income')return incomeReport(a,m,r,id,generated);
  const d=r.d;const src=Object.entries(r.sources).map(([k,v])=>[labels[k],v]);
  const summary=[['מכר כולל מע״מ',ils(d.gross)],['מע״מ מכר',ils(d.vatAmount)],['מכר נטו',ils(d.net)],['עלות בנייה ישירה',ils(d.direct)],['כל העלויות כולל מימון וערבויות',ils(d.cost)],['רווח יזמי לפני מס הכנסה',ils(d.profit)],['רווח ביחס לעלות',percent(d.onCost)],['רווח ביחס להכנסה',percent(d.margin)],['רווח שנתי ממוצע ₪ (לא תשואה שנתית)',ils(d.annual)],['רווח על ההון העצמי לכל התקופה',percent(d.onEquity)],['נקודת איזון כאחוז מהמכר נטו (עלויות קבועות)',percent(d.breakEven)],['שיא צורך במימון לפני הון עצמי',ils(d.peakFunding)]];
- let html='<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc('דוח אפס '+a.reference_code)+'</title><style>@page{size:A4;margin:15mm}body{font:14px Arial,sans-serif;line-height:1.45;color:#10261e;max-width:1000px;margin:25px auto;padding:14px}header{background:#10261e;color:#ead199;padding:20px;border-radius:6px}h1{font-size:27px;margin:5px 0}h2{color:#10261e;border-bottom:2px solid #c4a159;padding-bottom:5px;break-after:avoid}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{padding:7px;border:1px solid #b7c4b9;text-align:right;overflow-wrap:anywhere}th{background:#e8ecdf}tr{break-inside:avoid}thead{display:table-header-group}p{overflow-wrap:anywhere}.warn{background:#f5e9ca;padding:12px}small{display:block}</style></head><body><header><strong>MATRIX | Powered by BSD</strong><h1>דוח אפס · '+esc(Z.method(r.mode))+'</h1><p>'+esc(a.reference_code+' · '+a.title)+'</p><small>גרסת מנוע '+Z.version+' · גרסת נכס '+esc(a.rev)+' · '+esc(generated)+' · '+esc(id)+'</small></header><p class="warn">טיוטת בדיקת כדאיות כלכלית בלבד. אינה שומת מקרקעין חתומה, אישור זכויות, החלטת רשות או אישור מימון. הנתונים מחייבים בדיקת שמאי, יועץ מס ובנק. אין להסתמך על פטור או זכות שלא אומתו.</p>';
+ let html='<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc('דוח אפס '+a.reference_code)+'</title><style>@page{size:A4;margin:15mm}body{font:14px Arial,sans-serif;line-height:1.45;color:#10261e;max-width:1000px;margin:25px auto;padding:14px}header{background:#10261e;color:#ead199;padding:20px;border-radius:6px}h1{font-size:27px;margin:5px 0}h2{color:#10261e;border-bottom:2px solid #c4a159;padding-bottom:5px;break-after:avoid}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{padding:7px;border:1px solid #b7c4b9;text-align:right;overflow-wrap:anywhere}th{background:#e8ecdf}tr{break-inside:avoid}thead{display:table-header-group}p{overflow-wrap:anywhere}.warn{background:#f5e9ca;padding:12px}small{display:block}</style></head><body><header><a href="/" style="color:inherit;text-decoration:none" aria-label="MATRIX · מסך הבית"><strong>MATRIX | Powered by BSD</strong></a><h1>דוח אפס · '+esc(Z.method(r.mode))+'</h1><p>'+esc(a.reference_code+' · '+a.title)+'</p><small>גרסת מנוע '+Z.version+' · גרסת נכס '+esc(a.rev)+' · '+esc(generated)+' · '+esc(id)+'</small></header><p class="warn">טיוטת בדיקת כדאיות כלכלית בלבד. אינה שומת מקרקעין חתומה, אישור זכויות, החלטת רשות או אישור מימון. הנתונים מחייבים בדיקת שמאי, יועץ מס ובנק. אין להסתמך על פטור או זכות שלא אומתו.</p>';
  html+='<h2>זיהוי הנכס ומצב תכנוני</h2>'+table(['נתון','ערך'],[['כתובת',[a.payload.city,a.payload.street,a.payload.house].filter(Boolean).join(' ')],['גוש / חלקה',[a.payload.block,a.payload.parcel].filter(Boolean).join(' / ')||'טרם אומת'],['תוכנית',a.payload.planRef||'טרם אומתה'],...Object.entries(Z.fields).filter(([k])=>['renewal','strengthen'].includes(r.mode)||!['existing','replacement','families','rentMonths'].includes(k)).map(([k,label])=>[label,['finance','guarantees','equity'].includes(k)?ils(d[k]):k==='vat'?percent(d[k]):fmt(d[k])])])+ (r.exception?'<p>'+esc(r.exception)+'</p>':'');
  html+='<h2>סיכום כלכלי בש״ח</h2>'+table(['מדד','תוצאה'],summary);
  if(r.mode==='strengthen')html+='<h2>הפרדת שטחים בחיזוק</h2>'+table(['נתון','שטח מ״ר'],[['דירות קיימות נשמרות',fmt(d.retainedArea)],['הרחבה חדשה לדירות נשמרות',fmt(d.ownerExtension)],['שטח שירות קיים נשמר',fmt(d.retainedCore)],['שטח שירות חדש לביצוע',fmt(d.core)]]);
@@ -111,24 +112,66 @@ function report(a,m,r,id,generated){
 }
 async function save(db,user,id,b){
  if(!S.uuid(b.request_id))throw fail(400,'מזהה בקשה לא תקין');
+ const hash=crypto.createHash('sha256').update(JSON.stringify({rev:b.rev,model:b.model})).digest('hex');
+ const old=(await db(`select asset_id,input_hash,result->>'mode' as mode,coalesce(jsonb_typeof(result->'reportVariants'->'short')='string',false) as has_short from matrix_app.zero_reports where id=$1`,[b.request_id])).rows[0];
+ if(old){
+  if(old.asset_id!==id||old.input_hash!==hash)throw fail(409,'מזהה דוח כבר בשימוש');
+  await asset(db,id);
+  if(user.role!=='admin'&&pilotMode(old.mode))throw fail(404,'הדוח לא נמצא');
+  return {id:b.request_id,duplicate:true,variants:old.has_short?['full','short']:['full']};
+ }
  const {a,result}=await evaluate(db,id,b,user.role==='admin');if(!result.ready)throw fail(422,'יש להשלים את שגיאות החישוב לפני הפקה');
  if(b.model?.pricebookRevision&&b.model.reviewedDefaults!==true)throw fail(422,'יש לאשר שבדקת את מחירון ברירת המחדל והנחות העבודה לפני ההפקה');
- const hash=crypto.createHash('sha256').update(JSON.stringify({rev:b.rev,model:b.model})).digest('hex');
- const old=(await db('select asset_id,input_hash from matrix_app.zero_reports where id=$1',[b.request_id])).rows[0];
- if(old){if(old.asset_id!==id||old.input_hash!==hash)throw fail(409,'מזהה דוח כבר בשימוש');return {id:b.request_id,duplicate:true}}
  const versionNo=Number((await db('select count(*)::int as n from matrix_app.zero_reports where asset_id=$1',[id])).rows[0]?.n||0)+1;
- const html=report(a,b.model,result,b.request_id,'גרסה '+versionNo+' · '+new Intl.DateTimeFormat('he-IL',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Jerusalem'}).format(new Date()));
- if(Buffer.byteLength(html)>1_500_000)throw fail(413,'הדוח גדול מדי');
- await db('insert into matrix_app.zero_reports(id,asset_id,asset_rev,model,result,html,input_hash,actor) values($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8)',[b.request_id,id,a.rev,JSON.stringify(b.model),JSON.stringify(result),html,hash,user.id]);
- await db("insert into matrix_app.audit(user_id,asset_id,action,detail) values($1,$2,'zero_report_created',$3::jsonb)",[user.id,id,JSON.stringify({report:b.request_id,mode:result.mode,revision:a.rev})]);
- return {id:b.request_id,duplicate:false};
+ const generated='גרסה '+versionNo+' · '+new Intl.DateTimeFormat('he-IL',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Jerusalem'}).format(new Date());
+ let html=report(a,b.model,result,b.request_id,generated),savedResult=result;
+ const variants=['full'];
+ if(Variants.zeroMode(result)){
+  // Capture only the saved asset scope; never re-fetch on open or use current mutable context.
+  const ctx=await I.context(db,id);
+  if(!ctx.asset||ctx.asset.id!==a.id||ctx.asset.rev!==a.rev)throw fail(409,'כרטיס הנכס השתנה. יש לרענן את הנתונים');
+  const append=(base,content)=>base.replace('</body></html>',content+'</body></html>');
+  const standard=Variants.dossier(ctx,false),graph=Variants.bars(result);
+  const base=html;
+  html=append(base,graph+standard);
+  const reportVariants={schema:1,generated,short:Variants.short(a,b.model,result,b.request_id,generated)};
+  // Internal parties and any detailed evidence/media are only captured on an
+  // authorized admin generation. Member-generated documents remain redacted.
+  if(user.role==='admin'){
+   let broker='';
+   if(a.payload.origin==='agent'&&S.uuid(a.payload.agentId)){
+    const match=(await db('select first_name,last_name from matrix_app.brokers where id=$1 and source_id is null',[a.payload.agentId])).rows[0];
+    if(match)broker=[match.first_name,match.last_name].filter(x=>typeof x==='string').join(' ').slice(0,200);
+   }
+   reportVariants.shortInternal=Variants.short(a,b.model,result,b.request_id,generated,true,broker);
+   reportVariants.fullInternal=append(base,graph+Variants.dossier(ctx,true));
+  }
+  if(Object.values(reportVariants).some(v=>typeof v==='string'&&Buffer.byteLength(v)>1_500_000))throw fail(413,'הדוח גדול מדי');
+  // Result HTML is generated exclusively by server renderers from the same engine result.
+  savedResult={...result,reportVariants};
+  variants.push('short');
+ }
+ if(Buffer.byteLength(html)>1_500_000||Buffer.byteLength(JSON.stringify(savedResult))>5_000_000)throw fail(413,'הדוח גדול מדי');
+ await db('insert into matrix_app.zero_reports(id,asset_id,asset_rev,model,result,html,input_hash,actor) values($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8)',[b.request_id,id,a.rev,JSON.stringify(b.model),JSON.stringify(savedResult),html,hash,user.id]);
+ await db("insert into matrix_app.audit(user_id,asset_id,action,detail) values($1,$2,'zero_report_created',$3::jsonb)",[user.id,id,JSON.stringify({report:b.request_id,mode:result.mode,revision:a.rev,variants})]);
+ return {id:b.request_id,duplicate:false,variants};
 }
 async function savedInput(db,id,rid,pilot=true){
  const a=await asset(db,id),row=(await db(`select model,asset_rev,created_at,result->>'mode' as mode from matrix_app.zero_reports where id=$1 and asset_id=$2`,[rid,id])).rows[0];
  if(!row||!pilot&&pilotMode(row.mode))throw fail(404,'הדוח לא נמצא');
  return {model:row.model,assetRevision:row.asset_rev,current:row.asset_rev===a.rev,createdAt:row.created_at};
 }
-async function open(db,id,rid,pilot=true){await asset(db,id);const r=(await db(`select html,result->>'mode' as mode from matrix_app.zero_reports where id=$1 and asset_id=$2`,[rid,id])).rows[0];if(!r||!pilot&&pilotMode(r.mode))throw fail(404,'הדוח לא נמצא');return r.html}
+async function open(db,id,rid,pilot=true,view='full'){
+ if(!['full','short'].includes(view))throw fail(400,'תצוגת דוח לא תקינה');
+ await asset(db,id);
+ const r=(await db(`select html,result->>'mode' as mode,result->'reportVariants'->>'short' as short_html,case when $3::boolean then result->'reportVariants'->>'shortInternal' end as short_internal,case when $3::boolean then result->'reportVariants'->>'fullInternal' end as full_internal from matrix_app.zero_reports where id=$1 and asset_id=$2`,[rid,id,pilot])).rows[0];
+ if(!r||!pilot&&pilotMode(r.mode))throw fail(404,'הדוח לא נמצא');
+ if(view==='short'){
+  if(!['new_build','renewal','strengthen'].includes(r.mode)||!r.short_html)throw fail(404,'הגרסה התמציתית לא נשמרה בהפקה זו');
+  return pilot&&r.short_internal?r.short_internal:r.short_html;
+ }
+ return pilot&&r.full_internal?r.full_internal:r.html;
+}
 async function syncDrive(db,user,id,rid){
  const a=await asset(db,id),r=(await db(`select id,html,result->>'mode' as mode from matrix_app.zero_reports where id=$1 and asset_id=$2`,[rid,id])).rows[0];if(!r||user.role!=='admin'&&pilotMode(r.mode))throw fail(404,'הדוח לא נמצא');
  if(!Drive.configured())throw fail(503,'נדרשת הרשאת דרייב ייעודית; הדוח נשמר במטריקס');

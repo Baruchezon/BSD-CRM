@@ -54,7 +54,7 @@ test('actual browser · strength and financing controls, legal fields labeled, m
  const dimensions=await page.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));
  assert.ok(dimensions.scroll<=dimensions.width+2,JSON.stringify(dimensions));
  const label=await rate.locator('..').locator('span').first().evaluate(x=>({width:x.getBoundingClientRect().width,clip:getComputedStyle(x).clipPath}));assert.ok(label.width>20);assert.equal(label.clip,'none');
- assert.equal(await page.getByText('הפקה ושמירה בכרטיס ובדרייב',{exact:true}).isDisabled(),true);
+ assert.equal(await page.getByText('הפקה ושמירת גרסה בכרטיס ובדרייב',{exact:true}).isDisabled(),true);
 });
 
 test('UI chooses strengthening only for matching type and pilot permission, and financing controls do not preselect costs',()=>{
@@ -74,4 +74,24 @@ test('UI chooses strengthening only for matching type and pilot permission, and 
  const s=fs.readFileSync(root+'matrix-zero.js','utf8'),css=fs.readFileSync(root+'matrix-zero.css','utf8');
  for(const text of ['retainedCore','retainedBelow','strengthPlanningScope','existingArea','selected_rates','securityBase','marketingRevenueBasis'])assert.ok(s.includes(text),text);
  assert.match(css,/\.mz-edit-table \.mz-field span\{position:static/);assert.match(css,/@media\(max-width:1000px\)/);
+});
+test('full and short report links read the identical saved version and require server-advertised availability',()=>{
+ const element=tag=>({tag,children:[],append(e){this.children.push(e)}});
+ const ctx={document:{createElement:element}};vm.createContext(ctx);
+ const s=fs.readFileSync(root+'matrix-zero.js','utf8');
+ vm.runInContext(s.replace('export async function mount','async function mount'),ctx);
+ const parent=element('div'),url='/api/estate/fixture/zero/version-one';
+ const both=ctx.reportViews(parent,url,true);
+ assert.equal(both.children.length,2);
+ assert.equal(both.children[0].href,url);
+ assert.equal(both.children[1].href,url+'?view=short');
+ assert.equal(ctx.reportViews(parent,url,false).children.length,1);
+ assert.match(s,/h\.has_short===true/);
+ assert.match(s,/r\.variants\?\.includes\('short'\)===true/);
+ assert.match(s,/if\(!allowed\('zero_view'\)\)return/);
+ const member=fs.readFileSync(root+'matrix-member.js','utf8');assert.match(member,/if\(x\.has_short===true\)link/);
+ const estate=fs.readFileSync(root+'estate.js','utf8');assert.match(estate,/zero: t\("דוח אפס"/);
+ const nav=estate.slice(estate.indexOf('const nav ='),estate.indexOf('root.innerHTML =',estate.indexOf('const nav =')));
+ assert.match(nav,/visibleMenu.includes\("zero"\)\?\["zero"\]/);
+ assert.doesNotMatch(nav,/\["check","report","zero"/);
 });

@@ -62,3 +62,5 @@ body:has(#app > .login #login) > header{flex:none}
 @media(max-width:1024px) and (orientation:portrait){
   #app:has(> .login #login){background-position:88% center}
 }
+
+header .logo-home{text-decoration:none;min-width:0}header .logo-home:focus-visible{outline:3px solid #efcb71;outline-offset:4px;border-radius:5px}
