@@ -6,6 +6,7 @@
 
 import { profileBusiness, profileBuyer, scorePair } from "../match-suggestions-report/engine.js";
 import { businessTaxonomy, locationRelation, sectorRelation, subscriberTaxonomy } from "./taxonomy.mjs";
+import { applySharedGate, subscriberMapping, priorMatchExists, isTestOrTraining } from "./recommendation-gate.mjs";
 import copy from "../../../copy/he.json" with { type: "json" };
 import {
   SUBSCRIBER_FROM_NAME,
@@ -166,7 +167,8 @@ export function budgetWindow(sub, config = DEFAULT_MATCH_CONFIG) {
   }
   if (lo === 0) lo = null;
   if (hi == null && lo != null) return { kind: "at_least", floor: Math.round(lo * cfg.budgetLow), reference: lo };
-  if (lo == null) lo = hi;
+  // A maximum alone is an upper cap, not a lower price requirement.
+  if (lo == null && hi != null) return { kind: "range", low: 0, high: Math.round(hi * cfg.budgetHigh), referenceLow: null, referenceHigh: hi };
   if (hi == null) hi = lo;
   return {
     kind: "range",
@@ -210,7 +212,7 @@ export function publicCard(business) {
   };
 }
 
-export function scoreAlert(subscriber, business, config = DEFAULT_MATCH_CONFIG) {
+export function scoreAlert(subscriber, business, config = DEFAULT_MATCH_CONFIG, context = {}) {
   const cfg = normalizeMatchConfig(config);
   const buyer = profileBuyer(subscriberToLead(subscriber));
   const biz = profileBusiness(business);
@@ -219,7 +221,7 @@ export function scoreAlert(subscriber, business, config = DEFAULT_MATCH_CONFIG) 
   const bizTax = businessTaxonomy(business);
   const sectorFit = sectorRelation(subTax, bizTax);
   const placeFit = locationRelation(subTax.regions, bizTax.regions);
-  const excluded = pair.rejected === true || sectorFit.kind === "excluded";
+  const excluded = pair?.rejected === true || sectorFit.kind === "excluded";
   const sectorEngine = !pair || pair.rejected ? 0 : howPoints(pair, "התאמת תחום");
   const locationEngine = !pair || pair.rejected ? 0 : howPoints(pair, "מיקום");
   const sectorFromTaxonomy = sectorFit.kind !== "none" && sectorFit.kind !== "excluded";
@@ -240,7 +242,7 @@ export function scoreAlert(subscriber, business, config = DEFAULT_MATCH_CONFIG) 
     budgetPoints = Math.round(cfg.budgetWeight * 0.6);
     budgetText = "פתוח להצעות — התקציב לא פוסל.";
   } else if (window.kind === "missing" || !price) {
-    budgetPoints = Math.round(cfg.budgetWeight * 0.6);
+    budgetPoints = 0;
     budgetText = !price ? "לעסק אין מחיר מבוקש — לא נפסל." : "לא צוין תקציב — לא נפסל.";
   } else if (window.kind === "at_least") {
     budgetOk = price >= window.floor;
@@ -264,9 +266,40 @@ export function scoreAlert(subscriber, business, config = DEFAULT_MATCH_CONFIG) 
   else if (subscriber.is_test === true) block = "is_test";
   else if (subscriber.status === "pending_consent") block = "pending_consent";
   else if (excluded) block = "sector_excluded";
+  else if (!["subcategory","category"].includes(sectorFit.kind)) block = "sector_review";
+  else if (window.kind === "missing" || !price) block = "budget_review";
+  else if (!["same","all"].includes(placeFit.kind) || !bizTax.regions.length) block = "location_review";
   else if (!budgetOk) block = "budget_out_of_range";
   else if (score < cfg.minScore) block = "below_threshold";
   else if (legacy) block = "legacy_no_consent";
+
+  const mapping = subscriberMapping(subscriber);
+  const prior = mapping.status === "mapped" && Array.isArray(context.matches)
+    ? priorMatchExists(context.matches, mapping.buyerId, business.id)
+    : false;
+  const gated = applySharedGate({
+    subscriber,
+    business,
+    buyer: context.buyer || null,
+    subscriberPath: true,
+    mapping,
+    priorMatchesChecked: mapping.status !== "mapped" || Array.isArray(context.matches),
+    priorMatch: prior,
+    existingMatch: prior,
+    sectorKind: ["subcategory", "category"].includes(sectorFit.kind) ? "same" : sectorFit.kind,
+    budget: window.kind === "missing" ? null : window.kind === "open" ? { source: "field", open: true, hi: Infinity } : { source: "field", hi: window.high ?? window.referenceHigh ?? Infinity, lo: window.low ?? 0 },
+    price,
+    requestedProfit: (context.buyer || {}).requested_profit,
+    actualProfit: business.net_profit || business.operating_profit || null,
+    geoOk: ["same", "all"].includes(placeFit.kind) && (subTax.regions.length > 0 || false),
+    outreachEligible: block == null,
+    outreachBlock: block,
+    budgetPoints,
+  });
+  if (window.kind === "missing") budgetPoints = 0;
+  if (!gated.outreach_eligible && block == null) block = gated.outreach_block;
+  if (isTestOrTraining(subscriber) || isTestOrTraining(business)) block = block || "test_record";
+  const sendable = block == null && gated.outreach_eligible;
 
   const card = publicCard(business);
   const sectorText = excluded
@@ -279,10 +312,10 @@ export function scoreAlert(subscriber, business, config = DEFAULT_MATCH_CONFIG) 
     business_id: business.id,
     score,
     sector_points: sectorPoints,
-    budget_points: budgetPoints,
+    budget_points: window.kind === "missing" ? 0 : budgetPoints,
     location_points: locationPoints,
     eligible: !excluded && budgetOk,
-    sendable: block == null,
+    sendable,
     block_reason: block,
     breakdown: {
       sector: { points: sectorPoints, max: cfg.sectorWeight, text: sectorText },

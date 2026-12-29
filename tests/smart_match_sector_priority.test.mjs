@@ -57,10 +57,19 @@ test('budget in range, up to 20 percent over, far over, and open to offers', () 
   assert.ok(slight.why.some(w => /מעט מעל/.test(w)));
   assert.ok(far.score <= 60, 'far ' + far.score);
   assert.equal(one(buyer({ ...base, budget: 200000 }), biz({ field: 'מסעדה', price: 650000 })).suggestions.length, 0);
-  assert.ok(open.score > far.score, 'open ' + open.score + ' vs far ' + far.score);
-  assert.ok(open.why.concat(open.how.map(h => h.text)).some(t => /פתוח להצעות/.test(t)));
-  assert.ok(none.score >= 61, 'no budget still scores ' + none.score);
-  assert.ok(!none.caveats.some(c => /לא ידוע התקציב/.test(c)));
+  // Explicit budget is not overwritten by "open to offers"; a far price stays blocked.
+  assert.equal(open, undefined);
+  const openPair = scorePair(profileBuyer(buyer({ ...base, budget: 200000, notes: 'פתוח להצעות' })), profileBusiness(biz({ field: 'מסעדה', price: 650000 })));
+  assert.ok(openPair.score <= 60, 'open with explicit far budget ' + openPair.score);
+  assert.equal(openPair.outreach_eligible, false);
+  // Missing budget may still be scored for review, but it is never a recommendation.
+  if (none) {
+    assert.equal(none.outreach_eligible, false);
+    assert.equal(none.outreach_block, 'budget_review');
+  }
+  const nonePair = scorePair(profileBuyer(buyer({ ...base, budget: null })), profileBusiness(biz({ field: 'מסעדה', price: 650000 })));
+  assert.equal(nonePair.outreach_eligible, false);
+  assert.ok(!nonePair.caveats.some(c => /לא ידוע התקציב/.test(c)));
   const pair = scorePair(profileBuyer(buyer({ ...base, budget: 200000 })), profileBusiness(biz({ field: 'מסעדה', price: 650000 })));
   assert.ok(pair.score <= 60);
 });

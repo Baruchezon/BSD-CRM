@@ -14,8 +14,10 @@ import {
   sendGate
 } from '../supabase/functions/_shared/alert-match.mjs';
 
+const mapped = { matches: [] };
 const baseSub = {
   id: 'sub-1',
+  lead_id: 'lead-1',
   first_name: 'דנה',
   last_name: 'לוי',
   interests: ['מזון'],
@@ -57,8 +59,8 @@ test('a subscriber waiting for consent is never sendable', () => {
 });
 
 test('a million-shekel budget accepts 1.3 million and rejects 3 million', () => {
-  const near = scoreAlert(baseSub, biz({ price: 1300000, id: 'near' }));
-  const far = scoreAlert(baseSub, biz({ price: 3000000, id: 'far', field: 'מסעדה' }));
+  const near = scoreAlert(baseSub, biz({ price: 1300000, id: 'near' }), undefined, mapped);
+  const far = scoreAlert(baseSub, biz({ price: 3000000, id: 'far', field: 'מסעדה' }), undefined, mapped);
   assert.ok(near, 'near scored');
   assert.equal(near.sendable, true, JSON.stringify(near.breakdown));
   assert.equal(near.block_reason, null);
@@ -71,9 +73,9 @@ test('a million-shekel budget accepts 1.3 million and rejects 3 million', () => 
 });
 
 test('food covers a bakery, a restaurant and a minimarket, and an exclusion blocks food', () => {
-  const bakery = scoreAlert(baseSub, biz({ field: 'מאפייה', price: 1000000 }));
-  const restaurant = scoreAlert(baseSub, biz({ id: 'r', field: 'מסעדה', price: 1000000 }));
-  const market = scoreAlert(baseSub, biz({ id: 'g', field: 'מינימרקט', price: 1000000 }));
+  const bakery = scoreAlert(baseSub, biz({ field: 'מאפייה', price: 1000000 }), undefined, mapped);
+  const restaurant = scoreAlert(baseSub, biz({ id: 'r', field: 'מסעדה', price: 1000000 }), undefined, mapped);
+  const market = scoreAlert(baseSub, biz({ id: 'g', field: 'מינימרקט', price: 1000000 }), undefined, mapped);
   assert.equal(bakery.sendable, true);
   assert.equal(restaurant.sendable, true);
   assert.equal(market.sendable, true);
@@ -84,19 +86,21 @@ test('food covers a bakery, a restaurant and a minimarket, and an exclusion bloc
 });
 
 test('a neighbouring region scores below the same region and still keeps partial credit', () => {
-  const same = scoreAlert(baseSub, biz({ city: 'חיפה', region: 'חיפה והקריות', price: 1000000 }));
-  const neighbor = scoreAlert(baseSub, biz({ id: 'n', city: 'נהריה', region: 'צפון', field: 'מאפייה', price: 1000000 }));
+  const same = scoreAlert(baseSub, biz({ city: 'חיפה', region: 'חיפה והקריות', price: 1000000 }), undefined, mapped);
+  const neighbor = scoreAlert(baseSub, biz({ id: 'n', city: 'נהריה', region: 'צפון', field: 'מאפייה', price: 1000000 }), undefined, mapped);
   assert.ok(same.location_points > neighbor.location_points, `${same.location_points} vs ${neighbor.location_points}`);
   assert.ok(neighbor.location_points > 0);
 });
 
 test('open to offers and a missing budget do not disqualify a pricey business', () => {
-  const open = scoreAlert({ ...baseSub, budget_open: true, budget_min: null, budget_max: null }, biz({ price: 3000000 }));
-  const none = scoreAlert({ ...baseSub, budget_open: false, budget_min: null, budget_max: null, looking_for: '' }, biz({ price: 3000000 }));
+  const open = scoreAlert({ ...baseSub, budget_open: true, budget_min: null, budget_max: null }, biz({ price: 3000000 }), undefined, mapped);
+  const none = scoreAlert({ ...baseSub, budget_open: false, budget_min: null, budget_max: null, looking_for: '' }, biz({ price: 3000000 }), undefined, mapped);
   assert.equal(open.block_reason === 'budget_out_of_range', false);
   assert.equal(none.block_reason === 'budget_out_of_range', false);
   assert.ok(open.budget_points > 0);
-  assert.ok(none.budget_points > 0);
+  // Stricter gate: a missing budget is not a positive score and is not sendable.
+  assert.equal(none.budget_points, 0);
+  assert.equal(none.sendable, false);
 });
 
 test('hebrew budget phrases parse', () => {
@@ -233,7 +237,7 @@ test('whatsapp signup source and a bakery phrase stay on the same form', () => {
 });
 
 test('the alert email is anonymous and uses the approved sender', () => {
-  const scored = scoreAlert(baseSub, biz({ price: 1000000 }));
+  const scored = scoreAlert(baseSub, biz({ price: 1000000 }), undefined, mapped);
   const mail = matchAlertEmail({
     firstName: 'דנה',
     card: scored.public_card,
