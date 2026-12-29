@@ -225,7 +225,7 @@
       driveSelection=['DRIVE_CONNECTED','DRIVE_SELECTION_REQUIRED'].includes(h?.status);
       renew.textContent=driveSelection?'בחירת קבצים מורשים':'חיבור Google Drive';
       renew.hidden=!(admin&&(driveSelection||h?.status==='DRIVE_AUTH_REQUIRED'||h?.status==='DRIVE_UNAVAILABLE'));
-      if(valid(f?.sections?.[5])){folderLink.href='https://drive.google.com/drive/folders/'+f.sections[5];folderLink.hidden=false}
+      if(valid(f?.origin_folders?.generated)){folderLink.href='https://drive.google.com/drive/folders/'+f.origin_folders.generated;folderLink.hidden=false}else if(valid(f?.sections?.[5])){folderLink.href='https://drive.google.com/drive/folders/'+f.sections[5];folderLink.hidden=false}
       gallery(f,connected).catch(()=>{});
       const pending=data.find(live);
       active=false; // legacy report queue states are snapshots, not jobs running here
@@ -288,7 +288,7 @@
           jobs.push(...r.data);
           if(r.data.length<200)break;
         }
-        const [files,h]=await Promise.all([edit?sb.from('estate_deal_files').select('asset_id,folder,sections,inventory,issue,last_scan,archive_status').eq('asset_id',asset.id).maybeSingle():{},sb.from('estate_report_health').select('status,checked_at').maybeSingle()]);
+        const [files,h]=await Promise.all([edit?sb.from('estate_deal_files').select('asset_id,folder,sections,inventory,issue,last_scan,archive_status,origin_folders').eq('asset_id',asset.id).maybeSingle():{},sb.from('estate_report_health').select('status,checked_at').maybeSingle()]);
         if(box.isConnected)paint(jobs,files.data,h.data);
       }catch{
         ready=false;sync();health.textContent='מצב לא זמין';note.textContent='לא ניתן לאמת את מצב הדוחות. יש ללחוץ על רענון מצב.';

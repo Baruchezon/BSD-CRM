@@ -3,7 +3,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),crypto=re
 const S=require('./security.cjs'),G=require('./drive-oauth.cjs'),D=require('./drive.cjs');
 const names=['MATRIX_DRIVE_SEAL_KEY','MATRIX_DRIVE_CLIENT_ID','MATRIX_DRIVE_CLIENT_SECRET','MATRIX_DRIVE_OWNER_EMAIL','MATRIX_DRIVE_FORBIDDEN_PARENT_IDS','MATRIX_DRIVE_PROJECT_NUMBER','MATRIX_DRIVE_PICKER_API_KEY'];
 const dedicated='matrix-fixture@example.invalid',owner='personal-fixture@example.invalid';
-const folder='fixtureAssetFolderABC',reportFolder='fixtureReportsFolderABC',pdf='fixturePDFDocumentABC',outside='fixtureOutsideFolderABC',newFile='fixtureNewReportFileABC';
+const folder='fixtureAssetFolderABC',receivedFolder='fixtureReceivedFolderABC',reportFolder='fixtureReportsFolderABC',pdf='fixturePDFDocumentABC',outside='fixtureOutsideFolderABC',newFile='fixtureNewReportFileABC';
 const uid='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',admin={id:uid,role:'admin',email:owner};
 const mime='application/vnd.google-apps.folder',body=Buffer.from('%PDF fixture'),html='<html>fixture</html>';
 const hash=x=>crypto.createHash('md5').update(x).digest('hex');
@@ -19,9 +19,10 @@ function fixture(opt={}){
  const calls=[];let state,consumed=false,saved=null,uploads=0,afterUpload=false;
  const data=new Map([
  [folder,{id:folder,name:'נכס בדיקה',mimeType:mime,parents:[G.ROOT],capabilities:{canAddChildren:true}}],
- [reportFolder,{id:reportFolder,name:'דוחות שמאי ודוחות אפס',mimeType:mime,parents:[folder],capabilities:{canAddChildren:true}}],
+ [reportFolder,{id:reportFolder,name:'קבצים שנוצרו',mimeType:mime,parents:[folder],ownedByMe:true,shared:false,owners:[{emailAddress:owner}],capabilities:{canAddChildren:true}}],
+ [receivedFolder,{id:receivedFolder,name:'קבצים שהתקבלו',mimeType:mime,parents:[folder],ownedByMe:true,shared:false,owners:[{emailAddress:owner}],capabilities:{canAddChildren:true}}],
  [pdf,{id:pdf,name:'מקור.pdf',mimeType:'application/pdf',parents:[folder],size:body.length,md5Checksum:hash(body),capabilities:{canDownload:true}}],
- [outside,{id:outside,name:'דוחות שמאי ודוחות אפס',mimeType:mime,parents:[],capabilities:{canAddChildren:true}}]
+ [outside,{id:outside,name:'קבצים שנוצרו',mimeType:mime,parents:[],capabilities:{canAddChildren:true}}]
  ]);
  const db=async(q,p=[])=>{
   if(q.startsWith('insert into matrix_app.drive_oauth_states')){state={hash:p[0],cookie:p[1],session:p[2],actor:p[3],sealed_verifier:p[4]};return {rowCount:1,rows:[]}}
@@ -29,7 +30,7 @@ function fixture(opt={}){
   if(q.startsWith('insert into matrix_app.drive_oauth_credentials')){saved={sealed_refresh:p[0],scope:p[1]};return {rowCount:1,rows:[]}}
   if(q.startsWith('select sealed_refresh'))return {rows:saved?[saved]:[]};
   if(q.includes('estate_versions')&&p[0]==='estate_records')return {rows:[{payload:{kind:'asset',id:uid,archived:false}}]};
-  if(q.includes('estate_versions')&&p[0]==='estate_deal_files')return {rows:[{payload:{folder,sections:[null,null,null,null,null,reportFolder],inventory:[{id:pdf},{id:outside}]}}]};
+  if(q.includes('estate_versions')&&p[0]==='estate_deal_files')return {rows:[{payload:{folder,sections:[null,null,null,null,null,reportFolder],origin_folders:{received:receivedFolder,generated:reportFolder},inventory:[{id:pdf},{id:outside}]}}]};
   return {rowCount:1,rows:[]};
  };
  const request=async(url,opts={})=>{
@@ -42,7 +43,7 @@ function fixture(opt={}){
   if(u.pathname.startsWith('/upload/')){uploads++;assert.equal(opts.method,'POST');assert.match(opts.body.toString(),new RegExp(reportFolder));afterUpload=true;return json({id:newFile})}
   if(id===G.ROOT)return opt.notSelected?json({},404):json({...validRoot,...opt.root});
   if(id==='generateIds')return json({ids:[newFile]});
-  if(id===newFile)return afterUpload?json({id:newFile,name:'דוח אפס fixture.html',mimeType:'text/html',parents:[reportFolder],md5Checksum:hash(Buffer.from(html)),trashed:false,permissions:perm}):json({},404);
+  if(id===newFile)return afterUpload?json({id:newFile,name:'דוח אפס fixture.html',mimeType:'text/html',parents:[reportFolder],md5Checksum:hash(Buffer.from(html)),modifiedTime:'2026-12-29T08:00:00Z',trashed:false,permissions:perm}):json({},404);
   if(id===pdf&&u.searchParams.get('alt')==='media')return {ok:true,status:200,body:(async function*(){yield body})()};
   if(data.has(id))return json({trashed:false,permissions:perm,...data.get(id)});
   return json({},404);
@@ -152,7 +153,7 @@ test('Manifest verification paginates registered IDs only and does not assert al
  f.data.get(ids[11]).permissions=[{type:'anyone',role:'reader'}];const later=await D.verifyManifest(db,uid,{offset:10,request:f.request});assert.equal(later.items[1].status,'not_accessible');assert.equal(f.uploads(),0);
 }));
 function provisioningFixture(options={}){
- const f=fixture(options.rootLabel?{root:{name:options.rootLabel}}:options.notSelected?{notSelected:true}:{}),actor={...admin,matrix_origin:'owner'},ids=Array.from({length:7},(_,i)=>'fixtureReservedFolder'+i),created=new Map();
+ const f=fixture(options.rootLabel?{root:{name:options.rootLabel}}:options.notSelected?{notSelected:true}:{}),actor={...admin,matrix_origin:'owner'},ids=Array.from({length:3},(_,i)=>'fixtureReservedFolder'+i),created=new Map();
  let manifest={asset_id:uid,folder:null,sections:{},inventory:[],last_scan:null,issue:'check_connection',archive_status:null,...options.manifest},rev=1,commits=0,generated=0,posts=0,failCommit=false,failFinalize=!!options.failFinalize,interrupted=false;
  const calls=[];
  const qFor=(state)=>async(q,p=[])=>{
@@ -176,7 +177,7 @@ function provisioningFixture(options={}){
  const request=async(url,opts={})=>{
   const u=new URL(url),id=u.pathname.split('/').at(-1);calls.push([opts.method||'GET',u.pathname]);
   if(u.hostname==='www.googleapis.com'&&id==='generateIds'){
-   generated++;assert.equal(u.searchParams.get('count'),'7');assert.equal(posts,0);return json({ids:options.badIds?[...ids.slice(0,6),ids[0]]:ids});
+   generated++;assert.equal(u.searchParams.get('count'),'3');assert.equal(posts,0);return json({ids:options.badIds?[...ids.slice(0,2),ids[0]]:ids});
   }
   if(u.hostname==='www.googleapis.com'&&u.pathname==='/drive/v3/files'&&opts.method==='POST'){
    const d=JSON.parse(opts.body);posts++;assert.equal(opts.headers.Authorization,'Bearer fixture-access');assert.deepEqual(manifest.drive_provision.ids,ids);assert.equal(manifest.drive_provision.state,'reserved');assert.ok(commits>=1);assert.ok(ids.includes(d.id));
@@ -191,25 +192,25 @@ function provisioningFixture(options={}){
  return {f,actor,ids,created,db,tx,request,calls,manifest:()=>manifest,counts:()=>({commits,generated,posts}),failCommit:()=>{failCommit=true}};
 }
 async function provisionConsent(x){const {q,nonce}=await consent(x.f);await G.finish(x.f.db,q,nonce,x.f.request);D.configureStore(x.db);}
-test('Provisioning reserves seven IDs durably, creates exact private folders, and repeated completed request never writes again',async()=>withEnv(async()=>{
+test('Provisioning reserves three IDs durably, creates exact private folders, and repeated completed request never writes again',async()=>withEnv(async()=>{
  const x=provisioningFixture();await provisionConsent(x);
  const result=await D.provisionFolders(x.db,x.tx,x.actor,uid,{request:x.request});
- assert.equal(result.folder,x.ids[0]);assert.equal(result.sections[4],x.ids[5]);assert.equal(result.sections[5],x.ids[6]);assert.equal(x.created.get(x.ids[6]).name,'דוחות שמאי ודוחות אפס');
- assert.equal(x.manifest().last_scan,null);assert.equal(x.manifest().drive_provision.state,'complete');assert.equal(x.counts().generated,1);assert.equal(x.counts().posts,7);
- const again=await D.provisionFolders(x.db,x.tx,x.actor,uid,{request:x.request});assert.equal(again.reused,true);assert.equal(x.counts().posts,7);assert.equal(x.counts().generated,1);
- x.created.delete(x.ids[6]);await assert.rejects(D.provisionFolders(x.db,x.tx,x.actor,uid,{request:x.request}),e=>e.status===409);assert.equal(x.counts().posts,7);
+ assert.equal(result.folder,x.ids[0]);assert.deepEqual(result.sections,{});assert.equal(result.origin_folders.received,x.ids[1]);assert.equal(result.origin_folders.generated,x.ids[2]);assert.equal(x.created.get(x.ids[1]).name,'קבצים שהתקבלו');assert.equal(x.created.get(x.ids[2]).name,'קבצים שנוצרו');
+ assert.equal(x.manifest().last_scan,null);assert.equal(x.manifest().drive_provision.state,'complete');assert.equal(x.counts().generated,1);assert.equal(x.counts().posts,3);
+ const again=await D.provisionFolders(x.db,x.tx,x.actor,uid,{request:x.request});assert.equal(again.reused,true);assert.equal(x.counts().posts,3);assert.equal(x.counts().generated,1);
+ x.created.delete(x.ids[2]);await assert.rejects(D.provisionFolders(x.db,x.tx,x.actor,uid,{request:x.request}),e=>e.status===409);assert.equal(x.counts().posts,3);
 }));
 test('Interrupted create and HTTP 409 use the exact reserved IDs, with no duplicate folder creation',async()=>withEnv(async()=>{
  const x=provisioningFixture({interrupt:true,conflict:true});await provisionConsent(x);
  await assert.rejects(D.provisionFolders(x.db,x.tx,x.actor,uid,{request:x.request}),/fixture connection lost/);
  assert.equal(x.manifest().drive_provision.state,'reserved');assert.equal(x.manifest().folder,null);assert.equal(x.created.size,1);
- const result=await D.provisionFolders(x.db,x.tx,x.actor,uid,{request:x.request});assert.equal(result.folder,x.ids[0]);assert.equal(x.created.size,7);assert.equal(x.counts().generated,1);assert.equal(x.counts().posts,7);
+ const result=await D.provisionFolders(x.db,x.tx,x.actor,uid,{request:x.request});assert.equal(result.folder,x.ids[0]);assert.equal(x.created.size,3);assert.equal(x.counts().generated,1);assert.equal(x.counts().posts,3);
 }));
 test('Final DB transaction failure retains reservation, and retry verifies already created folders without POST',async()=>withEnv(async()=>{
  const x=provisioningFixture({failFinalize:true});await provisionConsent(x);
  await assert.rejects(D.provisionFolders(x.db,x.tx,x.actor,uid,{request:x.request}),/fixture finalization rollback/);
- assert.equal(x.created.size,7);assert.equal(x.manifest().drive_provision.state,'reserved');assert.equal(x.manifest().folder,null);
- const r=await D.provisionFolders(x.db,x.tx,x.actor,uid,{request:x.request});assert.equal(r.status,'PROVISIONED');assert.equal(x.counts().generated,1);assert.equal(x.counts().posts,7);
+ assert.equal(x.created.size,3);assert.equal(x.manifest().drive_provision.state,'reserved');assert.equal(x.manifest().folder,null);
+ const r=await D.provisionFolders(x.db,x.tx,x.actor,uid,{request:x.request});assert.equal(r.status,'PROVISIONED');assert.equal(x.counts().generated,1);assert.equal(x.counts().posts,3);
 }));
 test('Provisioning fails closed before writes for rollback, legacy, existing manifest, wrong role, missing root or duplicate generated IDs',async()=>withEnv(async()=>{
  for(const option of [{legacy:true},{manifest:{folder:'fixtureAlreadyExisting'}},{manifest:{inventory:[{id:'fixtureExistingFile'}]}},{badIds:true},{rootLabel:'unknown root label'},{notSelected:true}]){
@@ -223,7 +224,7 @@ test('Concurrent provisioning requests reserve only one ID set and retries never
  const x=provisioningFixture();await provisionConsent(x);
  const results=await Promise.allSettled([D.provisionFolders(x.db,x.tx,x.actor,uid,{request:x.request}),D.provisionFolders(x.db,x.tx,x.actor,uid,{request:x.request})]);
  assert.ok(results.some(r=>r.status==='fulfilled'),JSON.stringify(results));
- const done=await D.provisionFolders(x.db,x.tx,x.actor,uid,{request:x.request});assert.equal(done.reused,true);assert.equal(x.created.size,7);assert.equal(x.counts().generated,1);
+ const done=await D.provisionFolders(x.db,x.tx,x.actor,uid,{request:x.request});assert.equal(done.reused,true);assert.equal(x.created.size,3);assert.equal(x.counts().generated,1);
  assert.deepEqual([...x.created.keys()].sort(),[...x.ids].sort());
 }));
 test('Mismatched private metadata or ACL on interrupted reservation never generates replacement IDs or creates children',async()=>withEnv(async()=>{
@@ -232,4 +233,11 @@ test('Mismatched private metadata or ACL on interrupted reservation never genera
   const original=structuredClone(x.created.get(x.ids[0]));Object.assign(x.created.get(x.ids[0]),alteration);await assert.rejects(D.provisionFolders(x.db,x.tx,x.actor,uid,{request:x.request}),e=>e.status===409);x.created.set(x.ids[0],original);
  }
  assert.equal(x.counts().posts,1);assert.equal(x.counts().generated,1);assert.equal(x.manifest().folder,null);
+}));
+test('explicit existing origin folder mapping verifies both private direct children and never writes to Drive',async()=>withEnv(async()=>{
+ const f=fixture(),{q,nonce}=await consent(f);await G.finish(f.db,q,nonce,f.request);D.configureStore(f.db);
+ const u={...admin,matrix_origin:'owner'};
+ const r=await D.mapOriginFolders(f.db,u,uid,{confirm:true,received:receivedFolder,generated:reportFolder},f.request);assert.equal(r.status,'ORIGIN_FOLDERS_MAPPED');assert.equal(r.filesMoved,0);assert.equal(r.reused,true);
+ await assert.rejects(D.mapOriginFolders(f.db,u,uid,{confirm:true,received:reportFolder,generated:receivedFolder},f.request));
+ f.data.get(receivedFolder).shared=true;await assert.rejects(D.mapOriginFolders(f.db,u,uid,{confirm:true,received:receivedFolder,generated:reportFolder},f.request));assert.equal(f.uploads(),0);
 }));

@@ -32,7 +32,7 @@ async function api(path,params={},request=fetch){
 }
 async function metadata(id,request=fetch){
  if(!idOk(id))throw error(400,'מזהה קובץ אינו תקין');
- const r=await api('files/'+id,{fields:'id,name,mimeType,parents,trashed,size,md5Checksum,permissions(type,role),capabilities(canDownload,canAddChildren),shortcutDetails'},request);
+ const r=await api('files/'+id,{fields:'id,name,mimeType,parents,trashed,size,md5Checksum,modifiedTime,permissions(type,role),capabilities(canDownload,canAddChildren),shortcutDetails'},request);
  const m=await r.json();if(m.id!==id||m.trashed!==false||m.shortcutDetails||!Array.isArray(m.permissions)||m.permissions.some(p=>p.type!=='user'))throw error(403,'הקובץ אינו בתחום גישה מאומת');
  return m;
 }
@@ -120,11 +120,11 @@ async function media(db,id,fid,request=fetch){
 // A generated file ID is reserved in the database before upload. Retrying uses the same ID.
 async function zeroFolder(db,id,request=fetch){
  await W.asset(db,id);
- const f=await W.get(db,'estate_deal_files',id),child=f?.sections?.[5];
- if(!idOk(f?.folder)||!idOk(child))throw error(409,'תיקיית דוחות שמאי ודוחות אפס אינה רשומה בנכס');
+ const f=await W.get(db,'estate_deal_files',id),child=f?.origin_folders?.generated;
+ if(!idOk(f?.folder)||!idOk(child))throw error(409,'תיקיית קבצים שנוצרו טרם אומתה בנכס; הדוח נשמר במטריקס');
  await ancestry(f.folder,ROOT,request);
- const m=await ancestry(child,f.folder,request);
- if(m.mimeType!=='application/vnd.google-apps.folder'||m.name!=='דוחות שמאי ודוחות אפס'||m.parents?.[0]!==f.folder||m.capabilities?.canAddChildren!==true)throw error(403,'תיקיית דוחות אפס אינה יעד כתיבה מאומת');
+ const m=await privateOriginFolder(child,f.folder,'generated',request);
+ if(m.mimeType!=='application/vnd.google-apps.folder'||m.name!==ORIGIN_NAMES.generated||m.parents?.[0]!==f.folder||m.capabilities?.canAddChildren!==true)throw error(403,'תיקיית דוחות אפס אינה יעד כתיבה מאומת');
  return child;
 }
 async function generateId(request=fetch){
@@ -135,12 +135,17 @@ async function generateId(request=fetch){
 // a migration, an existing asset edit, or an unverified owner. The tx callback
 // must COMMIT before resolving (and ROLLBACK on error); never wrap this whole
 // function in a single transaction. All Google creates use persisted IDs.
-const PROVISION_SECTIONS=Object.freeze([
+const LEGACY_PROVISION_SECTIONS=Object.freeze([
  'שרטוטים ותוכניות','היתרים','תב״ע','חומרים נוספים','תמונות','דוחות שמאי ודוחות אפס'
 ]);
+const ORIGIN_NAMES=Object.freeze({received:'קבצים שהתקבלו',generated:'קבצים שנוצרו'});
+const PROVISION_SECTIONS=Object.freeze(Object.values(ORIGIN_NAMES));
+const namesFor=version=>version===1?LEGACY_PROVISION_SECTIONS:version===2?PROVISION_SECTIONS:null;
+const folderMapping=p=>p.version===1?{sections:Object.fromEntries(LEGACY_PROVISION_SECTIONS.map((_,i)=>[i,p.ids[i+1]]))}:{sections:{},origin_folders:{received:p.ids[1],generated:p.ids[2]}};
+const mappingMatches=(f,p)=>{const m=folderMapping(p);return f.folder===p.ids[0]&&JSON.stringify(f.sections)===JSON.stringify(m.sections)&&(p.version===1||JSON.stringify(f.origin_folders)===JSON.stringify(m.origin_folders))};
 const folderMime='application/vnd.google-apps.folder';
 const plainObject=x=>x&&typeof x==='object'&&!Array.isArray(x);
-function blankManifest(f){return !!f&&f.folder===null&&Array.isArray(f.inventory)&&f.inventory.length===0&&plainObject(f.sections)&&Object.keys(f.sections).length===0&&f.last_scan===null&&f.archive_status==null&&(!f.issue||f.issue==='check_connection');}
+function blankManifest(f){return !!f&&f.folder===null&&Array.isArray(f.inventory)&&f.inventory.length===0&&plainObject(f.sections)&&Object.keys(f.sections).length===0&&!f.origin_folders&&f.last_scan===null&&f.archive_status==null&&(!f.issue||f.issue==='check_connection');}
 async function provisioningAsset(db,id){
  if(!S.uuid(id))throw error(400,'מזהה נכס לא תקין');
  // These tables include only the legacy snapshot and the local overlay; no private archive reads.
@@ -151,10 +156,10 @@ async function provisioningAsset(db,id){
  return {r,f,label:'MATRIX '+r.reference_code};
 }
 function validReservation(p,id,label){
- const ids=p?.ids;
- return plainObject(p)&&p.version===1&&p.asset===id&&p.root===ROOT&&p.label===label&&p.owner_hash===S.hashToken(OAuth.owner())&&
- Array.isArray(ids)&&ids.length===7&&ids.every(x=>idOk(x)&&x!==ROOT&&!OAuth.forbiddenParents().includes(x))&&new Set(ids).size===7&&
- JSON.stringify(p.names)===JSON.stringify([label,...PROVISION_SECTIONS])&&['reserved','complete'].includes(p.state);
+ const ids=p?.ids,names=namesFor(p?.version),length=names?names.length+1:0;
+ return plainObject(p)&&!!names&&p.asset===id&&p.root===ROOT&&p.label===label&&p.owner_hash===S.hashToken(OAuth.owner())&&
+ Array.isArray(ids)&&ids.length===length&&ids.every(x=>idOk(x)&&x!==ROOT&&!OAuth.forbiddenParents().includes(x))&&new Set(ids).size===length&&
+ JSON.stringify(p.names)===JSON.stringify([label,...names])&&['reserved','complete'].includes(p.state);
 }
 async function freshProvisionAccess(request){
  const access=await token(request);
@@ -193,16 +198,16 @@ async function provisionFolders(db,tx,user,id,{request=fetch}={}){
   if(existing){
    if(!validReservation(existing,id,label))throw error(409,'הזמנת תיקיות אינה תקינה');
    if(existing.state==='complete'){
-    if(f.folder!==existing.ids[0]||PROVISION_SECTIONS.some((_,i)=>f.sections?.[i]!==existing.ids[i+1]))throw error(409,'שיוך קיים שונה מההזמנה');
+    if(!mappingMatches(f,existing))throw error(409,'שיוך קיים שונה מההזמנה');
     return existing;
    }
    if(!blankManifest(f))throw error(409,'קיים תיק או מלאי; יצירה חדשה חסומה');
    return existing;
   }
   if(!blankManifest(f))throw error(409,'קיים תיק או מלאי; יצירה חדשה חסומה');
-  const response=await api('files/generateIds',{count:'7',space:'drive',type:'files'},request),ids=(await response.json()).ids;
-  const next={version:1,asset:id,state:'reserved',root:ROOT,owner_hash:S.hashToken(OAuth.owner()),label,ids,names:[label,...PROVISION_SECTIONS]};
-  if(!validReservation(next,id,label))throw error(503,'Google לא החזיר שבעה מזהים ייחודיים תקינים');
+  const response=await api('files/generateIds',{count:String(PROVISION_SECTIONS.length+1),space:'drive',type:'files'},request),ids=(await response.json()).ids;
+  const next={version:2,asset:id,state:'reserved',root:ROOT,owner_hash:S.hashToken(OAuth.owner()),label,ids,names:[label,...PROVISION_SECTIONS]};
+  if(!validReservation(next,id,label))throw error(503,'Google לא החזיר שלושה מזהים ייחודיים תקינים');
   await W.store(q,'estate_deal_files',{...f,drive_provision:next},user.id);
   return next;
  }); // durable reservation: transaction resolved before first POST
@@ -211,10 +216,10 @@ async function provisionFolders(db,tx,user,id,{request=fetch}={}){
  if(!validReservation(current.f.drive_provision,id,current.label)||JSON.stringify(current.f.drive_provision.ids)!==JSON.stringify(p.ids))throw error(409,'הזמנת תיקיות טרם נשמרה');
  if(p.state==='complete'){
   const f=current.f;
-  if(f.folder!==p.ids[0]||PROVISION_SECTIONS.some((_,i)=>f.sections?.[i]!==p.ids[i+1]))throw error(409,'שיוך קיים שונה מההזמנה');
+  if(!mappingMatches(f,p))throw error(409,'שיוך קיים שונה מההזמנה');
   // A previously finalized folder must never be silently recreated after deletion.
   for(let i=0;i<p.ids.length;i++)if(!await verifiedProvisionFolder(p.ids[i],i===0?ROOT:p.ids[0],p.names[i],id,String(i),request))throw error(409,'תיקייה שכבר הוקמה אינה זמינה');
-  return {status:'PROVISIONED',folder:p.ids[0],sections:f.sections,reused:true};
+  return {status:'PROVISIONED',folder:p.ids[0],...folderMapping(p),reused:true};
  }
  if(!blankManifest(current.f)||current.f.drive_provision.state!=='reserved')throw error(409,'מצב ההזמנה השתנה; יש לרענן');
  for(let i=0;i<p.ids.length;i++){
@@ -228,29 +233,54 @@ async function provisionFolders(db,tx,user,id,{request=fetch}={}){
   await q('select pg_advisory_xact_lock(57392142)');
   const {f,label}=await provisioningAsset(q,id),saved=f.drive_provision;
   if(!validReservation(saved,id,label)||JSON.stringify(saved.ids)!==JSON.stringify(p.ids))throw error(409,'ההזמנה השתנתה');
-  const sections=Object.fromEntries(PROVISION_SECTIONS.map((_,i)=>[i,p.ids[i+1]]));
+  const mapping=folderMapping(p);
   if(saved.state==='complete'){
-   if(f.folder!==p.ids[0]||JSON.stringify(f.sections)!==JSON.stringify(sections))throw error(409,'שיוך קיים שונה מההזמנה');
-   return {status:'PROVISIONED',folder:p.ids[0],sections,reused:true};
+   if(!mappingMatches(f,p))throw error(409,'שיוך קיים שונה מההזמנה');
+   return {status:'PROVISIONED',folder:p.ids[0],...mapping,reused:true};
   }
   if(!blankManifest(f))throw error(409,'קיים שיוך; לא יידרס');
-  await W.store(q,'estate_deal_files',{...f,folder:p.ids[0],sections,issue:null,drive_provision:{...saved,state:'complete',verified_at:new Date().toISOString()}},user.id);
-  return {status:'PROVISIONED',folder:p.ids[0],sections,reused:false};
+  await W.store(q,'estate_deal_files',{...f,folder:p.ids[0],...mapping,issue:null,drive_provision:{...saved,state:'complete',verified_at:new Date().toISOString()}},user.id);
+  return {status:'PROVISIONED',folder:p.ids[0],...mapping,reused:false};
  });
+}
+async function privateOriginFolder(fid,parent,kind,request=fetch){
+ if(!idOk(fid)||!idOk(parent)||fid===parent||!Object.hasOwn(ORIGIN_NAMES,kind))throw error(409,'מזהה תיקיית מקור לא תקין');
+ await ancestry(fid,parent,request);
+ const res=await api('files/'+fid,{fields:'id,name,mimeType,parents,trashed,ownedByMe,shared,owners(emailAddress),permissions(type,role,emailAddress),capabilities(canAddChildren),shortcutDetails'},request);
+ const m=await res.json(),owner=OAuth.owner();
+ if(m.id!==fid||m.name!==ORIGIN_NAMES[kind]||m.mimeType!==folderMime||m.trashed!==false||m.ownedByMe!==true||m.shared!==false||m.shortcutDetails||m.parents?.length!==1||m.parents[0]!==parent||m.capabilities?.canAddChildren!==true||!Array.isArray(m.owners)||m.owners.length!==1||S.email(m.owners[0]?.emailAddress)!==owner||!Array.isArray(m.permissions)||m.permissions.length!==1||m.permissions[0]?.type!=='user'||m.permissions[0]?.role!=='owner'||S.email(m.permissions[0]?.emailAddress)!==owner)throw error(409,'תיקיית המקור אינה תיקייה פרטית מאומתת של בעל החשבון');
+ return m;
+}
+async function mapOriginFolders(db,user,id,body,request=fetch){
+ if(!OAuth.ownerAdmin(user)||user.matrix_origin!=='owner'||!S.uuid(user.id))throw error(403,'נדרשת כניסת מנהל בעל החשבון');
+ if(!body||body.confirm!==true||Object.keys(body).sort().join(',')!=='confirm,generated,received'||!idOk(body.received)||!idOk(body.generated)||body.received===body.generated)throw error(400,'יש לבחור שני מזהי תיקיות פרטיות שונים ולאשר מיפוי');
+ await W.asset(db,id);const f=await W.get(db,'estate_deal_files',id);
+ if(!idOk(f?.folder)||f.folder===ROOT)throw error(409,'תיק הנכס אינו רשום');
+ await freshProvisionAccess(request);await ancestry(f.folder,ROOT,request);
+ const origin_folders={received:body.received,generated:body.generated};
+ for(const [kind,fid] of Object.entries(origin_folders)){
+  const row=await privateOriginFolder(fid,f.folder,kind,request);
+  if(row.mimeType!==folderMime||row.name!==ORIGIN_NAMES[kind]||row.parents?.length!==1||row.parents[0]!==f.folder||row.capabilities?.canAddChildren!==true)throw error(409,'תיקיית המקור אינה יעד מאומת ישיר בתיק הנכס');
+ }
+ if(f.origin_folders&&JSON.stringify(f.origin_folders)!==JSON.stringify(origin_folders))throw error(409,'מיפוי קיים לא יידרס');
+ if(!f.origin_folders)await W.store(db,'estate_deal_files',{...f,origin_folders},user.id);
+ return {status:'ORIGIN_FOLDERS_MAPPED',origin_folders,reused:!!f.origin_folders,filesMoved:0};
 }
 async function uploadZero(id,folder,name,html,request=fetch){
  if(!idOk(id)||!idOk(folder)||typeof html!=='string'||Buffer.byteLength(html)>1500000)throw error(400,'קובץ לא תקין');
  // Validate the destination again at the actual write boundary, even on retries.
  const target=await ancestry(folder,ROOT,request);
- if(folder===ROOT||target.mimeType!=='application/vnd.google-apps.folder'||target.name!=='דוחות שמאי ודוחות אפס'||target.capabilities?.canAddChildren!==true)throw error(403,'יעד הכתיבה אינו תיקיית דוחות אפס מאומתת');
+ if(target.parents?.length!==1)throw error(403,'מיקום יעד הכתיבה אינו מאומת');
+ await privateOriginFolder(folder,target.parents[0],'generated',request);
+ if(folder===ROOT||target.mimeType!=='application/vnd.google-apps.folder'||target.name!==ORIGIN_NAMES.generated||target.capabilities?.canAddChildren!==true)throw error(403,'יעד הכתיבה אינו תיקיית דוחות אפס מאומתת');
  const crypto=require('node:crypto'),bytes=Buffer.from(html),checksum=crypto.createHash('md5').update(bytes).digest('hex');
  const verify=async()=>{let m;try{m=await metadata(id,request)}catch(e){if(e.status===404)return false;throw e}
- if(m.parents?.length!==1||m.parents[0]!==folder||m.name!==name||m.mimeType!=='text/html'||m.md5Checksum!==checksum)throw error(409,'תוכן או יעד הקובץ אינם תואמים לדוח');return true};
- if(await verify())return;
+ if(m.parents?.length!==1||m.parents[0]!==folder||m.name!==name||m.mimeType!=='text/html'||m.md5Checksum!==checksum)throw error(409,'תוכן או יעד הקובץ אינם תואמים לדוח');return m};
+ const existing=await verify();if(existing)return existing;
  const boundary='matrix_'+crypto.randomBytes(18).toString('hex'),part=JSON.stringify({id,name,parents:[folder],mimeType:'text/html'});
  const data=Buffer.concat([Buffer.from('--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+part+'\r\n--'+boundary+'\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n'),bytes,Buffer.from('\r\n--'+boundary+'--\r\n')]);
  const res=await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{Authorization:'Bearer '+await token(request),'Content-Type':'multipart/related; boundary='+boundary},body:data,redirect:'error',signal:AbortSignal.timeout(20000)});
  if(!res.ok&&res.status!==409)throw error(503,'כתיבה לדרייב נכשלה; הדוח נשמר במטריקס');
- if(!await verify())throw error(503,'לא התקבל אימות שלמות לקובץ בדרייב');
+ const verified=await verify();if(!verified)throw error(503,'לא התקבל אימות שלמות לקובץ בדרייב');return verified;
 }
-module.exports={rootStatus,pickerToken,validateSelection,verifyManifest,media,ancestry,metadata,configured,configureStore,clearCache,ROOT,zeroFolder,generateId,uploadZero,provisionFolders,PROVISION_SECTIONS};
+module.exports={rootStatus,pickerToken,validateSelection,verifyManifest,media,ancestry,metadata,configured,configureStore,clearCache,ROOT,zeroFolder,generateId,uploadZero,provisionFolders,mapOriginFolders,PROVISION_SECTIONS,ORIGIN_NAMES};

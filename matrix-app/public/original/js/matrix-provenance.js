@@ -36,10 +36,10 @@
  const clean=x=>typeof x==='string'?x.trim().slice(0,160):'';
  function detail(file={}){
   const source=clean(file.sourceName)||clean(file.sourceAuthority)||clean(file.provenanceSource);
-  const origin=authority(file.publicOrigin);
+  const origin=authority(file.publicOrigin),publicAuthority=origin&&!['Google Drive','Google Maps','Gov.il'].includes(origin);
   const supplied=['received','provided'].includes(file.provenance);
-  const created=file.state==='generated'||['generated','collected','authority'].includes(file.provenance)||!!origin;
-  return {status:created?'נוצר':supplied?'התקבל':'מקור לא אומת',source:source||origin||(file.state==='generated'?'MATRIX':'')};
+  const explicitCreated=file.state==='generated'||['generated','collected','authority'].includes(file.provenance);const created=!supplied&&(explicitCreated||!!publicAuthority);
+  return {status:supplied&&explicitCreated?'מקור לא אומת':created?'נוצר':supplied?'התקבל':'מקור לא אומת',source:source||origin||(file.state==='generated'?'MATRIX':'')};
  }
  function fileLabel(file={}){
   const d=detail(file);return '('+[d.status,d.source||'Google Drive'].filter(Boolean).join(' · ')+')';

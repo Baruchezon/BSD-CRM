@@ -172,8 +172,8 @@ async function open(db,id,rid,pilot=true,view='full'){
  }
  return pilot&&r.full_internal?r.full_internal:r.html;
 }
-async function syncDrive(db,user,id,rid){
- const a=await asset(db,id),r=(await db(`select id,html,result->>'mode' as mode from matrix_app.zero_reports where id=$1 and asset_id=$2`,[rid,id])).rows[0];if(!r||user.role!=='admin'&&pilotMode(r.mode))throw fail(404,'הדוח לא נמצא');
+async function syncDrive(db,user,id,rid,tx){
+ const a=await asset(db,id),r=(await db(`select id,html,created_at,result->>'mode' as mode from matrix_app.zero_reports where id=$1 and asset_id=$2`,[rid,id])).rows[0];if(!r||user.role!=='admin'&&pilotMode(r.mode))throw fail(404,'הדוח לא נמצא');
  if(!Drive.configured())throw fail(503,'נדרשת הרשאת דרייב ייעודית; הדוח נשמר במטריקס');
  let row=(await db('select * from matrix_app.zero_drive where report_id=$1',[rid])).rows[0];
  if(row?.uploaded_at)return {saved:true};
@@ -181,8 +181,12 @@ async function syncDrive(db,user,id,rid){
  if(!row){const fileid=await Drive.generateId();await db('insert into matrix_app.zero_drive(report_id,file_id,folder_id) values($1,$2,$3) on conflict(report_id) do nothing',[rid,fileid,folder]);row=(await db('select * from matrix_app.zero_drive where report_id=$1',[rid])).rows[0]}
  if(row.folder_id!==folder)throw fail(409,'תיקיית היעד השתנתה; נדרשת בדיקה');
  const code=/^RE[0-9]{4,}$/.test(a.reference_code||'')?a.reference_code:'נכס';
- await Drive.uploadZero(row.file_id,folder,(r.mode==='income'?'דוח תשואה ':r.mode==='valuation'?'אומדן שווי ':'דוח אפס ')+code+' '+rid+'.html',r.html);
- await db('update matrix_app.zero_drive set uploaded_at=now() where report_id=$1 and uploaded_at is null',[rid]);
- await db("insert into matrix_app.audit(user_id,asset_id,action,detail) values($1,$2,'zero_report_drive_saved',$3::jsonb)",[user.id,id,JSON.stringify({report:rid})]);return {saved:true};
+ const name=(r.mode==='income'?'דוח תשואה ':r.mode==='valuation'?'אומדן שווי ':'דוח אפס ')+code+' '+rid+'.html';
+ const verified=await Drive.uploadZero(row.file_id,folder,name,r.html);
+ if(typeof tx!=='function'||!verified||!verified.modifiedTime)throw fail(503,'הקובץ אומת אך רישום תאריך הקובץ טרם הושלם; ניתן לנסות שוב');
+ const label=r.mode==='income'?'דוח תשואה':r.mode==='valuation'?'אומדן שווי':'דוח אפס';
+ const entry={id:row.file_id,name,modified:verified.modifiedTime,state:'generated',provenance:'generated',sourceName:'MATRIX',sourceDate:r.created_at?new Date(r.created_at).toISOString():null,sourceDateVerified:!!r.created_at,contentClassification:{type:r.mode==='income'?'income_report':r.mode==='valuation'?'valuation':'zero_report',label,verified:true,method:'system_generated',source:'MATRIX',documentModified:verified.modifiedTime,checkedAt:new Date().toISOString(),categories:['reports'],scope:'document_type_only'}};
+ await tx(async q=>{await q('select pg_advisory_xact_lock(57392142)');await require('./document-index.cjs').registerGenerated(q,user,id,entry,folder);await q('update matrix_app.zero_drive set uploaded_at=now() where report_id=$1 and uploaded_at is null',[rid]);await q("insert into matrix_app.audit(user_id,asset_id,action,detail) values($1,$2,'zero_report_drive_saved',$3::jsonb)",[user.id,id,JSON.stringify({report:rid})])});
+ return {saved:true};
 }
 module.exports={assets,get,evaluate,save,open,savedInput,report,prefill,syncDrive,history};

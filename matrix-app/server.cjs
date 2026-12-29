@@ -128,8 +128,12 @@ async function handle(req,res){
  if(p==='/api/drive/connect'&&m==='POST'){admin(user);await body(req);const result=await DriveOAuth.begin(db,user,cookie(req),req.headers.host);res.setHeader('Set-Cookie',result.cookie);return json(res,200,{url:result.url})}
  const provisionRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/drive-provision$/i);
  if(provisionRoute&&m==='POST'){admin(user);if(!DriveOAuth.ownerAdmin(user)||user.matrix_origin!=='owner')deny(403,'נדרשת כניסת בעל החשבון');const b=await body(req,1024);if(b.confirm!==true||Object.keys(b).length!==1)deny(400,'נדרש אישור מפורש ליצירת תיק חדש');return json(res,200,await Drive.provisionFolders(db,tx,user,provisionRoute[1]))}
+ const originFoldersRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/origin-folders$/i);
+ if(originFoldersRoute&&m==='POST'){admin(user);if(!DriveOAuth.ownerAdmin(user)||user.matrix_origin!=='owner')deny(403,'נדרשת כניסת בעל החשבון');const b=await body(req,1024);return json(res,200,await tx(async q=>{await q('select pg_advisory_xact_lock(57392142)');return Drive.mapOriginFolders(q,user,originFoldersRoute[1],b)}))}
  const verifyManifestRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/drive-manifest$/i);
  if(verifyManifestRoute&&m==='GET'){admin(user);await needFeature(verifyManifestRoute[1],'download');return json(res,200,await Drive.verifyManifest(db,verifyManifestRoute[1],{offset:u.searchParams.get('offset')??0}))}
+ const documentIndexRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/document-index$/i);
+ if(documentIndexRoute&&m==='POST'){admin(user);if(!DriveOAuth.ownerAdmin(user)||user.matrix_origin!=='owner')deny(403,'נדרשת כניסת בעל החשבון');await needFeature(documentIndexRoute[1],'download');const b=await body(req,1024);return json(res,200,await tx(async q=>{await q('select pg_advisory_xact_lock(57392142)');return require('./document-index.cjs').refresh(q,user,documentIndexRoute[1],b)}))}
  const mediaRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/media\/([a-zA-Z0-9_-]{10,150})$/i);
  if(mediaRoute&&m==='GET'){
   await needFeature(mediaRoute[1],'download');
@@ -155,7 +159,7 @@ async function handle(req,res){
    if(m==='POST'&&sub==='save'&&!sync){await needFeature(id,'zero_save');const b=await body(req,250000),c=await pool.connect();try{await c.query('BEGIN');await c.query('select pg_advisory_xact_lock(57392143)');const result=await Zero.save((q,a=[])=>c.query(q,a),user,id,b);await c.query('COMMIT');return json(res,200,result)}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e}finally{c.release()}}
    if(sub&&S.uuid(sub)&&m==='GET'&&sync==='input'){await needFeature(id,'zero_view');await needFeature(id,'zero_calculate');const value=await Zero.savedInput(db,id,sub,user.role==='admin');await audit(user,'zero_report_reopen',id,{report:sub});return json(res,200,value)}
    if(sub&&S.uuid(sub)&&m==='GET'&&!sync){await needFeature(id,'zero_view');const allViews=u.searchParams.getAll('view'),view=allViews[0]??'full';if(allViews.length>1||!['full','short'].includes(view))deny(400,'תצוגת דוח לא תקינה');const html=await Zero.open(db,id,sub,user.role==='admin',view);await audit(user,'zero_report_view',id,{report:sub,view});res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(html)}
-   if(sub&&S.uuid(sub)&&m==='POST'&&sync==='drive'){await needFeature(id,'zero_drive');await body(req);return json(res,200,await Zero.syncDrive(db,user,id,sub))}
+   if(sub&&S.uuid(sub)&&m==='POST'&&sync==='drive'){await needFeature(id,'zero_drive');await body(req);return json(res,200,await Zero.syncDrive(db,user,id,sub,tx))}
    deny(404,'הפעולה אינה זמינה');
  }
  const reportReadiness=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/report-readiness$/i);

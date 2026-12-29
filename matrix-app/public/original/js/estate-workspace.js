@@ -24,7 +24,7 @@ function bind(c){
  const address=[p.street,p.house,p.city].filter(Boolean).join(' ')||asset.title;
  const known=()=>c.researchHistory().find(v=>N.validVersion(v,p,asset.rev))||null;
  const planState={},ui={el,button,link,more,stamp};
- let sourcePages=[],geo=known(),official=geo?.inspection,documents={docs:[],hits:[],pairs:[]},inventory=[],scanNote='',loaded=false,selected='',inflight=false,loading=0;
+ let sourcePages=[],geo=known(),official=geo?.inspection,documents={docs:[],hits:[],pairs:[]},inventory=[],documentComparisons=null,scanNote='',loaded=false,selected='',inflight=false,loading=0;
  if(geo?.documentHits)documents.hits=geo.documentHits;
  const verified=c.facts.map(x=>x.payload).filter(x=>window.EstateCore.grade(x)==='verified');
  const card=el(space,'section','','mx-card');
@@ -207,11 +207,18 @@ function bind(c){
   window.EstatePlanning.paint(st,{p,s,geo,official,verified,documents,scanNote},E,ui);
  }
  function drawings(){
-  window.EstatePlanList.paint(plansList,{s,geo,official,inventory,visuals:c.visuals,E,edit,loaded,sb,asset,note:scanNote,refresh:edit?()=>loadDrive(true):null,saveSheet:c.saveSheet,state:planState,add:()=>c.go('addVisual',asset.id),render:c.renderPlan},ui);
+  window.EstatePlanList.paint(plansList,{s,geo,official,inventory,visuals:c.visuals,E,edit,loaded,sb,asset,comparisons:documentComparisons,note:scanNote,refresh:edit?()=>loadDrive(true):null,saveSheet:c.saveSheet,state:planState,add:()=>c.go('addVisual',asset.id),render:c.renderPlan},ui);
  }
  function receivedMaterials(){
   const host=panels.received,P=window.MatrixProvenance;host.replaceChildren();
   el(host,'h2','חומרים שהתקבלו');
+  if(admin&&edit){const refresh=button(host,'סיווג לפי טקסט מסמכים קיים',async e=>{
+   if(!confirm('לעדכן את אינדקס המסמכים לפי הטקסט שכבר נשמר? לא יורדו או ייווצרו קבצים.'))return;
+   const b=e.currentTarget;b.disabled=true;
+   const status=el(host,'p','בודק טקסט קיים…');status.role='status';
+   try{const r=await fetch('/api/estate/'+encodeURIComponent(asset.id)+'/document-index',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},redirect:'error',cache:'no-store',body:JSON.stringify({confirm:true})});const d=await r.json();if(!r.ok)throw Error(d.error||'הסיווג נכשל');await loadDrive(false);el(host,'p','סווגו '+d.classified+' מתוך '+d.registered+' לפי טקסט קיים; '+d.unclassified+' טרם סווגו.','mx-sub')}catch(err){status.textContent=err.message}finally{b.disabled=false}
+  },'btn')}
+
   const files=P.materials(inventory);
   for(const [status,heading] of [['התקבל','חומרים שהתקבלו'],['מקור לא אומת','חומרים בתיק · מקור לא אומת']]){
    const matching=files.filter(f=>P.detail(f).status===status);
@@ -247,7 +254,7 @@ function bind(c){
  async function loadDrive(force){
   const id=++loading;
   const read=async()=>{
-   const r=await sb.from('estate_deal_files').select('inventory,issue,last_scan').eq('asset_id',asset.id).maybeSingle();
+   const r=await sb.from('estate_deal_files').select('inventory,issue,last_scan,document_comparisons').eq('asset_id',asset.id).maybeSingle();
    if(r.error||!r.data)throw Error();return r.data
   };
   try{
@@ -262,7 +269,7 @@ function bind(c){
     }
    }
    if(id!==loading||!space.isConnected)return;
-   inventory=data.inventory||[];drawings();receivedMaterials();
+   inventory=data.inventory||[];documentComparisons=data.document_comparisons||null;drawings();receivedMaterials();
    const sources=[];
    for(let from=0;from<500;from+=10){
     const res=await sb.from('estate_sources').select('file_id,modified,passages').eq('asset_id',asset.id).eq('active',true).order('file_id').range(from,from+9);
@@ -270,7 +277,7 @@ function bind(c){
     sources.push(...res.data);if(res.data.length<10)break
    }
    if(id!==loading||!space.isConnected)return;
-   inventory=data.inventory||[];sourcePages=sources;documents=E.scan(p,inventory,sources,s);space.dataset.scanned=data.last_scan||'';loaded=true;
+   inventory=data.inventory||[];documentComparisons=data.document_comparisons||null;sourcePages=sources;documents=E.scan(p,inventory,sources,s);space.dataset.scanned=data.last_scan||'';loaded=true;
    scanNote=(data.issue||!data.last_scan||force&&data.last_scan===old&&Date.now()-Date.parse(old)>45000?'הסריקה העדכנית לא אומתה. מוצג המידע הזמין. ':'')+'Google Drive · '+(stamp(data.last_scan)||'ממתין לסריקה');
   }catch{if(id!==loading)return;scanNote='אין אישור לסריקה עדכנית של תיק הנכס. נדרשת בדיקה חוזרת.'}
   if(space.isConnected)paint()
@@ -355,7 +362,7 @@ function bind(c){
  files.addEventListener('driveSnapshot',e=>{
   const f=e.detail?.f;
   if(!f?.inventory||inflight)return;
-  if(!loaded&&selected!=='status'){inventory=f.inventory;drawings();receivedMaterials()}
+  if(!loaded&&selected!=='status'){inventory=f.inventory;documentComparisons=f.document_comparisons||null;drawings();receivedMaterials()}
   if(loaded&&f.last_scan&&f.last_scan!==space.dataset.scanned){space.dataset.scanned=f.last_scan;loadDrive(false)}
  });
  const pending=resume?.id===asset.id?resume:null;resume=null;

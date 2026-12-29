@@ -243,7 +243,7 @@
         ? { data: [current] }
         : await sb
             .from("estate_deal_files")
-            .select("asset_id,folder,sections,inventory,last_scan,issue,drive_provision")
+            .select("asset_id,folder,sections,inventory,last_scan,issue,drive_provision,origin_folders")
             .eq("asset_id", asset.id)
             .range(0, 0);
       if (!box.isConnected) return;
@@ -308,13 +308,15 @@
         add(files,"small",t("אין תיק עסקה רשום. יצירה מוגבלת לנכס חדש במטריקס בלבד.","No registered folder. Creation is limited to a new MATRIX property.","Δεν υπάρχει καταχωρισμένος φάκελος."));
         if(online && edit){
           const create=add(files,"button",job.drive_provision?.state==='reserved'?"השלמת תיקייה שהחלה להיווצר":"יצירת תיק חדש בדרייב","btn");create.type="button";
-          create.onclick=async()=>{if(!confirm("ליצור או להשלים תיק נכס חדש ושש מחיצות בתיקיית העסקאות המורשית? תיק ממערכת המקור לא ישונה."))return;create.disabled=true;const msg=add(files,"p","בודק הרשאה והזמנת תיקיות…");try{const r=await fetch('/api/estate/'+encodeURIComponent(asset.id)+'/drive-provision',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',redirect:'error',body:JSON.stringify({confirm:true})});const value=await r.json();if(!r.ok||value.status!=='PROVISIONED')throw Error(value.error||'היצירה לא אומתה');msg.textContent="התיק והמחיצות אומתו. מרענן…";await refresh()}catch(e){msg.textContent=String(e.message||'היצירה לא אומתה. ניסיון חוזר ישתמש באותה הזמנה בלבד.').slice(0,300);create.disabled=false}};
+          create.onclick=async()=>{if(!confirm("ליצור או להשלים תיק נכס חדש ושתי מחיצות מקור בתיקיית העסקאות המורשית? תיק ממערכת המקור לא ישונה."))return;create.disabled=true;const msg=add(files,"p","בודק הרשאה והזמנת תיקיות…");try{const r=await fetch('/api/estate/'+encodeURIComponent(asset.id)+'/drive-provision',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',redirect:'error',body:JSON.stringify({confirm:true})});const value=await r.json();if(!r.ok||value.status!=='PROVISIONED')throw Error(value.error||'היצירה לא אומתה');msg.textContent="התיק והמחיצות אומתו. מרענן…";await refresh()}catch(e){msg.textContent=String(e.message||'היצירה לא אומתה. ניסיון חוזר ישתמש באותה הזמנה בלבד.').slice(0,300);create.disabled=false}};
         }
         return;
       }
       let detail = add(files, "details", ""),
         summary = add(detail, "summary", "");
       detail.open = !!expanded;
+      const origins=job.origin_folders;
+      if(origins){link(detail,'קבצים שהתקבלו',origins.received);link(detail,'קבצים שנוצרו',origins.generated)}
       const sectionNames=job.drive_provision?.state==='complete'?["שרטוטים ותוכניות","היתרים","תב״ע","חומרים נוספים","תמונות","דוחות שמאי ודוחות אפס"]:names;
       sectionNames.forEach((name, i) => link(detail, name, sections[i]));
       const rescan = add(

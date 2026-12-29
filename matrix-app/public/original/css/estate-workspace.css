@@ -93,3 +93,10 @@
 
 @media(min-width:981px){#estate .mx-nav{grid-template-columns:repeat(5,minmax(0,1fr))}#estate .mx-nav .mx-tab{font-size:17px;padding-inline:5px;white-space:normal}}
 #estate #mx-received h3{margin-block:14px 5px}
+
+#estate .mx-compare-red{border:2px solid #f36a70!important;color:#ffc0c0}
+#estate .mx-compare-green{border:2px solid #55ce91!important;color:#b0ffd2}
+#estate .mx-compare-gray{border:2px solid #929292!important;color:#d3d3d3}
+#estate .mx-compare-sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:9px 0}
+#estate .mx-compare-sides>div{padding:10px;background:#141414;border:1px solid #79643f;border-radius:8px;overflow-wrap:anywhere}
+#estate .mx-comparison{padding:10px;border:1px solid #79643f;margin-bottom:12px}

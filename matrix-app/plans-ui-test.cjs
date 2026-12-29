@@ -46,3 +46,8 @@ test('received materials tab uses existing manifest IDs, verified content classi
  assert.equal(M.materials([original,original,{id:'synthetic_zzz',name:'generated.pdf',state:'generated'}]).length,1);
  const js=fs.readFileSync('public/original/js/estate-workspace.js','utf8');assert.match(js,/received:'חומרים שהתקבלו'/);assert.match(js,/P.materials\(inventory\)/);assert.match(js,/P.classification\(f\)/);
 });
+test('verified same canonical row cross-lists by type, red comparisons use side-by-side source links',()=>{
+ const f={id:'synthetic_plan_id',name:'original.pdf',modified:'2026-12-29',section:0,contentClassification:{verified:true,documentModified:'2026-12-29',type:'floor_plan'},documentIndex:{contentVerified:true,categories:['drawings','planning','received']}};
+ assert.deepEqual(P.indexedGroups(f),['שרטוטים','תוכניות']);assert.equal(P.list({inventory:[f],E:{origin:()=>''}}).length,1);
+ const s=fs.readFileSync('public/original/js/estate-plan-list.js','utf8');assert.match(s,/detail.open=pair.color==='red'/);assert.match(s,/driveView\(x.fileId\)/);assert.match(s,/side.modified/);
+});
