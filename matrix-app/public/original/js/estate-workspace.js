@@ -5,17 +5,17 @@ function el(parent,tag,t='',cls=''){
  const e=document.createElement(tag);e.textContent=t;e.className=cls;if(tag==='button')e.type='button';parent.append(e);return e
 }
 function button(parent,t,handler,cls='btn'){const b=el(parent,'button',t,cls);b.onclick=handler;return b}
-function link(parent,t,url){
+function link(parent,t,url,source='',collected=false){
  if(!/^https:\/\/[^\s]+$/i.test(url||''))return el(parent,'small',t,'mx-sub');
- const a=el(parent,'a',t);a.href=url;a.rel='noopener noreferrer';a.target='_blank';return a
+ const a=el(parent,'a',t.startsWith('(')?t:t+' '+window.MatrixProvenance.linkLabel(url,source,collected));a.href=url;a.rel='noopener noreferrer';a.target='_blank';return a
 }
 function more(p,title){const v=el(p,'details');el(v,'summary',title);return v}
 const fmt=n=>Number(n).toLocaleString('he-IL',{maximumFractionDigits:2});
 const stamp=t=>t&&Number.isFinite(Date.parse(t))?new Date(t).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Jerusalem'}):'';
 const drive=id=>/^[\w-]{10,150}$/.test(id)?'https://drive.google.com/open?id='+id:'';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const tabs={map:'מיקום',data:'נתוני העסקה',status:'סטטוס תכנוני (תב״ע)',plans:'שרטוטים ותוכניות'};
-const icons={map:'M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13ZM15 9a3 3 0 1 1-6 0a3 3 0 1 1 6 0',data:'M3 4H21V20H3ZM3 10H21M3 15H21M10 4V20',status:'M9 5H4V21H20V5H15M9 3H15V7H9ZM8 14L11 17L16 11',plans:'M3 3H21V21H3ZM3 12H10V3M10 9H15M16 21V13H21'};
+const tabs={map:'מיקום',data:'נתוני העסקה',status:'סטטוס תכנוני (תב״ע)',plans:'שרטוטים ותוכניות',received:'חומרים שהתקבלו'};
+const icons={map:'M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13ZM15 9a3 3 0 1 1-6 0a3 3 0 1 1 6 0',data:'M3 4H21V20H3ZM3 10H21M3 15H21M10 4V20',status:'M9 5H4V21H20V5H15M9 3H15V7H9ZM8 14L11 17L16 11',plans:'M3 3H21V21H3ZM3 12H10V3M10 9H15M16 21V13H21',received:'M3 7H21V20H3ZM3 7L7 3H17L21 7M9 12H15'};
 let resume;
 function bind(c){
  const {asset,sb,root,edit,admin}=c,p=asset.payload,i=p.intake||{},s=asset.authority?.summary||{};
@@ -50,17 +50,20 @@ function bind(c){
    ...['structure','year','oldFloors','plot','buildingFile','permitRef','permitUnits','total'].filter(k=>resolved[k].found.length||i[k]).map(k=>[k,E.tags[k],i[k]])
   ]){
    const r=resolved[key],best=r?.confirmed||r?.found[0]||r?.submitted[0];
-   const v=el(summary,'div');el(v,'small',label);el(v,'b',r?.conflict?'נתונים סותרים':value||best?.value||(geo?.recheck?'נדרש אימות נוסף':'להשלמה בחקר'));
-   let origin='מידע שהתקבל';
-   if(key==='location')origin=p.located?.block||p.located?.parcel||(!i.block&&s.block?'מסמכי הוועדה':'מידע שהתקבל');
-   if(r&&!i[key])origin=best?.source||'לבדיקה';
-   if(!value&&best)link(v,(r.conflict?'פער לבדיקה · ':best.confirmed?'':'טעון אימות · ')+origin,best.url);
-   if(value&&value!=='טרם נמסר')el(v,'small',r?.conflict?'פער לבדיקה · '+origin:'('+origin+')',r?.conflict?'mx-alert':'mx-sub')
+   const v=el(summary,'div');el(v,'small',label);el(v,'b',r?.conflict?'נתונים סותרים':value||best?.value||(geo?.recheck?'נדרש אימות נוסף':'טרם נמסר'));
+   if(r?.conflict)el(v,'small','פער לבדיקה · מקורות בטבלת החקר','mx-alert');
+   else if(best&&(!value||key==='location'&&best.value&&String(value).includes(best.value))){
+    const status=best.provenance||'מקור לא אומת';const label=[status,best.source,stamp(best.at)].filter(Boolean).join(' · ');
+    if(best.url)link(v,'('+label+')',best.url,best.source||'',status==='נוצר');else el(v,'small','('+label+')','mx-sub');
+   }else if(value&&value!=='טרם נמסר'){
+    const supplied=key==='source'&&i.origin||key==='deal'&&i.deal||key==='price'&&i.price!=null||Object.hasOwn(i,key)&&i[key]!==''||key==='location'&&i.block&&i.parcel;
+    el(v,'small',supplied?'(התקבל · קליטה)':'(מקור לא אומת · כרטיס הנכס)','mx-sub');
+   }
   }
   const notes=el(base,'div','','mx-notes');
   for(const [label,v] of [['דרישות מיוחדות',p.terms],['מצב קיים',i.existing||s.building],['עבודות נדרשות',i.work]]){
    if(!v)continue;const n=el(notes,'div');el(n,'b',label);el(n,'span',v);
-   el(n,'small',v===s.building?'(תיק בניין · הוועדה המקומית)':'(מידע שהתקבל)','mx-sub')
+   el(n,'small',v===s.building?'(נוצר · תיק בניין · הוועדה המקומית'+(asset.authority?.checked_at?' · '+stamp(asset.authority.checked_at):'')+')':'(התקבל · קליטה)','mx-sub')
   }
  }
  const controls=el(card,'div','','mx-bottom');
@@ -108,7 +111,7 @@ function bind(c){
    el(details,'strong','נמצאו נתונים עבור '+count+' שדות · '+Object.values(claims).filter(v=>v.found.length&&!v.confirmed&&!v.conflict).length+' ממתינים לאימות');
   }
   if(geo?.sourceLabel)el(details,'p',geo.sourceLabel,'mx-sub');
-  if(geo?.identityEvidence?.url)link(el(details,'div'),'בקשה עירונית '+geo.identityEvidence.request+' · תיק בניין '+geo.identityEvidence.buildingFile,geo.identityEvidence.url);
+  if(geo?.identityEvidence?.url)link(el(details,'div'),'בקשה עירונית '+geo.identityEvidence.request+' · תיק בניין '+geo.identityEvidence.buildingFile,geo.identityEvidence.url,geo.identityEvidence.source||"",true);
   if(geo?.reviewNotes?.length)el(details,'p',geo.reviewNotes.join(' · '),'mx-alert');
   if(geo?.reviewNotes?.length&&geo.reviewNotes.some(v=>v.includes('קודמת')))el(details,'small','יש לבדוק את מועד הבדיקה מול המקור','mx-alert');
   if(s.conclusion)el(details,'p',s.conclusion,'mx-alert');
@@ -119,18 +122,18 @@ function bind(c){
    if(local.permits?.length){
     const record=more(details,'בקשות והיתרים בכתובת · '+local.permits.length);
     for(const x of local.permits){
-     link(el(record,'div'),[x.request&&'בקשה '+x.request,x.id&&'היתר '+x.id,x.status,x.date].filter(Boolean).join(' · '),x.url);
+     link(el(record,'div'),[x.request&&'בקשה '+x.request,x.id&&'היתר '+x.id,x.status,x.date].filter(Boolean).join(' · '),x.url,x.source||'',true);
      el(record,'p',[x.kind,x.description].filter(Boolean).join(' · '));
     }
     el(record,'p','רישום בקשה או היתר אינו מעיד על ביצוע בפועל. יש לעיין בהיתר החתום ובתיק הבניין.');
    }
    if(local.plans?.length){
     const d=more(details,'תוכניות במפת העירייה · '+local.plans.length+' · לבדיקת תחולה');
-    for(const x of local.plans)link(el(d,'div'),[x.number,x.name,x.status,x.scope].filter(Boolean).join(' · '),x.url);
+    for(const x of local.plans)link(el(d,'div'),[x.number,x.name,x.status,x.scope].filter(Boolean).join(' · '),x.url,x.source||'',true);
    }
    if(local.checks?.length){
     const d=more(details,'שכבות שנבדקו במפה העירונית');
-    for(const x of local.checks)link(el(d,'div'),x.label+' · '+x.count+' רשומות בנקודה או בכתובת',x.url);
+    for(const x of local.checks)link(el(d,'div'),x.label+' · '+x.count+' רשומות בנקודה או בכתובת',x.url,x.source||'',true);
    }
   }
   for(const x of N.portals(p,geo))link(el(details,'div'),x.title+' · בדיקה ידנית באתר הוועדה',x.url);
@@ -144,14 +147,14 @@ function bind(c){
    if(!r.received&&!r.submitted.length&&!r.found.length&&['service','returns','evacuate','buildings'].includes(r.key)){tr.hidden=true;extraRows.push(tr)}
    if(r.conflict||r.match)el(th,'small',r.conflict?'פער לבדיקה':'תואם',r.conflict?'mx-alert':'mx-good');
    const found=el(tr,'td'),received=el(tr,'td');
-   if(r.received!==''){el(received,'b',String(r.received));el(received,'small','(מידע שהתקבל · קליטה)')}
+   if(r.received!==''){el(received,'b',String(r.received));el(received,'small','(התקבל · קליטה)')}
    for(const [td,list] of [[found,r.found],[received,r.submitted]]){
     for(const h of list.slice(0,5)){
-     el(td,'b',h.value);link(td,'('+h.source+')',h.url);if(!h.confirmed)el(td,'small','טעון אימות');
+     el(td,'b',h.value);const source=[h.provenance||'מקור לא אומת',h.source,stamp(h.at)].filter(Boolean).join(' · ');if(h.url)link(td,'('+source+')',h.url,h.source||'',h.provenance==='נוצר');else el(td,'small','('+source+')');if(!h.confirmed)el(td,'small','טעון אימות');
     }
     if(list.length>5){
      const rest=more(td,'עוד '+(list.length-5)+' ממצאים');
-     for(const h of list.slice(5)){el(rest,'b',h.value);link(rest,h.source,h.url)}
+     for(const h of list.slice(5)){el(rest,'b',h.value);const source=[h.provenance||'מקור לא אומת',h.source,stamp(h.at)].filter(Boolean).join(' · ');if(h.url)link(rest,'('+source+')',h.url,h.source||'',h.provenance==='נוצר');else el(rest,'small','('+source+')')}
     }
    }
    if(!found.childNodes.length)el(found,'small',r.key==='total'?'נדרש אישור תכנוני':'טרם אומת');
@@ -162,10 +165,10 @@ function bind(c){
   if(savedRegister&&!geo?.crossCheck)el(details,'p','ממצאי הארכיון השמורים · '+stamp(savedRegister.at),'mx-sub');
   if(geo?.crossCheck){
     const x=geo.crossCheck,d=more(details,'הצלבה מארכיון גרסאות לעם · '+stamp(x.date));
-    for(const t of x.notes)el(d,'p',t);link(d,'מקור הארכיון',x.url);
-    for(const c of x.checks||[])link(el(d,'div'),c.label+(c.count!=null?' · '+c.count:''),c.url);
+    for(const t of x.notes)el(d,'p',t);link(d,'מקור הארכיון',x.url,'גרסאות לעם',true);
+    for(const c of x.checks||[])link(el(d,'div'),c.label+(c.count!=null?' · '+c.count:''),c.url,c.source||'',true);
     if(x.issues?.length)el(d,'p','בדיקה חלקית · '+x.issues.join(' · '),'mx-alert');
-    for(const v of x.plans||[])link(el(d,'div'),[v.number,v.name,v.status].filter(Boolean).join(' · '),v.url);
+    for(const v of x.plans||[])link(el(d,'div'),[v.number,v.name,v.status].filter(Boolean).join(' · '),v.url,v.source||'',true);
     for(const [k,label] of [['history','עסקאות בחלקה'],['nearby','עסקאות בסביבה'],['mapParcel','גובמאפ בחלקה'],['mapNearby','גובמאפ בסביבה']]){
      if(!x[k]?.length)continue;
      const sales=more(d,label+' · '+x[k].length);
@@ -186,7 +189,7 @@ function bind(c){
    el(tax,'p','העסקאות בכרטיס מגיעות ממאגרים משניים. אין אישור ישיר לדיווח עסקה זו.');
   }
   const evidence=[['מבנים ותיק בניין',s.building,s.occupancySource,'ועדה מקומית'],['תוכניות חלות',s.planning,s.cityInfo,'דף מידע עירוני'],['זכויות בנייה',s.rights,s.baseRules,'תקנון תוכנית הבסיס'],['מגבלות למימוש',s.statusReason,s.zoningRules,'הוראות התוכנית'],['היתרים',s.permits,s.occupancySource,'תיק בניין'],['שטחים קיימים',s.history,s.approvedDrawing,'גיליון שטחים'],['תנאים לבירור',s.verification,s.zoningRules,'הוראות התוכנית']];
-  for(const [title,txt,url,source] of evidence)if(txt){const n=more(details,title+' · '+source);el(n,'p',txt);link(n,'מקור · '+source,url)}
+  for(const [title,txt,url,source] of evidence)if(txt){const n=more(details,title+' · '+source);el(n,'p',txt);link(n,'פתיחה במקור',url,source,true)}
   if(official?.rows?.length){
    const g=more(details,'בדיקות במאגרי הרשויות · '+stamp(official.at));
    for(const x of official.rows){const n=more(g,x.label+' · '+({ok:'נמצאו רשומות',empty:'ללא התאמות',partial:'חלקי',unavailable:'מקור לא זמין'}[x.state]||'לבדיקה'));
@@ -195,7 +198,7 @@ function bind(c){
   for(const x of official?.rows?.flatMap(r=>r.applications||[])||[]){
    const d=more(details,'בקשה '+x.id+' · '+[x.kind,x.date].filter(Boolean).join(' · '));
    for(const [k,title] of [['description','תיאור'],['requested','דירות מבוקשות'],['main','שטח עיקרי בבקשה'],['service','שטח שירות בבקשה']])if(x[k])el(d,'div',title+' · '+x[k]);
-   link(d,'פרטי הבקשה בוועדה',x.url);
+   link(d,'פרטי הבקשה בוועדה',x.url,x.source||'',true);
   }
   if(geo?.entries?.length){const g=more(details,'תוכניות במפת מינהל התכנון · נדרשת בדיקת תחולה');for(const v of geo.entries)link(el(g,'div'),[v.number,v.name,v.status].filter(Boolean).join(' · '),v.url)}
   el(details,'p','שטח חלקה אינו שטח מותר לבנייה. יש לאמת דירות קיימות מול מסמכי הבניין.','mx-sub');
@@ -206,20 +209,39 @@ function bind(c){
  function drawings(){
   window.EstatePlanList.paint(plansList,{s,geo,official,inventory,visuals:c.visuals,E,edit,loaded,sb,asset,note:scanNote,refresh:edit?()=>loadDrive(true):null,saveSheet:c.saveSheet,state:planState,add:()=>c.go('addVisual',asset.id),render:c.renderPlan},ui);
  }
- function paint(){overview();comparison();statusView();drawings()}
+ function receivedMaterials(){
+  const host=panels.received,P=window.MatrixProvenance;host.replaceChildren();
+  el(host,'h2','חומרים שהתקבלו');
+  const files=P.materials(inventory);
+  for(const [status,heading] of [['התקבל','חומרים שהתקבלו'],['מקור לא אומת','חומרים בתיק · מקור לא אומת']]){
+   const matching=files.filter(f=>P.detail(f).status===status);
+   if(!matching.length)continue;
+   el(host,'h3',heading+' · '+matching.length);
+   for(const f of matching){
+    const url=window.EstatePlanList.driveView(f.id);if(!url)continue;
+    const a=el(host,'a','','mx-document');a.href=url;a.target='_blank';a.rel='noopener noreferrer';
+    const info=el(a,'span');el(info,'b',f.name+' ('+P.classification(f)+')');
+    const metadata=f.contentClassification;
+    el(info,'small',P.fileLabel(f)+(metadata?.verified===true&&metadata.source?' · '+metadata.source:'')+(metadata?.verified===true&&stamp(metadata.checkedAt)?' · '+stamp(metadata.checkedAt):''));
+    el(a,'span',stamp(f.modified)||'ללא תאריך בקובץ');el(a,'b','פתיחה בדרייב ↗');
+   }
+  }
+  if(!files.length)el(host,'p',loaded?'לא נמצאו חומרים רשומים שהתקבלו או שמקורם טרם אומת.':'טוען רשימת קבצים…');
+ }
+ function paint(){overview();comparison();statusView();drawings();receivedMaterials()}
  function activate(key,user){
   const close=user&&selected===key;selected=close?'':key;
   for(const [id,b] of Object.entries(buttons)){
    panels[id].hidden=selected!==id;b.setAttribute('aria-expanded',String(selected===id));
   }
-  base.hidden=!!selected;controls.hidden=!!selected;message.hidden=['plans','map'].includes(selected);
+  base.hidden=!!selected;controls.hidden=!!selected;message.hidden=['plans','map','received'].includes(selected);
   if(selected)legacy.hidden=true;
   if(!selected)return;
   if(key==='map')map();
-  if(user&&key==='plans'&&edit&&!inflight)loadDrive(false);
+  if(user&&['plans','received'].includes(key)&&edit&&!inflight)loadDrive(false);
   else if(user&&key==='status'&&edit&&!inflight)research(true);
   else if(key!=='map'&&edit&&!inflight&&!loaded)loadDrive(false);
-  if(!edit&&!loaded){scanNote='בדיקת תיק פרטי דורשת הרשאת עריכה.';loaded=true;statusView();drawings()}
+  if(!edit&&!loaded){scanNote='בדיקת תיק פרטי דורשת הרשאת עריכה.';loaded=true;statusView();drawings();receivedMaterials()}
   if(user)nav.scrollIntoView({block:'start'});
  }
  async function loadDrive(force){
@@ -240,7 +262,7 @@ function bind(c){
     }
    }
    if(id!==loading||!space.isConnected)return;
-   inventory=data.inventory||[];drawings();
+   inventory=data.inventory||[];drawings();receivedMaterials();
    const sources=[];
    for(let from=0;from<500;from+=10){
     const res=await sb.from('estate_sources').select('file_id,modified,passages').eq('asset_id',asset.id).eq('active',true).order('file_id').range(from,from+9);
@@ -333,7 +355,7 @@ function bind(c){
  files.addEventListener('driveSnapshot',e=>{
   const f=e.detail?.f;
   if(!f?.inventory||inflight)return;
-  if(!loaded&&selected!=='status'){inventory=f.inventory;drawings()}
+  if(!loaded&&selected!=='status'){inventory=f.inventory;drawings();receivedMaterials()}
   if(loaded&&f.last_scan&&f.last_scan!==space.dataset.scanned){space.dataset.scanned=f.last_scan;loadDrive(false)}
  });
  const pending=resume?.id===asset.id?resume:null;resume=null;

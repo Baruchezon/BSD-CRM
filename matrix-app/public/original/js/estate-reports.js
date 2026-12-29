@@ -113,13 +113,13 @@
     function links(target,r){
       if(local(r)){
         const url='/api/estate/'+encodeURIComponent(asset.id)+'/reports/'+encodeURIComponent(r.id);
-        const view=el(target,'a','צפייה בטיוטה');view.href=url;
+        const view=el(target,'a','צפייה בטיוטה (נוצר · MATRIX)');view.href=url;view.target='_blank';view.rel='noopener noreferrer';
         const print=el(target,'button','הדפסה / שמירת PDF');print.onclick=()=>window.open(url,'_blank','noopener,noreferrer');
         el(target,'small','להדפסה או שמירת PDF השתמש בתפריט ההדפסה בדפדפן. טרם נשמר בדרייב.');
         return;
       }
       const id=r.drive_id,url='https://drive.google.com/file/d/'+id+'/view';
-      const view=el(target,'a','צפייה');view.href=url;
+      const view=el(target,'a','צפייה (נוצר · MATRIX)');view.href=url;view.target='_blank';view.rel='noopener noreferrer';
       view.onclick=async e=>{
         if(e.metaKey||e.ctrlKey||e.shiftKey)return;
         const tab=window.open('about:blank','_blank');
@@ -173,12 +173,12 @@
           try{await img.decode();items.push({src,img,title})}catch{}
         };
         const local=async()=>{
-          if(photo.test(p.photo))await add(p.photo,p.credit||'תמונת הנכס');
-          if(photo.test(p.secondPhoto))await add(p.secondPhoto,p.secondCredit||'תמונה נוספת');
+          if(photo.test(p.photo))await add(p.photo,(p.credit||'תמונת הנכס')+' (מקור לא אומת)');
+          if(photo.test(p.secondPhoto))await add(p.secondPhoto,(p.secondCredit||'תמונה נוספת')+' (מקור לא אומת)');
           for(const v of visuals.filter(x=>['photo','satellite','render'].includes(x.category)).slice(0,3)){
             if(items.length>=3)break;
             const {data}=await sb.from('estate_visuals').select('image').eq('asset_id',asset.id).eq('id',v.id).single();
-            if(photo.test(data?.image))await add(data.image,v.title);
+            if(photo.test(data?.image))await add(data.image,v.title+' '+window.MatrixProvenance.fileLabel({...v,sourceName:v.source||''}));
           }
         };
         function show(){

@@ -232,7 +232,7 @@ function bind({root,sb,asset,facts,edit,visuals}){
  }
  function link(node,r){
    const ok=typeof r.link==='string'&&/^https:\/\//i.test(r.link);
-   const x=el(node,ok?'a':'span',r.label);
+   const x=el(node,ok?'a':'span',r.label+' '+window.MatrixProvenance.linkLabel(r.link,r.source||''));
    if(ok){x.href=r.link;x.rel='noopener noreferrer';x.target='_blank'}
  }
  const head=el(box,'div','','eq-row');

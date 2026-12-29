@@ -20,5 +20,23 @@
   function primary(record){
     return ["land","renewal","homes","income"].find(key=>includes(record,key))||"all";
   }
-  root.MatrixPortfolio=Object.freeze({bands,includes,counts,primary,icon:key=>icons[key]||icons.all});
+  const clean=x=>typeof x==='string'?x.trim():'';
+  function address(record){
+    const p=record?.payload||{};
+    const street=[p.street,p.house!=null?String(p.house):''].map(clean).filter(Boolean).join(' ');
+    return [street,clean(p.city)].filter(Boolean).join(' ')||clean(record?.title)||clean(record?.reference_code);
+  }
+  function source(record,lookup,translate){
+    const p=record?.payload||{},o=clean(p.origin),contact=p.intake?.origin===o?clean(p.intake.contact):'';
+    const broker=o==='agent'&&p.agentId?lookup(p.agentId):null;
+    const name=o==='agent'?(clean(broker?.title)||contact):o==='owner'?(clean(p.ownerName)||contact):o==='internal'||o==='web'?'':clean(p.referrer)||contact;
+    if(!name)return {key:'',name:'',label:''};
+    // Only mapped, explicitly selected origins identify roles; unknown/other are not inferred from names.
+    const known=['agent','owner','friend','client','developer'].includes(o);
+    return {key:o==='agent'&&p.agentId?'agent:'+p.agentId:o+':'+name,name,label:known?name+' ('+translate(o)+')':name};
+  }
+  function sortSources(records,getSource,ascending=true){
+    return records.slice().sort((a,b)=>{const x=getSource(a).name,y=getSource(b).name;if(!x||!y)return x?-1:y?1:0;return x.localeCompare(y,'he')*(ascending?1:-1)});
+  }
+  root.MatrixPortfolio=Object.freeze({bands,includes,counts,primary,address,source,sortSources,icon:key=>icons[key]||icons.all});
 })(globalThis);

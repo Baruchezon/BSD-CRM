@@ -968,7 +968,7 @@
           '<a class="inline" rel="noopener noreferrer" target="_blank" href="' +
           esc(url) +
           '">' +
-          esc(text) +
+          esc(text+" "+window.MatrixProvenance.linkLabel(url)) +
           ic("arrow-up-left") +
           "</a>"
         );
@@ -1725,6 +1725,10 @@
       homes:t("דירות מגורים","Residential properties","Κατοικίες"),
     };
     const counts=window.MatrixPortfolio.counts(assets);
+    const propertySource=a=>window.MatrixPortfolio.source(a,find,k=>k==="agent"?t("מתווך","Broker","Μεσίτης"):L(k));
+    const sourceOptions=[...new Map(assets.map(a=>propertySource(a)).filter(x=>x.key).map(x=>[x.key,x])).values()].sort((a,b)=>a.label.localeCompare(b.label,"he"));
+    const sourceFilter='<select id="sourceFilter" aria-label="'+esc(t("מקור העסקה","Deal source","Πηγή"))+'"><option value="">'+esc(t("כל מביאי העסקאות","All referrers","Όλες οι πηγές"))+'</option>'+sourceOptions.map(x=>'<option value="'+esc(x.key)+'">'+esc(x.label)+'</option>').join("")+'</select>';
+    const sourceSort='<select id="sourceSort" aria-label="'+esc(t("סדר רשימה","Sort list","Ταξινόμηση"))+'"><option value="">'+esc(t("עדכון אחרון","Most recently updated","Πιο πρόσφατα"))+'</option><option value="asc">'+esc(t("מביא העסקה א׳–ת׳","Referrer A–Z","Πηγή Α–Ω"))+'</option><option value="desc">'+esc(t("מביא העסקה ת׳–א׳","Referrer Z–A","Πηγή Ω–Α"))+'</option></select>';
     const tiles='<section class="matrix-category-panel stack"><div class="er spread"><div><h2>'+esc(t("בחר תחום נכסים","Choose a property category","Επιλογή κατηγορίας"))+'</h2></div><button class="matrix-all btn" type="button" data-matrix-band="all" aria-pressed="true">'+ic("building-2")+'<span>'+esc(bandLabels.all)+'</span><strong>'+counts.all+'</strong></button></div><div class="matrix-bands" role="group" aria-label="'+esc(t("סינון נכסים לפי קטגוריה","Filter by category","Φίλτρο κατηγορίας"))+'">'+bands.filter(key=>key!=="all").map(key=>'<button type="button" class="matrix-band" data-matrix-band="'+key+'" aria-pressed="false"><div class="matrix-band-top">'+ic(window.MatrixPortfolio.icon(key))+'<strong>'+counts[key]+'</strong></div><span>'+esc(bandLabels[key])+'</span></button>').join("")+'</div></section>';
     const prompt = t(
       "חיפוש לפי קוד, כתובת או סוג עסקה",
@@ -1733,7 +1737,7 @@
     );
     const portfolio = card(
       head(
-         '<span id="portfolioHeading">'+esc(t("נכסים ועסקאות", "Properties and deals", "Ακίνητα και συναλλαγές"))+'</span>',
+         '<span id="portfolioHeading">'+esc(t("רשימת נכסים ועסקאות", "Properties and deals", "Ακίνητα και συναλλαγές"))+'</span>',
         edit()?btn("add:asset",ic("plus")+t("קליטת נכס","Add property","Νέο ακίνητο"),"primary"):"",
       ) +
         '<div class="er portfolioFilters"><input type="search" id="portfolioQuery" aria-label="' +
@@ -1749,7 +1753,7 @@
           "",
           t("כל סוגי העסקאות", "All deal types", "Όλες οι συναλλαγές"),
         ) +
-        '</select><span id="portfolioCount" aria-live="polite"></span></div><div id="portfolioRows"></div>',
+        '</select>'+sourceFilter+sourceSort+'<span id="portfolioCount" aria-live="polite"></span></div><div id="portfolioRows"></div>',
     );
     frame(
       t("שלום, ", "Hello, ", "Γεια σας, ") + (profile.first_name || "BSD"),
@@ -1772,11 +1776,12 @@
     );
     function paintPortfolio() {
       const test = D.query($("portfolioQuery").value),
-        deal = $("dealFilter").value;
-      const shown = assets.filter(
-        (a) => window.MatrixPortfolio.includes(a,band) && (!deal || a.payload.deal === deal) && test(a, searchText(a)),
+        deal = $("dealFilter").value, sourceKey=$("sourceFilter").value, sort=$("sourceSort").value;
+      let shown = assets.filter(
+        (a) => window.MatrixPortfolio.includes(a,band) && (!deal || a.payload.deal === deal) && (!sourceKey||propertySource(a).key===sourceKey) && test(a, searchText(a)),
       );
-      $("portfolioHeading").textContent=band==="all"?t("נכסים ועסקאות","Properties and deals","Ακίνητα και συναλλαγές"):bandLabels[band];
+      if(sort)shown=window.MatrixPortfolio.sortSources(shown,propertySource,sort==="asc");
+      $("portfolioHeading").textContent=band==="all"?t("רשימת נכסים ועסקאות","Properties and deals","Ακίνητα και συναλλαγές"):bandLabels[band];
       $("portfolioCount").textContent=shown.length+" / "+counts[band];
       $("portfolioRows").innerHTML =
         shown
@@ -1786,22 +1791,23 @@
               price = rent ? p.rent : p.price;
             const description = esc(
               join([
-                [p.city,p.street,p.house].filter(Boolean).join(" "),
                 L(p.type),
                 L(p.deal),
                 L(p.permitStage || p.buildStage || p.planStage),
                 p.offered && t("מוצע לשיווק", "On offer", "Διαθέσιμο"),
               ]),
             );
-            return btn("open",'<div class="matrix-record-icon">'+(photo(p)||ic(window.MatrixPortfolio.icon(window.MatrixPortfolio.primary(a))))+'</div><div class="matrix-record-title"><b>'+esc(named(a))+'</b><small>'+description+'</small></div><div class="matrix-record-price"><small>'+esc(rent?t("שכירות חודשית","Monthly rent","Μηνιαίο ενοίκιο"):t("מחיר מבוקש","Asking price","Ζητούμενο ποσό"))+'</small><strong>'+(Number(price)>0?cash(price,p.currency):esc(t("לא צוין","Not provided","Δεν δηλώθηκε")))+'</strong></div>'+ic(lang==="he"?"chevron-left":"arrow-right"),"record matrix-record",a.id);
+            return btn("open",'<div class="matrix-record-icon">'+(photo(p)||ic(window.MatrixPortfolio.icon(window.MatrixPortfolio.primary(a))))+'</div><div class="matrix-record-title"><b>'+esc(window.MatrixPortfolio.address(a))+'</b><small class="matrix-record-code" dir="ltr">'+esc(a.reference_code||"")+'</small><small>'+description+'</small>'+(propertySource(a).label?'<small class="matrix-record-referrer">'+esc(propertySource(a).label)+'</small>':"")+'</div><div class="matrix-record-price"><small>'+esc(rent?t("שכירות חודשית","Monthly rent","Μηνιαίο ενοίκιο"):t("מחיר מבוקש","Asking price","Ζητούμενο ποσό"))+'</small><strong>'+(Number(price)>0?cash(price,p.currency):esc(t("לא צוין","Not provided","Δεν δηλώθηκε")))+'</strong></div>'+ic(lang==="he"?"chevron-left":"arrow-right"),"record matrix-record",a.id);
           })
           .join("") || none();
     }
     $("portfolioQuery").oninput = paintPortfolio;
     $("dealFilter").onchange = paintPortfolio;
+    $("sourceFilter").onchange = paintPortfolio;
+    $("sourceSort").onchange = paintPortfolio;
     root.querySelectorAll("[data-matrix-band]").forEach(button=>button.addEventListener("click",()=>{
       band=button.dataset.matrixBand;
-      $("portfolioQuery").value="";$("dealFilter").value="";
+      $("portfolioQuery").value="";$("dealFilter").value="";$("sourceFilter").value="";
       root.querySelectorAll("[data-matrix-band]").forEach(b=>b.setAttribute("aria-pressed",String(b===button)));
       paintPortfolio();$("portfolioHeading").scrollIntoView({block:"nearest",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
     }));

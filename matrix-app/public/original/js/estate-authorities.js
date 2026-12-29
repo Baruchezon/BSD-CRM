@@ -4,7 +4,7 @@ const id=v=>/^[\w-]{10,150}$/.test(v||''), digits=v=>/^\d{1,12}$/.test(v||'');
 const fmt=n=>Number(n).toLocaleString('he-IL',{maximumFractionDigits:2});
 function el(p,t,s='',c=''){const x=document.createElement(t);x.textContent=s;x.className=c;p.append(x);return x}
 function button(p,label,fn,gold=false){const b=el(p,'button',label,gold?'primary':'btn');b.type='button';b.onclick=fn;return b}
-function link(p,s,url){const x=el(p,'a',s);x.href=url;x.target='_blank';x.rel='noopener noreferrer';return x}
+function link(p,s,url,source='',collected=false){const x=el(p,'a',s+' '+window.MatrixProvenance.linkLabel(url,source,collected));x.href=url;x.target='_blank';x.rel='noopener noreferrer';return x}
 function group(parent,label){const x=el(parent,'details');el(x,'summary',label);return x}
 const file=v=>'https://drive.google.com/file/d/'+v+'/view';
 const byAddress=(a,b)=>['market','city','street','house'].every(k=>a[k]===b[k]);
@@ -108,7 +108,7 @@ function paintRegisters(box,d,saved=false){
   text(g,'חפיפה במפה אינה קובעת זכויות. יש לבדוק תקנון, תשריט ותנאים מול הוועדה.');
   for(const x of d.plans){
    const t=[x.number,x.name,x.status].filter(Boolean).join(' · ');
-   if(/^https:\/\/mavat\.iplan\.gov\.il\/SV4\/[\d/]+$/.test(x.url))link(el(g,'div'),t,x.url);else text(g,t);
+   if(/^https:\/\/mavat\.iplan\.gov\.il\/SV4\/[\d/]+$/.test(x.url))link(el(g,'div'),t,x.url,x.source||'מינהל התכנון',true);else text(g,t);
   }
  }
  if(d.filtered||d.truncated)text(box,'מוצג מדגם מסונן. ייתכנו תוצאות נוספות במקור.');
@@ -202,7 +202,7 @@ function bind(ctx){
    g.open=i===2;
    if(id(f?.sections?.[i]))link(g,'פתיחת התיקייה בדרייב','https://drive.google.com/drive/folders/'+f.sections[i]);
    for(const item of rows.sort((a,b)=>a.name.localeCompare(b.name,'he'))){
-    const row=el(g,'div','','az-doc');link(row,item.name,file(item.id));
+    const row=el(g,'div','','az-doc');link(row,item.name+' ('+window.MatrixProvenance.classification(item)+') '+window.MatrixProvenance.fileLabel(item),file(item.id),'Google Drive');
     if(i===2&&/\.pdf$/i.test(item.name))button(row,'ניתוח מסמך',()=>analyze([0,1,2,3],item));
    }
   }
@@ -214,10 +214,10 @@ function bind(ctx){
    let pdf=top.querySelector('.az-pdf');
    if(!reports.length){pdf?.remove();return}
    if(!pdf){pdf=link(top,'דוח אפס בדרייב · טיוטה',file(reports[0].id));pdf.className='az-pdf'}
-   pdf.href=file(reports[0].id);
+   pdf.href=file(reports[0].id);pdf.textContent='דוח אפס בדרייב · טיוטה '+window.MatrixProvenance.fileLabel(reports[0]);
   });
  else el(list,'p','גישה למסמכים פרטיים בהתאם להרשאות הכרטיס');
- if(edit&&id(s.appraisal))link(top,'דוח השמאי המקורי',file(s.appraisal));
+ if(edit&&id(s.appraisal))link(top,'דוח השמאי המקורי (מקור לא אומת)',file(s.appraisal),'Google Drive');
  const analysis=group(box,'ממצאי התכנון, הרישוי והרישום');
  const evidence=el(analysis,'div');
  const ask=group(box,'איסוף מסמכים והפקה לפי בחירה');

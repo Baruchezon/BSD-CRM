@@ -33,7 +33,7 @@ test('portfolio categories only classify actual asset records and preserve all e
 });
 test('existing dashboard renders category buttons, accurate filter results, edit scope and search',()=>{
   const controls={};
-  for(const key of ['portfolioQuery','dealFilter','portfolioHeading','portfolioRows','portfolioCount'])controls[key]={value:'',textContent:'',innerHTML:'',scrollIntoView(){}};
+  for(const key of ['portfolioQuery','dealFilter','sourceFilter','sourceSort','portfolioHeading','portfolioRows','portfolioCount'])controls[key]={value:'',textContent:'',innerHTML:'',scrollIntoView(){}};
   const buttons=['all','land','renewal','income','homes'].map(key=>({dataset:{matrixBand:key},attrs:{},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,fn){this[k]=fn}}));
   let frameHtml='';
   const context=load({
@@ -48,7 +48,7 @@ test('existing dashboard renders category buttons, accurate filter results, edit
     head:(title,btn='')=>'<h2>'+title+'</h2>'+btn,
     card:s=>'<section>'+s+'</section>',
     add:()=>'',edit:()=>false,profile:{first_name:'Demo'},
-    rows:k=>k==='asset'?[...assets]:[],
+    rows:k=>k==='asset'?[...assets]:[],find:()=>null,
     D:{query:s=>a=>a.title.includes(s)||String(a.payload.city||'').includes(s)},searchText:()=>'',options:()=>'',metrics:()=>'',
     newTask:()=>[],line:()=>'',desc:()=>'',none:()=>'<small>none</small>',row:s=>s,legend:()=>'',
     frame:(_,s)=>{frameHtml=s},join:a=>a.filter(Boolean).join(' · '),cash:n=>String(n),photo:()=>'',named:a=>a.title,lang:'he',
@@ -98,4 +98,19 @@ test('no new app dependencies, existing logo navigation and all original nav rou
   assert.match(bridge,/aside button\[data-act="home"\]/);
   assert.match(source,/id="estateFiles"/);
   assert.match(source,/href="#estateFiles"/);
+});
+
+test('stored referrer only, address first, no inferred roles, alphabetical referrer sort',()=>{
+ const p=load().MatrixPortfolio;
+ const lookup=id=>id==='broker-a'?{title:'דוגמה מתווך'}:null;
+ const tr=k=>({agent:'מתווך',owner:'בעל הנכס',friend:'חבר'})[k];
+ const a=asset('a',{street:'רחוב דוגמה',house:7,city:'תל אביב',origin:'agent',agentId:'broker-a'});
+ assert.equal(p.address(a),'רחוב דוגמה 7 תל אביב');
+ assert.equal(p.source(a,lookup,tr).label,'דוגמה מתווך (מתווך)');
+ assert.equal(p.source(asset('b',{origin:'other',referrer:'דוגמה בלבד'}),lookup,tr).label,'דוגמה בלבד');
+ assert.equal(p.source(asset('c',{origin:'agent',agentId:'unresolved'}),lookup,tr).label,'');
+ assert.equal(p.source(asset('d',{origin:'owner',ownerName:'שם לדוגמה'}),lookup,tr).label,'שם לדוגמה (בעל הנכס)');
+ const get=x=>p.source(x,lookup,tr),first=asset('f',{origin:'other',referrer:'אהרון'}),last=asset('l',{origin:'other',referrer:'תמר'}),missing=asset('n',{});
+ assert.deepEqual(Array.from(p.sortSources([last,missing,first],get,true),x=>x.id),['f','l','n']);
+ assert.deepEqual(Array.from(p.sortSources([first,missing,last],get,false),x=>x.id),['l','f','n']);
 });

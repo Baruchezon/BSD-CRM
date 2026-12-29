@@ -91,3 +91,13 @@ body{background:#10100f}
 #estate main:has(.matrix-category-panel) .matrix-more{background:#111111;border-color:#705824}
 #estate main:has(.matrix-category-panel) .portfolioFilters input,
 #estate main:has(.matrix-category-panel) .portfolioFilters select{background:#181818;border-color:#80652e;color:#f9f5eb}
+
+/* Each property is a raised, full-width button; address leads, code remains secondary. */
+#estate button.matrix-record{width:100%;cursor:pointer;background:linear-gradient(160deg,#222,#101010);border:1px solid #92733b;border-bottom:3px solid #7a5d28;box-shadow:0 3px 0 #070707,0 5px 9px #0005;min-height:68px;margin-block:10px}
+#estate button.matrix-record:hover{background:#292929;border-color:#ecc978}
+#estate button.matrix-record:active{box-shadow:0 1px 0 #070707;transform:translateY(1px)}
+#estate .matrix-record-title b{font-size:18px;font-weight:800}
+#estate .matrix-record-code{display:block;direction:ltr;unicode-bidi:isolate;text-align:start;color:#bcbcbc;font-size:13px}
+#estate .matrix-record-referrer{display:block;color:#f4d58b;font-weight:700}
+#estate .portfolioFilters select{min-width:0;max-width:100%}
+@media(max-width:600px){#estate .matrix-record-title b{font-size:16px}}

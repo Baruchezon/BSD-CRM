@@ -13,6 +13,22 @@ function age(v,now=new Date()){
  const text=d>now?'תאריך עתידי':!months?'פחות מחודש':[y===1?'שנה':y===2?'שנתיים':y>0?y+' שנים':'',m===1?'חודש':m===2?'חודשיים':m>0?m+' חודשים':''].filter(Boolean).join(' ו');
  return d.toLocaleDateString('he-IL',{timeZone:'Asia/Jerusalem'})+' · '+text;
 }
+const P=typeof module!=='undefined'?require('./matrix-provenance.js'):root.MatrixProvenance;
+const fileId=id=>typeof id==='string'&&/^[-\w]{10,150}$/.test(id);
+const driveView=id=>fileId(id)?'https://drive.google.com/file/d/'+encodeURIComponent(id)+'/view':'';
+const provenance=file=>P.detail(file).status;
+function itemLabel(x){return x.file?P.fileLabel(x.file):x.visual?P.fileLabel({...x.visual,sourceName:x.visual.source||''}):P.linkLabel(x.url,x.source,true)}
+function fileGroup(file){
+ const n=String(file.name||'');
+ if(/מצגת|presentation|\.pptx?$/i.test(n))return 'מצגות';
+ if(/הוראות|זכויות/.test(n))return 'זכויות';
+ if(/תב["״]?ע|תקנון/.test(n))return 'תוכניות';
+ if(/היתר|אכלוס|תיק בנ|טופס 4/.test(n))return 'רישוי';
+ if(/תשריט|תכניו?ת|תוכניו?ת|שרטוט|גרמושק|מדידה|טבלאות שטחים|גיליון שטחים|\.(dwg|dxf)$/i.test(n))return 'שרטוטים';
+ if(file.section===0)return 'מסמכים נוספים';
+ if(file.section===2)return 'רישוי';
+ return '';
+}
 function list({s={},geo,official,inventory=[],visuals=[],E}){
  const result=[],seen=new Set();
  function add(group,title,url,date,when,source,extra={}){
@@ -22,10 +38,9 @@ function list({s={},geo,official,inventory=[],visuals=[],E}){
  }
  for(const v of visuals)add('שרטוטים',v.title,v.url,v.issued,'מסמך',v.source,{visual:v});
  for(const file of inventory){
-  if(file.state==='generated'||!file.name||!/^[-\w]{10,150}$/.test(file.id))continue;
-  if(![0,2].includes(file.section)&&!/תשריט|תכנית|תוכנית|שרטוט|גרמושק|מדידה|היתר בנ|תב["״]?ע|זכויות בנ|תיק בנ/.test(file.name))continue;
-  const group=/הוראות|זכויות/.test(file.name)?'זכויות':/תב["״]?ע|תקנון/.test(file.name)?'תוכניות':/היתר|אכלוס|תיק בנ|טופס 4/.test(file.name)?'רישוי':file.section===2&&!/תשריט|תוכנית|תכנית/.test(file.name)?'רישוי':'שרטוטים';
-  add(group,file.name,'https://drive.google.com/open?id='+file.id,file.modified,'עדכון קובץ',E.origin(file),{file});
+  if(!file.name||!fileId(file.id))continue;
+  const group=fileGroup(file);if(!group)continue;
+  add(group,file.name,driveView(file.id),file.modified,'עדכון קובץ',E.origin(file),{file});
  }
  for(const [key,title,group] of [['approvedDrawing','גיליון שטחים מאושר','שרטוטים'],['measuredPlan','מפת מדידה','שרטוטים'],['planningMap','מפת תחולה','תוכניות'],['baseRules','תקנון תוכנית בסיס','זכויות'],['zoningRules','הוראות התוכנית','זכויות'],['cityInfo','דף מידע עירוני','זכויות'],['occupancySource','מסמך אכלוס','רישוי']])if(s[key])add(group,title,s[key],null,'','מסמכי הוועדה');
  if(s.rights)add('זכויות','זכויות בנייה שנבדקו בכרטיס',s.baseRules||s.cityInfo,null,'','מקורות הכרטיס',{text:[s.rights,s.conditions,s.statusReason].filter(Boolean).join('\n'),id:'rights'});
@@ -38,7 +53,7 @@ function list({s={},geo,official,inventory=[],visuals=[],E}){
   const group=x.scope==='כלל עירונית'||/^תמ[״"]?א/.test(x.number)?'כלליות':'תוכניות';
   add(group,[x.number,x.name,x.status].filter(Boolean).join(' · '),x.url,x.updated,'עדכון במאגר',x.scope?'עירייה · תחולה לבדיקה':'מינהל התכנון · תחולה לבדיקה');
  }
- const rank={'שרטוטים':0,'רישוי':1,'זכויות':2,'תוכניות':3,'כלליות':4};
+ const rank={'שרטוטים':0,'רישוי':1,'זכויות':2,'תוכניות':3,'כלליות':4,'מצגות':5,'מסמכים נוספים':6};
  const priority=x=>x.file?(/תוכניות|תכניות|טבלאות שטחים/.test(x.title)&&/\.pdf$/i.test(x.title)?0:/\.sgn$/i.test(x.title)?4:1):x.visual?2:5;
  return result.sort((a,b)=>priority(a)-priority(b)||rank[a.group]-rank[b.group]||(dateOf(b.date)?.getTime()||0)-(dateOf(a.date)?.getTime()||0));
 }
@@ -59,14 +74,15 @@ function paint(host,ctx,ui){
   if(!entries.length){el(host,'p',ctx.loaded?'לא נמצאו מסמכים להצגה בתיק ובחקר האחרון.':'בודק אילו מסמכים זמינים…');return}
   const bar=el(host,'div','','mx-select');
   const box=el(host,'div');
-  const groups=['קבצים בתיק','הכול','שרטוטים','רישוי','זכויות','תוכניות','כלליות'].filter(g=>g==='הכול'||g==='קבצים בתיק'&&count||entries.some(x=>x.group===g));
+  const groups=['קבצים בתיק','הכול','שרטוטים','מצגות','רישוי','זכויות','תוכניות','כלליות','מסמכים נוספים'].filter(g=>g==='הכול'||g==='קבצים בתיק'&&count||entries.some(x=>x.group===g));
   function filter(group){
    if(count||group!=='הכול')state.filter=group;box.replaceChildren();
    for(const b of bar.children)b.setAttribute('aria-pressed',String(b.textContent===group));
    for(const x of entries.filter(x=>group==='הכול'||group==='קבצים בתיק'&&x.file||x.group===group)){
-    const b=button(box,'',()=>open(x),'mx-document');
-    const label=el(b,'span');el(label,'b',x.title);el(label,'small',[x.group,x.source].filter(Boolean).join(' · '));
-    el(b,'span',(x.date?x.when+' · ':'')+age(x.date));el(b,'b','לצפייה ‹');
+    const b=x.file?link(box,'',x.url):button(box,'',()=>open(x),'mx-document');if(x.file)b.className='mx-document';
+    const label=el(b,'span');el(label,'b',P.title(x.title,(x.file?"("+P.classification(x.file)+") ":"")+itemLabel(x)));el(label,'small',[x.group,x.source].filter(Boolean).join(' · '));
+    el(b,'span',(x.date?x.when+' · ':'')+age(x.date));el(b,'b',x.file?'פתיחת קובץ מקורי ↗':'לצפייה ‹');
+    if(x.file&&x.group==='שרטוטים'&&ctx.edit)button(box,'כלי מדידה · '+x.title,()=>open(x),'btn');
    }
   }
   for(const g of groups)button(bar,g,()=>filter(g),'btn');
@@ -75,19 +91,18 @@ function paint(host,ctx,ui){
  function open(x){
   state.open=x.id;host.replaceChildren();
   const view=el(host,'div','','mx-view');
-  button(view,'חזרה לרשימה',()=>{show();host.scrollIntoView({block:'start'})});
-  el(view,'h2',x.title);el(view,'small',[x.source,(x.date?x.when+' · ':'')+age(x.date)].filter(Boolean).join(' · '));
+  button(view,'← חזרה לרשימת השרטוטים',()=>{show();host.scrollIntoView({block:'start'})},'primary');
+  el(view,'h2',P.title(x.title,(x.file?"("+P.classification(x.file)+") ":"")+itemLabel(x)));el(view,'small',[x.source,(x.date?x.when+' · ':'')+age(x.date)].filter(Boolean).join(' · '));
   const tools=el(view,'div','','mx-select');
-  if(x.url&&(x.text||x.file||x.visual||ctx.E.pdf(x.url)))link(tools,'פתיחה במקור',x.url);
+  if(x.url&&(x.text||x.file||x.visual||ctx.E.pdf(x.url)))link(tools,x.file?'פתיחה בדרייב ↗':'פתיחה במקור',x.url);
   if(x.file?.publicOrigin&&ctx.E.pdf(x.file.publicOrigin))link(tools,'מקור ציבורי',x.file.publicOrigin);
   if(x.visual)ctx.render(view,x.visual);
   else{
    if(x.text)el(view,'p',x.text);
-   if(x.file&&root.EstateSheet&&[0,2].includes(x.file.section)){
+   if(x.file&&root.EstateSheet&&x.group==='שרטוטים'){
     root.EstateSheet.open(view,tools,x,ctx,ui);
    }else if(x.file||ctx.E.pdf(x.url)){
-    const frame=el(view,'iframe');frame.title=x.title;frame.referrerPolicy='no-referrer';
-    frame.src=x.file?'https://drive.google.com/file/d/'+x.file.id+'/preview':x.url;
+    link(view,'פתיחה בחלון נפרד',x.url);
    }else if(!x.text&&x.url){
     const a=link(view,'פתיחת המסמך באתר הרשות',x.url);
     a.className='primary';a.click();
@@ -98,6 +113,6 @@ function paint(host,ctx,ui){
  }
  show();
 }
-const api={age,list,paint};
+const api={age,list,paint,fileGroup,driveView,provenance,itemLabel};
 if(typeof module!=='undefined')module.exports=api;else root.EstatePlanList=api;
 })(globalThis);

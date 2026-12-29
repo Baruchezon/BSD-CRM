@@ -1,5 +1,6 @@
 (function(root){
 'use strict';
+const P=typeof module!=='undefined'?require('./matrix-provenance.js'):root.MatrixProvenance;
 const tags={block:'גוש',parcel:'חלקה',buildingFile:'תיק בניין',plot:'שטח חלקה רשום במ״ר',old:'דירות קיימות',people:'דיירים קיימים',evacuate:'בניינים לפינוי',buildings:'בניינים בסיום',total:'דירות בסיום',returns:'דירות תמורה',main:'שטח עיקרי במ״ר',service:'שטח שירות במ״ר',
  structure:'סוג מבנה',year:'שנת בנייה',oldFloors:'קומות ברישום המבנה',floorMax:'קומה מרבית בגזטיר',columns:'מבנה על עמודים',neighborhood:'שכונה',postcode:'מיקוד',
  zoning:'ייעוד במפה',zoningPlan:'תוכנית קובעת ייעוד',policy:'אזור מדיניות תמ״א',preserve:'שימור',danger:'מבנה מסוכן',
@@ -21,7 +22,7 @@ const pdf=v=>/^https:\/\/(archive\.gis-net\.co\.il|apps\.land\.gov\.il|handasi\.
 function origin(file){
  const u=file.publicOrigin;
  if(pdf(u))return {'archive.gis-net.co.il':'ארכיון הוועדה','gisn.tel-aviv.gov.il':'עיריית תל אביב יפו','apps.land.gov.il':'רמ״י','handasi.complot.co.il':'הוועדה המקומית','nes.bartech-net.co.il':'עיריית נס ציונה'}[new URL(u).hostname]||'מקור ציבורי';
- return 'מידע שהתקבל · Google Drive';
+ return 'Google Drive · '+P.detail(file).status;
 }
 function scan(p,inventory,sources,summary={}){
  const hits=[],docs=[],idPairs=new Set();
@@ -71,7 +72,7 @@ function scan(p,inventory,sources,summary={}){
    if(!p.block||!p.parcel||+p.block!==+block||+p.parcel!==+parcel){doc.mismatch=!!(p.block&&+p.block!==+block||p.parcel&&+p.parcel!==+parcel);continue}
    for(const c of candidates){
     if(hits.some(v=>v.key===c.key&&v.value===c.value&&v.fileId===f.id))continue;
-    const item={...c,fileId:f.id,source:origin(f)+(doc.addressOnly?' · לפי כתובת בלבד':'')+' · '+f.name+' · '+(c.part||'מסמך'),url:f.publicOrigin||'https://drive.google.com/open?id='+encodeURIComponent(f.id),public:pdf(f.publicOrigin)};
+    const item={...c,fileId:f.id,source:origin(f)+(doc.addressOnly?' · לפי כתובת בלבד':'')+' · '+f.name+' · '+(c.part||'מסמך'),url:f.publicOrigin||'https://drive.google.com/open?id='+encodeURIComponent(f.id),public:pdf(f.publicOrigin),provenance:P.detail(f).status,at:f.modified};
     hits.push(item);doc.hits.push(item);
    }
   }
@@ -85,34 +86,34 @@ function current(p){
 function rows(ctx){
  const {p,s={},official,geo,documents={hits:[]},verified=[]}=ctx,i=p.intake||{},out={};
  for(const [k,label] of Object.entries(tags))out[k]={key:k,label,received:i[k]??'',found:[],submitted:[]};
- const add=(k,value,source,url,confirmed=false,received=false)=>{
+ const add=(k,value,source,url,confirmed=false,received=false,at=null,provenance='')=>{
   if(value==null||value===''||!out[k])return;
   const list=out[k][received?'submitted':'found'];
-  if(!list.some(x=>String(x.value)===String(value)&&x.source===source))list.push({value:String(value),source,url,confirmed});
+  if(!list.some(x=>String(x.value)===String(value)&&x.source===source))list.push({value:String(value),source,url,confirmed,at,provenance:provenance||(received?'מקור לא אומת':P.authority(url)&&!/פרטי הכרטיס|כרטיס הנכס/.test(source||'')?'נוצר':'מקור לא אומת')});
  };
  const survey=current(p);
- for(const list of [survey?.municipal?.findings,survey?.register?.findings,geo?.municipal?.findings,geo?.crossCheck?.findings])
-  for(const [k,h] of Object.entries(list||{}))if(Object.hasOwn(tags,k)&&h)add(k,h.value,h.source,h.url,h.confirmed===true);
- if(geo?.national?.cad)for(const k of ['block','parcel'])add(k,geo.national.cad[k],geo.national.source,geo.national.url,false);
+ for(const [list,at] of [[survey?.municipal?.findings,survey?.municipal?.at],[survey?.register?.findings,survey?.register?.at],[geo?.municipal?.findings,geo?.municipal?.at],[geo?.crossCheck?.findings,geo?.crossCheck?.date]])
+  for(const [k,h] of Object.entries(list||{}))if(Object.hasOwn(tags,k)&&h)add(k,h.value,h.source,h.url,h.confirmed===true,false,h.at||h.date||at,'נוצר');
+ if(geo?.national?.cad)for(const k of ['block','parcel'])add(k,geo.national.cad[k],geo.national.source,geo.national.url,false,false,geo.national.at||geo.date,'נוצר');
  const map=geo?.state==='review'&&geo.cad;
  const parcelURL='https://www.gov.il/apps/mapi/parcel_address/parcel_address.html';
  for(const k of ['block','parcel']){
-  if(official)add(k,official[k],'שכבת חלקות מפ״י',parcelURL,true);
+  if(official)add(k,official[k],'שכבת חלקות מפ״י',parcelURL,true,false,official.at,'נוצר');
   else if(s[k])add(k,s[k],'מסמכי הוועדה',s.cityInfo,true);
-  else if(map&&!out[k].found.length)add(k,map[k],'זיהוי במפת חלקות',parcelURL);
-  else if(p[k]&&!i[k]&&!out[k].found.length)add(k,p[k],p.located?.[k]||'כרטיס הנכס · לבדיקה',parcelURL);
+  else if(map&&!out[k].found.length)add(k,map[k],'זיהוי במפת חלקות',parcelURL,false,false,geo.date,'נוצר');
+  else if(p[k]&&!i[k]&&!out[k].found.length)add(k,p[k],p.located?.[k]||'כרטיס הנכס · לבדיקה',null,false,false,null,'מקור לא אומת');
  }
- if(official?.area)add('plot',official.area,'שכבת חלקות מפ״י',parcelURL,true);
+ if(official?.area)add('plot',official.area,'שכבת חלקות מפ״י',parcelURL,true,false,official.at,'נוצר');
  else if(s.area)add('plot',s.area,'מידע חלקה שנבדק',s.cityInfo,true);
  else if(map&&!out.plot.found.length)add('plot',map.area,'שכבת חלקות',parcelURL);
  const archive=official?.rows?.find(x=>x.buildings);
- for(const x of archive?.buildings||[])add('buildingFile',x,'ארכיון הוועדה',archive.source,archive.buildings.length===1&&archive.state==='ok');
+ for(const x of archive?.buildings||[])add('buildingFile',x,'ארכיון הוועדה',archive.source,archive.buildings.length===1&&archive.state==='ok',false,official?.at,'נוצר');
  if(s.buildingFile)add('buildingFile',s.buildingFile,'תיק הוועדה המקומית',s.occupancySource||s.cityInfo,true);
  else if(p.buildingFile&&!archive?.buildings?.length&&!out.buildingFile.found.some(h=>+h.value===+p.buildingFile))add('buildingFile',p.buildingFile,'פרטי הכרטיס');
  if(p.permitRef&&!out.permitRef.found.some(h=>h.value===String(p.permitRef)))add('permitRef',p.permitRef,'פרטי הכרטיס');
  if(positive(s.existingUnits?.value))add('old',s.existingUnits.value,s.existingUnits.source,s.existingUnits.url,true);
- for(const f of verified)if(f.metric==='currentUnits'&&positive(f.value))add('old',f.value,f.source+' · '+f.asof,f.url,true);
- for(const hit of documents.hits)add(hit.key,hit.value,hit.source,hit.url,false,!hit.public);
+ for(const f of verified)if(f.metric==='currentUnits'&&positive(f.value))add('old',f.value,f.source,f.url,true,false,f.asof);
+ for(const hit of documents.hits)add(hit.key,hit.value,hit.source,hit.url,false,!hit.public,hit.at,hit.provenance);
  for(const r of Object.values(out)){
   const values=[...r.found,...r.submitted].map(x=>x.value);
   if(r.received!=='')values.push(r.received);

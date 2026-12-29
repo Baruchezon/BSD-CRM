@@ -1,21 +1,10 @@
 (()=>{
 'use strict';
-let reader;
-async function library(){
- // Fetch only the pinned reader code, never a document or credentials, from the CDN.
- const get=async(name,hash)=>{
-  const res=await fetch('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/'+name+'.mjs',{integrity:'sha384-'+hash,credentials:'omit',referrerPolicy:'no-referrer'});
-  if(!res.ok)throw Error('library');
-  return URL.createObjectURL(new Blob([await res.arrayBuffer()],{type:'text/javascript'}));
- };
- const [main,worker]=await Promise.all([get('pdf.min','+0ti2moQlmLN7WZHE2RHIf5lV8hHxhxEalN0il3YZceG26fUPyOkR0hp9daxk1i7'),get('pdf.worker.min','ToeVvShCxKc6CEvhHeMt0Q8A06pSPDbAlngO9nokrDmh914gk/pYd0N7D0a4Lz2o')]);
- try{
-  const pdf=await import(main);pdf.GlobalWorkerOptions.workerSrc=worker;return pdf;
- }finally{URL.revokeObjectURL(main)}
-}
 async function open(view,tools,x,ctx,ui){
  const {el,link,button}=ui,f=x.file;
- const download=link(tools,'הורדת הקובץ','https://drive.google.com/uc?export=download&id='+f.id);
+ const url='/api/estate/'+encodeURIComponent(ctx.asset.id)+'/media/'+encodeURIComponent(f.id);
+ const download=el(tools,'a','הורדה דרך MATRIX');download.href=url;download.rel='noopener noreferrer';download.target='_blank';
+ if(/\.pdf$/i.test(f.name)){el(view,'p','פתחו את ה-PDF המקורי בדרייב. למדידה בתוך MATRIX העלו גיליון כתמונה; הצגת PDF משובצת אינה זמינה בהגדרות האבטחה הנוכחיות.');return}
  if(!/\.(pdf|jpe?g|png|webp)$/i.test(f.name)){
   el(view,'p',/\.sgn$/i.test(f.name)?'קובץ חתימה נלווה. לצפייה בתוכנית בחרו בקובץ המקור.':'לצפייה בקובץ המקור הורידו אותו לתוכנה תומכת. למדידה בכרטיס בחרו בתוכנית PDF או בתמונה.');
   return;
@@ -31,25 +20,15 @@ async function open(view,tools,x,ctx,ui){
  watch.observe(document.body,{childList:true,subtree:true});
  function fallback(){
   if(dead)return;
-  panel.replaceChildren();msg.textContent='מציג תצוגה חלופית. אם נדרשת כניסה לדרייב, בחרו בפתיחה במקור.';
-  const frame=el(panel,'iframe');frame.title=x.title;frame.referrerPolicy='no-referrer';
-  frame.src=object||'https://drive.google.com/file/d/'+f.id+'/preview';
+  panel.replaceChildren();msg.textContent='לא ניתן לפתוח תצוגה בתוך MATRIX. בחרו בפתיחה במקור בדרייב.';
  }
  try{
-  const session=(await ctx.sb.auth.getSession()).data?.session;
-  if(!session||dead)throw Error('session');
-  const url='https://bsd-sale-file-builder.onrender.com/api/connect360/estate/'+encodeURIComponent(ctx.asset.id)+'/media/'+f.id;
-  const res=await fetch(url,{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store',redirect:'error',signal:AbortSignal.any([stop.signal,AbortSignal.timeout(50000)])});
+  const res=await fetch(url,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.any([stop.signal,AbortSignal.timeout(50000)])});
   if(!res.ok)throw Error('media');
   const blob=await res.blob();if(dead)return;
-  if(!/^(application\/pdf|image\/(png|jpeg|webp))$/.test(blob.type)||blob.size>26000000)throw Error('type');
+  if(!/^image\/(png|jpeg|webp)$/.test(blob.type)||blob.size>26000000)throw Error('type');
   object=URL.createObjectURL(blob);download.href=object;download.download=f.name;download.removeAttribute('target');
-  if(blob.type==='application/pdf'){
-   reader??=library().catch(e=>{reader=null;throw e});
-   const pdf=await reader;if(dead)return;
-   job=pdf.getDocument({data:new Uint8Array(await blob.arrayBuffer()),isEvalSupported:false,enableXfa:false,useWasm:false,maxImageSize:64000000,stopAtErrors:true});
-   doc=await job.promise;
-  }else bitmap=await createImageBitmap(blob);
+  bitmap=await createImageBitmap(blob);
   if(dead){bitmap?.close();return}
   const count=doc?.numPages||1,nav=el(panel,'div','','mx-select');
   let page=1,busy=false;

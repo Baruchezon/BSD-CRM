@@ -31,8 +31,7 @@
       const a = add(par, "a", name, "btn");
       a.href =
         "https://drive.google.com/" +
-        (folder ? "drive/folders/" : "open?id=") +
-        id;
+        (folder ? "drive/folders/" + id : "file/d/" + id + "/view");
       a.target = "_blank";
       a.rel = "noopener noreferrer";
     };
@@ -386,7 +385,7 @@
           "doubt",
         );
         for (const { file, f } of items) {
-          link(part, file.name, file.id, false);
+          link(part, file.name+" "+window.MatrixProvenance.fileLabel(file), file.id, false);
           add(
             part,
             "p",
@@ -424,7 +423,7 @@
         add(
           part,
           "summary",
-          file.name +
+          file.name + " ("+window.MatrixProvenance.classification(file)+") "+window.MatrixProvenance.fileLabel(file) +
             " · " +
             (file.state === "indexed"
               ? t("חילוץ טקסט", "Text extracted", "Κείμενο")
