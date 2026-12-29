@@ -387,7 +387,7 @@
           "doubt",
         );
         for (const { file, f } of items) {
-          link(part, file.name+" "+window.MatrixProvenance.fileLabel(file), file.id, false);
+          link(part, file.name+" "+window.MatrixProvenance.fileLabel(file), window.MatrixProvenance.documentFileId(file), false);
           add(
             part,
             "p",
@@ -431,7 +431,9 @@
               ? t("חילוץ טקסט", "Text extracted", "Κείμενο")
               : t("נדרשת בדיקה", "Review needed", "Έλεγχος")),
         );
-        link(part, t("מקור", "Source", "Πηγή"), file.id, false);
+        const verifiedCopy=window.MatrixProvenance.documentFileId(file);
+        link(part, verifiedCopy!==file.id?"פתיחת עותק מאומת":t("מקור", "Source", "Πηγή"), verifiedCopy, false);
+        if(verifiedCopy!==file.id)link(part,"הקובץ המקורי",file.id,false);
         for (const f of file.facts || [])
           add(
             part,

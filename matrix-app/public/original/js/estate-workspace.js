@@ -24,7 +24,7 @@ function bind(c){
  const address=[p.street,p.house,p.city].filter(Boolean).join(' ')||asset.title;
  const known=()=>c.researchHistory().find(v=>N.validVersion(v,p,asset.rev))||null;
  const planState={},ui={el,button,link,more,stamp};
- let sourcePages=[],geo=known(),official=geo?.inspection,documents={docs:[],hits:[],pairs:[]},inventory=[],documentComparisons=null,scanNote='',loaded=false,selected='',inflight=false,loading=0;
+ let sourcePages=[],geo=known(),official=geo?.inspection,documents={docs:[],hits:[],pairs:[]},inventory=[],fieldSources={},documentComparisons=null,scanNote='',loaded=false,selected='',inflight=false,loading=0;
  if(geo?.documentHits)documents.hits=geo.documentHits;
  const verified=c.facts.map(x=>x.payload).filter(x=>window.EstateCore.grade(x)==='verified');
  const card=el(space,'section','','mx-card');
@@ -39,7 +39,7 @@ function bind(c){
   const source=I.origins[i.origin||p.origin]||'בבדיקה';
   const contact=i.contact||c.agent||(p.origin==='owner'?p.ownerName:p.referrer);
   const summary=el(base,'div','','mx-summary');
-  const resolved=E.rows({p,s,geo,official,verified,documents});
+  const resolved=E.rows({p,s,geo,official,verified,documents,fieldSources});
   for(const [key,label,value] of [
    ['source','מקור העסקה',[source,contact].filter(Boolean).join(' · ')],
    ['deal','מתווה העסקה',I.kinds[p.deal]],['price','מחיר מבוקש',p.price!==''&&p.price!=null?fmt(p.price)+' '+(p.currency==='ILS'?'₪':p.currency):'טרם נמסר'],
@@ -47,13 +47,13 @@ function bind(c){
    ['old','דירות קיימות',i.old],
    ['evacuate','בניינים לפינוי',i.evacuate],
    ['buildings','בניינים בסיום',i.buildings],
-   ...['structure','year','oldFloors','plot','buildingFile','permitRef','permitUnits','total'].filter(k=>resolved[k].found.length||i[k]).map(k=>[k,E.tags[k],i[k]])
+   ...['structure','year','oldFloors','plot','buildingFile','request','permitRef','permitUnits','total'].filter(k=>resolved[k].found.length||i[k]).map(k=>[k,E.tags[k],i[k]])
   ]){
    const r=resolved[key],best=r?.confirmed||r?.found[0]||r?.submitted[0];
    const v=el(summary,'div');el(v,'small',label);el(v,'b',r?.conflict?'נתונים סותרים':value||best?.value||(geo?.recheck?'נדרש אימות נוסף':'טרם נמסר'));
    if(r?.conflict)el(v,'small','פער לבדיקה · מקורות בטבלת החקר','mx-alert');
    else if(best&&(!value||key==='location'&&best.value&&String(value).includes(best.value))){
-    const status=best.provenance||'מקור לא אומת';const label=[status,best.source,stamp(best.at)].filter(Boolean).join(' · ');
+    const status=best.provenance||'מקור ראשוני טרם אותר';const label=[status,best.source,stamp(best.at)].filter(Boolean).join(' · ');
     if(best.url)link(v,'('+label+')',best.url,best.source||'',status==='נוצר');else el(v,'small','('+label+')','mx-sub');
    }else if(value&&value!=='טרם נמסר'){
     const supplied=key==='source'&&i.origin||key==='deal'&&i.deal||key==='price'&&i.price!=null||Object.hasOwn(i,key)&&i[key]!==''||key==='location'&&i.block&&i.parcel;
@@ -103,7 +103,7 @@ function bind(c){
   el(a,'p','הסימון לפי כתובת. לזיהוי גבולות החלקה יש לבדוק את מפת המדידה.','mx-sub')
  }
  function comparison(){
-  const claims=E.rows({p,s,official,geo,documents,verified});details.replaceChildren();
+  const claims=E.rows({p,s,official,geo,documents,verified,fieldSources});details.replaceChildren();
   const differences=Object.values(claims).filter(v=>v.conflict).length;
   el(details,'p',[geo?.date&&'בדיקת מפות '+geo.date,official?.at&&'רשויות '+stamp(official.at),asset.authority?.checked_at&&'מקורות בתיק '+stamp(asset.authority.checked_at),differences?differences+' פערים לבירור':''].filter(Boolean).join(' · ')||'לחצו על חקר כדי לבדוק את נתוני הנכס במקורות הזמינים.','mx-sub');
   if(geo?.recheck||E.current(p)){
@@ -157,8 +157,8 @@ function bind(c){
      for(const h of list.slice(5)){el(rest,'b',h.value);const source=[h.provenance||'מקור לא אומת',h.source,stamp(h.at)].filter(Boolean).join(' · ');if(h.url)link(rest,'('+source+')',h.url,h.source||'',h.provenance==='נוצר');else el(rest,'small','('+source+')')}
     }
    }
-   if(!found.childNodes.length)el(found,'small',r.key==='total'?'נדרש אישור תכנוני':'טרם אומת');
-   if(!received.childNodes.length)el(received,'small','טרם נמסר');
+   if(!found.childNodes.length)el(found,'small',r.key==='total'?'נדרש אישור תכנוני':'חסר מקור ל'+r.label);
+   if(!received.childNodes.length)el(received,'small','לא נמסר: '+r.label);
   }
   if(extraRows.length)button(details,'הצגת כל השדות',e=>{const show=extraRows[0].hidden;for(const row of extraRows)row.hidden=!show;e.currentTarget.textContent=show?'צמצום הטבלה':'הצגת כל השדות'});
   const savedRegister=E.current(p)?.register;
@@ -204,7 +204,7 @@ function bind(c){
   el(details,'p','שטח חלקה אינו שטח מותר לבנייה. יש לאמת דירות קיימות מול מסמכי הבניין.','mx-sub');
  }
  function statusView(){
-  window.EstatePlanning.paint(st,{p,s,geo,official,verified,documents,scanNote},E,ui);
+  window.EstatePlanning.paint(st,{p,s,geo,official,verified,documents,scanNote,fieldSources},E,ui);
  }
  function drawings(){
   window.EstatePlanList.paint(plansList,{s,geo,official,inventory,visuals:c.visuals,E,edit,loaded,sb,asset,comparisons:documentComparisons,note:scanNote,refresh:edit?()=>loadDrive(true):null,saveSheet:c.saveSheet,state:planState,add:()=>c.go('addVisual',asset.id),render:c.renderPlan},ui);
@@ -220,22 +220,25 @@ function bind(c){
   },'btn')}
 
   const files=P.materials(inventory);
-  for(const [status,heading] of [['התקבל','חומרים שהתקבלו'],['מקור לא אומת','חומרים בתיק · מקור לא אומת']]){
+  for(const [status,heading] of [['התקבל','חומרים שהתקבלו'],['מקור לא אומת','חומרים בתיק · מקור ראשוני טרם אותר']]){
    const matching=files.filter(f=>P.detail(f).status===status);
    if(!matching.length)continue;
    el(host,'h3',heading+' · '+matching.length);
    for(const f of matching){
-    const url=window.EstatePlanList.driveView(f.id);if(!url)continue;
+    const fileId=P.documentFileId(f),url=window.EstatePlanList.driveView(fileId);if(!url)continue;
     const a=el(host,'a','','mx-document');a.href=url;a.target='_blank';a.rel='noopener noreferrer';
     const info=el(a,'span');el(info,'b',f.name+' ('+P.classification(f)+')');
     const metadata=f.contentClassification;
     el(info,'small',P.fileLabel(f)+(metadata?.verified===true&&metadata.source?' · '+metadata.source:'')+(metadata?.verified===true&&stamp(metadata.checkedAt)?' · '+stamp(metadata.checkedAt):''));
-    el(a,'span',stamp(f.modified)||'ללא תאריך בקובץ');el(a,'b','פתיחה בדרייב ↗');
+    el(a,'span',stamp(f.modified)||'ללא תאריך בקובץ');el(a,'b',fileId!==f.id?'פתיחת עותק מאומת ↗':'פתיחת הקובץ הרשום בדרייב ↗');
    }
   }
   if(!files.length)el(host,'p',loaded?'לא נמצאו חומרים רשומים שהתקבלו או שמקורם טרם אומת.':'טוען רשימת קבצים…');
  }
  function paint(){overview();comparison();statusView();drawings();receivedMaterials()}
+ if(admin)sb.from('estate_deal_files').select('inventory,field_sources').eq('asset_id',asset.id).maybeSingle().then(r=>{
+  if(space.isConnected&&!loaded&&r.data&&!r.error){fieldSources=window.MatrixProvenance.fieldEvidence(r.data,p);overview();comparison();statusView()}
+ }).catch(()=>{});
  function activate(key,user){
   const close=user&&selected===key;selected=close?'':key;
   for(const [id,b] of Object.entries(buttons)){
@@ -254,7 +257,7 @@ function bind(c){
  async function loadDrive(force){
   const id=++loading;
   const read=async()=>{
-   const r=await sb.from('estate_deal_files').select('inventory,issue,last_scan,document_comparisons').eq('asset_id',asset.id).maybeSingle();
+   const r=await sb.from('estate_deal_files').select('inventory,issue,last_scan,document_comparisons,field_sources').eq('asset_id',asset.id).maybeSingle();
    if(r.error||!r.data)throw Error();return r.data
   };
   try{
@@ -269,7 +272,7 @@ function bind(c){
     }
    }
    if(id!==loading||!space.isConnected)return;
-   inventory=data.inventory||[];documentComparisons=data.document_comparisons||null;drawings();receivedMaterials();
+   inventory=data.inventory||[];fieldSources=window.MatrixProvenance.fieldEvidence(data,p);documentComparisons=data.document_comparisons||null;drawings();receivedMaterials();
    const sources=[];
    for(let from=0;from<500;from+=10){
     const res=await sb.from('estate_sources').select('file_id,modified,passages').eq('asset_id',asset.id).eq('active',true).order('file_id').range(from,from+9);
@@ -277,7 +280,7 @@ function bind(c){
     sources.push(...res.data);if(res.data.length<10)break
    }
    if(id!==loading||!space.isConnected)return;
-   inventory=data.inventory||[];documentComparisons=data.document_comparisons||null;sourcePages=sources;documents=E.scan(p,inventory,sources,s);space.dataset.scanned=data.last_scan||'';loaded=true;
+   inventory=data.inventory||[];fieldSources=window.MatrixProvenance.fieldEvidence(data,p);documentComparisons=data.document_comparisons||null;sourcePages=sources;documents=E.scan(p,inventory,sources,s);space.dataset.scanned=data.last_scan||'';loaded=true;
    scanNote=(data.issue||!data.last_scan||force&&data.last_scan===old&&Date.now()-Date.parse(old)>45000?'הסריקה העדכנית לא אומתה. מוצג המידע הזמין. ':'')+'Google Drive · '+(stamp(data.last_scan)||'ממתין לסריקה');
   }catch{if(id!==loading)return;scanNote='אין אישור לסריקה עדכנית של תיק הנכס. נדרשת בדיקה חוזרת.'}
   if(space.isConnected)paint()

@@ -49,7 +49,7 @@ function list({s={},geo,official,inventory=[],visuals=[],E}){
  for(const file of inventory){
   if(!file.name||!fileId(file.id))continue;
   const group=fileGroup(file);if(!group)continue;
-  add(group,file.name,driveView(file.id),file.modified,'עדכון קובץ',E.origin(file),{file,groups:indexedGroups(file)});
+  add(group,file.name,driveView(P.documentFileId(file)),file.modified,'עדכון קובץ',E.origin(file),{file,groups:indexedGroups(file)});
  }
  for(const [key,title,group] of [['approvedDrawing','גיליון שטחים מאושר','שרטוטים'],['measuredPlan','מפת מדידה','שרטוטים'],['planningMap','מפת תחולה','תוכניות'],['baseRules','תקנון תוכנית בסיס','זכויות'],['zoningRules','הוראות התוכנית','זכויות'],['cityInfo','דף מידע עירוני','זכויות'],['occupancySource','מסמך אכלוס','רישוי']])if(s[key])add(group,title,s[key],null,'','מסמכי הוועדה');
  if(s.rights)add('זכויות','זכויות בנייה שנבדקו בכרטיס',s.baseRules||s.cityInfo,null,'','מקורות הכרטיס',{text:[s.rights,s.conditions,s.statusReason].filter(Boolean).join('\n'),id:'rights'});
@@ -104,7 +104,7 @@ function paint(host,ctx,ui){
    for(const x of entries.filter(x=>group==='הכול'||group==='קבצים בתיק'&&x.file||x.group===group||x.groups?.includes(group))){
     const b=x.file?link(box,'',x.url):button(box,'',()=>open(x),'mx-document');if(x.file)b.className='mx-document';
     const label=el(b,'span');el(label,'b',P.title(x.title,(x.file?"("+P.classification(x.file)+") ":"")+itemLabel(x)));el(label,'small',[x.group,x.source].filter(Boolean).join(' · '));
-    el(b,'span',(x.date?x.when+' · ':'')+age(x.date));el(b,'b',x.file?'פתיחת קובץ מקורי ↗':'לצפייה ‹');
+    el(b,'span',(x.date?x.when+' · ':'')+age(x.date));el(b,'b',x.file?(P.documentFileId(x.file)!==x.file.id?'פתיחת עותק מאומת ↗':'פתיחת קובץ מקורי ↗'):'לצפייה ‹');
     if(x.file&&x.group==='שרטוטים'&&ctx.edit)button(box,'כלי מדידה · '+x.title,()=>open(x),'btn');
    }
   }
@@ -120,6 +120,7 @@ function paint(host,ctx,ui){
   el(view,'h2',P.title(x.title,(x.file?"("+P.classification(x.file)+") ":"")+itemLabel(x)));el(view,'small',[x.source,(x.date?x.when+' · ':'')+age(x.date)].filter(Boolean).join(' · '));
   const tools=el(view,'div','','mx-select');
   if(x.url&&(x.text||x.file||x.visual||ctx.E.pdf(x.url)))link(tools,x.file?'פתיחה בדרייב ↗':'פתיחה במקור',x.url);
+  if(x.file&&P.documentFileId(x.file)!==x.file.id)link(tools,'הקובץ המקורי בדרייב',driveView(x.file.id));
   if(x.file?.publicOrigin&&ctx.E.pdf(x.file.publicOrigin))link(tools,'מקור ציבורי',x.file.publicOrigin);
   if(x.visual)ctx.render(view,x.visual);
   else{

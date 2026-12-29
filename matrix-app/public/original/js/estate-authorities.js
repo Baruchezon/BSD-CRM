@@ -147,6 +147,15 @@ function bind(ctx){
  if(asset.researchMiss||q?.state&&q.state!=='review'||q?.issues?.length)el(box,'div','בדיקת המפות חלקית. יש לאמת את הזיהוי והתוכניות מול הוועדה.','az-warn');
  if(p.type==='renewal')el(box,'p','מסלול החישוב נבחר לצורכי בדיקה. הסיווג בכרטיס אינו אישור תכנוני להתחדשות עירונית.','az-caption');
  if(s.permits)el(box,'p',s.permits);
+ const proof=el(box,'div','','az-caption');
+ if(edit)sb.from('estate_deal_files').select('inventory,field_sources').eq('asset_id',asset.id).maybeSingle().then(r=>{
+  if(!box.isConnected||r.error)return;
+  const f=window.MatrixProvenance.fieldEvidence(r.data||{},p);
+  for(const [key,label] of [['building_file','תיק בניין'],['permit_application','בקשה להיתר'],['signed_permit','היתר חתום']]){
+   const x=f[key];if(x?.grade==='verified')link(el(proof,'div'),label+' '+x.value+' · מסמך ועדה · '+x.source_date+(x.source_page?' · עמ׳ '+x.source_page:''),x.url,x.source,true);
+   else if(x?.status)el(proof,'p',label+' · '+x.status+(x.status_asof?' · '+x.status_asof:''));
+  }
+ }).catch(()=>{});
  window.EstateOfficial?.bind({box,asset,sb,s,p,el,group,link,button,fmt});
  const historyNote=el(box,'div','','az-caption');
  const top=el(box,'div','','az-row'),docBtn=button(top,'מסמכי הנכס',()=>openPanel(docs),true);
@@ -306,10 +315,10 @@ function bind(ctx){
       for(const [url,text] of mapEntries)link(el(national,'div'),text,url);
      }
     }
-    if(i===3)for(const [v,t] of s.requests||[])link(block,t,request(v));
-    if(i===2&&p.buildingFile)link(block,'תיק '+p.buildingFile,building);
+    if(i===3)for(const [v,t] of s.requests||[])el(block,'p',t+' · רישום בקשה, לא היתר חתום');
+    if(i===2&&p.buildingFile)el(block,'p','תיק '+p.buildingFile+' · מסמך מקור מוצג בראש הכרטיס כאשר זוהה; איתור ידני בנפרד.');
     if(!pieces.length&&!(i===0&&s.plans?.length))el(block,'p','אין סיכום מאומת בכרטיס. נדרש עיון במקור.');
-    link(block,'בדיקה מול המקור',portals[i]);
+    link(block,'איתור ידני באתר הרשות (לא אסמכתה לנתון)',portals[i]);
    }
    if(s.mapImage?.startsWith('data:image/jpeg;base64,')){
     const map=el(evidence,'img');map.alt='מפת סביבה מדוח השמאי';map.style.maxWidth='100%';map.src=s.mapImage;

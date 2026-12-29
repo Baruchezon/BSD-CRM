@@ -84,7 +84,7 @@ function current(p){
  if(v&&['market','city','street','house','block','parcel'].every(k=>String(p[k]||'')===v.location?.[k]))return v;
 }
 function rows(ctx){
- const {p,s={},official,geo,documents={hits:[]},verified=[]}=ctx,i=p.intake||{},out={};
+ const {p,s={},official,geo,documents={hits:[]},verified=[],fieldSources={}}=ctx,i=p.intake||{},out={};
  for(const [k,label] of Object.entries(tags))out[k]={key:k,label,received:i[k]??'',found:[],submitted:[]};
  const add=(k,value,source,url,confirmed=false,received=false,at=null,provenance='')=>{
   if(value==null||value===''||!out[k])return;
@@ -108,9 +108,12 @@ function rows(ctx){
  else if(map&&!out.plot.found.length)add('plot',map.area,'שכבת חלקות',parcelURL);
  const archive=official?.rows?.find(x=>x.buildings);
  for(const x of archive?.buildings||[])add('buildingFile',x,'ארכיון הוועדה',archive.source,archive.buildings.length===1&&archive.state==='ok',false,official?.at,'נוצר');
- if(s.buildingFile)add('buildingFile',s.buildingFile,'תיק הוועדה המקומית',s.occupancySource||s.cityInfo,true);
- else if(p.buildingFile&&!archive?.buildings?.length&&!out.buildingFile.found.some(h=>+h.value===+p.buildingFile))add('buildingFile',p.buildingFile,'פרטי הכרטיס');
- if(p.permitRef&&!out.permitRef.found.some(h=>h.value===String(p.permitRef)))add('permitRef',p.permitRef,'פרטי הכרטיס');
+ const evidence=(k,x)=>{if(x?.grade==='verified'&&x.url)add(k,x.value,[x.source,x.source_page&&'עמוד '+x.source_page].filter(Boolean).join(' · '),x.url,true,false,x.source_date,x.kind==='received'?'התקבל':'נוצר')};
+ evidence('buildingFile',fieldSources.building_file);evidence('request',fieldSources.permit_application);evidence('permitRef',fieldSources.signed_permit);
+ if(!fieldSources.building_file&&s.buildingFile)add('buildingFile',s.buildingFile,'סיכום הוועדה השמור בכרטיס · מסמך ראשוני טרם אותר',null,false,false,null,'מקור ראשוני טרם אותר');
+ else if(!fieldSources.building_file&&p.buildingFile&&!archive?.buildings?.length&&!out.buildingFile.found.some(h=>+h.value===+p.buildingFile))add('buildingFile',p.buildingFile,'פרטי הכרטיס · מסמך ראשוני טרם אותר');
+ if(p.permitRef&&!fieldSources.permit_application&&!out.permitRef.found.some(h=>h.value===String(p.permitRef))&&!out.request.found.some(h=>h.value===String(p.permitRef)))add('request',p.permitRef,'מספר בקשה או היתר שנרשם בכרטיס · סוג המספר טרם אומת',null);
+ if(fieldSources.signed_permit?.grade==='pending'&&fieldSources.signed_permit.status)add('permitStatus',fieldSources.signed_permit.status,'סטטוס שנשמר בתיק',null,false,false,fieldSources.signed_permit.status_asof);
  if(positive(s.existingUnits?.value))add('old',s.existingUnits.value,s.existingUnits.source,s.existingUnits.url,true);
  for(const f of verified)if(f.metric==='currentUnits'&&positive(f.value))add('old',f.value,f.source,f.url,true,false,f.asof);
  for(const hit of documents.hits)add(hit.key,hit.value,hit.source,hit.url,false,!hit.public,hit.at,hit.provenance);

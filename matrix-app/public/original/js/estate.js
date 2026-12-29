@@ -72,7 +72,7 @@
         "Drawings and renderings",
         "Σχέδια και εικόνες",
       ),
-      report: t("דוח נכס 360", "Property 360 report", "Έκθεση 360"),
+      report: t("דוח נכס", "Property report", "Έκθεση ακινήτου"),
       zero: t("דוח אפס", "Feasibility report", "Έκθεση σκοπιμότητας"),
       evidence: t("מקורות ובקרה", "Sources & review", "Πηγές και έλεγχος"),
       plan: t(
@@ -437,7 +437,7 @@
               ? "survey-repeated"
               : "") +
             '">' +
-            row(tag(C.grade(v)) + "<strong>" + esc(x.title) + "</strong>") +
+            row(factStatus(x) + "<strong>" + esc(x.title) + "</strong>") +
             esc([v.scope, v.value, v.notes].filter(Boolean).join(" · ")) +
             small(ext(v.url, v.source || "") + " " + esc(dt(v.asof))) +
             "</div>"
@@ -2469,6 +2469,8 @@
         return Math.round(Number(raw) * 100);
       });
       if (amounts.some((n) => n === null)) continue;
+      const inputs=["mainArea","serviceArea"].map(metric=>e.find(x=>x.asset_id===asset_id&&x.payload.metric===metric));
+      if(!inputs.every(x=>x.payload.asof&&window.MatrixProvenance.direct(x.payload.url))||new Set(inputs.map(x=>[x.payload.url,x.payload.asof,x.payload.scope||""].join("|"))).size!==1)continue;
       const fmt = (n) =>
         (n / 100).toLocaleString("en-US", {
           minimumFractionDigits: 2,
@@ -2491,6 +2493,7 @@
         ),
         payload: {
           value,
+          formulaInputs: inputs.map(x=>({title:x.title,value:x.payload.value,source:x.payload.source,url:x.payload.url,asof:x.payload.asof})),
           notes: t(
             "שטח עיקרי ושטחי שירות בבקשה. אין להסיק מכך יתרת זכויות.",
             "Main and service areas requested. Remaining rights are separate.",
@@ -2501,6 +2504,13 @@
     }
     return out;
   }
+  function factStatus(r) {
+    const p=r.payload,g=r.derived?"calculated":C.grade(p),url=window.MatrixProvenance.direct(p.url);
+    if(g==="verified"&&url)return '<a class="tag verified" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer" title="'+esc(p.source||"מסמך המקור")+'">'+L(g)+' · מסמך מקור</a>';
+    if(g==="verified")return tag("pending")+small("מקור מתועד: "+esc(p.source||"לא צוין")+" · קישור ישיר למסמך טרם אותר");
+    if(g==="missing")return tag(g)+small("חסר: "+esc(r.title||L(p.metric)));
+    return tag(g);
+  }
   function factLine(r, print = false) {
     const p = r.payload,
       g = r.derived ? "calculated" : C.grade(p);
@@ -2509,7 +2519,7 @@
       g +
       '">' +
       row(
-        tag(g) +
+        factStatus(r) +
           "<strong>" +
           esc(r.title) +
           "</strong>" +
@@ -2527,6 +2537,7 @@
           (print ? "" : " · " + esc(named(find(r.asset_id)) || "")),
       ) +
       (p.notes && p.value ? small(esc(p.notes)) : "") +
+      (r.derived&&p.formulaInputs?.length?'<details><summary>נתוני החישוב והמקור</summary>'+p.formulaInputs.map(x=>small(esc(x.title+": "+x.value+" מ״ר · ")+ext(x.url,x.source||"מסמך המקור")+" · "+esc(dt(x.asof)))).join("")+'</details>':"")+
       "</div>"
     );
   }
@@ -3127,7 +3138,14 @@
     );
   }
 
-  function reportData(a) {
+  let reportFieldCache={};
+  async function loadReportFields(a) {
+    if(!admin()||!a?.id)return {};
+    try {const r=await sb.from("estate_deal_files").select("inventory,field_sources").eq("asset_id",a.id).maybeSingle();
+      return r.error?{}:window.MatrixProvenance.fieldEvidence(r.data||{},a.payload);
+    } catch{return {}}
+  }
+  function reportData(a, fieldSources={}) {
     const ev = facts(a.id).sort((a, b) => a.title.localeCompare(b.title, "he"));
     return {
       asset: {
@@ -3145,6 +3163,7 @@
             "subtype",
             "block",
             "parcel",
+            "buildingFile",
             "planStage",
             "permitStage",
             "buildStage",
@@ -3160,6 +3179,7 @@
             .filter(([, v]) => v !== undefined),
         ),
       },
+      fieldSources,
       visualIds: visualsFor(a.id).map((x) => x.id),
       lookup: latest(a)?.payload,
       rows: ev.map((r) => ({
@@ -3181,7 +3201,7 @@
     const a = data.asset,
       p = a.payload,
       ev = data.rows;
-
+    const fieldSources=data.fieldSources||{};
     let control = row(
       btn(
         "print",
@@ -3232,7 +3252,7 @@
       )
       .map(
         (r) =>
-          row(tag(C.grade(r.payload)) + "<b>" + esc(r.title) + "</b>") +
+          row(factStatus(r) + "<b>" + esc(r.title) + "</b>") +
           small(esc(r.payload.notes || r.payload.value || "")),
       )
       .join("");
@@ -3246,11 +3266,21 @@
       .map(
         (r) =>
           '<div class="subrow">' +
-          row(tag("verified") + "<strong>" + esc(r.title) + "</strong>") +
+          row(factStatus(r) + "<strong>" + esc(r.title) + "</strong>") +
           esc(r.payload.value) +
           "</div>",
       )
       .join("");
+    const propertyFields=card(head("זיהוי תיק הבניין והרישוי")+[
+      ["building_file","מספר תיק בניין",p.buildingFile],
+      ["permit_application","מספר בקשה להיתר",p.permitRef],
+      ["signed_permit","מספר היתר חתום",null]
+    ].map(([key,label,cardValue])=>{
+      const x=fieldSources[key];
+      if(x?.grade==="verified"&&window.MatrixProvenance.direct(x.url))return row('<strong>'+esc(label+": "+x.value)+'</strong>'+ext(x.url,"מסמך מקור · "+x.source+(x.source_date?" · "+x.source_date:"")+(x.source_page?" · עמ׳ "+x.source_page:"")))+small(esc(x.status||""));
+      if(x?.grade==="pending"&&x.status)return row("<strong>"+esc(label)+"</strong>"+small(esc(x.status+(x.status_asof?" · "+x.status_asof:""))));
+      return row("<strong>"+esc(label)+"</strong>"+small(esc(cardValue?(key==="permit_application"?"מספר שנרשם בכרטיס, סוג המספר טרם אומת: ":"ערך שמור בכרטיס: ")+cardValue+" · חסר מסמך מקור ישיר":"חסר: "+label)));
+    }).join(""));
     const cautions = note(
       t(
         "דוח בדיקה ראשונית המבוסס על הממצאים שתועדו בלבד. לפני עסקה יש להשלים בדיקה מקצועית עדכנית.",
@@ -3259,10 +3289,11 @@
       ),
     );
     frame(
-      join([codeOf(find(id)), a.title]),
+      L("report")+" · "+join([codeOf(find(id)), a.title]),
       control +
         basics +
-        (summary || tag("missing")) +
+        propertyFields +
+        (summary || small("אין ממצאים כלליים עם מסמך מקור מאומת")) +
         sums(ev)
           .map((x) => factLine(x, true))
           .join("") +
@@ -3292,7 +3323,7 @@
           ...sums(ev),
         ]
           .map((r) => factLine(r, true))
-          .join("") || tag("missing")) +
+          .join("") || small("חסרים ממצאים ומסמכי מקור בתיק הנכס")) +
         "</section>" +
         (data.visualIds?.length ? gallery(id, p, "print", data.visualIds) : ""),
     );
@@ -3751,8 +3782,13 @@
     else if (k === "match") matchPage(id);
     else if (k === "compare") compare(id);
     else if (k === "finance" || k === "loan") calculator(id);
-    else if (k === "preview" && r?.kind === "asset")
-      report(reportData(r), id, false);
+    else if (k === "preview" && r?.kind === "asset") {
+      frame(L("report"),card("טוען מסמכי מקור לתיק הנכס…"));
+      const rev=r.rev;
+      loadReportFields(r).then(fields=>{
+        if(!locked&&segment==="preview"&&focus===id&&find(id)?.rev===rev){reportFieldCache={id,rev,fields};report(reportData(find(id),fields),id,false)}
+      });
+    }
     else if (k === "open" && r) {
       if (["research", "referral", "activity"].includes(r.kind)) {
         const item = find(r.payload.investorId || r.asset_id);
@@ -3928,9 +3964,13 @@
     }
     if (k === "snapshot" && admin()) {
       operate(async () => {
-        const snapshot = reportData(find(id));
+        const view=find(id);
+        const fields=reportFieldCache.id===id&&reportFieldCache.rev===view.rev?reportFieldCache.fields:{};
+        const snapshot = reportData(view,fields);
         await readAll();
-        if (JSON.stringify(snapshot) !== JSON.stringify(reportData(find(id)))) {
+        const current=find(id);
+        const fresh=await loadReportFields(current);
+        if (!current||JSON.stringify(snapshot) !== JSON.stringify(reportData(current,fresh))) {
           go("preview", id, true);
           toast(
             t(
