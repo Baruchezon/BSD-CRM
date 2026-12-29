@@ -34,7 +34,7 @@ async function activate(req,res){
  const h=await S.passwordHash(b.password),t=S.token(),c=await pool.connect();
  try {
   await c.query('BEGIN');
-  const r=await c.query("update matrix_app.users set email=$1,password_hash=$2,invite_hash=null,invite_until=null,last_login=now() where invite_hash=$3 and invite_until>now() and enabled and archived_at is null and ((role='admin' and matrix_origin='owner') or (role='member' and matrix_origin='matrix' and permissions_configured and lower(btrim(email))=$1)) returning id",[email,h,S.hashToken(b.token)]);
+  const r=await c.query("update matrix_app.users set email=$1,password_hash=$2,invite_hash=null,invite_until=null,last_login=now() where invite_hash=$3 and invite_until>now() and enabled and archived_at is null and ((role='admin' and matrix_origin='owner') or ($4::boolean and role='member' and matrix_origin='matrix' and permissions_configured and lower(btrim(email))=$1)) returning id",[email,h,S.hashToken(b.token),S.externalEnabled()]);
   if(!r.rowCount)deny(400,'הקישור אינו תקף או שהחשבון ממתין לפתיחת המערכת');
   const id=r.rows[0].id;
   await c.query('delete from matrix_app.sessions where user_id=$1',[id]);
@@ -83,7 +83,7 @@ async function handle(req,res){
   res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});return res.end(await fs.readFile(path.join(__dirname,'public','drive-picker.js')));
  }
  if(p==='/api/drive/callback'&&m==='GET'){
-  try{await DriveOAuth.finish(db,u.searchParams,DriveOAuth.browserNonce(req));Drive.clearCache();res.setHeader('Set-Cookie',DriveOAuth.nonceCookie('',0));res.writeHead(303,{Location:'/drive-picker'});return res.end()}
+  try{await DriveOAuth.finish(db,u.searchParams,DriveOAuth.browserNonce(req),fetch,req.headers.host);Drive.clearCache();res.setHeader('Set-Cookie',DriveOAuth.nonceCookie('',0));res.writeHead(303,{Location:'/drive-picker'});return res.end()}
   catch(e){res.setHeader('Set-Cookie',DriveOAuth.nonceCookie('',0));return json(res,e.status||503,{error:e.status?e.message:'חיבור Google לא הושלם'})}
  }
  if(p==='/api/sso/challenge'&&['OPTIONS','POST'].includes(m)){
@@ -110,7 +110,7 @@ async function handle(req,res){
  if(p==='/api/users/catalog'&&m==='GET'){admin(user);return json(res,200,await Users.catalog(db))}
  if(p==='/api/users'){admin(user);if(m==='GET')return json(res,200,await Users.list(db,u.searchParams.get('archive')==='1'));if(m==='POST'){const b=await body(req);return json(res,201,await tx(q=>Users.save(q,user,b)))}}
  const waInvite=p.match(/^\/api\/users\/([a-f0-9-]{36})\/invite\/wa077$/i);
- if(waInvite&&m==='POST'){admin(user);const b=await body(req);await rate('wa077-invite:'+waInvite[1],3);return json(res,200,await WA.send(db,user,waInvite[1],b))}
+ if(waInvite&&m==='POST'){admin(user);if(!S.externalEnabled())deny(403,'הזמנות חיצוניות מושהות עד לאימות הרשאות');const b=await body(req);await rate('wa077-invite:'+waInvite[1],3);return json(res,200,await WA.send(db,user,waInvite[1],b))}
  const um=p.match(/^\/api\/users\/([a-f0-9-]{36})\/(access|block|disable|unblock|archive|restore|invite)$/i);
  if(um&&m==='POST'){admin(user);const b=await body(req);return json(res,200,await tx(q=>um[2]==='access'?Users.save(q,user,b,um[1]):Users.lifecycle(q,user,um[1],um[2]==='disable'?'block':um[2])))}
  if(p==='/api/brokers'){admin(user);if(m==='GET')return json(res,200,await Brokers.list(db));if(m==='POST'){const b=await body(req);const r=await tx(async q=>{await q('select pg_advisory_xact_lock(57392145)');return Brokers.save(q,b)});await audit(user,'broker_create',null,{broker_id:r.id});return json(res,201,r)}}
@@ -125,13 +125,19 @@ async function handle(req,res){
 
  if(p==='/api/drive/picker-token'&&m==='POST'){if(!DriveOAuth.ownerAdmin(user))deny(403,'בחירת קבצים זמינה לבעל החשבון בלבד');await body(req);await rate('drive-picker:'+user.id,20);await audit(user,'matrix_drive_picker_open');return json(res,200,await Drive.pickerToken())}
  if(p==='/api/drive/picker-selection'&&m==='POST'){if(!DriveOAuth.ownerAdmin(user))deny(403,'בחירת קבצים זמינה לבעל החשבון בלבד');const b=await body(req);const result=await Drive.validateSelection(b.ids);await audit(user,'matrix_drive_picker_selected',null,{count:result.count});return json(res,200,result)}
- if(p==='/api/drive/connect'&&m==='POST'){admin(user);await body(req);const result=await DriveOAuth.begin(db,user,cookie(req));res.setHeader('Set-Cookie',result.cookie);return json(res,200,{url:result.url})}
+ if(p==='/api/drive/connect'&&m==='POST'){admin(user);await body(req);const result=await DriveOAuth.begin(db,user,cookie(req),req.headers.host);res.setHeader('Set-Cookie',result.cookie);return json(res,200,{url:result.url})}
+ const provisionRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/drive-provision$/i);
+ if(provisionRoute&&m==='POST'){admin(user);if(!DriveOAuth.ownerAdmin(user)||user.matrix_origin!=='owner')deny(403,'נדרשת כניסת בעל החשבון');const b=await body(req,1024);if(b.confirm!==true||Object.keys(b).length!==1)deny(400,'נדרש אישור מפורש ליצירת תיק חדש');return json(res,200,await Drive.provisionFolders(db,tx,user,provisionRoute[1]))}
+ const verifyManifestRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/drive-manifest$/i);
+ if(verifyManifestRoute&&m==='GET'){admin(user);await needFeature(verifyManifestRoute[1],'download');return json(res,200,await Drive.verifyManifest(db,verifyManifestRoute[1],{offset:u.searchParams.get('offset')??0}))}
  const mediaRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/media\/([a-zA-Z0-9_-]{10,150})$/i);
  if(mediaRoute&&m==='GET'){
   await needFeature(mediaRoute[1],'download');
   const f=await Drive.media(db,mediaRoute[1],mediaRoute[2]);await audit(user,'drive_download',mediaRoute[1],{file:mediaRoute[2]});
   res.writeHead(200,{'Content-Type':f.type,'Content-Disposition':'attachment','Content-Length':f.data.length});return res.end(f.data);
  }
+ const addressResearchRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/research-address$/i);
+ if(addressResearchRoute&&m==='POST'){admin(user);const b=await body(req,1024);return json(res,200,await I.researchAddress(db,user,addressResearchRoute[1],b))}
  const registersRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/registers$/i);
  if(registersRoute&&m==='POST'){await needFeature(registersRoute[1],'registers');const b=await body(req);return json(res,200,await I.registers(db,user,registersRoute[1],b.picks))}
  const officialRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/official$/i);
@@ -141,14 +147,15 @@ async function handle(req,res){
   return json(res,200,await I.authority(db,user,officialRoute[1],m==='POST'));
  }
  if(p==='/api/zero/assets'&&m==='GET'){if(!M.has(user,'zero_calculate')&&!M.has(user,'zero_view'))deny(403,'אין הרשאה');return json(res,200,(await Zero.assets(db)).filter(a=>M.scope(user,a.id)))}
- const zeroRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/zero(?:\/(calculate|save|[a-f0-9-]{36}))?(?:\/(drive))?$/i);
+ const zeroRoute=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/zero(?:\/(calculate|save|[a-f0-9-]{36}))?(?:\/(drive|input))?$/i);
  if(zeroRoute){
    const [,id,sub,sync]=zeroRoute;if(!S.uuid(id))deny(400,'מזהה נכס לא תקין');
-   if(m==='GET'&&!sub){if(!M.allows(user,id,'zero_calculate')&&!M.allows(user,id,'zero_view')){await audit(user,'access_denied',id,{action:'zero'});deny(403,'אין הרשאה')}const r=await Zero.get(db,id);if(!M.allows(user,id,'zero_calculate'))return json(res,200,{asset:r.asset,history:r.history});if(!M.allows(user,id,'zero_view')){r.history=[];r.previous=null}if(!M.allows(user,id,'download'))r.appraisals=[];return json(res,200,r)}
-   if(m==='POST'&&sub==='calculate'&&!sync){await needFeature(id,'zero_calculate');await audit(user,'zero_calculate',id);const b=await body(req,250000);const {result}=await Zero.evaluate(db,id,b);return json(res,200,result)}
+   if(m==='GET'&&!sub){if(!M.allows(user,id,'zero_calculate')&&!M.allows(user,id,'zero_view')){await audit(user,'access_denied',id,{action:'zero'});deny(403,'אין הרשאה')}const r=await Zero.get(db,id,user.role==='admin');if(!M.allows(user,id,'zero_calculate'))return json(res,200,{asset:r.asset,history:r.history});if(!M.allows(user,id,'zero_view')){r.history=[];r.previous=null}if(!M.allows(user,id,'download'))r.appraisals=[];return json(res,200,r)}
+   if(m==='POST'&&sub==='calculate'&&!sync){await needFeature(id,'zero_calculate');await audit(user,'zero_calculate',id);const b=await body(req,250000);const {result}=await Zero.evaluate(db,id,b,user.role==='admin');return json(res,200,result)}
    if(m==='POST'&&sub==='save'&&!sync){await needFeature(id,'zero_save');const b=await body(req,250000),c=await pool.connect();try{await c.query('BEGIN');await c.query('select pg_advisory_xact_lock(57392143)');const result=await Zero.save((q,a=[])=>c.query(q,a),user,id,b);await c.query('COMMIT');return json(res,200,result)}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e}finally{c.release()}}
-   if(sub&&S.uuid(sub)&&m==='GET'&&!sync){await needFeature(id,'zero_view');const html=await Zero.open(db,id,sub);await audit(user,'zero_report_view',id,{report:sub});res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html)}
-   if(sub&&S.uuid(sub)&&m==='POST'&&sync){await needFeature(id,'zero_drive');await body(req);return json(res,200,await Zero.syncDrive(db,user,id,sub))}
+   if(sub&&S.uuid(sub)&&m==='GET'&&sync==='input'){await needFeature(id,'zero_view');await needFeature(id,'zero_calculate');const value=await Zero.savedInput(db,id,sub,user.role==='admin');await audit(user,'zero_report_reopen',id,{report:sub});return json(res,200,value)}
+   if(sub&&S.uuid(sub)&&m==='GET'&&!sync){await needFeature(id,'zero_view');const html=await Zero.open(db,id,sub,user.role==='admin');await audit(user,'zero_report_view',id,{report:sub});res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html)}
+   if(sub&&S.uuid(sub)&&m==='POST'&&sync==='drive'){await needFeature(id,'zero_drive');await body(req);return json(res,200,await Zero.syncDrive(db,user,id,sub))}
    deny(404,'הפעולה אינה זמינה');
  }
  const reportReadiness=p.match(/^\/api\/estate\/([a-f0-9-]{36})\/report-readiness$/i);
@@ -179,7 +186,7 @@ async function handle(req,res){
   try{await client.query('BEGIN');await client.query('select pg_advisory_xact_lock(57392142)');const result=await W.write((q,a=[])=>client.query(q,a),user,b,Legacy.projectRow);await client.query('COMMIT');return json(res,200,result)}
   catch(e){await client.query('ROLLBACK').catch(()=>{});if(['MATRIX_VALIDATION','MATRIX_SCOPE','MATRIX_IMMUTABLE','PGRST116'].includes(e.code))return json(res,200,{data:null,error:{code:e.code,message:e.message}});throw e}finally{client.release()}
  }
- if(m==='GET'&&p==='/api/me')return json(res,200,{id:user.id,username:user.email,displayName:user.display_name,role:user.role,preview:true,externalEnabled:true,features:user.features||[],asset_ids:user.asset_ids||[],all_assets:user.all_assets===true});
+ if(m==='GET'&&p==='/api/me')return json(res,200,{id:user.id,username:user.email,displayName:user.display_name,role:user.role,preview:true,externalEnabled:S.externalEnabled(),features:user.features||[],asset_ids:user.asset_ids||[],all_assets:user.all_assets===true});
  if(m==='POST'&&p==='/api/logout'){await db('delete from matrix_app.sessions where token_hash=$1',[S.hashToken(cookie(req))]);await audit(user,'logout');res.setHeader('Set-Cookie',S.sessionCookie('',0));return json(res,200,{ok:true})}
  if(m==='GET'&&p==='/api/assets'){const r=user.role==='admin'?await db('select '+adminAsset+' from matrix_app.assets a where not archived order by updated_at desc limit 200'):await db('select '+safeAsset+" from matrix_app.assets a join matrix_app.grants g on g.asset_id=a.id where not a.archived and g.user_id=$1 and g.action='view' order by a.updated_at desc limit 200",[user.id]);return json(res,200,r.rows)}
  const assetMatch=p.match(/^\/api\/assets\/([a-f0-9-]{36})(?:\/(heartbeat))?$/i);

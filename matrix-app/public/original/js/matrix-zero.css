@@ -23,3 +23,38 @@
 #matrixZeroPanel .mz-history{border-bottom:1px solid #344c40;padding:10px 0;display:flex;flex-wrap:wrap;align-items:center;gap:9px}
 #matrixZeroPanel .mz-card p{margin:4px 0;overflow-wrap:anywhere}
 @media(max-width:600px){#matrixZeroPanel .mz-card,#matrixZeroPanel .mz-section{padding:10px}#matrixZeroPanel .mz-grid{grid-template-columns:1fr}#matrixZeroPanel .mz-toolbar .btn{flex:1 1 auto}}
+#matrixZeroPanel .mz-card,#matrixZeroPanel .mz-section{background:#1a1916;border-color:#6f5936}
+#matrixZeroPanel input,#matrixZeroPanel select{background:#11110f;border-color:#79643f;color:#fff8e6;font-size:16px;min-height:42px}
+#matrixZeroPanel .mz-field span{color:#f5dca6;overflow-wrap:anywhere}
+#matrixZeroPanel .mz-value{background:#242017;border-color:#9b7947}
+#matrixZeroPanel .mz-value strong{overflow-wrap:anywhere}
+#matrixZeroPanel .mz-toolbar .btn{white-space:normal;overflow-wrap:anywhere;min-height:44px}
+#matrixZeroPanel .mz-preview{position:sticky;top:0;z-index:8;background:#292114;color:#f9e0a4;border:1px solid #be9a56;border-radius:9px;font-weight:bold;padding:12px;margin:8px 0;box-shadow:0 3px 10px #0006;overflow-wrap:anywhere}
+/* Financial data entry: long captions stay visible; phone forms never require horizontal panning. */
+#matrixZeroPanel .mz-edit-table .mz-field span{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;font-size:14px;line-height:1.35}
+#matrixZeroPanel .mz-edit-table .mz-field{margin-bottom:8px}
+#matrixZeroPanel .mz-edit-table td,#matrixZeroPanel .mz-edit-table th{border-color:#695331}
+#matrixZeroPanel .mz-edit-table input,#matrixZeroPanel .mz-edit-table select{min-height:44px}
+#matrixZeroPanel .mz-cost-table td:first-child{font-weight:700;color:#f7e1b2;min-width:140px}
+#matrixZeroPanel .mz-finance-list{margin:0;border:1px solid #79643f;border-radius:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:8px;padding:12px;min-width:0}
+#matrixZeroPanel .mz-finance-list legend{color:#ead199;font-weight:bold}
+#matrixZeroPanel .mz-finance-list p{grid-column:1/-1}
+#matrixZeroPanel .mz-review{min-height:44px;flex-wrap:nowrap}
+#matrixZeroPanel .mz-review input{flex:0 0 22px}
+#matrixZeroPanel .mz-toolbar{position:relative}
+#matrixZeroPanel .mz-history .btn{white-space:normal}
+@media(max-width:1000px){
+ #matrixZeroPanel .mz-edit-table{display:block;min-width:0}
+ #matrixZeroPanel .mz-edit-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #matrixZeroPanel .mz-edit-table tbody{display:grid;gap:12px;width:100%}
+ #matrixZeroPanel .mz-edit-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:1px solid #79643f;border-radius:9px;padding:10px;background:#242017}
+ #matrixZeroPanel .mz-edit-table td{display:block;border:0;padding:0;min-width:0}
+ #matrixZeroPanel .mz-edit-table td:first-child,#matrixZeroPanel .mz-cost-table td:last-child{grid-column:1/-1}
+ #matrixZeroPanel .mz-edit-table input,#matrixZeroPanel .mz-edit-table select{min-width:0}
+ #matrixZeroPanel .mz-edit-table .mz-money input{min-width:0}
+ #matrixZeroPanel .mz-edit-table .btn{min-height:44px;white-space:normal}
+}
+@media(max-width:560px){
+ #matrixZeroPanel .mz-edit-table tr{grid-template-columns:1fr}
+ #matrixZeroPanel .mz-preview{font-size:14px;padding:8px}
+}

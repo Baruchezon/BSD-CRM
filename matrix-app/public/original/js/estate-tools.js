@@ -1,30 +1,52 @@
 /* BSD Estate. Export only pixels painted from approved vocabulary and coarse bands. */
 (function () {
   "use strict";
-  function anonymousData({ a, ev, t, L, C, D }) {
-    const p = a.payload,
-      code = a.reference_code;
-    if (!/^RE[0-9]{4,}$/.test(code)) throw Error("Missing property reference");
-    const safe = (k) =>
-      D.groups[k].includes(p[k]) && !["unknown", "na", "other"].includes(p[k])
-        ? L(p[k])
-        : null;
-    const subtype =
-      safe("type") &&
-      D.subs(p.type).includes(p.subtype) &&
-      p.subtype !== "other"
-        ? L(p.subtype)
-        : null;
-    const number = (k) => {
-      const list = ev.map((x) => x.payload).filter((x) => x.metric === k);
+  // Explicit public vocabulary, independent of arbitrary card fields.
+  const publicCodes = Object.freeze({
+    type: "homeType land renewal retail industrial",
+    deal: "full part partner combo lease longLease option rights shares swap",
+    buildStage: "vacant existing demolition buildingNow complete",
+    planStage: "noPlan prepare submitted deposit objections approved effective rejected",
+    permitStage: "prePermit info applied conditions design fees issued rejected expired"
+  });
+  const publicSubtypes = Object.freeze({
+    homeType: "flat garden penthouse duplex villa cottage building",
+    land: "plot farm reserve tradeLot",
+    renewal: "evacuation strengthen rebuild",
+    retail: "hall shop office offices mall showroom clinic hotel restaurant warehouse",
+    industrial: "factory workshop warehouse logistics"
+  });
+  const isPublicCode = code =>
+    typeof code === "string" && code.length <= 14 &&
+    /^RE[0-9]{4,12}$/.test(code) && code === code.trim();
+  function anonymousData({ a, ev, t, L, C }) {
+    if (!a || a.kind !== "asset" || a.archived !== false ||
+        !a.payload || typeof a.payload !== "object" || Array.isArray(a.payload) ||
+        !isPublicCode(a.reference_code))
+      throw Error("Missing active property reference");
+    const p = a.payload, code = a.reference_code;
+    const allowed = (list, v) => typeof v === "string" &&
+      typeof list === "string" && list.split(" ").includes(v);
+    const safe = k => allowed(publicCodes[k], p[k]) ? L(p[k]) : null;
+    const subtype = safe("type") &&
+      allowed(publicSubtypes[p.type], p.subtype) ? L(p.subtype) : null;
+    const number = k => {
+      // Never expose estimates, pending, archived, foreign-asset, or conflicting
+      // evidence. The value becomes a coarse band; source and metadata are never drawn.
+      if (!Array.isArray(ev)) return null;
+      const list = ev.filter(x => x && x.kind === "evidence" &&
+        x.asset_id === a.id && x.archived === false &&
+        x.payload && x.payload.metric === k).map(x => x.payload);
       if (list.length !== 1) return null;
-      const item = list[0],
-        raw = String(item.value).trim();
-      return ["verified", "pending"].includes(C.grade(item)) &&
-        /^\d{1,9}(?:\.\d{1,2})?$/.test(raw) &&
-        +raw > 0
-        ? +raw
-        : null;
+      const item = list[0];
+      if (!["string", "number"].includes(typeof item.value) ||
+          typeof item.source !== "string" || typeof item.asof !== "string" ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(item.asof) ||
+          item.checked !== true || item.grade !== "verified" ||
+          C.grade(item) !== "verified") return null;
+      const raw = String(item.value).trim();
+      if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(raw) || !(+raw > 0)) return null;
+      return +raw;
     };
     const band = (k) => {
       const n = number(k);
@@ -143,6 +165,7 @@
   }
   function report(args) {
     const { root, lang, t } = args;
+    // Project once, before building a dialog or touching a canvas.
     const { code, title, metrics, details, study } = anonymousData(args);
     const dlg = document.createElement("dialog");
     dlg.className = "estateSheet anonSheet";
@@ -227,7 +250,7 @@
       gold,
       true,
     );
-    text("CONNECT 360", end, 82, 25, "#e8eee7", true, "end");
+    text("MATRIX", end, 82, 25, "#e8eee7", true, "end");
     text(
       t(
         "תקציר נכס אנונימי",
@@ -1545,5 +1568,6 @@
     ui();
     restore();
   }
-  window.EstateTools = { report, measure, measurable, geometry };
+  if (typeof module !== "undefined" && module.exports) module.exports = { anonymousData, report, isPublicCode };
+  else window.EstateTools = { report, measure, measurable, geometry, isPublicCode };
 })();

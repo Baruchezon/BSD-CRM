@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const names={summary:'תקציר מנהלים',rights:'זכויות ותכנון',plans:'שרטוטים ושטחים',market:'חקר שוק ועסקאות השוואה',valuation:'הערכת שווי',finance:'ניתוח כלכלי ומימון',risk:'כדאיות וסיכונים',gaps:'סתירות ומסמכים חסרים',investors:'משקיעים מתאימים',decision:'המלצה להמשך טיפול'};
-  const states={collected:'האיסוף הסתיים',queued:'בתור',running:'בהפקה',waiting:'בהמתנה',done:'נשמר בדרייב',draft:'טיוטה בדרייב',missing:'חסרים נתונים',failed:'נכשל',local_draft:'טיוטה מקומית'};
+  const states={collected:'תוצאת איסוף היסטורית',queued:'תור היסטורי (לא פועל במטריקס)',running:'מצב היסטורי (לא פועל במטריקס)',waiting:'מצב המתנה היסטורי',done:'רשום שנשמר בעבר בדרייב',draft:'טיוטה היסטורית בדרייב',missing:'חסרים נתונים',failed:'נכשל',local_draft:'טיוטה מקומית'};
   const valid=id=>/^[a-zA-Z0-9_-]{10,150}$/.test(id||'');
   const live=r=>['queued','running','waiting'].includes(r.state);
   const complete=r=>['done','draft'].includes(r.state)&&valid(r.drive_id);
@@ -43,9 +43,9 @@
       }catch{note.textContent='לא ניתן להתחיל הרשאת Google. יש לבדוק הגדרות השרת.'}
     };
     const il=asset.payload.market==='IL';
-    const sourceList=[],collect=el(box,'details');collect.hidden=!admin||!il;
+    const sourceList=[],collect=el(box,'details');collect.hidden=true;
     const head=el(collect,'summary','איסוף חומרים לבחירה');
-    el(collect,'p','סימון חומרים בלבד מבצע איסוף ללא הפקת דוח. החיפוש נשלח לשרת וממשיך גם לאחר סגירת הכרטיס.');
+    el(collect,'p','האיסוף האוטומטי ממערכת המקור אינו פעיל במטריקס. יש להוסיף מסמכים באמצעות בחירת Google Drive מורשית או להשתמש בנתוני הכרטיס השמורים.');
     const buttons=el(collect,'div','','er-bar'),allData=el(buttons,'button','כל החומרים','btn'),clearData=el(buttons,'button','ניקוי בחירה','btn');
     const grid=el(collect,'div');Object.assign(grid.style,{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(230px,100%),1fr))',gap:'12px',padding:'14px 0'});
     for(const title of ['תב״ע ותקנונים','תשריטים וזכויות','תיק בניין ושרטוטים','היתרים ובקשות','טופס 4 ואכלוס','בעלות והערות בתיק','עסקאות רשות המסים דרך גרסאות לעם','היטלים ומגבלות','איתור חומר ישן בדרייב']){
@@ -61,7 +61,7 @@
     const output=el(box,'div','','er-note');output.setAttribute('role','status');
     const tools=el(box,'div','','er-do'),toggle=el(tools,'label'),all=el(toggle,'input');
     all.type='checkbox';el(toggle,'span','כל הדוחות');
-    const summary=el(tools,'small'),generate=el(tools,'button','הפקת דוחות','primary');
+    const summary=el(tools,'small'),generate=el(tools,'button','הפקת טיוטות מקומיות','primary');
     tools.hidden=!admin;
     const note=el(box,'p','','er-note');note.setAttribute('role','status');
     const rows=new Map();
@@ -78,14 +78,14 @@
       notice.textContent=enabled?'':'דוח אפס ממתין להשלמת טבלת ההתחדשות, לאימות המקורות ולשמירה בכרטיס.';
       const n=selection().length,busy=active||submitting||!ready;
       const available=rows.size-(enabled?0:1);all.checked=n===available;all.indeterminate=n>0&&n<available;
-      const count=checks().length;
-      all.disabled=busy;generate.disabled=busy||!(n+count);
+      const count=0;
+      all.disabled=busy;generate.disabled=busy||!n;
       head.textContent='איסוף חומרים לבחירה · '+count+' נבחרו';
-      for(const input of [...sourceList,allData,clearData])input.disabled=busy;
-      parent.dispatchEvent(new CustomEvent('collectionReady',{detail:{admin,busy,checks:checks(),reports:n}}));
+      for(const input of [...sourceList,allData,clearData])input.disabled=true;
+      parent.dispatchEvent(new CustomEvent('collectionReady',{detail:{admin,busy:true,checks:[],reports:n}}));
       for(const [key,r] of rows)r.check.disabled=busy||key==='finance'&&!enabled;
       summary.textContent=n+' מתוך '+rows.size+' נבחרו';
-      generate.textContent=submitting?'שומר בקשה…':active?'הפקה בתור':count&&!n?'איסוף בלבד ללא דוח':n?'הפקת דוחות ('+n+')':'הפקת דוחות';
+      generate.textContent=submitting?'מפיק טיוטות…':n?'הפקת טיוטות מקומיות ('+n+')':'הפקת טיוטות מקומיות';
     }
     for(const [k,name] of Object.entries(names)){
       if(!admin&&k==='investors')continue;
@@ -217,10 +217,10 @@
     function paint(data,f,h){
       const fresh=h?.checked_at&&Date.now()-Date.parse(h.checked_at)<180000;
       const connected=fresh&&h.status==='DRIVE_CONNECTED';
-      const ok=connected&&(!edit||!!f?.folder&&!f?.issue&&!!f.last_scan);
-      if(connected&&ok)connectingUntil=0;
+      const ok=connected;
+      if(connected)connectingUntil=0;
       if(edit)parent.dispatchEvent(new CustomEvent('driveSnapshot',{detail:{f,h,connected}}));
-      health.textContent=!fresh?'מצב החיבור לא אומת':h.status==='DRIVE_AUTH_REQUIRED'?'נדרשת הרשאת Google נפרדת':h.status==='DRIVE_SELECTION_REQUIRED'?'יש לבחור את תיקיית העסקאות ב Google':!connected?'דרייב אינו זמין':ok?'תיקיית העסקאות מורשית · '+fmt(h.checked_at):'תיקיית העסקאות מורשית · יש לבדוק את הסנכרון';
+      health.textContent=!fresh?'מצב החיבור לא אומת':h.status==='DRIVE_AUTH_REQUIRED'?'נדרשת הרשאת Google נפרדת':h.status==='DRIVE_SELECTION_REQUIRED'?'יש לבחור את תיקיית העסקאות ב Google':!connected?'דרייב אינו זמין':'תיקיית השורש מורשית · '+fmt(h.checked_at)+' · מסמכי הנכס לא אומתו';
       health.classList.toggle('bad',!ok);
       driveSelection=['DRIVE_CONNECTED','DRIVE_SELECTION_REQUIRED'].includes(h?.status);
       renew.textContent=driveSelection?'בחירת קבצים מורשים':'חיבור Google Drive';
@@ -228,7 +228,7 @@
       if(valid(f?.sections?.[5])){folderLink.href='https://drive.google.com/drive/folders/'+f.sections[5];folderLink.hidden=false}
       gallery(f,connected).catch(()=>{});
       const pending=data.find(live);
-      active=!!pending;
+      active=false; // legacy report queue states are snapshots, not jobs running here
       const batch=data.filter(x=>x.batch===(pending||data[0])?.batch);
       const coverage=data.find(r=>r.collection_result)?.collection_result;
       output.replaceChildren();
@@ -251,13 +251,13 @@
         if(coverage?.revision===asset.rev&&batch[0].state==='collected')for(const text of (coverage.notes||[]).slice(0,3))el(statusPlan,'div',text);
       }
       const finished=batch.filter(x=>!live(x)).length;
-      note.textContent=gather?('איסוף חומרים בלבד · '+states[batch[0].state]+' · '+(batch[0].reason||'ללא הפקת דוח')):(batch.length?'בקשה אחרונה · נשמרו בדרייב '+batch.filter(complete).length+' · טיוטות מקומיות '+batch.filter(local).length+' · הסתיימו '+finished+' בקשות. ':'')+
-        (active?(!connected?'הבקשה שמורה ותמשיך עם חידוש החיבור.':'אפשר לסגור את הכרטיס. התור ימשיך ברקע.'):admin?'עד חיבור דרייב עצמאי, הפקת דוח יוצרת טיוטה מקומית בלבד. הפקה חוזרת שומרת גרסה נוספת.':'הפקת דוחות זמינה למנהל.');
+      note.textContent=(batch.length?'תיעוד אחרון · '+batch.filter(complete).length+' רשומות דרייב היסטוריות · '+batch.filter(local).length+' טיוטות מקומיות. ':'')+
+        (admin?'הפקת דוח יוצרת טיוטה מקומית בלבד; אין תור או איסוף אוטומטי פעיל. טיוטה חוזרת נשמרת כגרסה נוספת.':'הפקת טיוטות זמינה למנהל.');
       const older=[];old.replaceChildren();
       for(const [k,r] of rows){
         const list=data.filter(x=>x.report===k),last=list[0],pdf=list.find(x=>complete(x)||local(x));
         r.status.dataset.status=last?.state||'';
-        r.status.textContent=last?(live(last)&&!connected?'ממתין לדרייב':states[last.state]):'טרם הופק';
+        r.status.textContent=last?states[last.state]:'טרם הופק';
         if(last)el(r.status,'small',fmt(last.updated_at));
         r.reason.textContent=last?.reason||'';r.reason.hidden=!last?.reason;
         r.links.replaceChildren();
@@ -291,26 +291,23 @@
         const [files,h]=await Promise.all([edit?sb.from('estate_deal_files').select('asset_id,folder,sections,inventory,issue,last_scan,archive_status').eq('asset_id',asset.id).maybeSingle():{},sb.from('estate_report_health').select('status,checked_at').maybeSingle()]);
         if(box.isConnected)paint(jobs,files.data,h.data);
       }catch{
-        ready=false;sync();health.textContent='מצב לא זמין';note.textContent='לא ניתן לאמת את מצב הדוחות. מנסה שוב אוטומטית.';
+        ready=false;sync();health.textContent='מצב לא זמין';note.textContent='לא ניתן לאמת את מצב הדוחות. יש ללחוץ על רענון מצב.';
       }finally{
         reading=false;refresh.disabled=false;
-        if(box.isConnected)timer=setTimeout(update,reload?100:active||Date.now()<connectingUntil?5000:30000);reload=false;
+        if(box.isConnected&&reload)timer=setTimeout(update,100);reload=false;
       }
     }
     parent.addEventListener('mxRefresh',update);
-    parent.addEventListener('estatePicks',e=>{if(admin&&il&&!active&&!submitting)setChecks(e.detail.checks)});
+    parent.addEventListener('estatePicks',()=>{note.textContent='איסוף אוטומטי אינו פעיל במטריקס.';});
     parent.addEventListener('collectEstate',e=>{
-      if(!admin||!il||active||submitting||!ready)return;
-      if(!e.detail.checks.length&&!selection().length){collect.open=true;collect.scrollIntoView({block:'center'});return}
-      setChecks(e.detail.checks);tools.scrollIntoView({block:'center'});generate.click();
+      note.textContent='איסוף אוטומטי אינו פעיל במטריקס. השתמש באימות רשימת הקבצים או הפק טיוטה מקומית.';
     });
     generate.onclick=async()=>{
-      if(!admin||!ready||submitting||active||!(selection().length+checks().length))return;
-      if(checks().length){note.textContent='איסוף מסמכים ממתין להרשאת Google Drive עצמאית. אפשר לבטל את סימון האיסוף ולהפיק טיוטות מהנתונים השמורים.';return;}
+      if(!admin||!ready||submitting||active||!selection().length)return;
       submitting=true;sync();requestId||=crypto.randomUUID();
       try{
         const args={deal:asset.id,picked:selection(),request_id:requestId};
-        const r=checks().length?await sb.rpc('queue_estate_package',{...args,revision:asset.rev,checks:checks()}):await sb.rpc('queue_estate_reports',args);
+        const r=await sb.rpc('queue_estate_reports',args); // synchronous local draft endpoint in MATRIX
         if(r.error||r.data!==requestId)throw Error();
         requestId=null;for(const x of sourceList)x.checked=false;for(const x of rows.values())x.check.checked=false;
         ready=false;await update();

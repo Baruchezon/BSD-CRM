@@ -1111,20 +1111,18 @@
     root.dir = lang === "he" ? "rtl" : "ltr";
     root.lang = lang;
     document.title = "MATRIX | " + title;
-    const nav = menuKeys()
-      .map(
-        (k) =>
-          (["asset", "check", "finance"].includes(k)
-            ? small(
-                k === "asset"
-                  ? t("ניהול פעילות", "Workspace", "Διαχείριση")
-                  : k === "check"
-                    ? t("בדיקות ודוחות", "Research", "Έλεγχοι")
-                    : t("השקעות", "Investments", "Επενδύσεις"),
-              )
-            : "") + btn(k, ic(k) + L(k), k === segment ? "active" : ""),
-      )
-      .join("");
+    // Keep every existing feature available, but make daily work prominent.
+    const visibleMenu = menuKeys();
+    const navButton = k => btn(k, ic(k) + L(k), k === segment ? "active" : "");
+    const navGroup = (label, keys) => {
+      const allowed = keys.filter(k => visibleMenu.includes(k));
+      return allowed.length ? '<details class="matrix-nav-group"'+(allowed.includes(segment)?" open":"")+'><summary>'+esc(label)+'</summary>'+allowed.map(navButton).join("")+'</details>' : "";
+    };
+    const nav = ["home","asset","homes","task"].map(navButton).join("") +
+      navGroup(t("בדיקות ודוחות","Research and reports","Έλεγχοι και εκθέσεις"), ["check","report","zero","evidence","gallery","plan"]) +
+      navGroup(t("ניהול פעילות","Workspace","Διαχείριση"), ["investor","agent","match"]) +
+      navGroup(t("השקעות","Investments","Επενδύσεις"), ["finance","loan","compare","deals","world"]) +
+      (visibleMenu.includes("access")?navButton("access"):"");
     root.innerHTML =
       '<div class="estate-masthead"><img class="estate-matrix-logo" src="assets/matrix-brand.webp?v=20261224" alt="MATRIX, Powered by BSD"><img class="estate-division-logo" src="assets/estate-wide.webp" alt="BSD נדל״ן"></div><div class="mask" data-act="menu"></div><aside>' +
       btn("menu", "× " + t("סגירה", "Close", "Κλείσιμο"), "mobile") +
@@ -1715,6 +1713,25 @@
     const assets = rows("asset").sort((x, y) =>
       y.updated_at.localeCompare(x.updated_at),
     );
+    // Preserve the original asset types. Income is a distinct analysis filter;
+    // commercial/industrial or residential with entered rent are candidates, not verified yield.
+    const bands=window.MatrixPortfolio.bands;
+    let band="all";
+    const bandLabels={
+      all:t("כל הנכסים","All properties","Όλα τα ακίνητα"),
+      land:t("קרקע ומגרשים","Land and plots","Γη και οικόπεδα"),
+      renewal:t("התחדשות עירונית","Urban renewal","Αστική ανάπλαση"),
+      income:t("עסקאות תשואה","Income properties","Ακίνητα εισοδήματος"),
+      homes:t("דירות מגורים","Residential properties","Κατοικίες"),
+    };
+    const descriptions={
+      land:t("קרקע, זכויות ובנייה חדשה","Land, rights and development","Δικαιώματα και ανάπτυξη"),
+      renewal:t("פינוי בינוי וחיזוק","Demolition, rebuild and strengthening","Ανάπλαση και ενίσχυση"),
+      income:t("מועמדים לבדיקת תשואה","Candidates for yield analysis","Έλεγχος απόδοσης"),
+      homes:t("דירות ובתי מגורים","Apartments and houses","Διαμερίσματα και σπίτια"),
+    };
+    const counts=window.MatrixPortfolio.counts(assets);
+    const tiles='<section class="matrix-category-panel stack"><div class="er spread"><div><h2>'+esc(t("בחר תחום נכסים","Choose a property category","Επιλογή κατηγορίας"))+'</h2><small>'+esc(t("לחיצה תציג את רשימת הנכסים בתחום","Select a category to see its properties","Επιλέξτε κατηγορία"))+'</small></div><button class="matrix-all btn" type="button" data-matrix-band="all" aria-pressed="true">'+ic("building-2")+'<span>'+esc(bandLabels.all)+'</span><strong>'+counts.all+'</strong></button></div><div class="matrix-bands" role="group" aria-label="'+esc(t("סינון נכסים לפי קטגוריה","Filter by category","Φίλτρο κατηγορίας"))+'">'+bands.filter(key=>key!=="all").map(key=>'<button type="button" class="matrix-band" data-matrix-band="'+key+'" aria-pressed="false"><div class="matrix-band-top">'+ic(window.MatrixPortfolio.icon(key))+'<strong>'+counts[key]+'</strong></div><span>'+esc(bandLabels[key])+'</span><small>'+esc(descriptions[key])+'</small></button>').join("")+'</div><small>'+esc(t("נכס מגורים מניב יכול להופיע גם בדירות מגורים וגם בעסקאות תשואה. יתר הסיווגים נשמרים בכלל הנכסים.","Residential income properties may appear in both categories; all classifications remain available in All properties.","Οι κατοικίες εισοδήματος μπορεί να εμφανίζονται σε δύο κατηγορίες."))+'</small></section>';
     const prompt = t(
       "חיפוש לפי קוד, כתובת או סוג עסקה",
       "Code, address or deal type",
@@ -1722,10 +1739,9 @@
     );
     const portfolio = card(
       head(
-        t("נכסים ועסקאות", "Properties and deals", "Ακίνητα και συναλλαγές"),
-        add("asset"),
+         '<span id="portfolioHeading">'+esc(t("נכסים ועסקאות", "Properties and deals", "Ακίνητα και συναλλαγές"))+'</span>',
+        edit()?btn("add:asset",ic("plus")+t("קליטת נכס","Add property","Νέο ακίνητο"),"primary"):"",
       ) +
-        (edit()?'<div id="azQuick"></div>':"") +
         '<div class="er portfolioFilters"><input type="search" id="portfolioQuery" aria-label="' +
         prompt +
         '" placeholder="' +
@@ -1743,8 +1759,8 @@
     );
     frame(
       t("שלום, ", "Hello, ", "Γεια σας, ") + (profile.first_name || "BSD"),
-      portfolio +
-        metrics() +
+      tiles + portfolio +
+        '<details class="matrix-more"><summary>'+esc(t("כלים ומעקב נוספים","More tools and follow-up","Πρόσθετα εργαλεία"))+'</summary><div class="stack matrix-more-body">'+ metrics() +
         card(
           head(L("task"), add("task")) +
             (newTask()
@@ -1758,39 +1774,43 @@
           .map((k) => btn(k, row(ic(k) + L(k)), "metric"))
           .join("") +
         "</div>" +
-        card(head(L("evidence"), btn("evidence", L("open"))) + legend()),
+        card(head(L("evidence"), btn("evidence", L("open"))) + legend())+'</div></details>',
     );
     function paintPortfolio() {
       const test = D.query($("portfolioQuery").value),
         deal = $("dealFilter").value;
       const shown = assets.filter(
-        (a) => (!deal || a.payload.deal === deal) && test(a, searchText(a)),
+        (a) => window.MatrixPortfolio.includes(a,band) && (!deal || a.payload.deal === deal) && test(a, searchText(a)),
       );
-      $("portfolioCount").textContent = shown.length + " / " + assets.length;
+      $("portfolioHeading").textContent=band==="all"?t("נכסים ועסקאות","Properties and deals","Ακίνητα και συναλλαγές"):bandLabels[band];
+      $("portfolioCount").textContent=shown.length+" / "+counts[band];
       $("portfolioRows").innerHTML =
         shown
           .map((a) => {
             const p = a.payload,
-              rent = p.deal === "lease",
+              rent = ["lease","longLease"].includes(p.deal),
               price = rent ? p.rent : p.price;
             const description = esc(
               join([
+                [p.city,p.street,p.house].filter(Boolean).join(" "),
                 L(p.type),
                 L(p.deal),
                 L(p.permitStage || p.buildStage || p.planStage),
                 p.offered && t("מוצע לשיווק", "On offer", "Διαθέσιμο"),
               ]),
             );
-            return line(
-              a,
-              description + (price ? " · " + cash(price, p.currency) : ""),
-            );
+            return btn("open",'<div class="matrix-record-icon">'+(photo(p)||ic(window.MatrixPortfolio.icon(window.MatrixPortfolio.primary(a))))+'</div><div class="matrix-record-title"><b>'+esc(named(a))+'</b><small>'+description+'</small></div><div class="matrix-record-price"><small>'+esc(rent?t("שכירות חודשית","Monthly rent","Μηνιαίο ενοίκιο"):t("מחיר מבוקש","Asking price","Ζητούμενο ποσό"))+'</small><strong>'+(Number(price)>0?cash(price,p.currency):esc(t("לא צוין","Not provided","Δεν δηλώθηκε")))+'</strong></div>'+ic(lang==="he"?"chevron-left":"arrow-right"),"record matrix-record",a.id);
           })
           .join("") || none();
     }
-    if(edit())$("azQuick").innerHTML=btn("add:asset","קליטת נכס לפי מהות העסקה","primary");
     $("portfolioQuery").oninput = paintPortfolio;
     $("dealFilter").onchange = paintPortfolio;
+    root.querySelectorAll("[data-matrix-band]").forEach(button=>button.addEventListener("click",()=>{
+      band=button.dataset.matrixBand;
+      $("portfolioQuery").value="";$("dealFilter").value="";
+      root.querySelectorAll("[data-matrix-band]").forEach(b=>b.setAttribute("aria-pressed",String(b===button)));
+      paintPortfolio();$("portfolioHeading").scrollIntoView({block:"nearest",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+    }));
     paintPortfolio();
   }
   function legend() {
@@ -2338,6 +2358,17 @@
         btn("backlist", L("back"), "btn", r.kind) +
         (aid ? btn("preview", L("report"), "primary", aid) : ""),
     );
+    const urban=asset&&p.type==="renewal"&&p.market==="IL"&&window.EstateWorkspace;
+    const primaryAssetActions = asset ? '<div class="matrix-asset-actions">'+
+          (admin()?btn("zero",ic("zero")+t("ניתוח כלכלי · דוח אפס","Financial analysis · zero report","Οικονομική ανάλυση"),"primary",r.id):"")+
+          (urban?"":'<a href="#estateFiles" class="btn">'+ic("file-text")+esc(t("מסמכים ותוכניות","Documents and plans","Έγγραφα και σχέδια"))+'</a>')+
+          btn("gallery",ic("image")+L("gallery"),"btn",r.id)+
+          btn("preview",ic("report")+L("report"),"btn",r.id)+
+          (canEdit?btn("edit",ic("pen-line")+L("edit"),"btn",r.id):"")+
+          '</div><details class="matrix-more"><summary>'+esc(t("פעולות נוספות","More actions","Περισσότερες ενέργειες"))+'</summary><div class="er matrix-more-body">'+
+          copyCode(r)+btn("meetingSheet",t("דף לפגישה · צפייה והדפסה","Meeting sheet · preview and print","Δελτίο συνάντησης"),"btn",r.id)+
+          (r.reference_code?btn("anonymous",t("דוח אנונימי","Anonymous PDF","Ανώνυμη αναφορά"),"btn",r.id):"")+
+          btn("backlist",L("back"),"btn",r.kind)+'</div></details>' : actions;
     const extra = asset
       ? row(
           btn("finance", L("finance"), "btn", r.id) +
@@ -2362,11 +2393,10 @@
               .join("") || none()),
         )
       : "";
-    const urban=asset&&p.type==="renewal"&&p.market==="IL"&&window.EstateWorkspace;
     frame(
       named(r),
-      (urban?(admin()?row(btn("zero", L("zero"), "btn", r.id)):"")+'<section id="mxSpace" dir="rtl"></section><div class="stack" id="mxLegacy" hidden>':"")+
-      actions +
+      (urban?primaryAssetActions+'<section id="mxSpace" dir="rtl"></section><div class="stack" id="mxLegacy" hidden>':"")+
+      (asset?(urban?"":primaryAssetActions):actions) +
         (asset&&p.market==="IL"?'<section class="card" id="estateAuthority"></section>':"") +
         (asset ? '<section class="card estateFiles" id="estateFiles"></section>' : "") +
         card(
@@ -2592,6 +2622,7 @@
       "Parcel not uniquely identified",
       "Ασαφής ταυτοποίηση",
     ),
+    stale: t("כרטיס הנכס השתנה. יש לרענן ולבדוק מחדש.","Property changed. Reload and retry.","Ανανέωση και επανάληψη."),
     foreign: t(
       "מחוץ לישראל נדרש מקור מקומי.",
       "Local sources required outside Israel",
@@ -2760,15 +2791,13 @@
         "Saved. Checking maps and plans…",
         "Αποθηκεύτηκε. Έλεγχος χαρτών…",
       );
-    const out = await R.research(a.payload).catch(()=>({state:"unavailable",entries:[],issues:["maps"]}));
+    const out = await R.saved(a).catch(()=>({state:"unavailable",entries:[],issues:["maps"]}));
     if (locked || find(a.id)?.rev!==a.rev) return;
     if (locked) return;
     try {
-      const changed=window.EstateAuthorities?.filled(a.payload,out);
-      if(changed && !a.payload.feasibility){
-        const next=await save("asset",a.title,changed,null,a.id);
-        next.authority=a.authority;
-        a=next;
+      if(out.state==="stale"){
+        if(status)status.textContent="כרטיס הנכס השתנה. יש לרענן ולבדוק מחדש.";
+        return;
       }
       await save(
         "research",
@@ -2776,7 +2805,7 @@
         { ...out, date: C.today(), revision: a.rev },
         a.id,
       );
-      if(initial)await window.EstateAuthorities?.intake(sb,a,out,admin());
+      if(initial && out.state==="review" && a.payload.block && a.payload.parcel)await window.EstateAuthorities?.intake(sb,a,out,admin());
       if (!initial && (!dirty||!root.querySelector(".rn-form[data-dirty=yes]")) && segment === "open" && focus === a.id) go("open", a.id, true);
     } catch {
       if (status)
@@ -3189,7 +3218,7 @@
           : ""),
     );
     const basics =
-      '<div class="er spread"><img class="reportlogo" src="connect360-brand.svg?v=brand20261223v3" alt="Connect 360, Powered by BSD"><div><b class="gold">' +
+      '<div class="er spread"><img class="reportlogo" src="assets/matrix-brand.webp?v=20261224" alt="MATRIX, Powered by BSD"><div><b class="gold">' +
       L("report") +
       "</b>" +
       small(cls + " · " + dt(data.date)) +
@@ -3803,8 +3832,11 @@
     }
     if (k === "anonymous") {
       const a = find(id);
-      if (a?.kind === "asset" && /^RE[0-9]{4,}$/.test(a.reference_code))
-        window.EstateTools.report({ root, t, L, D, C, a, ev: facts(id), lang });
+      try {
+        window.EstateTools.report({ root, t, L, C, a, ev: facts(id), lang });
+      } catch {
+        toast(t("לא ניתן להפיק דוח אנונימי ללא קוד נכס פעיל ותקין.", "An anonymous report requires a valid active property reference.", "Απαιτείται έγκυρος κωδικός ενεργού ακινήτου."));
+      }
       return;
     }
     if (k === "copyCode") {

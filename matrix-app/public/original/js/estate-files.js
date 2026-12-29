@@ -212,7 +212,7 @@
       root.querySelector(".er-reports [data-drive-renew]")?.click();
     let snapshot = "",
       version = 0,
-      online = false;
+      online = false, driveStatus = "";
     box.addEventListener("driveSnapshot", ({ detail: { f, h, connected } }) => {
       if (!box.isConnected) return;
       const action = root.querySelector(".er-reports [data-drive-renew]");
@@ -220,26 +220,21 @@
         ["DRIVE_AUTH_REQUIRED","DRIVE_SELECTION_REQUIRED","DRIVE_CONNECTED","DRIVE_UNAVAILABLE"].includes(h?.status) && action?.dataset.admin === "true"
       );
       if (action) renew.textContent = action.textContent;
-      const wasOnline = online;
       online = connected;
+      driveStatus = h?.status || "";
       if (!f || f.asset_id !== asset.id) return;
       const key = JSON.stringify([
         f.folder,
         f.sections,
         f.issue,
         f.last_scan,
-        f.inventory.map((x) => [x.id, x.modified, x.name, x.section]),
+        (f.inventory || []).map((x) => [x.id, x.modified, x.name, x.section]),
         h?.status,
         online,
       ]);
       if (key !== snapshot) {
         snapshot = key;
         refresh(0, null, f).catch(() => {});
-      }
-      if (online && !wasOnline && f.issue === "check_connection") {
-        Promise.resolve(sb.rpc("rescan_estate", { deal: asset.id })).catch(
-          () => {},
-        );
       }
     });
     async function refresh(n = 0, old = null, current = null) {
@@ -249,7 +244,7 @@
         ? { data: [current] }
         : await sb
             .from("estate_deal_files")
-            .select("asset_id,folder,sections,inventory,last_scan,issue")
+            .select("asset_id,folder,sections,inventory,last_scan,issue,drive_provision")
             .eq("asset_id", asset.id)
             .range(0, 0);
       if (!box.isConnected) return;
@@ -265,7 +260,8 @@
         );
         return;
       }
-      const { folder, sections, inventory, last_scan, issue } = job;
+      const { folder, sections = [], inventory = [], last_scan, issue } = job;
+      add(files, "p", online ? "תיקיית השורש מורשית. פריטי הנכס עדיין דורשים אימות מטא־נתונים." : driveStatus === "DRIVE_SELECTION_REQUIRED" ? "יש לבחור את תיקיית העסקאות ואת הקבצים ב-Google." : "לא אומתה הרשאת Google Drive. הרשימה להלן היא תמונת מצב היסטורית בלבד.", "doubt");
       link(
         files,
         t("פתיחת תיק העסקה בדרייב", "Open Drive folder", "Άνοιγμα Drive"),
@@ -277,7 +273,7 @@
           "p",
           issue === "check_connection"
             ? t(
-                "הסנכרון עם דרייב ממתין לחידוש החיבור. הרשימה עשויה להיות חלקית.",
+                "אימות דרייב ממתין לחידוש החיבור. הרשימה עשויה להיות חלקית.",
                 "Drive connection needs attention. List may be incomplete.",
                 "Απαιτείται επανασύνδεση.",
               )
@@ -296,61 +292,68 @@
           files,
           "small",
           t(
-            "דרייב מחובר · ממתין לסריקה ראשונה",
-            "Connected · awaiting scan",
+            "דרייב מורשה · פרטי הנכס טרם אומתו",
+            "Connected · asset metadata not verified",
             "Αναμονή σάρωσης",
           ),
         );
-      if (!issue && last_scan)
+      if (last_scan)
         add(
           files,
           "small",
-          t("סריקה אחרונה", "Last scan", "Σάρωση") +
+          t("סריקה היסטורית במערכת המקור", "Historical source scan", "Ιστορική σάρωση") +
             " · " +
             new Date(last_scan).toLocaleString(),
         );
-      if (!folder && !issue)
-        add(
-          files,
-          "small",
-          t("פותח תיק עסקה…", "Opening folder…", "Δημιουργία φακέλου…"),
-        );
-      if (
-        n < 12 &&
-        ((!folder && !issue) || (old && last_scan === old && !issue))
-      )
-        setTimeout(() => refresh(n + 1, old).catch(() => {}), 3000);
-      if (!folder) return;
+      if (!folder) {
+        add(files,"small",t("אין תיק עסקה רשום. יצירה מוגבלת לנכס חדש במטריקס בלבד.","No registered folder. Creation is limited to a new MATRIX property.","Δεν υπάρχει καταχωρισμένος φάκελος."));
+        if(online && edit){
+          const create=add(files,"button",job.drive_provision?.state==='reserved'?"השלמת תיקייה שהחלה להיווצר":"יצירת תיק חדש בדרייב","btn");create.type="button";
+          create.onclick=async()=>{if(!confirm("ליצור או להשלים תיק נכס חדש ושש מחיצות בתיקיית העסקאות המורשית? תיק ממערכת המקור לא ישונה."))return;create.disabled=true;const msg=add(files,"p","בודק הרשאה והזמנת תיקיות…");try{const r=await fetch('/api/estate/'+encodeURIComponent(asset.id)+'/drive-provision',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',redirect:'error',body:JSON.stringify({confirm:true})});const value=await r.json();if(!r.ok||value.status!=='PROVISIONED')throw Error(value.error||'היצירה לא אומתה');msg.textContent="התיק והמחיצות אומתו. מרענן…";await refresh()}catch(e){msg.textContent=String(e.message||'היצירה לא אומתה. ניסיון חוזר ישתמש באותה הזמנה בלבד.').slice(0,300);create.disabled=false}};
+        }
+        return;
+      }
       let detail = add(files, "details", ""),
         summary = add(detail, "summary", "");
       detail.open = !!expanded;
-      names.forEach((name, i) => link(detail, name, sections[i]));
+      const sectionNames=job.drive_provision?.state==='complete'?["שרטוטים ותוכניות","היתרים","תב״ע","חומרים נוספים","תמונות","דוחות שמאי ודוחות אפס"]:names;
+      sectionNames.forEach((name, i) => link(detail, name, sections[i]));
       const rescan = add(
         detail,
         "button",
-        t("סריקה חוזרת", "Scan again", "Σάρωση"),
+        t("אימות פריטים רשומים", "Verify registered metadata", "Έλεγχος μεταδεδομένων"),
         "btn",
       );
       rescan.type = "button";
+      rescan.disabled = !online;
+      const verification = add(detail, "p", "אימות ידני בלבד, ללא סריקת תוכן או יצירת תיקיות.");
+      verification.setAttribute("role", "status");
+      let offset = 0, verified = 0, issues = 0, manifestVersion = '';
       rescan.onclick = async () => {
         rescan.disabled = true;
         try {
-          const result = await sb.rpc("rescan_estate", { deal: asset.id });
-          if (result.error) throw result.error;
-          rescan.textContent = result.data
-            ? t("ממתין לסריקה", "Scan requested", "Αναμονή")
-            : t("יש להמתין לסריקה הבאה", "Please wait", "Περιμένετε");
-          setTimeout(() => refresh(0, last_scan).catch(() => {}), 6500);
+          const r = await fetch('/api/estate/'+encodeURIComponent(asset.id)+'/drive-manifest?offset='+offset,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
+          if(!r.ok)throw Error();
+          const result=await r.json();
+          if(result.folder_status!=='verified'){
+            verification.textContent='לא אומת תיק הנכס ('+String(result.status||'')+'). לא נסרק תוכן.';offset=0;verified=0;issues=0;manifestVersion='';return;
+          }
+          if(offset&&manifestVersion!==result.manifest_version){offset=0;verified=0;issues=0;manifestVersion='';rescan.textContent='אימות פריטים רשומים';verification.textContent='הרשימה השתנתה בזמן האימות. יש להתחיל שוב.';return;}
+          manifestVersion=result.manifest_version;
+          verified+=result.items.filter(x=>x.status==='verified').length;
+          issues+=result.items.filter(x=>x.status!=='verified').length;
+          verification.textContent='מטא־נתונים בלבד: '+verified+' אומתו, '+issues+' לא אומתו, מתוך '+result.total+' מזהים תקינים. '+(result.invalid_count?' · '+result.invalid_count+' רשומות עם מזהה בלתי תקין. ':'')+new Date(result.checked_at).toLocaleString()+(result.next_offset!==null?' · הבדיקה חלקית':' · הסתיים אימות הרשימה בלבד (לא תוכן).');
+          if(result.next_offset!==null){offset=result.next_offset;rescan.textContent='בדיקת הקבוצה הבאה';}else{offset=0;verified=0;issues=0;manifestVersion='';rescan.textContent='אימות פריטים רשומים';}
         } catch {
-          rescan.disabled = false;
+          verification.textContent="לא התקבל אימות מטא־נתונים. לא בוצעה סריקת תוכן.";
           rescan.textContent = t("ניסיון חוזר", "Retry", "Ξανά");
-        }
+        } finally {rescan.disabled=!online;}
       };
       if (last_scan)
         add(
           detail,
           "p",
-          t("סריקה אחרונה", "Last scan", "Σάρωση") +
+          t("סריקה היסטורית במערכת המקור", "Historical source scan", "Ιστορική σάρωση") +
             " · " +
             new Date(last_scan).toLocaleString(),
         );
@@ -411,7 +414,7 @@
         detail,
         "p",
         t(
-          "השוואה ראשונית של טקסט. יש לבדוק מקור, תאריך, יחידות והתאמה לאותה דירה. סריקה חלקית אינה אישור להתאמה.",
+          "השוואה היסטורית של טקסט שנשמר במערכת המקור. לא בוצע חילוץ חדש. יש לבדוק מקור, תאריך ויחידות.",
           "Check the source, dates and units. A partial scan cannot establish agreement.",
           "Ελέγξτε τις πηγές και τις μονάδες.",
         ),

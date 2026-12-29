@@ -95,11 +95,11 @@ require('./zero-test.cjs');
 test('independent member authentication and deny by default',()=>{
  const M=require('./member-access.cjs'),id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',other='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
  const user={role:'member',enabled:true,matrix_origin:'matrix',permissions_configured:true,features:['view','zero_calculate'],asset_ids:[id],all_assets:false};
- a.equal(s.userAllowed(user),true);a.equal(s.userAllowed({...user,matrix_origin:'legacy_disabled'}),false);
+ const prior=process.env.MATRIX_EXTERNAL_ENABLED;try{delete process.env.MATRIX_EXTERNAL_ENABLED;a.equal(s.userAllowed(user),false);process.env.MATRIX_EXTERNAL_ENABLED='false';a.equal(s.userAllowed(user),false);process.env.MATRIX_EXTERNAL_ENABLED='true';a.equal(s.userAllowed(user),true);a.equal(s.userAllowed({...user,matrix_origin:'legacy_disabled'}),false);
  a.equal(s.userAllowed({...user,archived_at:new Date()}),false);a.equal(s.userAllowed({...user,enabled:false}),false);a.equal(s.userAllowed({...user,permissions_configured:false}),false);
  a.equal(M.allows(user,id,'zero_calculate'),true);a.equal(M.allows(user,other,'zero_calculate'),false);a.equal(M.allows(user,id,'zero_save'),false);a.equal(M.allows(user,id,'edit'),false);a.equal(M.allows(user,id,'download'),false);
  a.throws(()=>M.normalize({features:['zero_save'],asset_ids:[id],all_assets:false}));a.throws(()=>M.normalize({features:['view','admin'],asset_ids:[id],all_assets:false}));a.throws(()=>M.normalize({features:['view'],asset_ids:[],all_assets:false}));
- a.deepEqual(M.normalize({features:['view'],asset_ids:[id],all_assets:false}).features,['view']);
+ a.deepEqual(M.normalize({features:['view'],asset_ids:[id],all_assets:false}).features,['view']);}finally{if(prior===undefined)delete process.env.MATRIX_EXTERNAL_ENABLED;else process.env.MATRIX_EXTERNAL_ENABLED=prior}
 });
 test('archiving and blocking revoke sessions, restoring does not enable',async()=>{
  const U=require('./users.cjs'),calls=[],actor={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'},id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';

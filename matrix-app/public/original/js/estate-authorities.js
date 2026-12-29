@@ -46,13 +46,13 @@ function complete(form,suggest,assets){
   const ids=digits(p.block)&&digits(p.parcel);
   if(!ids&&!(p.street&&p.house&&p.city)){msg.textContent='מלאו עיר, רחוב ומספר או גוש וחלקה';return}
   const key=JSON.stringify(p),token=++serial;
-  last=key;msg.textContent='מאתר במפות…';
+  last=key;msg.textContent='בודק כרטיסים קיימים…';
   const known=assets.filter(x=>x.authority&&(ids?x.payload.block===p.block&&x.payload.parcel===p.parcel&&['street','house','city'].every(k=>!p[k]||p[k]===x.payload[k]):byAddress(x.payload,p)));
   const existing=known.length===1?known[0].payload:null;
-  const out=existing?{state:'review',cad:{block:existing.block,parcel:existing.parcel,city:existing.city},address:{street:existing.street,house:existing.house}}:await window.EstateResearch.research(p);
+  const out=existing?{state:'review',cad:{block:existing.block,parcel:existing.parcel,city:existing.city},address:{street:existing.street,house:existing.house}}:null;
   if(!form.isConnected||token!==serial||JSON.stringify(params())!==key)return;
   const d=filled(p,out)||p;
-  if(!out.cad||out.state!=='review'){msg.textContent='אין התאמה חד משמעית במפה. בדקו את הזיהוי במפת המרכז למיפוי ישראל';return}
+  if(!out?.cad||out.state!=='review'){msg.textContent='אין כרטיס קיים עם זיהוי זה. שמרו את הכרטיס לבדיקת חקר, או פתחו את מפת מפ״י ידנית.';return}
   for(const k of ['city','street','house','block','parcel'])if(!f[k].value&&d[k])f[k].value=d[k];
   if(!f.title.value)f.title.value=d.street&&d.house?d.street+' '+d.house+', '+d.city:'גוש '+d.block+' חלקה '+d.parcel;
   last=JSON.stringify(params());
@@ -60,9 +60,7 @@ function complete(form,suggest,assets){
  }
  button(wrapper,'השלמת כתובת או גוש וחלקה',lookup);
  link(wrapper,'איתור במפה','https://www.gov.il/apps/mapi/parcel_address/parcel_address.html');
- for(const k of ['title','city','street','house','block','parcel'])f[k].addEventListener('change',()=>{
-  const p=params();if(p.market==='IL'&&last!==JSON.stringify(p)&&((p.block&&p.parcel&&(!p.house||!p.street||!p.city))||(p.street&&p.house&&p.city&&(!p.block||!p.parcel))))lookup()
- });
+
 }
 const groups=[
  ['תב״ע ומסמכי התוכנית','כל התוכניות החלות והמופקדות, תקנונים, תשריטים, נספחים, שינויים ופרסומים',['תקנון','תשריט','ייעוד','הוראות','תכנית','תוכנית']],
@@ -358,19 +356,13 @@ function quick({parent,assets,save,today,open,created}){
   }
   const inputs=[title,block,parcel,run];inputs.forEach(x=>x.disabled=true);
   try{
-   msg.textContent='מאתר חלקה ותוכניות…';
-   const res=await window.EstateResearch.research(m?{...loc,block:'',parcel:''}:loc);
-   if(!g.isConnected)return;
-   if(m&&ids&&(!res.cad||String(res.cad.block)!==loc.block||String(res.cad.parcel)!==loc.parcel)){
-    msg.textContent='לא ניתן לאמת התאמה בין הכתובת לחלקה. בדקו במפה או השתמשו בזיהוי אחד בלבד.';return
-   }
-   const data=filled(loc,res)||loc;
-   if(!data.city){msg.textContent='לא זוהה יישוב לחלקה. יש לאמת במפה ולהשלים כתובת.';return}
-   const existing=assets.filter(x=>x.payload.market==='IL'&&data.block&&data.parcel&&x.payload.block===data.block&&x.payload.parcel===data.parcel);
-   if(existing.length){msg.textContent='החלקה מופיעה בכרטיס קיים.';for(const x of existing)button(msg,x.title,()=>open(x.id));return}
+   msg.textContent='שומר כרטיס לבדיקה בלבד…';
+   const data=loc;
+   if(!data.city){msg.textContent='יש להזין עיר מאומתת לפני שמירה. פתחו את מפת מפ״י להשלמה ידנית.';return}
    const name=data.street&&data.house?data.street+' '+data.house+', '+data.city:'גוש '+data.block+' חלקה '+data.parcel+', '+data.city;
    const asset=await save('asset',name,{...data,currency:'ILS',deal:'study',origin:'internal',refDate:today(),unidentified:true,type:'other',subtype:'other',detailType:'טרם סווג',offered:false,planStage:'unknown',permitStage:'unknown',buildStage:'unknown',occupancy:'unknown',formStage:'unknown'},null);
-   try{await save('research',asset.title,{...res,date:today(),revision:asset.rev},asset.id)}catch{asset.researchMiss=true}
+   const res=await window.EstateResearch.saved(asset).catch(()=>({state:'unavailable',entries:[],issues:['maps']}));
+   if(res.state!=='stale')try{await save('research',asset.title,{...res,date:today(),revision:asset.rev},asset.id)}catch{asset.researchMiss=true}
    await created(asset,res)
   }catch{msg.textContent='לא הושלמה פתיחת הכרטיס. בדקו את רשימת הנכסים לפני ניסיון חוזר.'}
   finally{inputs.forEach(x=>x.disabled=false)}
