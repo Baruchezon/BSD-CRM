@@ -108,6 +108,9 @@
     if (estate) {
       const lang = window.BSDI18N?.lang;
       estate.textContent = lang === 'en' ? 'BSD Real Estate' : lang === 'el' ? 'BSD Ακίνητα' : 'BSD נדל״ן';
+      // MATRIX is independent. Admins use the current protected production app; preserve legacy access for other roles until migrated.
+      estate.href = active && profile.role === 'admin' ? 'https://matrix-bsd.onrender.com/original/real-estate.html' : 'real-estate.html';
+      estate.referrerPolicy = 'no-referrer';
       const id = active && profile.id;
       estate.hidden = !active || (profile.role !== 'admin' && state.estateAllowed !== id);
       if (id && profile.role !== 'admin' && state.estateChecked !== id && window.supabaseClient?.rpc) {
