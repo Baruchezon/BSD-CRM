@@ -101,6 +101,38 @@
     }
     update();state.waTimer=setInterval(update,30000);
   }
+  // Transfer only the authenticated Connect360 session to the exact MATRIX origin.
+  // MATRIX independently verifies administrator permission and the linked owner.
+  async function openMatrixAuthenticated(event) {
+    if (profile?.status !== 'active' || profile.role !== 'admin') return;
+    event.preventDefault();
+    const button=state?.estate;
+    if (!button || button.getAttribute('aria-busy')==='true') return;
+    button.setAttribute('aria-busy','true');
+    try {
+      if (location.origin!=='https://baruchezon.github.io') throw Error('מקור הכניסה אינו מורשה');
+      const base='https://matrix-bsd.onrender.com';
+      const {data,error}=await window.supabaseClient.auth.getSession();
+      const session=data?.session;
+      if (error || !session?.access_token) throw Error('נדרשת התחברות לקונקט 360');
+      const encode=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+      const verifier=encode(crypto.getRandomValues(new Uint8Array(32)));
+      const challenge=encode(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
+      const response=await fetch(base+'/api/sso/challenge',{method:'POST',mode:'cors',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge,access_token:session.access_token}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(75000)});
+      if (!response.ok) throw Error('הכניסה האוטומטית למטריקס לא אומתה. החיבור נשאר מוגן');
+      const ticket=(await response.json()).ticket;
+      if (!/^[a-zA-Z0-9_-]{43}$/.test(ticket)) throw Error('כרטיס כניסה לא תקין');
+      const form=document.createElement('form');
+      form.method='POST';form.action=base+'/api/sso/exchange';
+      for (const [name,value] of Object.entries({ticket,verifier})) {
+        const field=document.createElement('input');field.type='hidden';field.name=name;field.value=value;form.append(field);
+      }
+      document.body.append(form);form.submit();
+    } catch (e) {
+      button.removeAttribute('aria-busy');
+      alert(e.message==='נדרשת התחברות לקונקט 360'?e.message:'הכניסה האוטומטית למטריקס לא אומתה. נסו שוב בעוד רגע.');
+    }
+  }
   function permissions() {
     if (!state) return;
     const active = profile && profile.status === 'active';
@@ -160,6 +192,7 @@
     estate.hidden=true; estate.className='c360-estate'; estate.setAttribute('data-no-i18n','');
     top.append(estate);
     state={gated:[],wa,unread,late,estate};
+    estate.addEventListener('click',openMatrixAuthenticated);
     document.addEventListener('bsd:language-changed', permissions);
     const find = p => original.find(a=>page(a)===p && !a.getAttribute('href').startsWith('javascript:'));
     for (const [path,label] of [...quickLinks,...secondaryLinks]) {
