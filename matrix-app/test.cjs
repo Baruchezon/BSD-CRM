@@ -52,8 +52,14 @@ test('Drive fails closed without dedicated OAuth',async()=>{
 
 test('SSO must fail closed until activated, strict origin and verified source administrator',async()=>{
  const X=require('./sso.cjs');
- assert.equal(X.enabled(),false);
- await assert.rejects(X.issue(()=>{throw Error('must not query')},{challenge:s.token()},'https://baruchezon.github.io'),e=>e.status===403);
+ const enabledBefore=process.env.MATRIX_SSO_ENABLED;
+ try {
+  delete process.env.MATRIX_SSO_ENABLED;
+  assert.equal(X.enabled(),false);
+  await assert.rejects(X.issue(()=>{throw Error('must not query')},{challenge:s.token()},'https://baruchezon.github.io'),e=>e.status===403);
+ } finally {
+  if(enabledBefore===undefined)delete process.env.MATRIX_SSO_ENABLED;else process.env.MATRIX_SSO_ENABLED=enabledBefore;
+ }
  const uid='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',calls=[];
  const response=async(url,opts)=>{calls.push(url);return {ok:true,json:async()=>url.includes('/auth/v1/user')?{id:uid,email_confirmed_at:'2026-01-01'}:'admin'}};
  assert.equal(await X.identity('a.b.c',response,'public-fixture'),uid);
