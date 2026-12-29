@@ -63,6 +63,7 @@ test('existing dashboard renders category buttons, accurate filter results, edit
   assert.match(frameHtml,/data-matrix-band="homes"/);
   assert.doesNotMatch(frameHtml,/data-act="add:asset"/);
   assert.match(frameHtml,/<details class="matrix-more">/);
+  assert.doesNotMatch(frameHtml,/נכס מגורים מניב יכול להופיע|לחיצה תציג את רשימת הנכסים|מועמדים לבדיקת תשואה/);
   assert.equal(controls.portfolioCount.textContent,'7 / 7');
   buttons.find(x=>x.dataset.matrixBand==='land').click();
   assert.equal(controls.portfolioCount.textContent,'1 / 1');

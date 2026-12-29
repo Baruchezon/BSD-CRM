@@ -1724,14 +1724,8 @@
       income:t("עסקאות תשואה","Income properties","Ακίνητα εισοδήματος"),
       homes:t("דירות מגורים","Residential properties","Κατοικίες"),
     };
-    const descriptions={
-      land:t("קרקע, זכויות ובנייה חדשה","Land, rights and development","Δικαιώματα και ανάπτυξη"),
-      renewal:t("פינוי בינוי וחיזוק","Demolition, rebuild and strengthening","Ανάπλαση και ενίσχυση"),
-      income:t("מועמדים לבדיקת תשואה","Candidates for yield analysis","Έλεγχος απόδοσης"),
-      homes:t("דירות ובתי מגורים","Apartments and houses","Διαμερίσματα και σπίτια"),
-    };
     const counts=window.MatrixPortfolio.counts(assets);
-    const tiles='<section class="matrix-category-panel stack"><div class="er spread"><div><h2>'+esc(t("בחר תחום נכסים","Choose a property category","Επιλογή κατηγορίας"))+'</h2><small>'+esc(t("לחיצה תציג את רשימת הנכסים בתחום","Select a category to see its properties","Επιλέξτε κατηγορία"))+'</small></div><button class="matrix-all btn" type="button" data-matrix-band="all" aria-pressed="true">'+ic("building-2")+'<span>'+esc(bandLabels.all)+'</span><strong>'+counts.all+'</strong></button></div><div class="matrix-bands" role="group" aria-label="'+esc(t("סינון נכסים לפי קטגוריה","Filter by category","Φίλτρο κατηγορίας"))+'">'+bands.filter(key=>key!=="all").map(key=>'<button type="button" class="matrix-band" data-matrix-band="'+key+'" aria-pressed="false"><div class="matrix-band-top">'+ic(window.MatrixPortfolio.icon(key))+'<strong>'+counts[key]+'</strong></div><span>'+esc(bandLabels[key])+'</span><small>'+esc(descriptions[key])+'</small></button>').join("")+'</div><small>'+esc(t("נכס מגורים מניב יכול להופיע גם בדירות מגורים וגם בעסקאות תשואה. יתר הסיווגים נשמרים בכלל הנכסים.","Residential income properties may appear in both categories; all classifications remain available in All properties.","Οι κατοικίες εισοδήματος μπορεί να εμφανίζονται σε δύο κατηγορίες."))+'</small></section>';
+    const tiles='<section class="matrix-category-panel stack"><div class="er spread"><div><h2>'+esc(t("בחר תחום נכסים","Choose a property category","Επιλογή κατηγορίας"))+'</h2></div><button class="matrix-all btn" type="button" data-matrix-band="all" aria-pressed="true">'+ic("building-2")+'<span>'+esc(bandLabels.all)+'</span><strong>'+counts.all+'</strong></button></div><div class="matrix-bands" role="group" aria-label="'+esc(t("סינון נכסים לפי קטגוריה","Filter by category","Φίλτρο κατηγορίας"))+'">'+bands.filter(key=>key!=="all").map(key=>'<button type="button" class="matrix-band" data-matrix-band="'+key+'" aria-pressed="false"><div class="matrix-band-top">'+ic(window.MatrixPortfolio.icon(key))+'<strong>'+counts[key]+'</strong></div><span>'+esc(bandLabels[key])+'</span></button>').join("")+'</div></section>';
     const prompt = t(
       "חיפוש לפי קוד, כתובת או סוג עסקה",
       "Code, address or deal type",

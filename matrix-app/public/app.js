@@ -2,7 +2,7 @@
 const app=document.getElementById('app'), account=document.getElementById('account');
 let me=null,tab='assets',viewing=null,lastHeartbeat=0,releaseInfo=null;
 const dayFmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'});
-function workingDate(){const p=Object.fromEntries(dayFmt.formatToParts(new Date()).map(x=>[x.type,x.value]));const d=new Date(Date.UTC(+p.year,+p.month-1,+p.day));if(+p.hour<6)d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)}
+function workingDate(){const p=Object.fromEntries(dayFmt.formatToParts(new Date()).map(x=>[x.type,x.value]));const d=new Date(Date.UTC(+p.year,+p.month-1,+p.day));return d.toISOString().slice(0,10)}
 function paintVersion(){if(!releaseInfo)return;const day=workingDate(),delta=Math.round((Date.parse(day)-Date.parse(releaseInfo.day))/86400000),major=Number(releaseInfo.version.split('.')[0]);const vers=delta>0?(major+delta)+'.0':releaseInfo.version;document.getElementById('version-number').textContent='גרסה '+vers;const when=delta>0?day:releaseInfo.day;document.getElementById('version-date').dateTime=when;document.getElementById('version-date').textContent=when.split('-').reverse().join('.')}
 function versionHeaders(response){const version=response.headers.get('X-Matrix-Version'),day=response.headers.get('X-Matrix-Version-Day');if(version&&day){releaseInfo={version,day};paintVersion()}}
 async function freshVersion(){try{const r=await fetch('/api/version',{cache:'no-store'});if(r.ok){releaseInfo=await r.json();paintVersion()}}catch{}}
