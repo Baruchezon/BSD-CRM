@@ -9,7 +9,7 @@
     // בטעינה ראשונה של הטאב/session, כדי לתפוס דף שהגיע ישירות מקאש ישן
     // של הדפדפן (בניגוד לגרסה הקודמת שהשוותה רק מול sessionStorage ולכן
     // לא תפסה בעיה כזו בטעינה ראשונה).
-    var PAGE_BUILD = '202612270820';
+    var PAGE_BUILD = '202612271945';
     window.PAGE_BUILD = PAGE_BUILD; // single source of truth - the visible "גרסה" label below is computed from this, never hardcoded again
     // 10.10.2026 (staging): guard per page + per device (localStorage) instead of per tab, so a
     // page whose PAGE_BUILD simply wasn't bumped is reloaded at most once per deploy on this
@@ -190,6 +190,9 @@
 #leadsTableWrap .records-table>tbody>tr>td:before{display:none!important;content:none!important}
 #leadsTableWrap>div:last-child:not(.table-scroll-inner){display:none!important}
 .buyer-strip-heading,.buyer-strip-meta,.buyer-strip-bottom,.buyer-strip-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;min-width:0}
+.buyer-vip-badge{display:inline-flex;align-items:center;gap:4px;margin-inline-start:auto;flex:0 0 auto;background:linear-gradient(180deg,#f8ecc0,#d5b85c);color:#172033;border:1px solid #b8943a;border-radius:999px;padding:3px 10px;font:800 .75rem/1.2 Arial,sans-serif;letter-spacing:.3px;white-space:nowrap;box-shadow:0 1px 0 rgba(255,255,255,.55) inset}
+#leadsTableWrap .records-table>tbody>tr.row-vip{border-left:5px solid #c9a227}
+@media(max-width:650px){.buyer-vip-badge{padding:4px 9px;font-size:.72rem}}
 /* Match business list agreement colors on the buyer heading only. */
 #leadsTableWrap .buyer-strip-heading{background:#e0e4e9;border:1px solid #b8c1cd;border-radius:8px;padding:6px 10px;box-sizing:border-box;min-width:0}
 #leadsTableWrap tr.row-signed .buyer-strip-heading{background:#79c99a;border-color:#479d6d}
@@ -378,6 +381,7 @@
 <script src="js/meetingPrepContent.js?v=202611100710"></script>
 <script src="js/meetingPrepForm.js?v=202612230715"></script>
 <script src="js/meetingPrepSheet.js?v=202612230715"></script>
+<script src="js/buyer-vip-badge.js?v=202612271945"></script>
 <script>
 const SEARCH_CARD_MODE = new URLSearchParams(location.search).get("from") === "search";
 let SEARCH_CARD_HANDLED = false;
@@ -393,6 +397,8 @@ let LEADS_DATA_READY = false;
 let RATING_LEVELS = [];           // רשימת הרמות הפעילות, ממוינות לפי sort_order
 let RATING_BY_ID = {};            // id -> אובייקט הרמה
 let MATCH_COUNT_BY_BUYER = {};    // buyer_id (leads.id) -> מספר התאמות בפועל
+let VIP_BUYER_IDS = new Set();    // buyer ids registered as VIP clients
+let VIP_BUYER_STATUS_KNOWN = false;
 
 function esc(s){ if(s===undefined||s===null) return ''; return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmtDate(iso){ if(!iso) return '—'; try{ return new Date(iso).toLocaleDateString('he-IL'); }catch(e){ return iso; } }
@@ -768,6 +774,65 @@ async function loadMatchCounts(){
   if (error || !data) return;
   data.forEach(m => { if (m.buyer_id) MATCH_COUNT_BY_BUYER[m.buyer_id] = (MATCH_COUNT_BY_BUYER[m.buyer_id] || 0) + 1; });
 }
+function buyerVipBadge(lead){
+  if (!VIP_BUYER_STATUS_KNOWN || !lead || !VIP_BUYER_IDS.has(lead.id)) return '';
+  return window.BSDBuyerVipBadge ? BSDBuyerVipBadge.badgeHtml(true) : '<span class="buyer-vip-badge" title="לקוח VIP רשום במערכת לקבלת עסקים" aria-label="לקוח VIP רשום במערכת לקבלת עסקים">⭐ VIP</span>';
+}
+async function businessAlertAdmin(action){
+  const { data:{ session } } = await window.supabaseClient.auth.getSession();
+  if (!session?.access_token) throw new Error('אין התחברות');
+  const url = String((window.BSD_CONFIG && window.BSD_CONFIG.SUPABASE_URL) || '') + '/functions/v1/business-alert-admin';
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
+    body: JSON.stringify({ action: action })
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || body.ok === false) throw new Error(body.message || body.error || 'שגיאה בטעינת לקוחות VIP');
+  return body;
+}
+async function loadVipLoginAccounts(){
+  if (!CURRENT_PROFILE || !['admin','manager'].includes(CURRENT_PROFILE.role)) return [];
+  const { data:{ session } } = await window.supabaseClient.auth.getSession();
+  if (!session?.access_token) return [];
+  const url = (window.BSD_CONFIG && window.BSD_CONFIG.VIP_API_URL) || '';
+  if (!url) return [];
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
+    body: JSON.stringify({ action: 'admin_list' })
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || body.ok === false) throw new Error(body.message || body.error || 'שגיאה בטעינת חשבונות VIP');
+  return body.accounts || [];
+}
+async function loadBuyerVipFlags(){
+  // קריאה מרוכזת אחת (roster + list) אחרי שהרשימה כבר על המסך. בלי N+1,
+  // בלי כתיבה, ורק לתפקידים שכבר רשאים לראות את רשימת נרשמי העדכונים.
+  if (!CURRENT_PROFILE || !['admin','manager','agent_authorized'].includes(CURRENT_PROFILE.role)) {
+    VIP_BUYER_IDS = new Set();
+    VIP_BUYER_STATUS_KNOWN = false;
+    return;
+  }
+  if (!window.BSDBuyerVipBadge) return;
+  try {
+    const [rosterResult, listResult, accountsResult] = await Promise.allSettled([
+      businessAlertAdmin('roster'),
+      businessAlertAdmin('list'),
+      loadVipLoginAccounts()
+    ]);
+    // בלי roster אין סימון is_test, ולכן לא מסמנים לפי list בלבד.
+    if (rosterResult.status !== 'fulfilled') throw rosterResult.reason || new Error('VIP roster unavailable');
+    const roster = rosterResult.value.subscribers || [];
+    const list = listResult.status === 'fulfilled' ? (listResult.value.subscribers || []) : [];
+    const subscribers = BSDBuyerVipBadge.mergeSubscriberSources(roster, list);
+    const accounts = accountsResult.status === 'fulfilled' ? (accountsResult.value || []) : [];
+    VIP_BUYER_IDS = BSDBuyerVipBadge.vipBuyerIdSet(ALL_LEADS, subscribers, accounts);
+    VIP_BUYER_STATUS_KNOWN = true;
+  } catch (error) {
+    console.warn('[BSD VIP] טעינת סימון לקוחות VIP ברשימת הקונים נכשלה', error);
+  }
+}
 function ratingLevelOptions(selectedId){
   if (!RATING_LEVELS.length) return '<option value="">—</option>';
   return RATING_LEVELS.map(r => `<option value="${r.id}" ${r.id===selectedId?'selected':''}>${esc(r.icon||'')} ${esc(r.name)}</option>`).join('');
@@ -862,7 +927,9 @@ function saveLeadsPageCache(){
     archived: ARCHIVED_LEADS,
     users: ALL_USERS,
     ratingLevels: RATING_LEVELS,
-    matchCounts: MATCH_COUNT_BY_BUYER
+    matchCounts: MATCH_COUNT_BY_BUYER,
+    vipBuyerIds: [...VIP_BUYER_IDS],
+    vipBuyerStatusKnown: VIP_BUYER_STATUS_KNOWN
   });
 }
 function restoreLeadsPageCache(){
@@ -880,6 +947,8 @@ function restoreLeadsPageCache(){
   RATING_BY_ID = {};
   RATING_LEVELS.forEach(r => { RATING_BY_ID[r.id] = r; });
   MATCH_COUNT_BY_BUYER = c.matchCounts || {};
+  VIP_BUYER_IDS = new Set(Array.isArray(c.vipBuyerIds) ? c.vipBuyerIds : []);
+  VIP_BUYER_STATUS_KNOWN = !!c.vipBuyerStatusKnown;
   populateCreatedByFilter();
   renderTable();
   return true;
@@ -1077,12 +1146,13 @@ function renderTable(){
 
     const agrStatus = l.agreement_status || 'אין הסכם';
     const rowCls = agrStatus === 'יש הסכם חתום' ? 'row-signed' : (agrStatus === 'נשלח הסכם לחתימה' ? 'row-sent' : 'row-none');
+    const vipCls = VIP_BUYER_STATUS_KNOWN && VIP_BUYER_IDS.has(l.id) ? ' row-vip' : '';
     const statusEmoji = rowCls === 'row-signed' ? '✅ ' : (rowCls === 'row-sent' ? '🟠 ' : '');
     const nameCell = leadIdentityCell(l, personName, statusEmoji);
 
-    return `<tr class="${rowCls}" data-lead-id="${esc(l.id)}" style="cursor:pointer;" onclick="openLeadForm('${l.id}')">
+    return `<tr class="${rowCls}${vipCls}" data-lead-id="${esc(l.id)}" style="cursor:pointer;" onclick="openLeadForm('${l.id}')">
       <td colspan="11">
-        <div class="buyer-strip-heading"><button type="button" class="buyer-strip-name" onclick="event.stopPropagation();openLeadForm('${l.id}')">${BSDLanguage.label(l,esc(personName))}</button>${clientNumberBadge(l)}${typeBadge}</div>
+        <div class="buyer-strip-heading"><button type="button" class="buyer-strip-name" onclick="event.stopPropagation();openLeadForm('${l.id}')">${BSDLanguage.label(l,esc(personName))}</button>${clientNumberBadge(l)}${typeBadge}${buyerVipBadge(l)}</div>
         <div class="buyer-strip-meta">${BSDAgreements.light(l.agreement_status, !!l.agreement_pdf_path)}<span>${cityCell}</span>${BSDPeopleContact.render([l.phone,l.phone2],{table:"leads",id:l.id,name:personName,blocked:!!l.is_archived||!!l.do_not_call})}${l.email?`<a dir="ltr" href="mailto:${esc(l.email)}" onclick="event.stopPropagation()">${esc(l.email)}</a>`:''}<span>נקלט: ${fmtDate(l.created_at)}</span></div>
         <div class="buyer-strip-bottom">
           ${l.type==='buyer'?`<button class="buyer-match-count" type="button" onclick="event.stopPropagation();openBuyerMatches('${l.id}')">התאמות: ${MATCH_COUNT_BY_BUYER[l.id]||0}</button>`:''}
@@ -2297,7 +2367,7 @@ function renderArchiveLeadsTable(){
   restoreLeadsListFromHistory();
   BSDNewestList.watch({ enabled: () => !!CURRENT_PROFILE, refresh: () => loadLeads({forceRefresh:true, skipUrlHandling:true}) });
   if (!loaded) return;
-  Promise.allSettled([loadUsers(), loadRatingLevels(), loadMatchCounts(), loadNotesSummary('leads')])
+  Promise.allSettled([loadUsers(), loadRatingLevels(), loadMatchCounts(), loadNotesSummary('leads'), loadBuyerVipFlags()])
     .then(() => {
       if (!LEADS_DATA_READY) return;
       populateCreatedByFilter(); renderTable(); saveLeadsPageCache();
