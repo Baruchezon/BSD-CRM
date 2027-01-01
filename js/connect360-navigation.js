@@ -5,7 +5,7 @@
     ['businesses.html', 'עסקים'], ['leads.html', 'קונים'],
     ['leads-hub.html', 'לידים'], ['followup-center.html', 'מרכז המעקב']
   ];
-  const secondaryLinks = [['matches-workspace.html', 'התאמות'], ['control-center.html', 'מרכז בקרה ודוחות']];
+  const secondaryLinks = [['matches-workspace.html', 'התאמות'], ['control-center.html', 'מרכז בקרה ודוחות'], ['payments.html', 'תשלומים']];
   const currentPath = location.pathname.split('/').pop() || 'app.html';
   let profile = null, state = null;
   const page = (a) => { try { return new URL(a.getAttribute('href'), location.href).pathname.split('/').pop(); } catch (_) { return ''; } };
@@ -196,7 +196,7 @@
     document.addEventListener('bsd:language-changed', permissions);
     const find = p => original.find(a=>page(a)===p && !a.getAttribute('href').startsWith('javascript:'));
     for (const [path,label] of [...quickLinks,...secondaryLinks]) {
-      let a=find(path); if (!a) { a=makeLink(path,label); if (path==='followup-center.html'||path==='control-center.html') { a.dataset.c360Role=path==='followup-center.html'?'admin':'staff'; a.hidden=true; state.gated.push(a); } }
+      let a=find(path); if (!a) { a=makeLink(path,label); if (path==='followup-center.html'||path==='control-center.html'||path==='payments.html') { a.dataset.c360Role=path==='followup-center.html'?'admin':'staff'; a.hidden=true; state.gated.push(a); } }
       a.title=a.textContent.trim()||label;
       if (path!=='control-center.html') a.textContent=label;
       if (path===currentPath) a.setAttribute('aria-current','page');
