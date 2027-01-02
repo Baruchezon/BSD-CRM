@@ -111,11 +111,12 @@
       <div class="wa-msgs" id="waMsgs">${state.messages.map(m => bubble(m, c, rec)).join('') || '<div class="empty-msg">אין הודעות</div>'}</div>
       <div class="wa-win ${win.open ? 'open' : ''}">${esc(win.label)}</div>
       <div class="wa-reply">
-        ${(win.open || (c.record_id&&W.isManager())) ? `<textarea id="waText" maxlength="1600" rows="2" placeholder="כתיבת הודעה..."></textarea>
-          <div class="wa-row"><button class="btn btn-primary" data-act="send">שליחה דרך 077</button>
-          <label class="btn btn-ghost">📎 קובץ<input type="file" id="waFile" hidden></label>` : '<div class="wa-row">'}
+        <textarea id="waText" maxlength="1600" rows="2" placeholder="כתיבת הודעה חופשית..." aria-label="תוכן הודעה"></textarea>
+          <div class="wa-row"><button type="button" class="btn btn-primary" data-act="send">${win.open?'שליחה דרך 077':'בחירת תבנית ל 077'}</button>
+          <button type="button" class="btn btn-ghost" data-act="personal">פתיחה בוואטסאפ 054</button>
+          ${win.open?'<label class="btn btn-ghost">📎 קובץ<input type="file" id="waFile" hidden></label>':''}
           ${W.isManager()&&c.record_id?`<button class="btn btn-ghost" data-act="signed">הסכם חתום</button>${c.record_table==='businesses'?'<button class="btn btn-ghost" data-act="portal">פורטל</button>':''}${c.record_table!=='brokers'?'<button class="btn btn-ghost" data-act="pdf">קישור למסמכי PDF</button>':''}`:''}
-          <button class="btn btn-ghost" data-act="template" ${c.record_id ? '' : 'disabled title="יש לשייך לכרטיס קודם"'}>📋 תבנית מאושרת</button></div>
+          ${win.open?'<button type="button" class="btn btn-ghost" data-act="template">📋 תבנית מאושרת</button>':''}</div>
       </div>`;
     const box = $('waMsgs'); box.scrollTop = keepScroll&&!atEnd ? prev : box.scrollHeight;
     const f = $('waFile'); if (f) f.onchange = () => sendFile(c, f);
@@ -155,7 +156,14 @@
           b.disabled = true; await W.confirmAgreement(m, c.record_table, c.record_id); W.toast('ההסכם החתום נשמר ושויך לכרטיס'); return refresh(true);
         case 'send': {
           if (state.sending) return;
-          const t = $('waText'); const text = t.value.trim(); if (!text) return;
+          const t = $('waText'); const text = t.value.trim();
+          if(!W.windowState(c.last_inbound_at).open){
+            // Closed service window: open the approved workflow without pretending to send free text.
+            if(c.record_id){if(await W.templateDialog(inboxTarget(c)))await refresh(true);}
+            else W.openListComposer({phone:c.phone_e164,text});
+            return;
+          }
+          if (!text){t.focus();W.toast('יש לכתוב הודעה לשליחה');return;}
           state.sending = true; b.disabled = true;
           try{
             if(c.record_id){
@@ -176,7 +184,16 @@
           }
           if(await W.sendPackage(record,b.dataset.act,{phone}))await refresh(true);return;
         }
-        case 'template': if (await W.templateDialog(inboxTarget(c))) await refresh(true); return;
+        case 'personal': {
+          // The common composer revalidates the destination and consent before opening 054.
+          W.openListComposer({table:c.record_table,id:c.record_id,phone:c.phone_e164,name:W.conversationTitle(c),text:$('waText')?.value||''});
+          return;
+        }
+        case 'template': {
+          if(c.record_id){if(await W.templateDialog(inboxTarget(c)))await refresh(true);}
+          else W.openListComposer({phone:c.phone_e164,text:$('waText')?.value||''});
+          return;
+        }
         case 'link': {
           if (!confirm('לשייך את השיחה לכרטיס הזה?')) return;
           const { error } = await sb().rpc('wa_link_conversation', { p_conversation_id: c.id, p_table: b.dataset.t, p_record_id: b.dataset.r });

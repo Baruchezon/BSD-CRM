@@ -4,6 +4,13 @@
  const phone=p=>'<bdi dir="ltr">'+esc(W.fmtPhone(p))+'</bdi>';
  const name=r=>[r.full_name||r.owner_name||[r.first_name,r.last_name].filter(Boolean).join(' '),r.internal_name].filter(Boolean).join(' · ');
  const types={leads:['full_name'],businesses:['owner_name','internal_name'],brokers:['full_name'],training_leads:['first_name','last_name']};
+ // Opening the personal channel never marks a message as sent. The user sends from WhatsApp.
+ W.openPersonalMessage=function(phoneValue,message){
+   const digits=W.normalize077('+'+String(phoneValue||'').replace(/^\+/,''));
+   if(!digits||!String(message||'').trim())return false;
+   window.open('https://wa.me/'+digits+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer');
+   return true;
+ };
  async function lookup(q){
    const number=W.normalize077(q);
    if(number){
@@ -79,23 +86,34 @@
        '<p role="status"></p><label>סוג הודעה<select aria-label="סוג הודעה" style="width:100%"></select></label>'+
        '<section data-fields></section><p data-preview style="white-space:pre-wrap"></p>'+
        '<label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" style="width:22px;height:22px;flex:none"> וידאתי את המספר והנמען ביקש לקבל הודעה זו</label>'+
-       '<button type="button" class="btn btn-primary" disabled>שליחה דרך 077</button>';
-     const note=panel.querySelector('[role=status]'),sel=panel.querySelector('select'),fields=panel.querySelector('[data-fields]'),preview=panel.querySelector('[data-preview]'),confirm=panel.querySelector('input[type=checkbox]'),go=panel.querySelector('button');
-     const choices=st.templates||[];
-     if(st.window_open)sel.add(new Option('הודעה חופשית','text'));
+       '<div class="wac-row"><button type="button" class="btn btn-primary" data-send077>שליחה דרך 077</button><button type="button" class="btn btn-ghost" data-send054>פתיחה בוואטסאפ 054</button></div>';
+     const note=panel.querySelector('[role=status]'),sel=panel.querySelector('select'),fields=panel.querySelector('[data-fields]'),preview=panel.querySelector('[data-preview]'),confirm=panel.querySelector('input[type=checkbox]'),go=panel.querySelector('[data-send077]'),personal=panel.querySelector('[data-send054]');
+     // The verified payment template belongs only to the payment workflow, never the generic message composer.
+     const choices=(st.templates||[]).filter(t=>t.name!=='bsd_payment_request_he');
+     sel.add(new Option('הודעה חופשית','text'));
      for(const t of choices)sel.add(new Option(t.description,t.name));
-     note.textContent=st.window_open?'אפשר לכתוב הודעה חופשית.':'אין הודעה נכנסת ביממה האחרונה. אפשר לשלוח תבנית שירות מאושרת בלבד.';
+     function explain(){
+       const closed=sel.value==='text'&&!st.window_open;
+       note.textContent=closed?'077: חלון השירות סגור. בחר תבנית שירות מאושרת או פתח הודעה חופשית ב 054.':(sel.value==='text'?'אפשר לשלוח הודעה חופשית דרך 077 במהלך חלון השירות.':'התבנית המאושרת יכולה להישלח דרך 077 גם מחוץ לחלון השירות.');
+       if(!confirm.checked&&!closed)note.textContent+=' יש לאשר את המספר ואת הסכמת הנמען.';
+     }
      function valid(){
        const entries=Array.from(fields.querySelectorAll('input,textarea'));
-       go.disabled=!confirm.checked||!sel.value||!entries.length||entries.some(el=>!el.value.trim());
+       const ready=!!sel.value&&entries.length>0&&entries.every(el=>el.value.trim());
+       const closed=sel.value==='text'&&!st.window_open;
+       go.textContent=closed?'בחירת תבנית ל 077':'שליחה דרך 077';
+       go.disabled=closed?false:!confirm.checked||!ready;
+       personal.disabled=!confirm.checked||!ready;
        const t=choices.find(t=>t.name===sel.value);
        preview.textContent=t?t.body.replace(/\{\{(\d+)\}\}/g,(_,num)=>entries[Number(num)-1]?.value.trim()||'['+(t.params[Number(num)-1]?.label||'')+']'):(entries[0]?.value||'');
+       explain();
      }
+     let draftText=prefill?.phone===digits?String(prefill.text||''):'';
      function draw(){
        fields.replaceChildren();confirm.checked=false;
        if(sel.value==='text'){
          const label=document.createElement('label');label.textContent='תוכן ההודעה';
-         const area=document.createElement('textarea');area.rows=4;area.maxLength=1600;area.placeholder='כתוב הודעה';label.append(area);fields.append(label);
+         const area=document.createElement('textarea');area.rows=4;area.maxLength=1600;area.placeholder='כתוב הודעה';area.value=draftText;label.append(area);fields.append(label);
        }else{
          const t=choices.find(t=>t.name===sel.value);
          for(const param of t?.params||[]){
@@ -106,12 +124,21 @@
        }
        valid();
      }
-     sel.onchange=draw;fields.oninput=()=>{confirm.checked=false;valid()};confirm.onchange=valid;draw();
-     if(!sel.options.length){note.textContent='אין תבנית מתאימה למספר זה. ניתן לשלוח לאחר שהנמען יכתוב ל 077.';return}
-     let busy=false;
+     sel.onchange=draw;fields.oninput=()=>{if(sel.value==='text')draftText=fields.querySelector('textarea')?.value||'';confirm.checked=false;valid()};confirm.onchange=valid;draw();
+     let busy=false,finished=false;
      const requestId=W.uuid();
+     personal.onclick=()=>{
+       if(busy||finished||n!==seq||personal.disabled||!confirm.checked)return;
+       if(st.language==='en'&&/[\u0590-\u05ff]/.test(preview.textContent)){note.textContent='לנמען זה יש לכתוב הודעה באנגלית בלבד.';return}
+       if(W.openPersonalMessage(digits,preview.textContent))note.textContent='התבקשה פתיחת וואטסאפ 054. בחר את החשבון האישי ולחץ שליחה שם. ההודעה לא נשלחה מהמערכת.';
+     };
      go.onclick=async()=>{
-       if(busy||n!==seq||!confirm.checked||go.disabled)return;
+       if(busy||finished||n!==seq||go.disabled)return;
+       if(sel.value==='text'&&!st.window_open){
+         if(choices.length){sel.value=choices[0].name;draw();}else note.textContent='אין כרגע תבנית מתאימה. אפשר לשלוח דרך 054 או אחרי שהלקוח יכתוב ל 077.';
+         return;
+       }
+       if(!confirm.checked)return;
        const payload={phone:'+'+digits,confirmed_phone:'+'+digits,confirmed_service:true,client_request_id:requestId};
        if(sel.value==='text')payload.text=fields.querySelector('textarea').value.trim();
        else{payload.template=sel.value;payload.values=Object.fromEntries(Array.from(fields.querySelectorAll('input')).map(e=>[e.dataset.k,e.value.trim()]));}
@@ -123,7 +150,8 @@
        }
        const uncertain=reply?.duplicate||['uncertain','network','bad_response'].includes(reply?.error);
        note.textContent=W.errorText(reply?.duplicate?'duplicate':reply?.error||'send_failed')+(uncertain?' בדוק במעקב מסירה לפני ניסיון נוסף.':'');
-       input.disabled=false;
+       input.disabled=false;finished=true;busy=false;
+       note.textContent+=' כדי להתחיל הודעה חדשה יש לבצע חיפוש מחדש. לא תתבצע שליחה חוזרת אוטומטית.';
        // New request only after a fresh lookup, never quietly retry an uncertain message.
      };
    }
@@ -139,10 +167,12 @@
      results.replaceChildren();
      panel.innerHTML='<b>'+esc(r.name||saved.name)+'</b><label>מספר לשליחה זו בלבד<input dir="ltr" type="tel" autocomplete="off"></label>'+
        '<p role="status"></p><textarea rows="4" maxlength="1600" aria-label="תוכן ההודעה" placeholder="מה לכתוב ללקוח?" hidden></textarea>'+
-       '<div class="wac-row"><button type="button" class="btn btn-primary" hidden>המשך לאישור ושליחה</button>'+
+       '<div class="wac-row"><button type="button" class="btn btn-primary" hidden>שליחה דרך 077</button>'+
+       '<button type="button" class="btn btn-ghost" hidden>פתיחה בוואטסאפ 054</button>'+
        '<button type="button" class="btn btn-ghost" hidden>בחירת תבנית מאושרת</button></div>';
-     const tel=panel.querySelector('input'),note=panel.querySelector('p'),body=panel.querySelector('textarea'),[go,tpl]=panel.querySelectorAll('button');
+     const tel=panel.querySelector('input'),note=panel.querySelector('p'),body=panel.querySelector('textarea'),[go,personal,tpl]=panel.querySelectorAll('button');
      tel.value=(r.phone||saved.phone)?'+'+(r.phone||saved.phone):'';
+     if(prefill?.phone===r.phone)body.value=String(prefill.text||'');
      const invite=document.createElement('button');invite.className='btn btn-ghost';invite.type='button';invite.hidden=true;
      invite.textContent='העתקת קישור לפתיחת שיחה עם 077';
      invite.onclick=async()=>{
@@ -150,10 +180,10 @@
        try{await navigator.clipboard.writeText(url);invite.textContent='הקישור הועתק. הלקוח יוכל לכתוב ל 077'}catch{window.prompt('קישור לפתיחת שיחה עם 077',url)}
      };
      panel.append(invite);
-     let timer,rev=0,verified;
+     let timer,rev=0,verified,verifiedLanguage='he',canText077=false,canTemplate077=false;
      function check(immediate){
        const i=++rev,digits=W.normalize077(tel.value);
-       clearTimeout(timer);verified=null;go.hidden=body.hidden=tpl.hidden=invite.hidden=true;
+       clearTimeout(timer);verified=null;canText077=canTemplate077=false;go.hidden=body.hidden=personal.hidden=tpl.hidden=invite.hidden=true;
        if(!digits){note.textContent=W.errorText('bad_phone');return}
        note.textContent='בודק את היעד…';
        timer=setTimeout(async()=>{
@@ -162,15 +192,18 @@
          if(i!==rev||n!==seq)return;
          const dest=st?.record;
          if(!st?.ok||dest?.phone!==digits){note.textContent=W.errorText(st?.error||'phone_check_failed');return}
-         if(dest.opted_out||!st.configured||!['live','dry_run'].includes(st.mode)){note.textContent=W.errorText(dest.opted_out?'opted_out':'disabled');return}
-         verified=digits;
-         const allow=dest.window_open;
-         go.hidden=body.hidden=!allow;
-         tpl.hidden=dest.language==='en';invite.hidden=!!allow;
-         note.textContent=allow?'אפשר לכתוב הודעה חופשית עד '+W.delivery.time(dest.window_closes_at):
-           'אין הודעה נכנסת ביממה האחרונה. אפשר לשלוח רק תבנית מאושרת בכפוף להסכמה.';
-         if(!allow&&dest.language==='en')note.textContent='אין כרגע תבנית ידנית באנגלית. אפשר לכתוב לאחר קבלת הודעה מהלקוח.';
-         else if(!allow&&!dest.opt_in)note.textContent+=' בכרטיס חסרה הסכמה להודעות שירות. תזכורת להסכם קיים נבדקת בנפרד.';
+         if(dest.opted_out){note.textContent=W.errorText('opted_out');return}
+         verified=digits;verifiedLanguage=dest.language;
+         const available=st.configured&&(st.mode==='live'||(st.mode==='dry_run'&&st.test_allowed));
+         canText077=!!(available&&dest.window_open);
+         canTemplate077=!!(available&&dest.language!=='en');
+         body.hidden=personal.hidden=go.hidden=false;
+         go.textContent=canText077?'שליחה דרך 077':(canTemplate077?'בחירת תבנית ל 077':'בדיקת זמינות 077');
+         tpl.hidden=!(canText077&&canTemplate077);invite.hidden=canText077;
+         note.textContent=!available?'077 אינו זמין לנמען כרגע. אפשר לפתוח הודעה ב 054.':canText077?'אפשר לכתוב הודעה חופשית עד '+(W.delivery?.time(dest.window_closes_at)||'סיום החלון'):
+           'חלון השירות של 077 סגור. אפשר לבחור תבנית מאושרת או לפתוח הודעה חופשית דרך 054.';
+         if(available&&!canText077&&dest.language==='en')note.textContent='אין כרגע תבנית ידנית באנגלית. אפשר לפתוח הודעה ב 054 או להמתין להודעה מהלקוח.';
+         else if(available&&!canText077&&!dest.opt_in)note.textContent+=' שליחה בתבנית כפופה להסכמת הנמען.';
        },immediate?0:350);
      }
      tel.oninput=()=>check(false);check(true);
@@ -186,7 +219,18 @@
        }catch(e){W.toast(e.message)}
        d.hidden=false;d.onclose=()=>{++seq;d.remove()};d.showModal();check(true);
      }
-     go.onclick=()=>submit(false);tpl.onclick=()=>submit(true);
+     go.onclick=()=>{
+       if(canText077)submit(false);
+       else if(canTemplate077)submit(true);
+       else note.textContent='077 אינו זמין להודעה זו. אפשר לפתוח אותה ב 054 או לבקש מהנמען לכתוב ל 077.';
+     };
+     tpl.onclick=()=>submit(true);
+     personal.onclick=()=>{
+       if(!verified||verified!==W.normalize077(tel.value)||!body.value.trim()){note.textContent='יש לאמת מספר ולכתוב הודעה.';return}
+       if(verifiedLanguage==='en'&&/[\u0590-\u05ff]/.test(body.value)){note.textContent='לנמען זה יש לכתוב הודעה באנגלית בלבד.';return}
+       if(!window.confirm('האם וידאת את המספר ואת הסכמת הנמען לפתיחת הודעה ב 054?'))return;
+       if(W.openPersonalMessage(verified,body.value.trim()))note.textContent='התבקשה פתיחת וואטסאפ 054. יש ללחוץ שליחה בוואטסאפ האישי. לא נשלחה הודעה מהמערכת.';
+     };
    }
    document.body.append(d);d.showModal();
    if(prefill){

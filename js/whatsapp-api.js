@@ -134,17 +134,19 @@
   const SEND_ACTIONS = new Set(['send_template', 'send_agreement', 'send_text', 'send_document', 'send_direct']);
 
   async function call(action, payload, options = {}) {
-    const sb = root.supabaseClient;
-    const { data } = await sb.auth.getSession();
-    const token = data && data.session && data.session.access_token;
-    if (!token) return { ok: false, error: 'unauthorized' };
-    const body = Object.assign({ action }, payload || {});
-    if (SEND_ACTIONS.has(action) && !body.client_request_id) body.client_request_id = uuid();
     try {
+      const sb = root.supabaseClient;
+      const { data, error } = await sb.auth.getSession();
+      const token = data && data.session && data.session.access_token;
+      if (error || !token) return { ok: false, error: 'unauthorized' };
+      const body = Object.assign({ action }, payload || {});
+      if (SEND_ACTIONS.has(action) && !body.client_request_id) body.client_request_id = uuid();
       const r = await fetch(fnUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, apikey: cfg().SUPABASE_PUBLISHABLE_KEY },
-        body: JSON.stringify(body) });
+        body: JSON.stringify(body), signal: typeof AbortSignal!=='undefined'&&AbortSignal.timeout?AbortSignal.timeout(45000):undefined });
       const j = await r.json().catch(() => ({ ok: false, error: 'bad_response' }));
-      if(r.ok&&action.startsWith('send_')&&!options.deferReceipt)root.BSDWhatsApp?.delivery?.afterSend(j);
+      if(r.ok&&action.startsWith('send_')&&!options.deferReceipt){
+        try{root.BSDWhatsApp?.delivery?.afterSend(j)}catch(e){console.warn('077 delivery view unavailable',e.message)}
+      }
       return Object.assign({ httpStatus: r.status }, j);
     } catch (e) { return { ok: false, error: 'network', detail: e && e.message }; }
   }
@@ -189,10 +191,9 @@
   }
   let templatesCache = null;
   async function templates() {
-    if (templatesCache) return templatesCache;
     const r = await call('list_templates');
     if (!r.ok) throw new Error(errorText(r.error));
-    return (templatesCache = r.templates);
+    return Array.isArray(r.templates)?r.templates:[];
   }
   function esc(s) { return s === undefined || s === null ? '' : String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function toast(msg) { if (typeof root.toast === 'function') root.toast(msg); else root.alert(msg); }
@@ -238,15 +239,21 @@
             phone:target.phone,title:t.description,preview:t.body.replace(/\{\{(\d+)\}\}/g,(_,num)=>{
               const param=t.params[Number(num)-1],value=values[param?.key];
               return param?.options?.[value]||value||'['+(param?.label||'פרטי הכרטיס')+']';
-            }),heOnly:true,marketing:t.category==='MARKETING',manualTemplate:t.name
+            }),heOnly:true,marketing:t.category==='MARKETING',manualTemplate:t.name,template:t.name
           });
           if(!choice){btn.disabled=false;return}
           const payload = {template:t.name,values,...choice.target};
           if(url)payload.url_target=url;
           if(file)payload.document=await uploadForSend(choice.target,file);
+          payload.client_request_id=uuid();
           const r = await call('send_template', payload);
-          if (!r.ok||r.duplicate) throw new Error(errorText(r.duplicate?'duplicate':r.error));
-          toast(r.simulated ? 'נשלח בסימולציה (לא יצא בפועל)' : 'הבקשה התקבלה אצל הספק'); ov.remove(); resolve(r);
+          if(!r.ok||r.duplicate){
+            const uncertain=r.duplicate||['uncertain','network','bad_response'].includes(r.error);
+            if(uncertain){toast(errorText(r.duplicate?'duplicate':r.error));ov.remove();resolve(null);return;}
+            throw new Error(errorText(r.error));
+          }
+          if(r.simulated){toast('בדיקה בלבד. לא נשלחה הודעה בפועל.');ov.remove();resolve(null);return;}
+          toast('הבקשה התקבלה אצל הספק. יש לבדוק אישור מסירה.'); ov.remove(); resolve(r);
         } catch (e) { toast(e.message); btn.disabled = false; }
       };
     });
@@ -330,7 +337,7 @@
    if(opts.localized&&!r.window_open&&!checked.ready?.includes('bsd_'+(opts.portal?'portal_requested':'documents')+'_'+lang.value))return show(messages.template_not_ready);
    const changed=r.corrected?'המספר תוקן לשליחה זו בלבד. הטלפון בכרטיס יישאר ללא שינוי. ':'';
    const details=opts.portal?'קישור אישי ל 24 שעות. הגדרת סיסמה חדשה תחליף את הקודמת.':opts.localized?'קישור אישי לקבצים בתוקף לשעה.':'';
-   show(changed+'ההודעה תישלח למספר ⁦+'+r.phone+'⁩. '+details+(r.language==='en'?' הנמען באנגלית בלבד. יש לבדוק גם את התוכן בקבצים.':''),false);
+   show(changed+'ההודעה תישלח למספר ⁦+'+r.phone+'⁩. '+details+(r.language==='en'?' הנמען באנגלית בלבד. יש לבדוק גם את התוכן בקבצים.':'')+(!consent.checked?' יש לסמן את אישור הנמען כדי להפעיל את השליחה.':''),!consent.checked);
   }
   function changed(immediate=false){
    const rev=++seq;
@@ -354,7 +361,7 @@
    };
    if(immediate||digits===saved.phone)verify();else timer=setTimeout(verify,350);
   }
-  tel.oninput=()=>changed();lang.onchange=()=>{consent.checked=false;state()};
+  tel.oninput=()=>changed();lang.onchange=()=>{consent.checked=false;state()};consent.onchange=state;
   return new Promise(resolve=>{
    el('[value=cancel]').onclick=()=>d.close();
    el('form').onsubmit=e=>{

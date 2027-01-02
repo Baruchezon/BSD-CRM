@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {createSendHandler} from '../../supabase/functions/whatsapp-send/handler.ts';
+import {readConfig} from '../../supabase/functions/_shared/whatsapp.ts';
+const phone='972501234567',id='11111111-1111-4111-8111-111111111111',user='22222222-2222-4222-8222-222222222222';
+const env={WHATSAPP_MODE:'live',WHATSAPP_PROVIDER:'twilio',TWILIO_ACCOUNT_SID:'AC'+'a'.repeat(32),TWILIO_API_KEY_SID:'SK'+'b'.repeat(32),TWILIO_API_KEY_SECRET:'mock-only',TWILIO_WA_FROM:'+972774446707'};
+let suppressed=false,fail=false,checks=0;
+const cfg=readConfig(k=>env[k]||'');
+const store={userFromJwt:async()=>user,profile:async()=>({status:'active',role:'admin'}),record:async()=>({table:'leads',id,phones:[phone],name:'test',language:'he',channel:'api',opt_in:true,opt_out_at:null}),conversationOrNull:async()=>null,suppressed:async(to)=>{assert.equal(to,phone);checks++;if(fail)throw Error('failure');return suppressed}};
+const handler=createSendHandler({cfg,store,db:{rpc:async()=>({data:false,error:null})},fetch:async()=>new Response(JSON.stringify({contents:[]})),access:{record:async()=>true,conversation:async()=>true},origins:[]});
+const run=async()=>{const r=await handler(new Request('https://test.invalid',{method:'POST',headers:{authorization:'Bearer mock','content-type':'application/json'},body:JSON.stringify({action:'status',record:{table:'leads',id},check_phone:true,phone:'+'+phone})}));return {code:r.status,data:await r.json()}};
+let r=await run();assert.equal(r.code,200);assert.equal(r.data.record.opted_out,false);
+suppressed=true;r=await run();assert.equal(r.code,200);assert.equal(r.data.record.opted_out,true);
+fail=true;r=await run();assert.equal(r.code,503);assert.equal(r.data.error,'phone_check_failed');assert.equal(checks,3);
+console.log('PASS: central suppression reflected in status; unavailable suppression fails closed.');

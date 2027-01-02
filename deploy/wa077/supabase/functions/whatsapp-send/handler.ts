@@ -280,10 +280,14 @@ export function createSendHandler(deps: SendDeps) {
         if (!result.to && body.check_phone===true) return phoneError(result.error || 'bad_phone');
         const to=result.to || null;
         const conv = to ? (result.corrected ? result.conv : await deps.store.conversationOrNull(to)) : null;
+        // Status is used by every channel picker and must reflect the central suppression list,
+        // including when the number still matches the original card.
+        let suppressed=false;
+        try{if(to)suppressed=await deps.store.suppressed(to);}catch{return phoneError('phone_check_failed');}
         out.ready=Object.keys(cfg.twilio.contentSids);
         out.test_allowed=!!to&&cfg.testNumbers.includes(to);
         out.record = { name:r.name, language:result.record?.language || r.language,
-          card_phone:cardNumbers(r)[0] || null, corrected:!!result.corrected, channel: r.channel, phone: to, opt_in: r.opt_in, opted_out: !!r.opt_out_at && (!r.opt_in_at || r.opt_out_at >= r.opt_in_at),
+          card_phone:cardNumbers(r)[0] || null, corrected:!!result.corrected, channel: r.channel, phone: to, opt_in: r.opt_in, opted_out: suppressed || (!!r.opt_out_at && (!r.opt_in_at || r.opt_out_at >= r.opt_in_at)),
           marketing_opt_in: r.marketing_opt_in, conversation_id: conv?.id ?? null, linked_here: conv?.record_table===r.table && conv?.record_id===r.id,
           window_open: windowOpen(conv?.last_inbound_at, now()), window_closes_at: windowClosesAt(conv?.last_inbound_at) };
       }
