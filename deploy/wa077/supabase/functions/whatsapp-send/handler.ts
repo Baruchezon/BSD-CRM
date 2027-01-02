@@ -7,7 +7,7 @@ import {englishStored} from './english-pdf.ts';
 //   status, list_templates, send_template, send_agreement, send_text, send_document, upload_url, media_url
 // All sending goes through deliver() in _shared/whatsapp.ts: mode (off/simulate/dry_run/live), per-record
 // channel flag ('api'), phone-on-record, 24h window, consent/opt-out, rate limits, idempotency, logging.
-import {refreshApproved} from './approved.ts';
+import {refreshApproved,refreshPaymentApproval} from './approved.ts';
 import { specialSend } from './special.ts';
 import {
   cleanFreeText, deliver, randomCode, RECORD_TABLES, safeFilename, safeTextParam, SHORT_CODE_RE, storageSafeName, toE164, UUID_RE,
@@ -172,12 +172,27 @@ export function createSendHandler(deps: SendDeps) {
       }
       return null;
     }
+    // Payment templates can only carry a link issued for this exact request by the finance server.
+    async function verifiedPayment(to:string,record:{table:string,id:string}|null):Promise<string[]|null>{
+      const p=body.payment,key=String(body.crm_apikey||'');
+      if(!FULL.has(prof.role)||cfg.provider!=='twilio'||body.confirmed_service!==true||toE164(body.confirmed_phone)!==to||!p||!key.startsWith('sb_publishable_')||!UUID_RE.test(String(p.request_id||''))||toE164('+'+String(p.phone||'').replace(/^\+/,''))!==to)return null;
+      if(record?(p.record?.table!==record.table||p.record?.id!==record.id):p.record!=null)return null;
+      try{
+        const res=await deps.fetch('https://qwpgxoxgxuyvjfrfshea.supabase.co/functions/v1/nexus-bsd-payment-link',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+jwt,'x-crm-apikey':key},body:JSON.stringify({action:'verify',request_id:p.request_id,name:p.name,phone:p.phone,email:p.email,description:p.description,amount_agorot:p.amount_agorot,record:p.record??null,receipt_requested:p.receipt_requested===true}),signal:AbortSignal.timeout(10000)});
+        if(!res.ok)return null;
+        const v=await res.json(),url=new URL(v.url),host=url.hostname;
+        if(v.ok!==true||!Number.isSafeInteger(v.amount_agorot)||v.amount_agorot<1||v.amount_agorot>1000000000||url.protocol!=='https:'||url.username||url.password||url.port||url.hash||!((host==='baruchezon.github.io'&&url.pathname==='/BSD-CRM/payment-checkout.html'&&[...url.searchParams.keys()].length===1&&UUID_RE.test(url.searchParams.get('k')||''))||host==='secure.cardcom.solutions'||host==='secure.cardcom.co.il'||(host.endsWith('.invoice4u.co.il')&&!['private.invoice4u.co.il','api.invoice4u.co.il','account.invoice4u.co.il'].includes(host)))||/login|auth|admin|refund/i.test(url.pathname)||url.pathname==='/'||url.toString().length>2000)return null;
+        return [(v.amount_agorot/100).toFixed(2),url.toString()];
+      }catch{return null;}
+    }
     if (action === 'direct_status' || action === 'send_direct') {
+      await refreshApproved(cfg,deps.fetch);
       if (!FULL.has(prof.role)) return json(req,403,{ok:false,error:'forbidden_role'});
+      const paymentStatus=(body.payment_check===true||body.template==='bsd_payment_request_he')?await refreshPaymentApproval(cfg,deps.fetch):null;
       const to=toE164(body.phone);
       if (!to || body.record || body.conversation_id) return phoneError('bad_phone');
       if(!deps.db)return phoneError('phone_check_failed');
-      const allowedTemplates=['bsd_lead_followup','bsd_meeting_summary'];
+      const allowedTemplates=['bsd_lead_followup','bsd_meeting_summary','bsd_payment_request_he'];
       let conv: Conversation|null;
       let english=false,archivedOnly=false;
       try {
@@ -191,15 +206,16 @@ export function createSendHandler(deps: SendDeps) {
       }catch{return phoneError('phone_check_failed')}
       const open=windowOpen(conv?.last_inbound_at,now());
       const templates=english?[]:allowedTemplates.filter(n=>!!cfg.twilio.contentSids[n]).map(n=>TEMPLATES[n]).filter(Boolean);
-      if(action==='direct_status')return json(req,200,{ok:true,phone:to,archived_only:archivedOnly,window_open:open,window_closes_at:windowClosesAt(conv?.last_inbound_at),templates:templates.map(t=>({name:t.name,description:t.description,body:t.body,params:t.params})),language:english?'en':'he'});
+      if(action==='direct_status')return json(req,200,{ok:true,phone:to,archived_only:archivedOnly,payment_template_status:paymentStatus,window_open:open,window_closes_at:windowClosesAt(conv?.last_inbound_at),templates:templates.map(t=>({name:t.name,description:t.description,body:t.body,params:t.params})),language:english?'en':'he'});
       if(body.confirmed_service!==true || toE164(body.confirmed_phone)!==to) return json(req,403,{ok:false,error:'no_consent'});
       if(!UUID_RE.test(String(body.client_request_id||'')))return json(req,400,{ok:false,error:'client_request_id_required'});
       let kind:'text'|'template', def:TemplateDef|undefined, values:string[]|undefined, text:string|undefined;
       if(body.template){
         def=templates.find(t=>t.name===body.template);
-        if(!def)return json(req,409,{ok:false,error:'template_not_ready'});
+        if(!def)return json(req,409,{ok:false,error:'template_not_ready',payment_template_status:paymentStatus});
         kind='template';values=[];
-        for(const p of def.params){
+        if(def.name==='bsd_payment_request_he'){const verified=await verifiedPayment(to,null);if(!verified)return json(req,403,{ok:false,error:'payment_not_verified'});values=verified;}
+        else for(const p of def.params){
           const raw=body.values?.[p.key];
           const val=typeof raw==='string'&&raw.trim().length<=p.max?safeTextParam(raw,p.max):null;
           if(!val||(/date/.test(p.key)&&!/^\d{2}\.\d{2}\.20\d{2}$/.test(val)))return json(req,400,{ok:false,error:'bad_param'});
@@ -252,10 +268,11 @@ export function createSendHandler(deps: SendDeps) {
       if(!data||!await deps.access.record(jwt,'brokers',data.record_id))return json(req,403,{ok:false,error:'forbidden_record'});
       return json(req,200,{ok:true,record_id:data.record_id});
     }
-    if(deps.db&&['status','send_package'].includes(action))await refreshApproved(cfg,deps.fetch);
+    if(deps.db&&['status','send_package','send_template','list_templates'].includes(action))await refreshApproved(cfg,deps.fetch);
     if (action === 'status') {
       const out: Record<string, unknown> = { ok: true, mode: cfg.mode, configured: cfg.mode === 'simulate' || credentialsPresent(cfg), provider: cfg.provider,
         test_numbers: cfg.testNumbers.map(n => n.slice(0, 5) + '•••' + n.slice(-3)) };
+      if(body.payment_check===true&&FULL.has(prof.role))out.payment_template_status=await refreshPaymentApproval(cfg,deps.fetch);
       if (body?.record) {
         const r = await loadRecord();
         if (r instanceof Response) return r;
@@ -273,7 +290,7 @@ export function createSendHandler(deps: SendDeps) {
       return json(req, 200, out);
     }
     if (action === 'list_templates') {
-      return json(req, 200, { ok: true, templates: Object.values(TEMPLATES).filter(t=>!/^bsd_(broker_deal_status|portal_requested|documents)_/.test(t.name)).filter(t=>cfg.provider!=='twilio'||(cfg.twilio.contentSids[t.name]&&!/^bsd_(portal|documents)/.test(t.name))).map(t => ({ name: t.name, category: t.category, description: t.description,
+      return json(req, 200, { ok: true, templates: Object.values(TEMPLATES).filter(t=>t.name!=='bsd_payment_request_he').filter(t=>!/^bsd_(broker_deal_status|portal_requested|documents)_/.test(t.name)).filter(t=>cfg.provider!=='twilio'||(cfg.twilio.contentSids[t.name]&&!/^bsd_(portal|documents)/.test(t.name))).map(t => ({ name: t.name, category: t.category, description: t.description,
         header: t.header || null, url_button: t.urlButton?.text || null, body: t.body,
         params: t.params.map(p => ({ key: p.key, label: p.label, max: p.max, options: t.fixedValues?.[p.key] || null })) })) });
     }
@@ -288,6 +305,10 @@ export function createSendHandler(deps: SendDeps) {
       const tName = action === 'send_agreement' ? 'bsd_agreement_to_sign' : String(body?.template || '');
       if(tName==='bsd_broker_deal_status_he')return json(req,403,{ok:false,error:'forbidden_record'});
       const def: TemplateDef | undefined = Object.hasOwn(TEMPLATES, tName) ? TEMPLATES[tName] : undefined;
+      if(tName==='bsd_payment_request_he'&&FULL.has(prof.role)){
+        const paymentStatus=await refreshPaymentApproval(cfg,deps.fetch);
+        if(paymentStatus!=='approved')return json(req,409,{ok:false,error:'template_not_ready',payment_template_status:paymentStatus});
+      }
       if(cfg.provider==='twilio'&&(/^bsd_(portal|documents)/.test(tName)||!cfg.twilio.contentSids[tName]))return json(req,409,{ok:false,error:'template_not_ready'});
       if (!def) return json(req, 400, { ok: false, error: 'unknown_template' });
       if (def.needsAgreementPermission && !FULL.has(prof.role) && prof.can_send_agreement !== true) return json(req, 403, { ok: false, error: 'forbidden_agreement' });
@@ -296,6 +317,8 @@ export function createSendHandler(deps: SendDeps) {
       if (!t.record) return json(req, 400, { ok: false, error: 'record_required_for_template' });
       const r = t.record;
       if(r.language==='en')return json(req,409,{ok:false,error:'english_only'});
+      const verifiedPaymentValues=tName==='bsd_payment_request_he'?await verifiedPayment(t.to,{table:r.table,id:r.id}):null;
+      if(tName==='bsd_payment_request_he'&&!verifiedPaymentValues)return json(req,403,{ok:false,error:'payment_not_verified'});
       if(action==='send_agreement'&&cfg.provider==='twilio'&&(!body.confirmed_service||!body.phone))return json(req,403,{ok:false,error:'no_consent'});
       if(action==='send_agreement'&&r.agreement_status==='יש הסכם חתום'&&r.table!=='brokers'&&deps.db){
         const {data}=await deps.db.from(r.table).select('agreement_resend_at').eq('id',r.id).single();
@@ -312,8 +335,9 @@ export function createSendHandler(deps: SendDeps) {
       for (const p of def.params) {
         let v: string | null = null;
         // the agreement kind is derived from the signing page below (never typed by the user)
-        if (def.name === 'bsd_agreement_to_sign' && p.key === 'agreement_kind') { values[def.params.indexOf(p)] = ''; continue; }
-        if (p.key === 'first_name') v = firstName(r.name);
+        if(tName==='bsd_payment_request_he')v=verifiedPaymentValues![def.params.indexOf(p)];
+        else if (def.name === 'bsd_agreement_to_sign' && p.key === 'agreement_kind') { values[def.params.indexOf(p)] = ''; continue; }
+        else if (p.key === 'first_name') v = firstName(r.name);
         else if (p.key === 'client_number') v = safeTextParam(r.client_number, p.max);
         else if (p.key === 'agreement_number') v = safeTextParam(given.agreement_number || r.agreement_number, p.max);
         else if (def.fixedValues?.[p.key]) {
