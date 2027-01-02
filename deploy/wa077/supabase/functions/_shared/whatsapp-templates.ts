@@ -47,6 +47,11 @@ export const AGREEMENT_KIND_LABELS: Record<string, string> = {
 };
 
 export const TEMPLATES: Record<string, TemplateDef> = {
+  bsd_payment_request_he: {
+    name:'bsd_payment_request_he', category:'UTILITY', language:'he', audience:'any',
+    description:'בקשת תשלום מאומתת מ Invoice4U', body:"שלום, בהתאם להתקשרות שלך עם BSD, בקשת התשלום בסך {{1}} ש״ח זמינה בקישור המאובטח: {{2}} . תודה, BSD.",
+    params:[{key:'amount',label:'סכום בשקלים',example:'150.00',max:16},{key:'payment_url',label:'קישור סליקה מאומת',example:'https://secure.cardcom.solutions/',max:2000}],footer:'',quickReplies:[]
+  },
   bsd_broker_deal_status_he: {
   "name": "bsd_broker_deal_status_he",
   "language": "he",
