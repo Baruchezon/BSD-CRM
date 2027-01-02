@@ -374,7 +374,7 @@ export async function deliver(cfg: WaConfig, store: WaStore, f: typeof fetch, re
   // 13.12.2026 (Baruch): an engagement agreement is a service message the client asked for. It may go out from 077
   // to any CRM card (no 054->API channel switch, no separate WhatsApp opt-in); opt-out / removal still block it.
   const agreementSend = isTemplate && !!def?.needsAgreementPermission;
-  const directUtility = isTemplate && req.manualUnlinkedUtility === true && !!req.sentBy && !req.record && !req.conversation.record_id && req.conversation.phone_e164 === to && def?.category === 'UTILITY' && ['bsd_lead_followup','bsd_meeting_summary'].includes(def.name) && !def.urlButton && !def.header;
+  const directUtility = isTemplate && req.manualUnlinkedUtility === true && !!req.sentBy && !req.record && !req.conversation.record_id && req.conversation.phone_e164 === to && def?.category === 'UTILITY' && ['bsd_lead_followup','bsd_meeting_summary','bsd_payment_request_he'].includes(def.name) && !def.urlButton && !def.header;
   if (req.record) {
     if (req.record.channel !== 'api' && !agreementSend) return refuse(409, 'record_not_on_api_channel');
     if(req.record.opt_out_at&&(!req.record.opt_in_at||Date.parse(req.record.opt_out_at)>=Date.parse(req.record.opt_in_at)))return refuse(403,'opted_out');
