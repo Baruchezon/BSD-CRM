@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { sendSignedCopy } from "../_shared/whatsapp-signed-copy.ts";
 import { agreementCrmUpdate, isSellerAgreement } from "./fields.ts";
+import { resolveSellerOpeningFee } from "./opening-fee.mjs";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -195,6 +196,26 @@ async function completeBrokerOffer(req: Request, input: {
       .eq("id", recordId).eq("cooperation_completed_token", token);
   }
   return json(req, { ok: true, saved: true, email_sent: emailSent, warning, record_id: recordId, storage_path: storagePath });
+}
+
+
+// Prepare a payment draft only; the 077 dispatcher must independently verify the
+// signed version, provider status and duplicate-payment guard before creating/sending a link.
+async function stageSellerOpeningFee(table: string, recordId: string, number: string, details: Record<string, unknown>, now: string) {
+  const { data, error } = await supabase.from("whatsapp_short_links")
+    .select("code,target_url,kind,record_table,record_id,created_by,created_at,expires_at,revoked_at")
+    .eq("record_table", table).eq("record_id", recordId).eq("kind", "agreement")
+    .is("revoked_at", null).order("created_at", { ascending: false }).limit(101);
+  const draft = error || (data || []).length > 100
+    ? { status: "review_required", reason: "link_lookup_failed_or_ambiguous" }
+    : resolveSellerOpeningFee({ links: data || [], prefillToken: details.agreement_prefill_token,
+        displayedFee: details.opening_fee_displayed, table, recordId, now: Date.parse(now) });
+  const { error: insertError } = await supabase.from("signed_opening_fee_drafts").insert({
+    record_table: table, record_id: recordId, agreement_number: number,
+    ...draft, vat_rate: 18,
+  });
+  // Retried signature requests must not overwrite an existing fee or reuse the source.
+  if (insertError && insertError.code !== "23505") console.error("opening_fee_draft_store_failed", insertError.code);
 }
 
 Deno.serve(async (req: Request) => {
@@ -408,11 +429,14 @@ Deno.serve(async (req: Request) => {
         upsert: true, contentType: "application/pdf", cacheControl: "no-cache",
       });
       if (!vErr) {
-        await supabase.from("signed_agreements").upsert({
+        const { error: signedVersionError } = await supabase.from("signed_agreements").upsert({
           table_name: tableName, record_id: recordId, lead_type: leadType, agreement_number: agreementNumber,
           storage_path: vPath, file_size: pdfBytes.length, signer_name: signerName || null,
           phone_at_signing: phone, signed_at: now,
         }, { onConflict: "table_name,record_id,agreement_number" });
+        if (!signedVersionError && isSellerAgreement(tableName, leadType)) {
+          await stageSellerOpeningFee(tableName, recordId, agreementNumber, details, now);
+        }
       }
     } catch (_e) { /* versions list is best-effort; the signed agreement itself is already saved */ }
   }
